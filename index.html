@@ -73,6 +73,14 @@
       background-image: linear-gradient(135deg, rgba(6, 21, 41, 0.96) 0%, rgba(11, 35, 65, 0.92) 55%, rgba(21, 62, 117, 0.88) 100%),
                         repeating-linear-gradient(45deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 2px, transparent 2px, transparent 10px);
     }
+    #setup-ad-modal > div {
+      max-height: calc(100vh - 2rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    @supports (height: 100dvh) {
+      #setup-ad-modal > div { max-height: calc(100dvh - 2rem); }
+    }
     .glass-card {
       background: rgba(255, 255, 255, 0.06);
       backdrop-filter: blur(12px);
@@ -370,7 +378,7 @@
     </section>
 
     <!-- Teams & Rosters Directory -->
-    <section id="teams-section" class="py-12 sm:py-16 bg-slate-100/80 border-y border-slate-200">
+    <section id="teams-section" class="scroll-mt-24 py-12 sm:py-16 bg-slate-100/80 border-y border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
@@ -450,7 +458,7 @@
     <!-- Sport Banner Header -->
     <div class="hero-pattern text-white py-10 sm:py-14 border-b border-slate-800">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <button onclick="switchMainView('public'); scrollToSection('teams-section')" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300 hover:text-white mb-4 transition">
+        <button onclick="returnToTeamsCatalog()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300 hover:text-white mb-4 transition">
           ← Back to All Forces Teams
         </button>
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -1633,7 +1641,7 @@
   </div>
 
   <!-- 4. Initial Athletic Director Provisioning Modal -->
-  <div id="setup-ad-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="setup-ad-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between mb-4">
         <div>
@@ -1722,13 +1730,13 @@
   </div>
 
   <!-- 7. Schedule Alert Signup Modal -->
-  <div id="alert-signup-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="alert-signup-modal" role="dialog" aria-modal="true" aria-labelledby="alert-signup-title" onclick="if(event.target===this)closeModal('alert-signup-modal')" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="font-display text-2xl font-bold text-forces-blue uppercase">Schedule Change Alerts</h3>
+        <h3 id="alert-signup-title" class="font-display text-2xl font-bold text-forces-blue uppercase">Schedule Change Alerts</h3>
         <button onclick="closeModal('alert-signup-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
-      <p class="text-xs text-slate-500 mb-4">Receive instant email notifications whenever games are added, postponed, or updated.</p>
+      <p class="text-xs text-slate-500 mb-4">Save an alert preference for this email. Email delivery isn't active yet.</p>
       <form onsubmit="subscribeScheduleAlerts(event)" class="space-y-3">
         <input type="email" id="alert-sub-email" required placeholder="parent@email.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
         <button type="submit" class="w-full py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
@@ -2037,10 +2045,14 @@
     let pending2faUser = null;
     let generated2faCode = null;
     let currentTeamSeasonTab = "Fall";
+    let alertSignupPreviousFocus = null;
+    let alertSignupPreviousOverflow = "";
+    let alertSignupPreviousRootOverflow = "";
     let activeChatChannelId = null;
     let supabaseClient = null;
     let activeCloudSaves = 0;
     let cloudSaveHealthy = true;
+    let gamesDataLoaded = false;
     let pushSyncTimer = null;
     let stateChannel = null;
     let authListenerAttached = false;
@@ -2128,7 +2140,49 @@
     }
 
     function closeModal(id) {
-      document.getElementById(id)?.classList.add("hidden");
+      const modal = document.getElementById(id);
+      const wasOpen = modal && !modal.classList.contains("hidden");
+      modal?.classList.add("hidden");
+      if (id === "alert-signup-modal") {
+        if (!wasOpen) return;
+        document.removeEventListener("keydown", handleAlertSignupModalKeydown);
+        document.body.style.overflow = alertSignupPreviousOverflow;
+        document.documentElement.style.overflow = alertSignupPreviousRootOverflow;
+        if (alertSignupPreviousFocus?.isConnected) {
+          alertSignupPreviousFocus.focus({ preventScroll: true });
+        }
+        alertSignupPreviousFocus = null;
+        alertSignupPreviousOverflow = "";
+        alertSignupPreviousRootOverflow = "";
+      }
+    }
+
+    function handleAlertSignupModalKeydown(event) {
+      const modal = document.getElementById("alert-signup-modal");
+      if (!modal || modal.classList.contains("hidden")) return;
+      if (event.key === "Escape") {
+        closeModal("alert-signup-modal");
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = [...modal.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+      )].filter(element => element.getClientRects().length > 0);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
     }
 
     function handleDynamicUiAction(event) {
@@ -2231,7 +2285,7 @@
     function scrollToSection(id) {
       setTimeout(() => {
         const el = document.getElementById(id);
-        if (el) el.scrollIntoView({ behavior: "smooth" });
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 60);
     }
 
@@ -2304,7 +2358,11 @@
           studentDirectory: [],
           passwordResetLogs: []
         }));
-      } catch (e) {}
+        return true;
+      } catch (e) {
+        console.error("Local cache save failed:", e);
+        return false;
+      }
     }
 
     function loadLocalCache() {
@@ -2335,7 +2393,11 @@
     async function initSupabaseCloudSync() {
       try {
         const cfg = state.supabaseConfig || SUPABASE_DEFAULT;
-        if (!window.supabase || !cfg.url || !cfg.anonKey) return;
+        if (!window.supabase || !cfg.url || !cfg.anonKey) {
+          gamesDataLoaded = true;
+          renderPublicPortal();
+          return;
+        }
         if (!supabaseClient) supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey);
         attachAuthListener();
 
@@ -2395,6 +2457,7 @@
           }));
         }
 
+        gamesDataLoaded = true;
         saveLocalCache();
         renderAll();
 
@@ -2421,14 +2484,19 @@
         }
       } catch (e) {
         setCloudStatus("Cloud Sync Ready", true);
+        if (!gamesDataLoaded) {
+          gamesDataLoaded = true;
+          renderPublicPortal();
+        }
       }
     }
 
     async function pushStateToSupabase() {
-      if (!supabaseClient) return;
+      if (!supabaseClient) return false;
       if (activeCloudSaves === 0) cloudSaveHealthy = true;
       activeCloudSaves += 1;
       setCloudStatus("Saving...", true);
+      let saved = false;
       try {
         const cfg = state.supabaseConfig || SUPABASE_DEFAULT;
         state.lastUpdated = state.lastUpdated || Date.now();
@@ -2453,6 +2521,8 @@
         if (error) {
           console.warn("Cloud Save Rejected (Check Supabase RLS/Permissions):", error.message);
           cloudSaveHealthy = false;
+        } else {
+          saved = true;
         }
       } catch (e) {
         console.error("Cloud Save Exception:", e);
@@ -2463,6 +2533,7 @@
           setCloudStatus(cloudSaveHealthy ? "Cloud Synced" : "Local Save Only", cloudSaveHealthy);
         }
       }
+      return saved;
     }
 
     async function callAppsScriptBridge(action, dataObj) {
@@ -2789,9 +2860,16 @@
       }
     }
 
-    function switchMainView(view) {
+    function switchMainView(view, preserveScroll = false) {
       if (!navigator.onLine) {
         showToast("You are currently offline. Displaying cached data.", "error");
+      }
+
+      if (activeSportPageId) {
+        activeSportPageId = null;
+        if (getSportPageRouteTeamId()) {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
       }
 
       const pub = document.getElementById("public-view");
@@ -2832,7 +2910,7 @@
         pub.classList.remove("hidden");
         renderPublicPortal();
       }
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (!preserveScroll) window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
     function openSetupAdModal() {
@@ -3260,7 +3338,9 @@
 
       const heroList = document.getElementById("hero-scoreboard-list");
       const featured = state.games.slice(0, 4);
-      heroList.innerHTML = featured.map(g => {
+      heroList.innerHTML = featured.length === 0
+        ? (gamesDataLoaded ? `<p class="py-2 text-sm text-slate-300">No recent or upcoming contests.</p>` : "")
+        : featured.map(g => {
         const team = state.teams.find(t => t.id === g.teamId);
         const isFinal = g.status === "Final";
         return `
@@ -3411,9 +3491,56 @@
 
     let activeSportPageId = null;
 
-    function openSportPage(teamId, initialTab = "overview") {
+    function getSportPageRouteTeamId() {
+      const match = window.location.hash.match(/^#team\/([^/]+)$/);
+      if (!match) return null;
+      try {
+        return decodeURIComponent(match[1]);
+      } catch {
+        return null;
+      }
+    }
+
+    function syncSportPageWithLocation() {
+      const teamId = getSportPageRouteTeamId();
+      if (teamId) {
+        if (!state.teams.some(team => team.id === teamId)) {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+          if (activeSportPageId) {
+            activeSportPageId = null;
+            switchMainView("public", true);
+          }
+          return;
+        }
+        if (activeSportPageId !== teamId || document.getElementById("sport-detail-view").classList.contains("hidden")) {
+          openSportPage(teamId, "overview", true);
+        }
+      } else if (activeSportPageId) {
+        activeSportPageId = null;
+        switchMainView("public", true);
+      }
+    }
+
+    function returnToTeamsCatalog() {
+      if (history.state?.forcesTeamPage && getSportPageRouteTeamId() === activeSportPageId) {
+        history.back();
+        return;
+      }
+      if (getSportPageRouteTeamId()) {
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+      activeSportPageId = null;
+      switchMainView("public", true);
+      scrollToSection("teams-section");
+    }
+
+    function openSportPage(teamId, initialTab = "overview", fromHistory = false) {
       const team = state.teams.find(t => t.id === teamId);
       if (!team) return;
+      if (!fromHistory && getSportPageRouteTeamId() !== teamId) {
+        history.pushState({ ...(history.state || {}), forcesTeamPage: true, teamId }, "",
+          `${window.location.pathname}${window.location.search}#team/${encodeURIComponent(teamId)}`);
+      }
       activeSportPageId = teamId;
 
       ["public-view", "team-chat-view", "student-portal-view", "admin-view"].forEach(id => {
@@ -7436,20 +7563,46 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       showToast("Faculty mailing list saved!", "success");
     }
 
-    function subscribeScheduleAlerts(e) {
+    async function subscribeScheduleAlerts(e) {
       e.preventDefault();
-      const email = document.getElementById("alert-sub-email").value.trim().toLowerCase();
-      if (!state.alertSubscribers.includes(email)) {
-        state.alertSubscribers.push(email);
-        persistState();
+      const emailInput = document.getElementById("alert-sub-email");
+      if (!emailInput.checkValidity()) {
+        emailInput.reportValidity();
+        return;
       }
+      const email = emailInput.value.trim().toLowerCase();
+      const previousSubscribers = state.alertSubscribers;
+      const previousLastUpdated = state.lastUpdated;
+      if (!previousSubscribers.includes(email)) {
+        state.alertSubscribers = [...previousSubscribers, email];
+      }
+      state.lastUpdated = Date.now();
+      if (!saveLocalCache()) {
+        state.alertSubscribers = previousSubscribers;
+        state.lastUpdated = previousLastUpdated;
+        showToast("Could not save your alert preference in this browser.", "error");
+        return;
+      }
+      clearTimeout(pushSyncTimer);
+      const cloudSaved = await pushStateToSupabase();
       closeModal("alert-signup-modal");
       e.target.reset();
-      showToast("Subscribed to CSW Forces schedule alerts!", "success");
+      showToast(cloudSaved
+        ? "Alert preference synced to the cloud. Email delivery isn't active yet."
+        : "Saved only in this browser. Email delivery isn't active or synced yet.", "info");
     }
 
     function openAlertSignupModal() {
-      document.getElementById("alert-signup-modal").classList.remove("hidden");
+      const modal = document.getElementById("alert-signup-modal");
+      if (!modal.classList.contains("hidden")) return;
+      alertSignupPreviousFocus = document.activeElement;
+      alertSignupPreviousOverflow = document.body.style.overflow;
+      alertSignupPreviousRootOverflow = document.documentElement.style.overflow;
+      document.body.style.overflow = "hidden";
+      document.documentElement.style.overflow = "hidden";
+      modal.classList.remove("hidden");
+      document.addEventListener("keydown", handleAlertSignupModalKeydown);
+      document.getElementById("alert-sub-email").focus({ preventScroll: true });
     }
 
     function openContactAdModal() {
@@ -7467,6 +7620,8 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
     }
 
     window.addEventListener("DOMContentLoaded", () => {
+      window.addEventListener("popstate", syncSportPageWithLocation);
+      window.addEventListener("hashchange", syncSportPageWithLocation);
       ["click", "change", "input", "submit", "keydown"].forEach(eventName => {
         document.addEventListener(eventName, handleDynamicUiAction);
       });
@@ -7479,6 +7634,7 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       loadLocalCache();
       restoreSession();
       renderAll();
+      syncSportPageWithLocation();
       initSupabaseCloudSync();
       validateRestoredSession();
 
