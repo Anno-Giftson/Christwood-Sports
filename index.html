@@ -2039,6 +2039,8 @@
     let currentTeamSeasonTab = "Fall";
     let activeChatChannelId = null;
     let supabaseClient = null;
+    let activeCloudSaves = 0;
+    let cloudSaveHealthy = true;
     let pushSyncTimer = null;
     let stateChannel = null;
     let authListenerAttached = false;
@@ -2424,6 +2426,9 @@
 
     async function pushStateToSupabase() {
       if (!supabaseClient) return;
+      if (activeCloudSaves === 0) cloudSaveHealthy = true;
+      activeCloudSaves += 1;
+      setCloudStatus("Saving...", true);
       try {
         const cfg = state.supabaseConfig || SUPABASE_DEFAULT;
         state.lastUpdated = state.lastUpdated || Date.now();
@@ -2447,13 +2452,16 @@
           
         if (error) {
           console.warn("Cloud Save Rejected (Check Supabase RLS/Permissions):", error.message);
-          setCloudStatus("Local Save Only", false);
-        } else {
-          setCloudStatus("Cloud Synced", true);
+          cloudSaveHealthy = false;
         }
       } catch (e) {
         console.error("Cloud Save Exception:", e);
-        setCloudStatus("Local Save Only", false);
+        cloudSaveHealthy = false;
+      } finally {
+        activeCloudSaves -= 1;
+        if (activeCloudSaves === 0) {
+          setCloudStatus(cloudSaveHealthy ? "Cloud Synced" : "Local Save Only", cloudSaveHealthy);
+        }
       }
     }
 
@@ -2606,8 +2614,12 @@
       state.studentDirectory = [];
       chatMediaSignedUrlCache.clear();
       activeChatChannelId = null;
+      activeSportPageId = null;
       lastRenderedChannelId = null;
       openReactionPickerId = null;
+      document.getElementById("sport-page-manage-btn")?.classList.add("hidden");
+      document.getElementById("sport-photo-upload-card")?.classList.add("hidden");
+      document.getElementById("btn-sport-create-form")?.classList.add("hidden");
       saveLocalCache();
       try {
         localStorage.removeItem(SESSION_KEY);
@@ -3853,6 +3865,8 @@
     }
 
     async function deleteTeamPhoto(photoId, storagePath) {
+      const photo = state.teamPhotos.find(item => item.id === photoId);
+      if (!confirm(`Delete this ${photo?.mediaType === "video" ? "video" : "photo"} from the team gallery?`)) return;
       if (storagePath) {
         const removal = await removeTeamPhotoObject(storagePath);
         if (!removal.ok) {
@@ -4181,6 +4195,8 @@
     }
 
     function deleteTeamForm(formId) {
+      const form = state.teamForms.find(item => item.id === formId);
+      if (!confirm(`Delete the form "${form?.title || "this form"}" and its responses?`)) return;
       state.teamForms = state.teamForms.filter(f => f.id !== formId);
       persistState();
       renderAdminTeamForms();
@@ -4919,13 +4935,18 @@
     function handleIncomingReaction(row) {
       if (!currentSession || !row || !row.id) return;
       const r = mapReactionRow(row);
-      const dupe = state.chatReactions.find(x =>
-        x.messageId === r.messageId && x.emoji === r.emoji && x.email === r.email);
-      if (dupe) {
-        dupe.id = r.id; // our own optimistic row: just adopt the real id
+      const key = reactionDedupeKey(r);
+      const existing = state.chatReactions.find(x => reactionDedupeKey(x) === key);
+      if (existing) {
+        if (String(existing.id).startsWith("tmp-") || existing.id === r.id) {
+          Object.assign(existing, r);
+        }
+        dedupeChatReactions();
+        if (isChatViewOpen()) renderActiveChatChannel();
         return;
       }
       state.chatReactions.push(r);
+      dedupeChatReactions();
 
       const myEmail = (currentSession.email || "").toLowerCase();
       const msg = state.chatMessages.find(m => String(m.id) === r.messageId);
@@ -4933,6 +4954,26 @@
         raiseChatNotification(msg.channelId, `${r.name} reacted ${r.emoji}`, msg.text);
       }
       if (isChatViewOpen() && msg && msg.channelId === activeChatChannelId) renderActiveChatChannel();
+    }
+
+    function reactionDedupeKey(reaction) {
+      return JSON.stringify([
+        String(reaction.messageId),
+        reaction.emoji,
+        (reaction.email || "").toLowerCase()
+      ]);
+    }
+
+    function dedupeChatReactions() {
+      const unique = new Map();
+      state.chatReactions.forEach(reaction => {
+        const key = reactionDedupeKey(reaction);
+        const current = unique.get(key);
+        if (!current || (String(current.id).startsWith("tmp-") && !String(reaction.id).startsWith("tmp-"))) {
+          unique.set(key, reaction);
+        }
+      });
+      state.chatReactions = [...unique.values()];
     }
 
     function handleRemoteReactionDelete(oldRow) {
@@ -5152,6 +5193,7 @@
       msgId = String(msgId);
       const email = identity.email;
       openReactionPickerId = null;
+      dedupeChatReactions();
 
       const idx = state.chatReactions.findIndex(r => r.messageId === msgId && r.emoji === emoji && r.email === email);
       if (idx >= 0) {
@@ -5169,6 +5211,7 @@
             reactionsTableMissing = true;
           } else {
             state.chatReactions.push(removed);
+            dedupeChatReactions();
             renderActiveChatChannel();
             showToast("Could not remove reaction: " + error.message, "error");
           }
@@ -5177,8 +5220,9 @@
       }
 
       const msg = state.chatMessages.find(m => String(m.id) === msgId);
-      const row = { id: "tmp-" + Date.now(), messageId: msgId, emoji, email, name: currentSession.name };
+      const row = { id: "tmp-" + crypto.randomUUID(), messageId: msgId, emoji, email, name: identity.name };
       state.chatReactions.push(row);
+      dedupeChatReactions();
       renderActiveChatChannel();
       if (reactionsTableMissing) return;
 
@@ -5210,6 +5254,8 @@
       } else {
         row.id = data.id;
       }
+      dedupeChatReactions();
+      if (isChatViewOpen()) renderActiveChatChannel();
     }
 
     function renderActiveChatChannel() {
@@ -6087,6 +6133,8 @@
     }
 
     async function deleteGame(gameId) {
+      const game = state.games.find(item => item.id === gameId);
+      if (!confirm(`Delete the contest against ${game?.opponent || "this opponent"}?`)) return;
       const { error } = await supabaseClient.from("csw_games").delete().eq("id", gameId);
       if (error) {
         showToast("Could not delete contest: " + error.message, "error");
@@ -6179,6 +6227,8 @@
     }
 
     function deletePractice(practiceId) {
+      const practice = state.practices.find(item => item.id === practiceId);
+      if (!confirm(`Delete the practice scheduled for ${practice?.date || "this date"}?`)) return;
       state.practices = state.practices.filter(p => p.id !== practiceId);
       persistState();
       renderAdminPractices();
@@ -6972,6 +7022,8 @@ return `
 } 
     
     function deleteAnnouncement(id) {
+      const announcement = state.announcements.find(item => item.id === id);
+      if (!confirm(`Delete the announcement "${announcement?.title || "this announcement"}"?`)) return;
       state.announcements = state.announcements.filter(a => a.id !== id);
       persistState();
       renderAdminNews();
@@ -7306,13 +7358,13 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       if (!currentSession || currentSession.role !== "AD") return;
       const u = state.staffUsers.find(x => x.id === userId);
       if (!u) return;
-      if (!confirm(`Reset 2-step verification for ${u.name}? They will scan a new QR code at their next sign-in.`)) return;
+      if (!confirm(`Reset Email One-Time Passcode (OTP) verification for ${u.name}? They will need to verify with a new email code at their next sign-in.`)) return;
       const { error } = await supabaseClient.rpc("admin_reset_mfa", { target_id: userId });
       if (error) {
         showToast("Could not reset 2FA (run supabase-setup.sql first): " + error.message, "error");
         return;
       }
-      showToast(`2FA reset for ${u.name}. They'll re-enroll on next sign-in.`, "success");
+      showToast(`Email OTP verification reset for ${u.name}. They'll verify with a new email code at next sign-in.`, "success");
     }
 
     async function sendResetEmailById(userId, accountType) {
