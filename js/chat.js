@@ -1,0 +1,1461 @@
+    function getAccessibleChatChannels() {
+      if (!currentSession) return [];
+      const channels = [];
+      const role = currentSession.role;
+      const myEmail = (currentSession.email || "").toLowerCase();
+
+      let accessibleTeamIds = [];
+      if (role === "AD") {
+        accessibleTeamIds = state.teams.map(t => t.id);
+      } else if (role === "COACH") {
+        accessibleTeamIds = getCoachTeamIds(currentSession);
+      } else if (role === "STUDENT") {
+        accessibleTeamIds = getStudentTeamIds(myEmail);
+      }
+
+      accessibleTeamIds.forEach(tid => {
+        const team = state.teams.find(t => t.id === tid);
+        if (!team) return;
+        const channelId = `team:${team.id}`;
+        const perm = state.teamChatPermissions[channelId] || "ALL";
+        channels.push({
+          id: channelId,
+          type: "TEAM",
+          teamId: team.id,
+          name: `${team.name} (Official Team)`,
+          subtitle: `${team.season} • ${(team.roster || []).length} Athletes`,
+          permission: perm
+        });
+      });
+
+      state.chatGroups.forEach(grp => {
+        if (grp.isDirect) {
+          const isParticipant = (grp.memberEmails || []).some(e => e.toLowerCase() === myEmail);
+          if (role === "AD" || isParticipant) {
+            channels.push({
+              id: grp.id,
+              type: "DM",
+              teamId: null,
+              name: grp.name,
+              subtitle: "Direct Conversation",
+              permission: "ALL",
+              memberEmails: grp.memberEmails || []
+            });
+          }
+          return;
+        }
+
+        const isMember = (grp.memberEmails || []).some(e => e.toLowerCase() === myEmail);
+        const isCreator = (grp.createdByEmail || "").toLowerCase() === myEmail;
+        const coachesTeam = grp.teamId && canStaffManageTeam(currentSession, grp.teamId);
+
+        if (role === "AD" || isMember || isCreator || coachesTeam) {
+          const team = state.teams.find(t => t.id === grp.teamId);
+          channels.push({
+            id: grp.id,
+            type: "GROUP",
+            teamId: grp.teamId,
+            name: grp.name,
+            subtitle: `${team ? team.name : "Custom Group"} • ${(grp.memberEmails || []).length} Members`,
+            permission: grp.permission || "ALL",
+            memberEmails: grp.memberEmails || []
+          });
+        }
+      });
+
+      return channels;
+    }
+
+    function isChatViewOpen() {
+      const el = document.getElementById("team-chat-view");
+      return !!el && !el.classList.contains("hidden");
+    }
+
+    // Read state is tracked per signed-in user (shared devices no longer mix up unread counts)
+    function readMapKey() {
+      const email = ((currentSession && currentSession.email) || "").toLowerCase();
+      return `${CHAT_READ_KEY}:${email}`;
+    }
+
+    function getReadMap() {
+      try {
+        return JSON.parse(localStorage.getItem(readMapKey()) || "{}");
+      } catch {
+        return {};
+      }
+    }
+
+    function markChannelAsRead(channelId) {
+      if (!channelId || !currentSession) return;
+      const map = getReadMap();
+      map[channelId] = Date.now();
+      try {
+        localStorage.setItem(readMapKey(), JSON.stringify(map));
+      } catch {}
+      updateUnreadChatBadges();
+    }
+
+    // First time on this device: don't flag the entire history as "unread"
+    function seedReadMapIfFirstVisit() {
+      if (!currentSession) return;
+      let existing = null;
+      try { existing = localStorage.getItem(readMapKey()); } catch {}
+      if (existing) return;
+      const map = {};
+      getAccessibleChatChannels().forEach(c => { map[c.id] = Date.now(); });
+      try { localStorage.setItem(readMapKey(), JSON.stringify(map)); } catch {}
+    }
+
+    function getUnreadCountForChannel(channelId) {
+      if (!currentSession) return 0;
+      const readMap = getReadMap();
+      const lastRead = readMap[channelId] || 0;
+      const myEmail = (currentSession.email || "").toLowerCase();
+      return state.chatMessages.filter(m =>
+        m.channelId === channelId &&
+        (m.timestamp || 0) > lastRead &&
+        (m.senderEmail || "").toLowerCase() !== myEmail
+      ).length;
+    }
+
+    function updateUnreadChatBadges() {
+      const channels = getAccessibleChatChannels();
+      const viewing = isChatViewOpen() && !document.hidden;
+      let totalUnread = 0;
+      channels.forEach(c => {
+        if (getChatPrefs().muted[c.id]) return;
+        if (viewing && c.id === activeChatChannelId) return;
+        totalUnread += getUnreadCountForChannel(c.id);
+      });
+
+      ["nav-chat-unread-badge", "mobile-chat-unread-badge"].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (totalUnread > 0) {
+          el.textContent = totalUnread > 99 ? "99+" : String(totalUnread);
+          el.classList.remove("hidden");
+        } else {
+          el.classList.add("hidden");
+        }
+      });
+
+      document.title = (currentSession && totalUnread > 0)
+        ? `(${totalUnread > 99 ? "99+" : totalUnread}) ${ORIGINAL_PAGE_TITLE}`
+        : ORIGINAL_PAGE_TITLE;
+    }
+
+    function openTeamChatDirect(teamId) {
+      activeChatChannelId = `team:${teamId}`;
+      switchMainView("chat");
+    }
+
+    function renderTeamChatHub() {
+      if (!currentSession) return;
+      const roleText = currentSession.role === "AD"
+        ? "Athletic Director (Full Department Oversight)"
+        : currentSession.role === "COACH"
+          ? "Head Coach (Group & Permission Controls)"
+          : "Student-Athlete";
+      document.getElementById("chat-role-badge").textContent = `${currentSession.name} • ${roleText}`;
+
+      const createBtn = document.getElementById("btn-create-chat-group");
+      if (currentSession.role === "AD" || currentSession.role === "COACH") {
+        createBtn.classList.remove("hidden");
+        createBtn.classList.add("inline-flex");
+      } else {
+        createBtn.classList.add("hidden");
+        createBtn.classList.remove("inline-flex");
+      }
+
+      const channels = getAccessibleChatChannels();
+      if (!activeChatChannelId || !channels.some(c => c.id === activeChatChannelId)) {
+        activeChatChannelId = channels[0]?.id || null;
+      }
+
+      renderChatSidebar();
+      renderActiveChatChannel();
+    }
+
+    function renderChatSidebar() {
+      const channels = getAccessibleChatChannels();
+      const query = (document.getElementById("chat-channel-search")?.value || "").trim().toLowerCase();
+      const filtered = query
+        ? channels.filter(c => c.name.toLowerCase().includes(query) || c.subtitle.toLowerCase().includes(query))
+        : channels;
+
+      document.getElementById("chat-channel-count").textContent = filtered.length;
+      const listEl = document.getElementById("chat-channels-list");
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="p-4 text-xs text-slate-500 text-center">No team channels or groups available yet.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(c => {
+        const isActive = c.id === activeChatChannelId;
+        const unread = isActive ? 0 : getUnreadCountForChannel(c.id);
+        const typeTag = c.type === "TEAM" ? "TEAM" : c.type === "DM" ? "DM" : "GROUP";
+        return `
+          <button type="button" data-ui-action="selectChatChannel" data-channel-id="${escapeHtml(c.id)}" class="w-full text-left p-3 rounded-xl border transition flex items-start justify-between gap-2 ${
+            isActive
+              ? "bg-forces-blue text-white border-forces-blue shadow-sm"
+              : "bg-white hover:bg-slate-100 text-slate-800 border-slate-200"
+          }">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded ${
+                  isActive ? "bg-white/20 text-sky-200" : "bg-slate-100 text-slate-600"
+                }">${typeTag}</span>
+                <span class="font-bold text-xs truncate">${escapeHtml(c.name)}</span>
+              </div>
+              <div class="text-[11px] truncate mt-1 ${isActive ? "text-sky-200" : "text-slate-500"}">${escapeHtml(c.subtitle)}</div>
+            </div>
+            ${unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold shrink-0">${unread}</span>` : ""}
+          </button>
+        `;
+      }).join("");
+    }
+
+    function selectChatChannel(channelId) {
+      activeChatChannelId = channelId;
+      markChannelAsRead(channelId);
+      renderChatSidebar();
+      renderActiveChatChannel();
+    }
+
+    // ---------------------------------------------------------
+    // CHAT: preferences, notifications, realtime, reactions
+    // ---------------------------------------------------------
+    const REACTION_EMOJIS = ["👍", "❤️", "😂", "🔥", "👏", "😮"];
+    let chatChannelRealtime = null;
+    let reactionChannelRealtime = null;
+    let chatRealtimeConnected = false;
+    let chatPollTimer = null;
+    let reactionsTableMissing = false;
+    let openReactionPickerId = null;
+    let lastRenderedChannelId = null;
+    const chatMediaSignedUrlCache = new Map();
+    let sendingChat = false;
+    let audioCtx = null;
+
+    function getChatPrefs() {
+      try {
+        const p = JSON.parse(localStorage.getItem(CHAT_PREFS_KEY) || "{}");
+        return {
+          desktop: !!p.desktop,
+          sound: p.sound !== false,
+          muted: (p.muted && typeof p.muted === "object") ? p.muted : {}
+        };
+      } catch {
+        return { desktop: false, sound: true, muted: {} };
+      }
+    }
+
+    function saveChatPrefs(p) {
+      try { localStorage.setItem(CHAT_PREFS_KEY, JSON.stringify(p)); } catch {}
+    }
+
+    function updateChatNotifyButtons() {
+      const prefs = getChatPrefs();
+      const n = document.getElementById("chat-notify-btn");
+      const so = document.getElementById("chat-sound-btn");
+      const mu = document.getElementById("chat-mute-btn");
+      const granted = ("Notification" in window) && Notification.permission === "granted";
+      if (n) n.textContent = `🔔 Desktop Alerts: ${prefs.desktop && granted ? "On" : "Off"}`;
+      if (so) so.textContent = `🔊 Sound: ${prefs.sound ? "On" : "Off"}`;
+      if (mu) {
+        const muted = !!(activeChatChannelId && prefs.muted[activeChatChannelId]);
+        mu.textContent = muted ? "🔔 Unmute Channel" : "🔕 Mute Channel";
+        mu.classList.toggle("hidden", !activeChatChannelId);
+      }
+    }
+
+    async function toggleDesktopNotifications() {
+      const prefs = getChatPrefs();
+      if (!("Notification" in window)) {
+        showToast("This browser doesn't support desktop notifications.", "error");
+        return;
+      }
+      if (prefs.desktop) {
+        prefs.desktop = false;
+        saveChatPrefs(prefs);
+        updateChatNotifyButtons();
+        showToast("Desktop alerts turned off.", "info");
+        return;
+      }
+      let perm = Notification.permission;
+      if (perm === "default") {
+        try { perm = await Notification.requestPermission(); } catch {}
+      }
+      if (perm !== "granted") {
+        showToast("Notifications are blocked. Allow them in your browser's site settings, then try again.", "error");
+        updateChatNotifyButtons();
+        return;
+      }
+      prefs.desktop = true;
+      saveChatPrefs(prefs);
+      updateChatNotifyButtons();
+      showToast("Desktop alerts on. You'll be pinged when this tab is in the background.", "success");
+    }
+
+    function toggleChatSound() {
+      const prefs = getChatPrefs();
+      prefs.sound = !prefs.sound;
+      saveChatPrefs(prefs);
+      updateChatNotifyButtons();
+      if (prefs.sound) playChatPing();
+    }
+
+    function toggleMuteActiveChannel() {
+      if (!activeChatChannelId) return;
+      const prefs = getChatPrefs();
+      if (prefs.muted[activeChatChannelId]) {
+        delete prefs.muted[activeChatChannelId];
+        showToast("Notifications unmuted for this conversation.", "info");
+      } else {
+        prefs.muted[activeChatChannelId] = true;
+        showToast("Notifications muted for this conversation.", "info");
+      }
+      saveChatPrefs(prefs);
+      updateChatNotifyButtons();
+      updateUnreadChatBadges();
+      renderChatSidebar();
+    }
+
+    function playChatPing() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = audioCtx || new AC();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, t);
+        osc.frequency.exponentialRampToValueAtTime(660, t + 0.15);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.15, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      } catch {}
+    }
+
+    function openChannelFromNotification(channelId) {
+      activeChatChannelId = channelId;
+      switchMainView("chat");
+    }
+
+    function raiseChatNotification(channelId, title, body) {
+      const prefs = getChatPrefs();
+      if (prefs.muted[channelId]) return;
+      const viewing = isChatViewOpen() && activeChatChannelId === channelId && !document.hidden;
+      if (viewing) return;
+
+      const preview = body.length > 90 ? body.slice(0, 87) + "…" : body;
+      showToast(`💬 ${title}: ${preview}`, "info");
+      if (prefs.sound) playChatPing();
+
+      if (prefs.desktop && document.hidden && ("Notification" in window) && Notification.permission === "granted") {
+        try {
+          const n = new Notification(title, {
+            body: preview,
+            tag: "csw-chat-" + channelId,
+            icon: "./forces-logo.png"
+          });
+          n.onclick = () => {
+            window.focus();
+            openChannelFromNotification(channelId);
+            n.close();
+          };
+        } catch {}
+      }
+    }
+
+    function mapChatRow(m) {
+      const dt = new Date(m.created_at);
+      return {
+        id: m.id,
+        channelId: m.channel_id || `team:${m.team_id}`,
+        senderName: m.sender_name,
+        senderEmail: m.sender_email || "",
+        senderRole: m.sender_role || "STUDENT",
+        text: m.message,
+        timestamp: dt.getTime(),
+        timeLabel: dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      };
+    }
+
+    function mapReactionRow(r) {
+      return {
+        id: r.id,
+        messageId: String(r.message_id),
+        emoji: r.emoji,
+        email: (r.user_email || "").toLowerCase(),
+        name: r.user_name || r.user_email || "Someone"
+      };
+    }
+
+    function isMissingTableError(err) {
+      const txt = `${(err && err.code) || ""} ${(err && err.message) || ""}`;
+      return /42P01|PGRST205|PGRST200|does not exist|schema cache/i.test(txt);
+    }
+
+    let pendingChatMediaFile = null;
+
+    function handleChatAttachmentSelect(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      pendingChatMediaFile = file;
+      const preview = document.getElementById("chat-attachment-preview");
+      const label = document.getElementById("chat-attachment-label");
+      const isVid = (file.type || "").startsWith("video/");
+      if (label) label.textContent = `${isVid ? "🎬 Video" : "🖼️ Photo"} attached: ${file.name}`;
+      if (preview) preview.classList.remove("hidden");
+    }
+
+    function clearChatAttachment() {
+      pendingChatMediaFile = null;
+      const input = document.getElementById("chat-media-input");
+      if (input) input.value = "";
+      const preview = document.getElementById("chat-attachment-preview");
+      if (preview) preview.classList.add("hidden");
+    }
+
+    function formatChatText(text) {
+      const raw = String(text || "");
+      const mediaMatch = raw.match(/\[MEDIA:(image|video):([^\]]+)\]/);
+      let mediaHtml = "";
+      let cleanText = raw;
+      if (mediaMatch) {
+        const mType = mediaMatch[1];
+        cleanText = raw.replace(mediaMatch[0], "").trim();
+        const mediaRef = mediaMatch[2];
+        if (mediaRef.startsWith("chat-media/") &&
+            /^chat-media\/[a-zA-Z0-9._/-]+$/.test(mediaRef) &&
+            !mediaRef.split("/").some(part => part === "." || part === "..")) {
+          if (mType === "video") {
+            mediaHtml = `<div class="mt-1.5 rounded-xl overflow-hidden bg-slate-900"><video data-chat-media-path="${escapeHtml(mediaRef.slice("chat-media/".length))}" controls playsinline preload="metadata" class="max-h-72 w-auto max-w-full"></video></div>`;
+          } else {
+            mediaHtml = `<div data-chat-media-path="${escapeHtml(mediaRef.slice("chat-media/".length))}" data-chat-media-type="image" role="button" tabindex="0" aria-label="View chat attachment" class="mt-1.5 rounded-xl overflow-hidden cursor-zoom-in"><img alt="Chat attachment" class="max-h-72 w-auto max-w-full object-contain rounded-xl" /></div>`;
+          }
+        } else {
+          mediaHtml = `<div class="mt-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">This legacy attachment is unavailable. Please contact staff to share it again.</div>`;
+        }
+      }
+      const linked = cleanText
+        ? escapeHtml(cleanText).replace(/(https?:\/\/[^\s<]+)/g, (u) =>
+            `<a href="${u}" target="_blank" rel="noopener noreferrer" class="underline break-all">${u}</a>`
+          )
+        : "";
+      return `${linked}${mediaHtml}`;
+    }
+
+    async function getSignedChatMediaUrl(path) {
+      if (!/^[a-zA-Z0-9._/-]+$/.test(path) || path.split("/").some(part => part === "." || part === "..")) {
+        throw new Error("Invalid chat media path.");
+      }
+      const cached = chatMediaSignedUrlCache.get(path);
+      if (cached && cached.expiresAt > Date.now() + 30000) return cached.url;
+
+      const { data, error } = await supabaseClient.storage
+        .from("chat-media")
+        .createSignedUrl(path, 300);
+      if (error || !data?.signedUrl) {
+        throw new Error(error?.message || "Could not create a temporary chat media link.");
+      }
+      chatMediaSignedUrlCache.set(path, { url: data.signedUrl, expiresAt: Date.now() + 270000 });
+      return data.signedUrl;
+    }
+
+    async function hydratePrivateChatMedia(root) {
+      const mediaNodes = [...root.querySelectorAll("[data-chat-media-path]")];
+      await Promise.all(mediaNodes.map(async node => {
+        if (node.dataset.chatMediaHydrated === "true") return;
+        node.dataset.chatMediaHydrated = "true";
+        try {
+          const signedUrl = await getSignedChatMediaUrl(node.dataset.chatMediaPath);
+          if (node instanceof HTMLVideoElement) node.src = signedUrl;
+          else if (node instanceof HTMLImageElement) node.src = signedUrl;
+          else {
+            const media = node.querySelector("img, video");
+            if (media) media.src = signedUrl;
+          }
+        } catch (error) {
+          node.dataset.chatMediaHydrated = "error";
+          console.error("Could not load private chat media:", error);
+          node.setAttribute("aria-label", "Chat attachment could not be loaded.");
+        }
+      }));
+    }
+
+    async function openPrivateChatMedia(path, type, caption) {
+      try {
+        const signedUrl = await getSignedChatMediaUrl(path);
+        const modal = document.getElementById("media-lightbox-modal");
+        const capEl = document.getElementById("media-lightbox-caption");
+        const bodyEl = document.getElementById("media-lightbox-body");
+        if (!modal || !bodyEl) return;
+        if (capEl) capEl.textContent = caption || "Chat Attachment";
+        bodyEl.replaceChildren();
+        const media = document.createElement(type === "video" ? "video" : "img");
+        media.src = signedUrl;
+        if (type === "video") {
+          media.controls = true;
+          media.autoplay = true;
+          media.playsInline = true;
+          media.className = "max-h-[78vh] w-auto max-w-full rounded-lg";
+        } else {
+          media.alt = caption || "Chat attachment";
+          media.className = "max-h-[78vh] w-auto max-w-full object-contain rounded-lg";
+        }
+        bodyEl.append(media);
+        modal.classList.remove("hidden");
+      } catch (error) {
+        showToast("Could not open chat attachment: " + error.message, "error");
+      }
+    }
+
+    function handleIncomingChatMessage(row) {
+      if (!currentSession || !row || !row.id) return;
+      if (state.chatMessages.some(m => m.id === row.id)) return;
+      const msg = mapChatRow(row);
+      state.chatMessages.push(msg);
+      state.chatMessages.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+      state.chatMessages = state.chatMessages.slice(-500);
+      saveLocalCache();
+
+      const channel = getAccessibleChatChannels().find(c => c.id === msg.channelId);
+      if (channel) {
+        const mine = (msg.senderEmail || "").toLowerCase() === (currentSession.email || "").toLowerCase();
+        if (!mine) {
+          raiseChatNotification(channel.id, `${msg.senderName} · ${channel.name}`, msg.text);
+        }
+      }
+
+      if (isChatViewOpen()) {
+        renderChatSidebar();
+        if (msg.channelId === activeChatChannelId) renderActiveChatChannel();
+      }
+      updateUnreadChatBadges();
+    }
+
+    function handleRemoteMessageDelete(oldRow) {
+      if (!oldRow || !oldRow.id) return;
+      const before = state.chatMessages.length;
+      state.chatMessages = state.chatMessages.filter(m => m.id !== oldRow.id);
+      state.chatReactions = state.chatReactions.filter(r => r.messageId !== String(oldRow.id));
+      if (state.chatMessages.length === before) return;
+      saveLocalCache();
+      if (isChatViewOpen()) {
+        renderChatSidebar();
+        renderActiveChatChannel();
+      }
+      updateUnreadChatBadges();
+    }
+
+    function handleIncomingReaction(row) {
+      if (!currentSession || !row || !row.id) return;
+      const r = mapReactionRow(row);
+      const key = reactionDedupeKey(r);
+      const existing = state.chatReactions.find(x => reactionDedupeKey(x) === key);
+      if (existing) {
+        if (String(existing.id).startsWith("tmp-") || existing.id === r.id) {
+          Object.assign(existing, r);
+        }
+        dedupeChatReactions();
+        if (isChatViewOpen()) renderActiveChatChannel();
+        return;
+      }
+      state.chatReactions.push(r);
+      dedupeChatReactions();
+
+      const myEmail = (currentSession.email || "").toLowerCase();
+      const msg = state.chatMessages.find(m => String(m.id) === r.messageId);
+      if (msg && (msg.senderEmail || "").toLowerCase() === myEmail && r.email !== myEmail) {
+        raiseChatNotification(msg.channelId, `${r.name} reacted ${r.emoji}`, msg.text);
+      }
+      if (isChatViewOpen() && msg && msg.channelId === activeChatChannelId) renderActiveChatChannel();
+    }
+
+    function reactionDedupeKey(reaction) {
+      return JSON.stringify([
+        String(reaction.messageId),
+        reaction.emoji,
+        (reaction.email || "").toLowerCase()
+      ]);
+    }
+
+    function dedupeChatReactions() {
+      const unique = new Map();
+      state.chatReactions.forEach(reaction => {
+        const key = reactionDedupeKey(reaction);
+        const current = unique.get(key);
+        if (!current || (String(current.id).startsWith("tmp-") && !String(reaction.id).startsWith("tmp-"))) {
+          unique.set(key, reaction);
+        }
+      });
+      state.chatReactions = [...unique.values()];
+    }
+
+    function handleRemoteReactionDelete(oldRow) {
+      if (!oldRow || !oldRow.id) return;
+      const before = state.chatReactions.length;
+      state.chatReactions = state.chatReactions.filter(r => r.id !== oldRow.id);
+      if (before !== state.chatReactions.length && isChatViewOpen()) renderActiveChatChannel();
+    }
+
+    async function fetchChatReactions() {
+      if (!supabaseClient || !currentSession || reactionsTableMissing) return;
+      const { data, error } = await supabaseClient
+        .from("csw_chat_reactions")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(3000);
+      if (error) {
+        if (isMissingTableError(error)) reactionsTableMissing = true;
+        return;
+      }
+      state.chatReactions = (data || []).map(mapReactionRow);
+    }
+
+    async function fetchChatData() {
+      if (!supabaseClient || !currentSession) return;
+      const { data, error } = await supabaseClient
+        .from("csw_chat_messages")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (!error && data) {
+        state.chatMessages = data.slice().reverse().map(mapChatRow);
+        saveLocalCache();
+      }
+      await fetchChatReactions();
+      seedReadMapIfFirstVisit();
+      updateUnreadChatBadges();
+      if (isChatViewOpen()) renderTeamChatHub();
+    }
+
+    async function pollChat() {
+      if (!supabaseClient || !currentSession) return;
+      const latest = state.chatMessages.reduce((mx, m) => Math.max(mx, m.timestamp || 0), 0);
+      const { data } = await supabaseClient
+        .from("csw_chat_messages")
+        .select("*")
+        .gt("created_at", new Date(latest).toISOString())
+        .order("created_at", { ascending: true })
+        .limit(200);
+      (data || []).forEach(handleIncomingChatMessage);
+      if (!reactionsTableMissing) {
+        await fetchChatReactions();
+        if (isChatViewOpen()) renderActiveChatChannel();
+      }
+    }
+
+    function startChatRealtime() {
+      if (!supabaseClient || !currentSession) return;
+      if (!chatChannelRealtime) {
+        try {
+          chatChannelRealtime = supabaseClient
+            .channel("csw-forces-chat-messages")
+            .on("postgres_changes", { event: "INSERT", schema: "public", table: "csw_chat_messages" },
+              (p) => handleIncomingChatMessage(p.new))
+            .on("postgres_changes", { event: "DELETE", schema: "public", table: "csw_chat_messages" },
+              (p) => handleRemoteMessageDelete(p.old))
+            .subscribe((status) => { chatRealtimeConnected = status === "SUBSCRIBED"; });
+        } catch (err) {
+          chatRealtimeConnected = false;
+        }
+      }
+      if (!reactionChannelRealtime && !reactionsTableMissing) {
+        try {
+          reactionChannelRealtime = supabaseClient
+            .channel("csw-forces-chat-reactions")
+            .on("postgres_changes", { event: "INSERT", schema: "public", table: "csw_chat_reactions" },
+              (p) => handleIncomingReaction(p.new))
+            .on("postgres_changes", { event: "DELETE", schema: "public", table: "csw_chat_reactions" },
+              (p) => handleRemoteReactionDelete(p.old))
+            .subscribe();
+        } catch (err) {}
+      }
+      // Safety net: if realtime can't connect (blocked network, sandbox), poll instead
+      if (!chatPollTimer) {
+        chatPollTimer = setInterval(() => {
+          if (!chatRealtimeConnected && !document.hidden) pollChat();
+        }, 20000);
+      }
+    }
+
+    function stopChatRealtime() {
+      try {
+        if (chatChannelRealtime && supabaseClient) supabaseClient.removeChannel(chatChannelRealtime);
+        if (reactionChannelRealtime && supabaseClient) supabaseClient.removeChannel(reactionChannelRealtime);
+      } catch {}
+      chatChannelRealtime = null;
+      reactionChannelRealtime = null;
+      chatRealtimeConnected = false;
+      if (chatPollTimer) clearInterval(chatPollTimer);
+      chatPollTimer = null;
+    }
+
+    // Call after any successful sign-in (RLS hides chat from anonymous visitors, so load it now)
+    async function initChatSession() {
+      if (!currentSession || !supabaseClient) return;
+      try {
+        const [staffDirectory, channelRows, excusalRows] = await Promise.all([
+          supabaseClient.rpc("get_csw_staff_directory"),
+          supabaseClient.from("csw_chat_channels").select("*"),
+          supabaseClient.from("csw_excusals").select("*").order("date", { ascending: true })
+        ]);
+        if (staffDirectory.error) throw new Error("Could not load the staff directory: " + staffDirectory.error.message);
+        if (channelRows.error) throw new Error("Could not load chat channels: " + channelRows.error.message);
+        if (excusalRows.error) throw new Error("Could not load class excusals: " + excusalRows.error.message);
+
+        state.staffUsers = (staffDirectory.data || []).map(profile => ({
+          id: profile.id,
+          role: profile.role,
+          name: profile.full_name,
+          email: profile.email,
+          phone: profile.phone || "",
+          assignedTeamIds: profile.assigned_team_ids || (profile.team_id ? [profile.team_id] : [])
+        }));
+        state.chatGroups = (channelRows.data || []).map(mapChatChannelRow);
+        state.excusals = (excusalRows.data || []).map(mapExcusalRow);
+
+        if (currentSession.role !== "STUDENT") {
+          const { data: students, error } = await supabaseClient.rpc("get_csw_student_directory");
+          if (error) throw new Error("Could not load the student directory: " + error.message);
+          state.studentDirectory = (students || []).map(profile => ({
+            id: profile.id,
+            name: profile.full_name,
+            email: profile.email,
+            grade: profile.grade || "9"
+          }));
+        } else {
+          state.studentDirectory = [];
+        }
+
+        await fetchChatData();
+        startChatRealtime();
+        saveLocalCache();
+        renderStaffDirectory();
+        if (currentSession.role === "AD") renderStudentDirectoryTable();
+        renderAdminExcusals();
+      } catch (error) {
+        console.error("Could not initialize private user data:", error);
+        showToast(error.message || "Could not load private user data.", "error");
+      }
+    }
+
+    function mapChatChannelRow(row) {
+      return {
+        id: row.id,
+        name: row.name,
+        teamId: row.team_id,
+        isDirect: row.is_direct,
+        permission: row.permission || "ALL",
+        memberEmails: row.member_emails || [],
+        createdByEmail: row.created_by_email || ""
+      };
+    }
+
+    function mapExcusalRow(row) {
+      return {
+        id: row.id,
+        teamId: row.team_id,
+        teamName: row.team_name,
+        date: row.date,
+        time: row.time,
+        reason: row.reason,
+        students: Array.isArray(row.students) ? row.students : [],
+        issuedBy: row.issued_by
+      };
+    }
+
+    function toggleReactionPicker(msgId) {
+      openReactionPickerId = openReactionPickerId === String(msgId) ? null : String(msgId);
+      renderActiveChatChannel();
+    }
+
+    async function getAuthenticatedChatIdentity() {
+      if (!supabaseClient || !currentSession) throw new Error("Sign in to use chat reactions.");
+      const { data: authData, error: authError } = await supabaseClient.auth.getUser();
+      const user = authData?.user;
+      if (authError || !user?.id || user.id !== currentSession.id || !user.email) {
+        throw new Error(authError?.message || "Your sign-in has expired. Sign in again.");
+      }
+
+      const { data: profile, error: profileError } = await supabaseClient
+        .from("csw_profiles")
+        .select("full_name")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (profileError) throw new Error("Could not verify your chat profile: " + profileError.message);
+      if (typeof profile?.full_name !== "string" || !profile.full_name.trim()) {
+        throw new Error("Your chat profile is missing a display name.");
+      }
+
+      return { email: user.email.toLowerCase(), name: profile.full_name };
+    }
+
+    async function toggleReaction(msgId, emoji) {
+      if (!currentSession) return;
+      if (!REACTION_EMOJIS.includes(emoji)) {
+        showToast("That reaction is not supported.", "error");
+        return;
+      }
+      let identity;
+      try {
+        identity = await getAuthenticatedChatIdentity();
+      } catch (error) {
+        showToast(error.message || "Could not verify your chat identity.", "error");
+        return;
+      }
+
+      msgId = String(msgId);
+      const email = identity.email;
+      openReactionPickerId = null;
+      dedupeChatReactions();
+
+      const idx = state.chatReactions.findIndex(r => r.messageId === msgId && r.emoji === emoji && r.email === email);
+      if (idx >= 0) {
+        const [removed] = state.chatReactions.splice(idx, 1);
+        renderActiveChatChannel();
+        if (reactionsTableMissing) return;
+        const { error } = await supabaseClient
+          .from("csw_chat_reactions")
+          .delete()
+          .eq("message_id", msgId)
+          .eq("user_email", email)
+          .eq("emoji", emoji);
+        if (error) {
+          if (isMissingTableError(error)) {
+            reactionsTableMissing = true;
+          } else {
+            state.chatReactions.push(removed);
+            dedupeChatReactions();
+            renderActiveChatChannel();
+            showToast("Could not remove reaction: " + error.message, "error");
+          }
+        }
+        return;
+      }
+
+      const msg = state.chatMessages.find(m => String(m.id) === msgId);
+      const row = { id: "tmp-" + crypto.randomUUID(), messageId: msgId, emoji, email, name: identity.name };
+      state.chatReactions.push(row);
+      dedupeChatReactions();
+      renderActiveChatChannel();
+      if (reactionsTableMissing) return;
+
+      const { data, error } = await supabaseClient
+        .from("csw_chat_reactions")
+        .insert({
+          message_id: msgId,
+          channel_id: msg ? msg.channelId : null,
+          user_email: email,
+          user_name: identity.name,
+          emoji
+        })
+        .select()
+        .single();
+
+      if (error) {
+        if (isMissingTableError(error)) {
+          reactionsTableMissing = true;
+          showToast("Reactions are only saved on this device until the reactions table is added (see supabase-setup.sql).", "info");
+        } else {
+          state.chatReactions = state.chatReactions.filter(r => r !== row);
+          renderActiveChatChannel();
+          showToast("Could not add reaction: " + error.message, "error");
+        }
+        return;
+      }
+      if (state.chatReactions.some(r => r.id === data.id)) {
+        state.chatReactions = state.chatReactions.filter(r => r !== row);
+      } else {
+        row.id = data.id;
+      }
+      dedupeChatReactions();
+      if (isChatViewOpen()) renderActiveChatChannel();
+    }
+
+    function renderActiveChatChannel() {
+      const channels = getAccessibleChatChannels();
+      const active = channels.find(c => c.id === activeChatChannelId);
+
+      const titleEl = document.getElementById("chat-active-title");
+      const subEl = document.getElementById("chat-active-subtitle");
+      const modeBadge = document.getElementById("chat-active-mode-badge");
+      const manageBtn = document.getElementById("btn-manage-active-group");
+      const streamEl = document.getElementById("chat-messages-stream");
+      const composerForm = document.getElementById("chat-composer-form");
+      const readonlyNotice = document.getElementById("chat-readonly-notice");
+
+      if (!active) {
+        titleEl.textContent = "No Channel Selected";
+        subEl.textContent = "You are not assigned to any team chats yet.";
+        modeBadge.classList.add("hidden");
+        manageBtn.classList.add("hidden");
+        streamEl.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400">No messages to display.</div>`;
+        composerForm.classList.add("hidden");
+        readonlyNotice.classList.add("hidden");
+        lastRenderedChannelId = null;
+        updateChatNotifyButtons();
+        return;
+      }
+
+      if (!document.hidden) markChannelAsRead(active.id);
+      titleEl.textContent = active.name;
+      subEl.textContent = active.subtitle;
+      updateChatNotifyButtons();
+
+      modeBadge.classList.remove("hidden");
+      if (active.permission === "STAFF_ONLY") {
+        modeBadge.textContent = "Coaches & ADs Only";
+        modeBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800";
+      } else {
+        modeBadge.textContent = "Two-Way Group Chat";
+        modeBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800";
+      }
+
+      const canManage = currentSession.role === "AD" ||
+        (currentSession.role === "COACH" && (active.type === "GROUP" || (active.teamId && canStaffManageTeam(currentSession, active.teamId))));
+      if (canManage && active.type !== "DM") {
+        manageBtn.classList.remove("hidden");
+        manageBtn.classList.add("inline-flex");
+      } else {
+        manageBtn.classList.add("hidden");
+        manageBtn.classList.remove("inline-flex");
+      }
+
+      const isStaff = currentSession.role === "AD" || currentSession.role === "COACH";
+      const canSend = isStaff || active.permission === "ALL";
+      if (canSend) {
+        composerForm.classList.remove("hidden");
+        readonlyNotice.classList.add("hidden");
+      } else {
+        composerForm.classList.add("hidden");
+        readonlyNotice.classList.remove("hidden");
+      }
+
+      // Keep the reader's place when a reaction/new message re-renders the list
+      const wasNearBottom = streamEl.scrollHeight - streamEl.scrollTop - streamEl.clientHeight < 80;
+      const prevScrollTop = streamEl.scrollTop;
+      const sameChannel = lastRenderedChannelId === active.id;
+      lastRenderedChannelId = active.id;
+
+      const msgs = state.chatMessages.filter(m => m.channelId === active.id);
+      if (msgs.length === 0) {
+        streamEl.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400 py-12">No messages yet. Start the conversation below!</div>`;
+        return;
+      }
+
+      const myEmail = (currentSession.email || "").toLowerCase();
+      const reactionGroups = new Map();
+      streamEl.innerHTML = msgs.map(m => {
+        const mid = escapeHtml(String(m.id));
+        const isMine = (m.senderEmail || "").toLowerCase() === myEmail;
+        const canDelete = currentSession.role === "AD" || isMine;
+        const roleChip = m.senderRole === "AD"
+          ? `<span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">AD</span>`
+          : m.senderRole === "COACH"
+            ? `<span class="px-1.5 py-0.2 rounded bg-sky-100 text-forces-blue text-[10px] font-extrabold">COACH</span>`
+            : "";
+
+        const grouped = new Map();
+        state.chatReactions.forEach(r => {
+          if (r.messageId !== String(m.id) || !REACTION_EMOJIS.includes(r.emoji)) return;
+          if (!grouped.has(r.emoji)) grouped.set(r.emoji, []);
+          grouped.get(r.emoji).push(r);
+        });
+        reactionGroups.set(String(m.id), grouped);
+
+        return `
+          <div class="flex flex-col ${isMine ? "items-end" : "items-start"}">
+            <div class="flex items-center gap-1.5 mb-1 px-1">
+              <span class="text-[11px] font-bold text-slate-700">${escapeHtml(m.senderName)}</span>
+              ${roleChip}
+              <span class="text-[10px] text-slate-400">${escapeHtml(m.timeLabel || "")}</span>
+              ${canDelete ? `<button type="button" data-chat-delete-id="${escapeHtml(mid)}" class="text-[10px] text-rose-500 hover:underline ml-1" title="Delete message">Delete</button>` : ""}
+            </div>
+            <div class="max-w-[82%] sm:max-w-[70%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm break-words ${
+              isMine
+                ? "bg-forces-blue text-white rounded-br-sm"
+                : "bg-white border border-slate-200 text-slate-800 rounded-bl-sm"
+            }">
+              ${formatChatText(m.text)}
+            </div>
+            <div class="flex flex-wrap items-center gap-1 mt-1 px-1 ${isMine ? "justify-end" : "justify-start"}">
+              <div data-chat-reaction-list="${escapeHtml(mid)}" class="flex flex-wrap items-center gap-1"></div>
+              <button type="button" data-chat-reaction-action="picker" data-chat-message-id="${escapeHtml(mid)}" aria-label="Add reaction" title="Add reaction" class="px-2 py-0.5 rounded-full border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-500 transition">☺ +</button>
+            </div>
+            <div data-chat-reaction-picker="${escapeHtml(mid)}"></div>
+          </div>
+        `;
+      }).join("");
+
+      if (streamEl.dataset.chatActionsBound !== "true") {
+        streamEl.addEventListener("click", event => {
+          const target = event.target instanceof Element ? event.target : null;
+          if (!target) return;
+
+          const deleteButton = target.closest("button[data-chat-delete-id]");
+          if (deleteButton && streamEl.contains(deleteButton)) {
+            void deleteChatMessage(deleteButton.dataset.chatDeleteId);
+            return;
+          }
+
+          const reactionButton = target.closest("button[data-chat-reaction-action]");
+          if (reactionButton && streamEl.contains(reactionButton)) {
+            const messageId = reactionButton.dataset.chatMessageId;
+            if (reactionButton.dataset.chatReactionAction === "picker") {
+              toggleReactionPicker(messageId);
+            } else if (reactionButton.dataset.chatReactionAction === "react" &&
+                       REACTION_EMOJIS.includes(reactionButton.dataset.chatEmoji)) {
+              void toggleReaction(messageId, reactionButton.dataset.chatEmoji);
+            }
+            return;
+          }
+
+          const privateMedia = target.closest("[data-chat-media-path]");
+          if (privateMedia && streamEl.contains(privateMedia)) {
+            if (!(privateMedia instanceof HTMLVideoElement)) {
+              void openPrivateChatMedia(privateMedia.dataset.chatMediaPath, "image", "Chat Photo");
+            }
+          }
+        });
+        streamEl.addEventListener("keydown", event => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          const target = event.target instanceof Element ? event.target : null;
+          const media = target?.closest("[data-chat-media-path]");
+          if (!media || !streamEl.contains(media) || ["BUTTON", "A", "VIDEO"].includes(media.tagName)) return;
+          event.preventDefault();
+          void openPrivateChatMedia(media.dataset.chatMediaPath, "image", "Chat Photo");
+        });
+        streamEl.dataset.chatActionsBound = "true";
+      }
+
+      streamEl.querySelectorAll("[data-chat-reaction-list]").forEach(container => {
+        const messageId = container.dataset.chatReactionList;
+        const grouped = reactionGroups.get(messageId);
+        if (!grouped) return;
+        grouped.forEach((list, emoji) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.chatReactionAction = "react";
+          button.dataset.chatMessageId = messageId;
+          button.dataset.chatEmoji = emoji;
+          button.title = list.map(reaction => reaction.name || "").join(", ");
+          button.setAttribute("aria-label", `${emoji}, ${list.length} reactions`);
+          button.className = "px-2 py-0.5 rounded-full border text-[11px] font-semibold transition " +
+            (list.some(reaction => reaction.email === myEmail)
+              ? "bg-sky-100 border-sky-300 text-forces-blue"
+              : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100");
+          button.textContent = `${emoji} ${list.length}`;
+          container.append(button);
+        });
+      });
+
+      streamEl.querySelectorAll("[data-chat-reaction-picker]").forEach(container => {
+        const messageId = container.dataset.chatReactionPicker;
+        if (openReactionPickerId !== messageId) return;
+        const picker = document.createElement("div");
+        picker.className = "flex items-center gap-0.5 mt-1 px-1.5 py-1 rounded-xl bg-white border border-slate-200 shadow-sm";
+        REACTION_EMOJIS.forEach(emoji => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.chatReactionAction = "react";
+          button.dataset.chatMessageId = messageId;
+          button.dataset.chatEmoji = emoji;
+          button.setAttribute("aria-label", `React with ${emoji}`);
+          button.className = "px-1.5 py-0.5 rounded-lg hover:bg-slate-100 text-base leading-none";
+          button.textContent = emoji;
+          picker.append(button);
+        });
+        container.append(picker);
+      });
+
+      void hydratePrivateChatMedia(streamEl);
+      streamEl.scrollTop = (!sameChannel || wasNearBottom) ? streamEl.scrollHeight : prevScrollTop;
+    }
+
+    async function sendChatMessage(e) {
+      e.preventDefault();
+      if (sendingChat || !currentSession || !activeChatChannelId) return;
+      const input = document.getElementById("chat-message-input");
+      const text = input.value.trim();
+      const file = pendingChatMediaFile;
+      if (!text && !file) return;
+      if (text.length > 1000) {
+        showToast("Messages are limited to 1,000 characters.", "error");
+        return;
+      }
+
+      sendingChat = true;
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+
+      let uploadedMediaPath = null;
+      try {
+        let finalPayload = text;
+        const { data: authData, error: authError } = await supabaseClient.auth.getUser();
+        const sender = authData?.user;
+        if (authError || !sender?.id || sender.id !== currentSession.id || !sender.email) {
+          showToast(authError?.message || "Your sign-in has expired. Sign in again.", "error");
+          return;
+        }
+
+        if (file) {
+          const isVideo = (file.type || "").startsWith("video/");
+          const safeChannel = getChatMediaChannelKey(activeChatChannelId);
+          const path = `${safeChannel}/${sender.id}/${crypto.randomUUID()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
+          showToast(isVideo ? "Uploading video to chat..." : "Uploading photo to chat...", "info");
+          const upload = await uploadChatMediaObject(path, file);
+          if (!upload.ok) {
+            showToast("Media upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
+            return;
+          }
+          uploadedMediaPath = path;
+          const tag = `[MEDIA:${isVideo ? "video" : "image"}:chat-media/${path}]`;
+          finalPayload = text ? `${text}\n${tag}` : tag;
+        }
+
+        const teamId = activeChatChannelId.startsWith("team:")
+          ? activeChatChannelId.replace("team:", "")
+          : activeChatChannelId;
+
+        const { data, error } = await supabaseClient
+          .from("csw_chat_messages")
+          .insert({
+            team_id: teamId,
+            channel_id: activeChatChannelId,
+            sender_id: sender.id,
+            sender_name: currentSession.name,
+            sender_email: sender.email,
+            sender_role: currentSession.role,
+            message: finalPayload
+          })
+          .select()
+          .single();
+
+        if (error) {
+          const cleanup = uploadedMediaPath ? await removeChatMediaObject(uploadedMediaPath) : { ok: true };
+          uploadedMediaPath = null;
+          showToast(
+            "Message blocked or failed: " + error.message +
+              (!cleanup.ok ? " Uploaded media cleanup failed: " + cleanup.error : ""),
+            "error"
+          );
+          return;
+        }
+        if (!data?.id) throw new Error("Supabase did not return the saved chat message.");
+        uploadedMediaPath = null;
+
+        // Realtime may already have delivered our own message; don't duplicate it
+        if (!state.chatMessages.some(m => m.id === data.id)) {
+          state.chatMessages.push(mapChatRow({ ...data, channel_id: activeChatChannelId }));
+        }
+
+        input.value = "";
+        clearChatAttachment();
+        markChannelAsRead(activeChatChannelId);
+        saveLocalCache();
+        renderActiveChatChannel();
+        renderChatSidebar();
+        input.focus();
+      } catch (error) {
+        let cleanupError = "";
+        if (uploadedMediaPath) {
+          const cleanup = await removeChatMediaObject(uploadedMediaPath);
+          if (!cleanup.ok) cleanupError = cleanup.error;
+        }
+        showToast(
+          "Message could not be sent: " + (error?.message || "Unexpected error.") +
+            (cleanupError ? " Uploaded media cleanup failed: " + cleanupError : ""),
+          "error"
+        );
+      } finally {
+        sendingChat = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    }
+
+    async function deleteChatMessage(msgId) {
+      if (!confirm("Delete this message?")) return;
+      const message = state.chatMessages.find(item => String(item.id) === String(msgId));
+      const { error } = await supabaseClient.from("csw_chat_messages").delete().eq("id", msgId);
+      if (error) {
+        showToast("Could not delete message: " + error.message, "error");
+        return;
+      }
+      const mediaPaths = [...(message?.text || "").matchAll(/\[MEDIA:(?:image|video):chat-media\/([a-zA-Z0-9._/-]+)\]/g)]
+        .map(match => match[1])
+        .filter(path => !path.split("/").some(part => part === "." || part === ".."));
+      const mediaCleanupErrors = [];
+      for (const path of mediaPaths) {
+        const cleanup = await removeChatMediaObject(path);
+        if (!cleanup.ok) mediaCleanupErrors.push(cleanup.error);
+      }
+      let reactionCleanupError = "";
+      if (!reactionsTableMissing) {
+        const { error: cleanupError } = await supabaseClient
+          .from("csw_chat_reactions")
+          .delete()
+          .eq("message_id", String(msgId));
+        if (cleanupError && !isMissingTableError(cleanupError)) {
+          reactionCleanupError = cleanupError.message;
+        }
+      }
+      state.chatMessages = state.chatMessages.filter(m => String(m.id) !== String(msgId));
+      state.chatReactions = state.chatReactions.filter(r => r.messageId !== String(msgId));
+      saveLocalCache();
+      renderActiveChatChannel();
+      renderChatSidebar();
+      const cleanupMessages = [
+        reactionCleanupError ? "Some reactions could not be cleaned up: " + reactionCleanupError : "",
+        mediaCleanupErrors.length ? "Some attachments could not be removed: " + mediaCleanupErrors.join("; ") : ""
+      ].filter(Boolean);
+      showToast(
+        cleanupMessages.length ? "Message removed. " + cleanupMessages.join(" ") : "Message removed.",
+        cleanupMessages.length ? "error" : "info"
+      );
+    }
+
+    function openCreateGroupModal() {
+      if (!currentSession || currentSession.role === "STUDENT") return;
+      const allowedTeams = currentSession.role === "AD"
+        ? state.teams
+        : state.teams.filter(t => canStaffManageTeam(currentSession, t.id));
+
+      const teamSel = document.getElementById("new-group-team");
+      teamSel.innerHTML = allowedTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(t.season)})</option>`).join("");
+      populateGroupMemberCheckboxes();
+      document.getElementById("create-group-modal").classList.remove("hidden");
+    }
+
+    function populateGroupMemberCheckboxes() {
+      const teamId = document.getElementById("new-group-team").value;
+      const team = state.teams.find(t => t.id === teamId);
+      const container = document.getElementById("new-group-members-list");
+      const roster = team?.roster || [];
+
+      if (roster.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500">No students rostered on this team yet. You can still create the group and add members later.</p>`;
+        return;
+      }
+
+      container.innerHTML = roster.map(r => `
+        <label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
+          <input type="checkbox" name="new-group-member" value="${escapeHtml(r.email)}" checked class="w-4 h-4 rounded text-forces-blue" />
+          <span>#${escapeHtml(r.number)} ${escapeHtml(r.name)} (${escapeHtml(r.email)})</span>
+        </label>
+      `).join("");
+    }
+
+    function toggleAllGroupMembers() {
+      const boxes = document.querySelectorAll('input[name="new-group-member"]');
+      const anyUnchecked = [...boxes].some(b => !b.checked);
+      boxes.forEach(b => { b.checked = anyUnchecked; });
+    }
+
+    async function createCustomChatGroup(e) {
+      e.preventDefault();
+      const name = document.getElementById("new-group-name").value.trim();
+      const teamId = document.getElementById("new-group-team").value;
+      const permission = document.getElementById("new-group-permission").value;
+      const memberEmails = [...document.querySelectorAll('input[name="new-group-member"]:checked')].map(b => b.value);
+      if (!name || !teamId || !["ALL", "STAFF_ONLY"].includes(permission)) {
+        showToast("Enter a group name, team, and valid permission.", "error");
+        return;
+      }
+
+      if (!memberEmails.includes(currentSession.email)) {
+        memberEmails.push(currentSession.email);
+      }
+
+      const { data: row, error } = await supabaseClient.from("csw_chat_channels").insert({
+        id: `grp-${crypto.randomUUID()}`,
+        name,
+        team_id: teamId,
+        permission,
+        member_emails: memberEmails,
+        created_by: currentSession.id,
+        created_by_email: currentSession.email,
+        is_direct: false
+      }).select("*").single();
+      if (error) {
+        showToast("Could not create chat group: " + error.message, "error");
+        return;
+      }
+
+      const newGroup = mapChatChannelRow(row);
+      state.chatGroups.push(newGroup);
+      activeChatChannelId = newGroup.id;
+      closeModal("create-group-modal");
+      document.getElementById("new-group-name").value = "";
+      renderTeamChatHub();
+      showToast(`Created group "${name}"!`, "success");
+    }
+
+    function openManageGroupModal() {
+      const channels = getAccessibleChatChannels();
+      const active = channels.find(c => c.id === activeChatChannelId);
+      if (!active) return;
+
+      document.getElementById("manage-group-title").textContent = active.name;
+      document.getElementById("manage-group-permission").value = active.permission || "ALL";
+
+      const membersWrap = document.getElementById("manage-custom-members-wrapper");
+      const deleteBtn = document.getElementById("btn-delete-custom-group");
+
+      if (active.type === "GROUP") {
+        membersWrap.classList.remove("hidden");
+        deleteBtn.classList.remove("hidden");
+        const team = state.teams.find(t => t.id === active.teamId);
+        const roster = team?.roster || [];
+        const currentMembers = (active.memberEmails || []).map(e => e.toLowerCase());
+
+        document.getElementById("manage-group-members-list").innerHTML = roster.length === 0
+          ? `<p class="text-xs text-slate-500">No rostered athletes available.</p>`
+          : roster.map(r => {
+              const checked = currentMembers.includes((r.email || "").toLowerCase());
+              return `
+                <label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
+                  <input type="checkbox" name="manage-group-member" value="${escapeHtml(r.email)}" ${checked ? "checked" : ""} class="w-4 h-4 rounded text-forces-blue" />
+                  <span>#${escapeHtml(r.number)} ${escapeHtml(r.name)}</span>
+                </label>
+              `;
+            }).join("");
+      } else {
+        membersWrap.classList.add("hidden");
+        deleteBtn.classList.add("hidden");
+      }
+
+      document.getElementById("manage-group-modal").classList.remove("hidden");
+    }
+
+    async function saveGroupSettings(e) {
+      e.preventDefault();
+      const perm = document.getElementById("manage-group-permission").value;
+      if (!["ALL", "STAFF_ONLY"].includes(perm)) {
+        showToast("Choose a valid chat permission.", "error");
+        return;
+      }
+      if (activeChatChannelId.startsWith("team:")) {
+        state.teamChatPermissions[activeChatChannelId] = perm;
+        persistState();
+      } else {
+        const grp = state.chatGroups.find(g => g.id === activeChatChannelId);
+        if (grp) {
+          const checkedMembers = [...document.querySelectorAll('input[name="manage-group-member"]:checked')].map(b => b.value);
+          if (!checkedMembers.includes(currentSession.email)) checkedMembers.push(currentSession.email);
+          const { data: row, error } = await supabaseClient.from("csw_chat_channels")
+            .update({ permission: perm, member_emails: checkedMembers })
+            .eq("id", grp.id)
+            .select("*")
+            .single();
+          if (error) {
+            showToast("Could not update chat group: " + error.message, "error");
+            return;
+          }
+          Object.assign(grp, mapChatChannelRow(row));
+        }
+      }
+      closeModal("manage-group-modal");
+      renderTeamChatHub();
+      showToast("Group permissions updated.", "success");
+    }
+
+    async function deleteActiveCustomGroup() {
+      const { error } = await supabaseClient.from("csw_chat_channels").delete().eq("id", activeChatChannelId);
+      if (error) {
+        showToast("Could not delete chat group: " + error.message, "error");
+        return;
+      }
+      state.chatGroups = state.chatGroups.filter(g => g.id !== activeChatChannelId);
+      state.chatMessages = state.chatMessages.filter(m => m.channelId !== activeChatChannelId);
+      activeChatChannelId = null;
+      closeModal("manage-group-modal");
+      renderTeamChatHub();
+      showToast("Custom group deleted.", "info");
+    }
+
+    function openDirectMessageModal() {
+      if (!currentSession) return;
+      const recipients = [];
+      const myEmail = (currentSession.email || "").toLowerCase();
+
+      state.staffUsers.forEach(s => {
+        if (s.email.toLowerCase() !== myEmail) {
+          recipients.push({ name: `${s.name} (${s.role === "AD" ? "Athletic Director" : "Coach"})`, email: s.email });
+        }
+      });
+
+      if (currentSession.role === "AD") {
+        state.studentDirectory.forEach(st => {
+          if (st.email.toLowerCase() !== myEmail) {
+            recipients.push({ name: `${st.name} (Grade ${st.grade})`, email: st.email });
+          }
+        });
+      } else {
+        const teamIds = currentSession.role === "COACH" ? getCoachTeamIds(currentSession) : getStudentTeamIds(myEmail);
+        const seen = new Set(recipients.map(r => r.email.toLowerCase()));
+        teamIds.forEach(tid => {
+          const team = state.teams.find(t => t.id === tid);
+          (team?.roster || []).forEach(r => {
+            const em = (r.email || "").toLowerCase();
+            if (em && em !== myEmail && !seen.has(em)) {
+              seen.add(em);
+              recipients.push({ name: `${r.name} (${team.name})`, email: r.email });
+            }
+          });
+        });
+      }
+
+      const sel = document.getElementById("dm-recipient-select");
+      sel.innerHTML = recipients.length === 0
+        ? `<option value="">No recipients available yet</option>`
+        : recipients.map(r => `<option value="${escapeHtml(r.email)}" data-name="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`).join("");
+
+      document.getElementById("direct-message-modal").classList.remove("hidden");
+    }
+
+    async function startDirectMessage(e) {
+      e.preventDefault();
+      const sel = document.getElementById("dm-recipient-select");
+      const targetEmail = sel.value;
+      if (!targetEmail) return;
+      const targetName = sel.options[sel.selectedIndex]?.dataset?.name || targetEmail;
+      const pairKey = [currentSession.email.toLowerCase(), targetEmail.toLowerCase()].sort().join("__");
+      const dmId = `dm-${pairKey}`;
+
+      let existing = state.chatGroups.find(g => g.id === dmId);
+      if (!existing) {
+        const { data: row, error } = await supabaseClient.from("csw_chat_channels").insert({
+          id: dmId,
+          is_direct: true,
+          name: `${currentSession.name} ↔ ${targetName.split(" (")[0]}`,
+          member_emails: [currentSession.email, targetEmail],
+          created_by: currentSession.id,
+          created_by_email: currentSession.email
+        }).select("*").single();
+        if (error) {
+          showToast("Could not start direct message: " + error.message, "error");
+          return;
+        }
+        existing = mapChatChannelRow(row);
+        state.chatGroups.push(existing);
+      }
+
+      activeChatChannelId = dmId;
+      closeModal("direct-message-modal");
+      renderTeamChatHub();
+    }
+
+    // ---------------------------------------------------------
+    // STAFF ADMIN PORTAL (AD & MULTI-SPORT COACHES)
+    // ---------------------------------------------------------

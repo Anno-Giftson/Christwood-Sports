@@ -1,0 +1,1337 @@
+    function renderStudentPortal() {
+      if (!currentSession || currentSession.role !== "STUDENT") return;
+
+      document.getElementById("student-portal-heading").textContent = `${currentSession.name}'s Forces Portal`;
+      document.getElementById("student-portal-email").textContent = `${currentSession.email} • Grade ${currentSession.grade || ""}`;
+
+
+      const myTeamIds = getStudentTeamIds(currentSession.email);
+      const myTeams = state.teams.filter(t => myTeamIds.includes(t.id));
+
+      const emptyBox = document.getElementById("student-no-teams-box");
+      const contentBox = document.getElementById("student-dashboard-content");
+
+      if (myTeams.length === 0) {
+        emptyBox.classList.remove("hidden");
+        contentBox.classList.add("hidden");
+        return;
+      }
+      emptyBox.classList.add("hidden");
+      contentBox.classList.remove("hidden");
+
+      document.getElementById("student-my-teams-grid").innerHTML = myTeams.map(t => {
+        const me = (t.roster || []).find(r => (r.email || "").toLowerCase() === currentSession.email.toLowerCase());
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="px-2.5 py-0.5 rounded-md bg-sky-50 text-forces-blue text-xs font-bold uppercase">${escapeHtml(t.season)}</span>
+              <span class="text-xs font-bold text-slate-500">Record: ${escapeHtml(t.record)}</span>
+            </div>
+            <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
+            <p class="text-xs text-slate-600 mt-1">Head Coach: ${escapeHtml(t.coach)}</p>
+            <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span class="font-bold text-slate-700">#${escapeHtml(me?.number || "-")} • ${escapeHtml(me?.position || "Athlete")}</span>
+              <button type="button" data-ui-action="openTeamChatDirect" data-team-id="${escapeHtml(t.id)}" class="font-bold text-forces-royal hover:underline">Team Chat →</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const currentData = getCurrentSeasonData();
+      const myPractices = currentData.practices.filter(p => myTeamIds.includes(p.teamId));
+      document.getElementById("student-practices-list").innerHTML = myPractices.length === 0
+        ? `<p class="text-xs text-slate-500">No upcoming practices posted yet.</p>`
+        : myPractices.map(p => {
+            const team = state.teams.find(t => t.id === p.teamId);
+            return `
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-xs font-bold text-forces-royal uppercase">${escapeHtml(team?.name || "")}</div>
+                  <div class="font-bold text-sm text-slate-900">${escapeHtml(p.date)} • ${escapeHtml(p.time)}</div>
+                  <div class="text-xs text-slate-500">${escapeHtml(p.location)}</div>
+                </div>
+              </div>
+            `;
+          }).join("");
+
+      const myGames = currentData.games.filter(g => myTeamIds.includes(g.teamId));
+      document.getElementById("student-games-list").innerHTML = myGames.length === 0
+        ? `<p class="text-xs text-slate-500">No games scheduled yet.</p>`
+        : myGames.map(g => {
+            const team = state.teams.find(t => t.id === g.teamId);
+            return `
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-xs font-bold text-forces-royal uppercase">${escapeHtml(team?.name || "")}</div>
+                  <div class="font-bold text-sm text-slate-900">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
+                  <div class="text-xs text-slate-500">${escapeHtml(g.date)} • ${escapeHtml(g.time)} • ${escapeHtml(g.location)}</div>
+                  ${g.busTime ? `<div class="text-[11px] font-semibold text-amber-700 mt-0.5">Bus Departure: ${escapeHtml(g.busTime)} (${escapeHtml(g.busNum || "TBD")})</div>` : ""}
+                </div>
+                <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${g.status === "Final" ? "bg-slate-200 text-slate-800" : "bg-sky-100 text-forces-blue"}">
+                  ${g.status === "Final" ? `${g.cswScore}-${g.oppScore}` : escapeHtml(g.status)}
+                </span>
+              </div>
+            `;
+          }).join("");
+    }
+
+    function currentAcademicYear() {
+      const now = new Date();
+      const year = now.getFullYear();
+      return now.getMonth() >= 6 ? `${year}-${year + 1}` : `${year - 1}-${year}`;
+    }
+
+    function academicYearForDate(dateValue) {
+      const date = new Date(`${dateValue}T12:00:00`);
+      if (Number.isNaN(date.getTime())) return currentAcademicYear();
+      const year = date.getFullYear();
+      return date.getMonth() >= 6 ? `${year}-${year + 1}` : `${year - 1}-${year}`;
+    }
+
+    function getCurrentSeasonData() {
+      const archivedIds = key => new Set((state.archivedSports || []).flatMap(archive => archive[key] || []).map(item => item.id));
+      const archivedGameIds = archivedIds("games");
+      const archivedPracticeIds = archivedIds("practices");
+      const archivedPhotoIds = archivedIds("teamPhotos");
+      const archivedFormIds = archivedIds("teamForms");
+      const archivedAnnouncementIds = archivedIds("announcements");
+      return {
+        teams: state.teams,
+        games: state.games.filter(game => !archivedGameIds.has(game.id)),
+        practices: state.practices.filter(practice => !archivedPracticeIds.has(practice.id)),
+        teamPhotos: (state.teamPhotos || []).filter(photo => !archivedPhotoIds.has(photo.id)),
+        teamForms: (state.teamForms || []).filter(form => !archivedFormIds.has(form.id)),
+        announcements: state.announcements.filter(item => !archivedAnnouncementIds.has(item.id))
+      };
+    }
+
+    function getPublicSeasonData() {
+      if (selectedAcademicYear === "CURRENT") return getCurrentSeasonData();
+      const archives = (state.archivedSports || []).filter(archive => archive.academicYear === selectedAcademicYear);
+      return {
+        teams: archives.flatMap(archive => archive.teams || []),
+        games: archives.flatMap(archive => archive.games || []),
+        practices: archives.flatMap(archive => archive.practices || []),
+        teamPhotos: archives.flatMap(archive => archive.teamPhotos || []),
+        teamForms: archives.flatMap(archive => archive.teamForms || []),
+        announcements: archives.flatMap(archive => archive.announcements || [])
+      };
+    }
+
+    function renderAcademicYearFilter() {
+      const select = document.getElementById("filter-academic-year");
+      if (!select) return;
+      const previous = selectedAcademicYear;
+      const years = [...new Set((state.archivedSports || []).map(archive => archive.academicYear).filter(Boolean))]
+        .sort((a, b) => b.localeCompare(a));
+      select.innerHTML = `<option value="CURRENT">Current Academic Year (${escapeHtml(currentAcademicYear())})</option>` +
+        years.map(year => `<option value="${escapeHtml(year)}">${escapeHtml(year)}</option>`).join("");
+      selectedAcademicYear = years.includes(previous) || previous === "CURRENT" ? previous : "CURRENT";
+      select.value = selectedAcademicYear;
+    }
+
+    function handleAcademicYearChange() {
+      selectedAcademicYear = document.getElementById("filter-academic-year").value;
+      const teamSelect = document.getElementById("filter-team");
+      const previousTeam = teamSelect.value;
+      const { teams } = getPublicSeasonData();
+      teamSelect.innerHTML = `<option value="ALL">All Forces Teams</option>` +
+        teams.map(team => `<option value="${escapeHtml(team.id)}">${escapeHtml(team.name)} (${escapeHtml(team.season)})</option>`).join("");
+      teamSelect.value = [...teamSelect.options].some(option => option.value === previousTeam) ? previousTeam : "ALL";
+      renderPublicSchedule();
+      renderTeamsGrid();
+      renderAnnouncementsGrid();
+    }
+
+    function renderPublicPortal() {
+      const banner = document.getElementById("urgent-weather-banner");
+      if (state.urgentAlert && state.urgentAlert.active && state.urgentAlert.message) {
+        banner.classList.remove("hidden");
+        document.getElementById("urgent-weather-text").textContent = state.urgentAlert.message;
+        document.getElementById("urgent-weather-time").textContent = state.urgentAlert.updatedAt || "";
+      } else {
+        banner.classList.add("hidden");
+      }
+
+      const activeData = getPublicSeasonData();
+      document.getElementById("stat-total-games").textContent = activeData.games.length;
+      const wins = activeData.games.filter(g => g.status === "Final" && Number(g.cswScore) > Number(g.oppScore)).length;
+      document.getElementById("stat-total-wins").textContent = wins;
+
+      const heroList = document.getElementById("hero-scoreboard-list");
+      const featured = activeData.games.slice(0, 4);
+      heroList.innerHTML = featured.length === 0
+        ? (gamesDataLoaded ? `<p class="py-2 text-sm text-slate-300">No recent or upcoming contests.</p>` : "")
+        : featured.map(g => {
+        const team = activeData.teams.find(t => t.id === g.teamId);
+        const isFinal = g.status === "Final";
+        return `
+          <div class="p-3 rounded-xl bg-white/10 border border-white/10 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-300">${escapeHtml(team?.name || "Forces")}</div>
+              <div class="text-sm font-bold text-white">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
+              <div class="text-[11px] text-slate-300">${escapeHtml(g.date)} • ${escapeHtml(g.time)}</div>
+            </div>
+            <div class="text-right">
+              ${isFinal
+                ? `<div class="font-display text-lg font-bold text-white">${g.cswScore} - ${g.oppScore}</div>
+                   <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Final</span>`
+                : `<span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-400/20 text-sky-200">${escapeHtml(g.status)}</span>`
+              }
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      renderAcademicYearFilter();
+      const { teams: visibleTeams } = getPublicSeasonData();
+      const teamFilter = document.getElementById("filter-team");
+      const prevTeamVal = teamFilter.value;
+      teamFilter.innerHTML = `<option value="ALL">All Forces Teams</option>` +
+        visibleTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(t.season)})</option>`).join("");
+      if ([...teamFilter.options].some(o => o.value === prevTeamVal)) teamFilter.value = prevTeamVal;
+
+    renderPublicSchedule();
+      renderTeamsGrid();
+      renderAnnouncementsGrid();
+      checkUrgentAnnouncementPopup();
+    }
+
+    let activeUrgentAnnId = null;
+
+    function checkUrgentAnnouncementPopup() {
+      const urgentAnn = (state.announcements || []).find(a => a.urgent === true);
+      if (!urgentAnn) return;
+
+      const annId = String(urgentAnn.id);
+      if (sessionStorage.getItem("dismissed_urgent_ann_id") === annId) return;
+
+      activeUrgentAnnId = annId;
+      document.getElementById("urgent-ann-modal-tag").textContent = urgentAnn.tag || "Urgent";
+      document.getElementById("urgent-ann-modal-date").textContent = urgentAnn.date || "";
+      document.getElementById("urgent-ann-modal-title").textContent = urgentAnn.title || "";
+      document.getElementById("urgent-ann-modal-body").textContent = urgentAnn.body || "";
+      document.getElementById("urgent-announcement-modal").classList.remove("hidden");
+    }
+
+    function dismissUrgentAnnouncementModal() {
+      if (activeUrgentAnnId) {
+        sessionStorage.setItem("dismissed_urgent_ann_id", activeUrgentAnnId);
+      }
+      document.getElementById("urgent-announcement-modal").classList.add("hidden");
+    }
+
+    function renderPublicSchedule() {
+      const { teams, games } = getPublicSeasonData();
+      const seasonVal = document.getElementById("filter-season").value;
+      const teamVal = document.getElementById("filter-team").value;
+      const statusVal = document.getElementById("filter-status").value;
+
+      const filtered = games.filter(g => {
+        const team = teams.find(t => t.id === g.teamId);
+        if (seasonVal !== "ALL" && team?.season !== seasonVal) return false;
+        if (teamVal !== "ALL" && g.teamId !== teamVal) return false;
+        if (statusVal !== "ALL" && g.status !== statusVal) return false;
+        return true;
+      });
+
+      const tbody = document.getElementById("public-schedule-tbody");
+      const emptyMsg = document.getElementById("empty-schedule-msg");
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = "";
+        emptyMsg.classList.remove("hidden");
+        return;
+      }
+      emptyMsg.classList.add("hidden");
+
+      tbody.innerHTML = filtered.map(g => {
+        const team = teams.find(t => t.id === g.teamId);
+        const isFinal = g.status === "Final";
+        const cswWon = isFinal && Number(g.cswScore) > Number(g.oppScore);
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3.5 px-4 sm:px-6 whitespace-nowrap">
+              <div class="font-bold text-slate-900">${escapeHtml(g.date)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(g.time)}</div>
+            </td>
+            <td class="py-3.5 px-4">
+              <span class="inline-block px-2 py-0.5 rounded bg-sky-50 text-forces-blue text-xs font-bold">${escapeHtml(team?.name || "Forces")}</span>
+            </td>
+            <td class="py-3.5 px-4 font-semibold text-slate-800">
+              ${g.homeAway === "Away" ? "@ " : "vs "}${escapeHtml(g.opponent)}
+            </td>
+            <td class="py-3.5 px-4 text-xs text-slate-600">
+              <div>${escapeHtml(g.location)} (${escapeHtml(g.homeAway)})</div>
+              ${g.busTime ? `<div class="text-amber-700 font-semibold mt-0.5">Bus: ${escapeHtml(g.busTime)} ${g.busNum ? `• ${escapeHtml(g.busNum)}` : ""}</div>` : ""}
+            </td>
+            <td class="py-3.5 px-4 sm:px-6 text-right whitespace-nowrap">
+              ${isFinal
+                ? `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${cswWon ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-800"}">
+                    ${cswWon ? "W" : "Final"} ${g.cswScore} - ${g.oppScore}
+                   </span>`
+                : `<span class="inline-block px-2.5 py-1 rounded-full text-xs font-bold ${g.status === "Postponed" || g.status === "Cancelled" ? "bg-rose-100 text-rose-700" : "bg-sky-100 text-forces-blue"}">${escapeHtml(g.status)}</span>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function setTeamSeasonTab(season) {
+      currentTeamSeasonTab = season;
+      ["Fall", "Winter", "Spring"].forEach(s => {
+        const btn = document.getElementById(`tab-team-${s}`);
+        if (s === season) {
+          btn.className = "px-4 py-2 rounded-lg text-sm font-bold bg-forces-blue text-white transition";
+        } else {
+          btn.className = "px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-forces-blue transition";
+        }
+      });
+      renderTeamsGrid();
+    }
+
+    function renderTeamsGrid() {
+      const { teams: availableTeams, games, practices, teamPhotos, teamForms } = getPublicSeasonData();
+      const teams = availableTeams.filter(t => t.season === currentTeamSeasonTab);
+      document.getElementById("teams-grid").innerHTML = teams.map(t => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold uppercase">${escapeHtml(t.season)}</span>
+              <span class="text-xs font-bold text-forces-royal">Record: ${escapeHtml(t.record)}</span>
+            </div>
+            <h3 class="font-display text-2xl font-bold text-forces-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
+            <p class="text-xs text-slate-600 mt-1">Head Coach: <span class="font-semibold text-slate-800">${escapeHtml(t.coach)}</span></p>
+            <p class="text-xs text-slate-500 mt-0.5">Rostered Athletes: ${(t.roster || []).length}</p>
+          </div>
+          <div class="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
+            <a href="mailto:${escapeHtml(t.email)}" class="text-xs font-semibold text-slate-500 hover:text-forces-blue">Contact Coach</a>
+            ${selectedAcademicYear === "CURRENT" ? `<button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">Open Team Page →</button>` : ""}
+            ${selectedAcademicYear === "CURRENT" && currentSession?.role === "AD" ? `<button type="button" data-ui-action="archiveSingleSport" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-violet-100 hover:bg-violet-200 text-violet-900 text-xs font-bold transition">Archive This Sport</button>` : ""}
+          </div>
+          ${selectedAcademicYear !== "CURRENT" ? `<details class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600">
+            <summary class="cursor-pointer font-bold text-forces-royal">View archived season details</summary>
+            <p class="mt-2 font-bold">Roster</p>
+            <p>${(t.roster || []).map(student => `${escapeHtml(student.name)}${student.grade ? ` (Grade ${escapeHtml(student.grade)})` : ""}${student.number ? ` #${escapeHtml(student.number)}` : ""}${student.position ? ` - ${escapeHtml(student.position)}` : ""}`).join(", ") || "No roster recorded."}</p>
+            <p class="mt-2 font-bold">Games</p>
+            <ul>${games.filter(game => game.teamId === t.id).map(game => `<li>${escapeHtml(game.date)} - ${escapeHtml(game.opponent)}: ${escapeHtml(game.status)}${game.status === "Final" ? ` (${escapeHtml(game.cswScore)}-${escapeHtml(game.oppScore)})` : ""}</li>`).join("") || "<li>No games recorded.</li>"}</ul>
+            <p class="mt-2 font-bold">Practices</p>
+            <ul>${practices.filter(practice => practice.teamId === t.id).map(practice => `<li>${escapeHtml(practice.date)} - ${escapeHtml(practice.time)} at ${escapeHtml(practice.location)}</li>`).join("") || "<li>No practices recorded.</li>"}</ul>
+            <p class="mt-2 font-bold">Photos and videos</p>
+            <ul>${teamPhotos.filter(photo => photo.teamId === t.id && safePublicMediaUrl(photo.url)).map(photo => `<li><a href="${escapeHtml(safePublicMediaUrl(photo.url))}" target="_blank" rel="noopener noreferrer" class="text-forces-royal underline">${escapeHtml(photo.caption || (photo.mediaType === "video" ? "Video" : "Photo"))}</a></li>`).join("") || "<li>No media recorded.</li>"}</ul>
+            <p class="mt-2 font-bold">Forms</p>
+            <ul>${teamForms.filter(form => form.teamId === t.id).map(form => `<li>${escapeHtml(form.title || "Team form")}${form.description ? ` - ${escapeHtml(form.description)}` : ""}${form.questions?.length ? `<ul class="list-disc ml-5">${form.questions.map(question => `<li>${escapeHtml(typeof question === "string" ? question : question.label || "")}</li>`).join("")}</ul>` : ""}</li>`).join("") || "<li>No public forms recorded.</li>"}</ul>
+          </details>` : ""}
+        </div>
+      `).join("");
+    }
+
+    let activeSportPageId = null;
+
+    function getSportPageRouteTeamId() {
+      const match = window.location.hash.match(/^#team\/([^/]+)$/);
+      if (!match) return null;
+      try {
+        return decodeURIComponent(match[1]);
+      } catch {
+        return null;
+      }
+    }
+
+    function syncSportPageWithLocation() {
+      const teamId = getSportPageRouteTeamId();
+      if (teamId) {
+        if (!state.teams.some(team => team.id === teamId)) {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+          if (activeSportPageId) {
+            activeSportPageId = null;
+            switchMainView("public", true);
+          }
+          return;
+        }
+        if (activeSportPageId !== teamId || document.getElementById("sport-detail-view").classList.contains("hidden")) {
+          openSportPage(teamId, "overview", true);
+        }
+      } else if (activeSportPageId) {
+        activeSportPageId = null;
+        switchMainView("public", true);
+      }
+    }
+
+    function returnToTeamsCatalog() {
+      if (history.state?.forcesTeamPage && getSportPageRouteTeamId() === activeSportPageId) {
+        history.back();
+        return;
+      }
+      if (getSportPageRouteTeamId()) {
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+      activeSportPageId = null;
+      switchMainView("public", true);
+      scrollToSection("teams-section");
+    }
+
+    function openSportPage(teamId, initialTab = "overview", fromHistory = false) {
+      const team = state.teams.find(t => t.id === teamId);
+      if (!team) return;
+      if (!fromHistory && getSportPageRouteTeamId() !== teamId) {
+        history.pushState({ ...(history.state || {}), forcesTeamPage: true, teamId }, "",
+          `${window.location.pathname}${window.location.search}#team/${encodeURIComponent(teamId)}`);
+      }
+      activeSportPageId = teamId;
+
+      ["public-view", "team-chat-view", "student-portal-view", "admin-view"].forEach(id => {
+        document.getElementById(id).classList.add("hidden");
+      });
+      document.getElementById("sport-detail-view").classList.remove("hidden");
+
+      document.getElementById("sport-page-season").textContent = `${team.season} Varsity Program`;
+      document.getElementById("sport-page-record").textContent = `Record: ${team.record}`;
+      document.getElementById("sport-page-title").textContent = team.name;
+      document.getElementById("sport-page-coach").textContent = `Head Coach: ${team.coach} • ${team.email}`;
+      document.getElementById("sport-page-email-btn").href = `mailto:${team.email}`;
+
+      const canManage = currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, team.id));
+      document.getElementById("sport-page-manage-btn").classList.toggle("hidden", !canManage);
+      document.getElementById("sport-photo-upload-card").classList.toggle("hidden", !canManage);
+      document.getElementById("btn-sport-create-form").classList.toggle("hidden", !canManage);
+
+      renderSportPageContent(team);
+      switchSportSubTab(initialTab);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function jumpToManageCurrentSport() {
+      if (!activeSportPageId) return;
+      switchMainView("admin");
+      switchAdminTab("teams");
+      const sel = document.getElementById("admin-team-selector");
+      if (sel) {
+        sel.value = activeSportPageId;
+        loadAdminTeamEditor();
+      }
+    }
+
+    function switchSportSubTab(tab) {
+      ["overview", "schedule", "roster", "photos", "forms"].forEach(t => {
+        const btn = document.getElementById(`sport-subtab-${t}`);
+        const panel = document.getElementById(`sport-panel-${t}`);
+        if (!btn || !panel) return;
+        if (t === tab) {
+          btn.className = "px-4 py-3.5 text-sm whitespace-nowrap tab-active transition";
+          panel.classList.remove("hidden");
+        } else {
+          btn.className = "px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-forces-blue whitespace-nowrap transition";
+          panel.classList.add("hidden");
+        }
+      });
+    }
+
+    function renderSportPageContent(team) {
+      const currentData = getCurrentSeasonData();
+      const teamGames = currentData.games.filter(g => g.teamId === team.id);
+      const roster = team.roster || [];
+      const photos = currentData.teamPhotos.filter(p => p.teamId === team.id && safePublicMediaUrl(p.url));
+      const forms = currentData.teamForms.filter(f => f.teamId === team.id);
+      const canManage = currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, team.id));
+
+      // Overview Bio & Quick Facts
+      document.getElementById("sport-overview-bio").textContent =
+        team.bio || `Welcome to the official Charter School of Wilmington ${team.name} page. Check here for updated game schedules, official rosters, team photos, and program forms.`;
+      document.getElementById("sport-fact-season").textContent = team.season;
+      document.getElementById("sport-fact-roster").textContent = `${roster.length} Student-Athletes`;
+      document.getElementById("sport-fact-forms").textContent = `${forms.length} Available`;
+      const formsTabBtn = document.getElementById("sport-subtab-forms");
+      if (formsTabBtn) {
+        formsTabBtn.textContent = forms.length > 0 ? `Team Forms (${forms.length})` : "Team Forms";
+      }
+
+  const coaches = getProgramCoachesList(team);
+    document.getElementById("sport-coaches-list").innerHTML = coaches.length === 0
+      ? `<p class="text-xs text-slate-500">Coaching staff to be announced.</p>`
+      : coaches.map(c => `
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="font-bold text-sm text-slate-900">${escapeHtml(c.name)}</div>
+            <div class="text-xs font-semibold text-forces-royal mt-0.5">${escapeHtml(c.title)}</div>
+            <a href="mailto:${escapeHtml(c.email)}" class="inline-block text-xs text-slate-600 hover:text-forces-blue underline mt-1">${escapeHtml(c.email)}</a>
+          </div>
+        `).join("");
+
+      document.getElementById("sport-overview-games").innerHTML = teamGames.length === 0
+        ? `<p class="text-xs text-slate-500">No contests scheduled yet.</p>`
+        : teamGames.slice(0, 4).map(g => `
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+              <div>
+                <div class="font-bold text-slate-900">${escapeHtml(g.date)} • ${escapeHtml(g.time)}</div>
+                <div class="text-slate-600">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)} (${escapeHtml(g.location)})</div>
+              </div>
+              <span class="font-bold px-2.5 py-1 rounded-lg bg-sky-100 text-forces-blue">
+                ${g.status === "Final" ? `${g.cswScore}-${g.oppScore}` : escapeHtml(g.status)}
+              </span>
+            </div>
+          `).join("");
+
+      const photoOnlyItems = photos.filter(p => !isVideoMediaItem(p) && safePublicMediaUrl(p.url));
+      document.getElementById("sport-overview-photos").innerHTML = photoOnlyItems.length === 0
+        ? `<p class="text-xs text-slate-500 col-span-2">No team photos uploaded yet.</p>`
+        : photoOnlyItems.slice(0, 4).map(p => `
+            <button type="button" data-ui-action="openMediaLightbox" data-media-url="${escapeHtml(safePublicMediaUrl(p.url))}" data-media-type="image" data-media-caption="${escapeHtml(p.caption || "")}" class="block w-full bg-slate-100 rounded-xl border border-slate-200 overflow-hidden p-1 hover:border-forces-royal transition">
+              <img src="${escapeHtml(safePublicMediaUrl(p.url))}" alt="${escapeHtml(p.caption)}" class="w-full h-auto max-h-36 object-contain mx-auto rounded-lg" />
+            </button>
+          `).join("");
+
+      // Schedule Tab
+      document.getElementById("sport-schedule-tbody").innerHTML = teamGames.length === 0
+        ? `<tr><td colspan="4" class="py-6 px-6 text-xs text-slate-500 text-center">No games scheduled yet.</td></tr>`
+        : teamGames.map(g => `
+            <tr>
+              <td class="py-3.5 px-6 font-bold text-slate-900">${escapeHtml(g.date)} <span class="text-xs font-normal text-slate-500 block">${escapeHtml(g.time)}</span></td>
+              <td class="py-3.5 px-4 font-semibold">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</td>
+              <td class="py-3.5 px-4 text-xs text-slate-600">${escapeHtml(g.location)}</td>
+              <td class="py-3.5 px-6 text-right font-bold text-forces-blue">${g.status === "Final" ? `${g.cswScore} - ${g.oppScore}` : escapeHtml(g.status)}</td>
+            </tr>
+          `).join("");
+
+      // Roster Tab
+      document.getElementById("sport-roster-grid").innerHTML = roster.length === 0
+        ? `<p class="text-xs text-slate-500 col-span-3">Official roster will be posted following tryouts.</p>`
+        : roster.map(r => `
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+              <div>
+                <div class="font-bold text-sm text-slate-900">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</div>
+                <div class="text-xs text-slate-500">Grade ${escapeHtml(r.grade)} • ${escapeHtml(r.position)}</div>
+              </div>
+            </div>
+          `).join("");
+
+      // Photos & Videos Sub-Tabs (Uncropped Full Image + Staff Custom Size)
+      const photoItems = photos.filter(p => !isVideoMediaItem(p));
+      const videoItems = photos.filter(p => isVideoMediaItem(p));
+      const pCountEl = document.getElementById("gallery-photos-count");
+      const vCountEl = document.getElementById("gallery-videos-count");
+      if (pCountEl) pCountEl.textContent = String(photoItems.length);
+      if (vCountEl) vCountEl.textContent = String(videoItems.length);
+
+      document.getElementById("sport-photos-grid").innerHTML = photoItems.length === 0
+        ? `<p class="text-xs text-slate-500 col-span-full">No photos have been added to this program yet.</p>`
+        : photoItems.map(p => {
+            const sizeKey = p.displaySize || "standard";
+            const spanClass = getPhotoSizeSpanClass(sizeKey);
+            return `
+            <div class="${spanClass} rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 flex flex-col justify-between shadow-sm">
+              <div data-ui-action="openMediaLightbox" data-media-url="${escapeHtml(safePublicMediaUrl(p.url))}" data-media-type="image" data-media-caption="${escapeHtml(p.caption || "")}" role="button" tabindex="0" class="w-full bg-slate-100/80 flex items-center justify-center p-2 cursor-zoom-in">
+                <img src="${escapeHtml(safePublicMediaUrl(p.url))}" alt="${escapeHtml(p.caption)}" class="w-full h-auto object-contain rounded-xl" />
+              </div>
+              <div class="p-3 flex flex-wrap items-center justify-between gap-2 text-xs bg-white border-t border-slate-100">
+                <span class="font-semibold text-slate-800">${escapeHtml(p.caption)}</span>
+                ${canManage ? `
+                  <div class="flex items-center gap-2 shrink-0">
+                    <select data-ui-event="change" data-ui-action="updateTeamPhotoSize" data-photo-id="${escapeHtml(p.id)}" title="Customize Photo Size" class="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 text-[11px] font-semibold text-slate-700">
+                      <option value="compact" ${sizeKey === "compact" ? "selected" : ""}>Compact</option>
+                      <option value="standard" ${sizeKey === "standard" ? "selected" : ""}>Standard</option>
+                      <option value="large" ${sizeKey === "large" ? "selected" : ""}>Large / Wide</option>
+                      <option value="full" ${sizeKey === "full" ? "selected" : ""}>Full Width</option>
+                    </select>
+                    <button type="button" data-ui-action="deleteTeamPhoto" data-photo-id="${escapeHtml(p.id)}" data-storage-path="${escapeHtml(p.storagePath || "")}" class="text-rose-600 font-bold hover:underline">Delete</button>
+                  </div>
+                ` : ""}
+              </div>
+            </div>
+          `;
+          }).join("");
+
+      const videosGrid = document.getElementById("sport-videos-grid");
+      if (videosGrid) {
+        videosGrid.innerHTML = videoItems.length === 0
+          ? `<p class="text-xs text-slate-500 col-span-full">No videos have been added to this program yet.</p>`
+          : videoItems.map(v => `
+              <div class="rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 flex flex-col justify-between shadow-sm">
+                <div class="w-full bg-slate-900 flex items-center justify-center">
+                  <video src="${escapeHtml(safePublicMediaUrl(v.url))}" controls playsinline preload="metadata" class="w-full max-h-96 object-contain"></video>
+                </div>
+                <div class="p-3 flex items-center justify-between gap-2 text-xs bg-white border-t border-slate-100">
+                  <span class="font-semibold text-slate-800">${escapeHtml(v.caption)}</span>
+                  ${canManage ? `<button type="button" data-ui-action="deleteTeamPhoto" data-photo-id="${escapeHtml(v.id)}" data-storage-path="${escapeHtml(v.storagePath || "")}" class="text-rose-600 font-bold hover:underline shrink-0">Delete</button>` : ""}
+                </div>
+              </div>
+            `).join("");
+      }
+
+      // Forms Tab
+      const formsContainer = document.getElementById("sport-forms-list");
+      if (forms.length === 0) {
+        formsContainer.innerHTML = `<p class="text-xs text-slate-500">No forms have been posted for this team yet.</p>`;
+      } else {
+        formsContainer.innerHTML = forms.map(f => {
+          const lockedOut = f.audience === "SIGNED_IN" && !currentSession;
+          return `
+            <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded bg-sky-100 text-forces-blue text-[11px] font-bold uppercase">${f.audience === "SIGNED_IN" ? "CSW Login Required" : "Open Form"}</span>
+                  <span class="text-xs text-slate-400">Posted ${escapeHtml(f.createdAt || "")}</span>
+                </div>
+                <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-1">${escapeHtml(f.title)}</h3>
+                ${f.description ? `<p class="text-xs text-slate-600 mt-1">${escapeHtml(f.description)}</p>` : ""}
+              </div>
+
+              ${lockedOut
+                ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">Please sign in with your Student or Staff account at the top of the page to submit this form.</div>`
+                : `<form data-ui-submit="submitTeamFormResponse" data-form-id="${escapeHtml(f.id)}" class="space-y-3">
+                    ${(f.questions || []).map((q, qIdx) => {
+                      const label = typeof q === "string" ? q : q.label;
+                      const type = typeof q === "string" ? "short_text" : q.type;
+                      const req = typeof q === "string" ? true : q.required;
+                      const opts = q.options || [];
+
+                      if (type === "dropdown") {
+                        return `
+                          <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">${escapeHtml(label)} ${req ? '<span class="text-rose-500">*</span>' : ""}</label>
+                            <select name="q_${qIdx}" ${req ? "required" : ""} class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                              ${opts.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("")}
+                            </select>
+                          </div>
+                        `;
+                      }
+                      if (type === "multiple_choice") {
+                        return `
+                          <div>
+                            <div class="text-xs font-bold text-slate-700 mb-1.5">${escapeHtml(label)} ${req ? '<span class="text-rose-500">*</span>' : ""}</div>
+                            <div class="space-y-1.5">
+                              ${opts.map(o => `
+                                <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                                  <input type="radio" name="q_${qIdx}" value="${escapeHtml(o)}" ${req ? "required" : ""} class="text-forces-blue" />
+                                  <span>${escapeHtml(o)}</span>
+                                </label>
+                              `).join("")}
+                            </div>
+                          </div>
+                        `;
+                      }
+                      if (type === "checkboxes") {
+                        return `
+                          <div>
+                            <div class="text-xs font-bold text-slate-700 mb-1.5">${escapeHtml(label)}</div>
+                            <div class="space-y-1.5">
+                              ${opts.map(o => `
+                                <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                                  <input type="checkbox" name="q_${qIdx}" value="${escapeHtml(o)}" class="rounded text-forces-blue" />
+                                  <span>${escapeHtml(o)}</span>
+                                </label>
+                              `).join("")}
+                            </div>
+                          </div>
+                        `;
+                      }
+                      if (type === "paragraph") {
+                        return `
+                          <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">${escapeHtml(label)} ${req ? '<span class="text-rose-500">*</span>' : ""}</label>
+                            <textarea name="q_${qIdx}" rows="3" ${req ? "required" : ""} class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></textarea>
+                          </div>
+                        `;
+                      }
+                      return `
+                        <div>
+                          <label class="block text-xs font-bold text-slate-700 mb-1">${escapeHtml(label)} ${req ? '<span class="text-rose-500">*</span>' : ""}</label>
+                          <input type="text" name="q_${qIdx}" ${req ? "required" : ""} class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+                        </div>
+                      `;
+                    }).join("")}
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-xs transition">
+                      Submit Response
+                    </button>
+                  </form>`
+              }
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    function isVideoMediaItem(item) {
+      if (!item) return false;
+      if (item.mediaType === "video") return true;
+      const u = (item.url || item.storagePath || "").toLowerCase().split("?")[0];
+      return /\.(mp4|webm|mov|m4v|ogg)$/.test(u);
+    }
+
+    function getPhotoSizeSpanClass(sizeKey) {
+      switch (sizeKey) {
+        case "compact": return "col-span-1 max-w-xs mx-auto w-full";
+        case "large": return "col-span-1 sm:col-span-2";
+        case "full": return "col-span-full";
+        default: return "col-span-1";
+      }
+    }
+
+    function switchGalleryMediaTab(tab) {
+      const pBtn = document.getElementById("gallery-subtab-photos");
+      const vBtn = document.getElementById("gallery-subtab-videos");
+      const pPane = document.getElementById("gallery-pane-photos");
+      const vPane = document.getElementById("gallery-pane-videos");
+      if (!pBtn || !vBtn || !pPane || !vPane) return;
+      if (tab === "videos") {
+        vBtn.className = "px-4 py-1.5 rounded-lg text-xs font-bold bg-forces-blue text-white shadow-sm transition";
+        pBtn.className = "px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-forces-blue transition";
+        vPane.classList.remove("hidden");
+        pPane.classList.add("hidden");
+      } else {
+        pBtn.className = "px-4 py-1.5 rounded-lg text-xs font-bold bg-forces-blue text-white shadow-sm transition";
+        vBtn.className = "px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-forces-blue transition";
+        pPane.classList.remove("hidden");
+        vPane.classList.add("hidden");
+      }
+    }
+
+    function openMediaLightbox(url, type, caption) {
+      const safeUrl = safePublicMediaUrl(url);
+      if (!safeUrl) {
+        showToast("This media URL is not trusted.", "error");
+        return;
+      }
+      const modal = document.getElementById("media-lightbox-modal");
+      const capEl = document.getElementById("media-lightbox-caption");
+      const bodyEl = document.getElementById("media-lightbox-body");
+      if (!modal || !bodyEl) return;
+      if (capEl) capEl.textContent = caption || "Team Media";
+      if (type === "video") {
+        bodyEl.innerHTML = `<video src="${escapeHtml(safeUrl)}" controls autoplay playsinline class="max-h-[78vh] w-auto max-w-full rounded-lg"></video>`;
+      } else {
+        bodyEl.innerHTML = `<img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(caption || "")}" class="max-h-[78vh] w-auto max-w-full object-contain rounded-lg" />`;
+      }
+      modal.classList.remove("hidden");
+    }
+
+    function updateTeamPhotoSize(photoId, newSize) {
+      const item = (state.teamPhotos || []).find(p => p.id === photoId);
+      if (!item) return;
+      item.displaySize = newSize;
+      persistState();
+      if (activeSportPageId) {
+        const team = state.teams.find(t => t.id === activeSportPageId);
+        if (team) renderSportPageContent(team);
+      }
+      if (document.getElementById("admin-media-grid")) renderAdminMediaManager();
+      showToast("Photo display size updated.", "success");
+    }
+
+    async function removeTeamPhotoObject(storagePath) {
+      try {
+        const { error } = await supabaseClient.storage.from("team-photos").remove([storagePath]);
+        return error
+          ? { ok: false, error: error.message }
+          : { ok: true };
+      } catch (error) {
+        return { ok: false, error: error?.message || "Unexpected storage error." };
+      }
+    }
+
+    async function removeChatMediaObject(storagePath) {
+      try {
+        const { error } = await supabaseClient.storage.from("chat-media").remove([storagePath]);
+        return error
+          ? { ok: false, error: error.message }
+          : { ok: true };
+      } catch (error) {
+        return { ok: false, error: error?.message || "Unexpected storage error." };
+      }
+    }
+
+    async function uploadChatMediaObject(storagePath, file) {
+      const contentType = getUploadMediaType(file);
+      if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 100 MB." };
+      let uploaded = false;
+      try {
+        const { error } = await supabaseClient.storage.from("chat-media").upload(storagePath, file, {
+          upsert: false,
+          contentType
+        });
+        if (error) return { ok: false, error: error.message };
+        uploaded = true;
+        return { ok: true };
+      } catch (error) {
+        let cleanupError = "";
+        if (uploaded) {
+          const cleanup = await removeChatMediaObject(storagePath);
+          if (!cleanup.ok) cleanupError = cleanup.error;
+        }
+        return { ok: false, error: error?.message || "Unexpected storage error.", cleanupError };
+      }
+    }
+
+    async function uploadTeamPhotoObject(storagePath, file) {
+      const contentType = getUploadMediaType(file);
+      if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 100 MB." };
+
+      let uploaded = false;
+      try {
+        const { error } = await supabaseClient.storage.from("team-photos").upload(storagePath, file, {
+          upsert: false,
+          contentType
+        });
+        if (error) return { ok: false, error: error.message };
+        uploaded = true;
+
+        const { data } = supabaseClient.storage.from("team-photos").getPublicUrl(storagePath);
+        if (!data?.publicUrl) throw new Error("Supabase did not return a public media URL.");
+        return { ok: true, publicUrl: data.publicUrl };
+      } catch (error) {
+        let cleanupError = "";
+        if (uploaded) {
+          const cleanup = await removeTeamPhotoObject(storagePath);
+          if (!cleanup.ok) cleanupError = cleanup.error;
+        }
+        return {
+          ok: false,
+          error: error?.message || "Unexpected storage error.",
+          cleanupError
+        };
+      }
+    }
+
+    async function uploadTeamPhoto(e) {
+      e.preventDefault();
+      if (!activeSportPageId) return;
+      const fileInput = document.getElementById("sport-photo-file");
+      const caption = document.getElementById("sport-photo-caption").value.trim();
+      const displaySize = document.getElementById("sport-photo-size")?.value || "standard";
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+
+      const isVideo = (file.type || "").startsWith("video/");
+      const path = `${activeSportPageId}/${crypto.randomUUID()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
+      showToast(isVideo ? "Uploading video..." : "Uploading photo...", "info");
+
+      const upload = await uploadTeamPhotoObject(path, file);
+      if (!upload.ok) {
+        showToast("Upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
+        return;
+      }
+
+      state.teamPhotos.unshift({
+        id: `photo-${crypto.randomUUID()}`,
+        teamId: activeSportPageId,
+        url: upload.publicUrl,
+        storagePath: path,
+        caption,
+        mediaType: isVideo ? "video" : "image",
+        displaySize,
+        uploadedBy: currentSession.name
+      });
+
+      persistState();
+      e.target.reset();
+      const team = state.teams.find(t => t.id === activeSportPageId);
+      if (team) renderSportPageContent(team);
+      switchGalleryMediaTab(isVideo ? "videos" : "photos");
+      showToast(isVideo ? "Video added to team gallery!" : "Photo added to team gallery!", "success");
+    }
+
+    async function deleteTeamPhoto(photoId, storagePath) {
+      const photo = state.teamPhotos.find(item => item.id === photoId);
+      if (!confirm(`Delete this ${photo?.mediaType === "video" ? "video" : "photo"} from the team gallery?`)) return;
+      if (storagePath) {
+        const removal = await removeTeamPhotoObject(storagePath);
+        if (!removal.ok) {
+          showToast("Could not remove media from storage: " + removal.error, "error");
+          return;
+        }
+      }
+      state.teamPhotos = state.teamPhotos.filter(p => p.id !== photoId);
+      persistState();
+      const team = state.teams.find(t => t.id === activeSportPageId);
+      if (team) renderSportPageContent(team);
+      if (document.getElementById("admin-media-grid")) renderAdminMediaManager();
+      showToast("Media item removed.", "info");
+    }
+
+    let draftFormQuestions = [];
+
+    function resetVisualFormBuilder() {
+      draftFormQuestions = [
+        { id: `q-${Date.now()}`, label: "", type: "short_text", options: ["Option 1", "Option 2"], required: true }
+      ];
+      renderVisualFormBuilder();
+    }
+
+    function addVisualFormQuestion() {
+      draftFormQuestions.push({
+        id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        label: "",
+        type: "short_text",
+        options: ["Option 1", "Option 2"],
+        required: true
+      });
+      renderVisualFormBuilder();
+    }
+
+    function removeVisualFormQuestion(idx) {
+      if (draftFormQuestions.length <= 1) {
+        showToast("A form needs at least one question.", "info");
+        return;
+      }
+      draftFormQuestions.splice(idx, 1);
+      renderVisualFormBuilder();
+    }
+
+    function updateDraftQuestion(idx, field, value) {
+      if (!draftFormQuestions[idx]) return;
+      draftFormQuestions[idx][field] = value;
+      if (field === "type") renderVisualFormBuilder();
+    }
+
+    function addDraftOption(qIdx) {
+      const q = draftFormQuestions[qIdx];
+      if (!q) return;
+      q.options.push(`Option ${q.options.length + 1}`);
+      renderVisualFormBuilder();
+    }
+
+    function updateDraftOption(qIdx, optIdx, val) {
+      if (draftFormQuestions[qIdx]) draftFormQuestions[qIdx].options[optIdx] = val;
+    }
+
+    function removeDraftOption(qIdx, optIdx) {
+      const q = draftFormQuestions[qIdx];
+      if (!q || q.options.length <= 1) return;
+      q.options.splice(optIdx, 1);
+      renderVisualFormBuilder();
+    }
+
+    function renderVisualFormBuilder() {
+      const wrap = document.getElementById("visual-form-questions-builder");
+      if (!wrap) return;
+      if (draftFormQuestions.length === 0) {
+        resetVisualFormBuilder();
+        return;
+      }
+
+      wrap.innerHTML = draftFormQuestions.map((q, idx) => {
+        const hasChoices = ["dropdown", "multiple_choice", "checkboxes"].includes(q.type);
+        return `
+          <div class="p-4 rounded-xl bg-white border-l-4 border-l-forces-royal border border-slate-200 shadow-sm space-y-3">
+            <div class="grid sm:grid-cols-12 gap-3 items-center">
+              <div class="sm:col-span-7">
+                <input type="text" value="${escapeHtml(q.label)}" data-ui-event="input" data-ui-action="updateDraftQuestion" data-question-index="${idx}" data-question-field="label" placeholder="Question ${idx + 1} (e.g., T-Shirt Size or Parent Phone)" class="w-full px-3 py-2 rounded-lg border-b-2 border-slate-200 focus:border-forces-royal bg-slate-50 text-sm font-semibold focus:outline-none" />
+              </div>
+              <div class="sm:col-span-5">
+                <select data-ui-event="change" data-ui-action="updateDraftQuestion" data-question-index="${idx}" data-question-field="type" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 bg-white">
+                  <option value="short_text" ${q.type === "short_text" ? "selected" : ""}>Short Answer</option>
+                  <option value="paragraph" ${q.type === "paragraph" ? "selected" : ""}>Paragraph</option>
+                  <option value="dropdown" ${q.type === "dropdown" ? "selected" : ""}>Dropdown Menu</option>
+                  <option value="multiple_choice" ${q.type === "multiple_choice" ? "selected" : ""}>Multiple Choice (Single)</option>
+                  <option value="checkboxes" ${q.type === "checkboxes" ? "selected" : ""}>Checkboxes (Multi-Select)</option>
+                </select>
+              </div>
+            </div>
+
+            ${hasChoices ? `
+              <div class="pl-3 border-l-2 border-slate-200 space-y-2">
+                ${q.options.map((opt, oIdx) => `
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-400 font-mono">${q.type === "checkboxes" ? "☑" : q.type === "multiple_choice" ? "◉" : `${oIdx + 1}.`}</span>
+                    <input type="text" value="${escapeHtml(opt)}" data-ui-event="input" data-ui-action="updateDraftOption" data-question-index="${idx}" data-option-index="${oIdx}" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
+                    <button type="button" data-ui-action="removeDraftOption" data-question-index="${idx}" data-option-index="${oIdx}" class="text-xs text-slate-400 hover:text-rose-600 px-1">✕</button>
+                  </div>
+                `).join("")}
+                <button type="button" data-ui-action="addDraftOption" data-question-index="${idx}" class="text-xs font-bold text-forces-royal hover:underline">+ Add Option</button>
+              </div>
+            ` : `<div class="text-xs text-slate-400 italic">${q.type === "paragraph" ? "Long text answer box" : "Short text answer box"}</div>`}
+
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-4 text-xs">
+              <label class="flex items-center gap-1.5 font-semibold text-slate-600 cursor-pointer">
+                <input type="checkbox" ${q.required ? "checked" : ""} data-ui-event="change" data-ui-action="updateDraftQuestion" data-question-index="${idx}" data-question-field="required" class="rounded text-forces-blue" />
+                Required
+              </label>
+              <button type="button" data-ui-action="removeVisualFormQuestion" data-question-index="${idx}" class="font-bold text-rose-600 hover:underline">Delete</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function startEditTeamForm(formId) {
+      const form = (state.teamForms || []).find(f => f.id === formId);
+      if (!form) return;
+      document.getElementById("edit-form-id").value = form.id;
+      document.getElementById("new-form-title").value = form.title || "";
+      document.getElementById("new-form-audience").value = form.audience || "PUBLIC";
+      document.getElementById("new-form-desc").value = form.description || "";
+      document.getElementById("form-builder-heading").textContent = `Editing Form: ${form.title}`;
+      document.getElementById("btn-publish-team-form").textContent = "Save Form Changes";
+      document.getElementById("btn-cancel-edit-form").classList.remove("hidden");
+
+      draftFormQuestions = (form.questions || []).map((q, idx) => ({
+        id: `q-edit-${idx}-${Date.now()}`,
+        label: typeof q === "string" ? q : q.label,
+        type: typeof q === "string" ? "short_text" : (q.type || "short_text"),
+        options: Array.isArray(q.options) && q.options.length ? [...q.options] : ["Option 1", "Option 2"],
+        required: typeof q === "string" ? true : !!q.required
+      }));
+      renderVisualFormBuilder();
+      document.getElementById("visual-form-questions-builder").scrollIntoView({ behavior: "smooth" });
+    }
+
+    function cancelEditTeamForm() {
+      document.getElementById("edit-form-id").value = "";
+      document.getElementById("new-form-title").value = "";
+      document.getElementById("new-form-desc").value = "";
+      document.getElementById("new-form-audience").value = "PUBLIC";
+      document.getElementById("form-builder-heading").textContent = "Create New Team Form";
+      document.getElementById("btn-publish-team-form").textContent = "Publish Form to Sport Page";
+      document.getElementById("btn-cancel-edit-form").classList.add("hidden");
+      resetVisualFormBuilder();
+    }
+
+    function publishVisualTeamForm() {
+      const teamId = document.getElementById("admin-team-selector").value;
+      const editFormId = document.getElementById("edit-form-id")?.value || "";
+      const title = document.getElementById("new-form-title").value.trim();
+      const audience = document.getElementById("new-form-audience").value;
+      const description = document.getElementById("new-form-desc").value.trim();
+
+      if (!title) {
+        showToast("Please enter a Form Title.", "error");
+        return;
+      }
+
+      const validQuestions = draftFormQuestions
+        .filter(q => q.label.trim().length > 0)
+        .map(q => ({
+          label: q.label.trim(),
+          type: q.type,
+          options: (q.options || []).map(o => o.trim()).filter(Boolean),
+          required: !!q.required
+        }));
+
+      if (validQuestions.length === 0) {
+        showToast("Please add at least one question with text.", "error");
+        return;
+      }
+
+      const existing = editFormId ? (state.teamForms || []).find(f => f.id === editFormId) : null;
+      if (existing) {
+        existing.title = title;
+        existing.audience = audience;
+        existing.description = description;
+        existing.questions = validQuestions;
+      } else {
+        state.teamForms.unshift({
+          id: `form-${Date.now()}`,
+          teamId,
+          title,
+          audience,
+          description,
+          questions: validQuestions,
+          responses: [],
+          createdAt: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+        });
+      }
+
+      persistState();
+      cancelEditTeamForm();
+      renderAdminTeamForms();
+      if (activeSportPageId === teamId) {
+        const team = state.teams.find(t => t.id === teamId);
+        if (team) renderSportPageContent(team);
+      }
+      showToast(existing ? "Form updated!" : "Form published to sport page!", "success");
+    }
+
+    function openFormResultsModal(formId) {
+      const form = (state.teamForms || []).find(f => f.id === formId);
+      if (!form) return;
+      const responses = form.responses || [];
+      const qHeaders = (form.questions || []).map(q => typeof q === "string" ? q : q.label);
+
+      document.getElementById("form-results-modal-title").textContent = `${form.title} (${responses.length} Response${responses.length === 1 ? "" : "s"})`;
+      document.getElementById("form-results-export-btn").onclick = () => exportFormResponsesCsv(form.id);
+
+      const body = document.getElementById("form-results-modal-body");
+      if (responses.length === 0) {
+        body.innerHTML = `<p class="text-sm text-slate-500 py-8 text-center">No submissions have been received for this form yet.</p>`;
+      } else {
+        body.innerHTML = `
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-100 border-b border-slate-200 font-bold uppercase text-slate-600">
+                  <th class="py-2.5 px-3">Submitted By</th>
+                  <th class="py-2.5 px-3">Date / Time</th>
+                  ${qHeaders.map(h => `<th class="py-2.5 px-3">${escapeHtml(h)}</th>`).join("")}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                ${responses.map(r => `
+                  <tr class="hover:bg-slate-50">
+                    <td class="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(r.submittedBy || "Visitor")}</td>
+                    <td class="py-2.5 px-3 text-slate-500 whitespace-nowrap">${escapeHtml(r.submittedAt || "")}</td>
+                    ${qHeaders.map(h => `<td class="py-2.5 px-3 text-slate-700">${escapeHtml(r.answers?.[h] || "—")}</td>`).join("")}
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+      document.getElementById("form-results-modal").classList.remove("hidden");
+    }
+
+    function renderAdminTeamForms() {
+      const teamId = document.getElementById("admin-team-selector")?.value;
+      const container = document.getElementById("admin-team-forms-list");
+      if (!container) return;
+
+      const forms = getCurrentSeasonData().teamForms.filter(f => f.teamId === teamId);
+      if (forms.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500">No forms created for this program yet.</p>`;
+        return;
+      }
+
+      container.innerHTML = forms.map(f => `
+        <div class="p-4 rounded-xl bg-white border border-slate-200 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-bold text-sm text-forces-blue">${escapeHtml(f.title)}</span>
+              <span class="ml-2 px-2 py-0.5 rounded-full bg-sky-100 text-forces-blue text-[10px] font-bold uppercase">${f.audience === "SIGNED_IN" ? "CSW Login Only" : "Public"}</span>
+              <span class="ml-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">${(f.responses || []).length} Response(s)</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-ui-action="openFormResultsModal" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-forces-blue text-white text-xs font-bold hover:bg-forces-royal">View Results</button>
+              <button type="button" data-ui-action="startEditTeamForm" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-sky-100 text-forces-blue text-xs font-bold hover:bg-sky-200">Edit Form</button>
+              <button type="button" data-ui-action="exportFormResponsesCsv" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Export CSV</button>
+              <button type="button" data-ui-action="deleteTeamForm" data-form-id="${escapeHtml(f.id)}" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function submitTeamFormResponse(e, formId) {
+      e.preventDefault();
+      const form = state.teamForms.find(f => f.id === formId);
+      if (!form) return;
+
+      const answers = {};
+      (form.questions || []).forEach((q, idx) => {
+        const label = typeof q === "string" ? q : q.label;
+        const type = typeof q === "string" ? "short_text" : q.type;
+        if (type === "checkboxes") {
+          const checked = [...e.target.querySelectorAll(`input[name="q_${idx}"]:checked`)].map(el => el.value);
+          answers[label] = checked.join(", ");
+        } else {
+          answers[label] = e.target.elements[`q_${idx}`]?.value || "";
+        }
+      });
+
+      form.responses = form.responses || [];
+      form.responses.push({
+        submittedAt: new Date().toLocaleString(),
+        submittedBy: currentSession ? `${currentSession.name} (${currentSession.email})` : "Public Visitor",
+        answers
+      });
+
+      persistState();
+      e.target.reset();
+      showToast("Form submitted! Thank you.", "success");
+    }
+
+    function exportFormResponsesCsv(formId) {
+      const form = state.teamForms.find(f => f.id === formId);
+      if (!form || !(form.responses || []).length) {
+        showToast("No responses to export yet.", "info");
+        return;
+      }
+      const qHeaders = (form.questions || []).map(q => typeof q === "string" ? q : q.label);
+      const rows = [["Submitted At", "Submitted By", ...qHeaders]];
+      form.responses.forEach(r => {
+        rows.push([r.submittedAt, r.submittedBy, ...qHeaders.map(h => r.answers?.[h] || "")]);
+      });
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${form.title.replace(/\s+/g, "_")}_Responses.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function deleteTeamForm(formId) {
+      const form = state.teamForms.find(item => item.id === formId);
+      if (!confirm(`Delete the form "${form?.title || "this form"}" and its responses?`)) return;
+      state.teamForms = state.teamForms.filter(f => f.id !== formId);
+      persistState();
+      renderAdminTeamForms();
+      showToast("Form deleted.", "info");
+    }
+
+    function renderAnnouncementMediaHtml(a) {
+      if (!a || !a.mediaUrl) return "";
+      const mediaUrl = safePublicMediaUrl(a.mediaUrl);
+      if (!mediaUrl) return "";
+      const isVid = a.mediaType === "video" || /\.(mp4|webm|mov|m4v|ogg)(\?|$)/i.test(a.mediaUrl);
+      if (isVid) {
+        return `<div class="mt-3 rounded-xl overflow-hidden bg-slate-900 border border-slate-200"><video src="${escapeHtml(mediaUrl)}" controls playsinline preload="metadata" class="w-full max-h-64 object-contain"></video></div>`;
+      }
+      return `<div data-ui-action="openMediaLightbox" data-media-url="${escapeHtml(mediaUrl)}" data-media-type="image" data-media-caption="${escapeHtml(a.title || "")}" role="button" tabindex="0" class="mt-3 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 p-1 cursor-zoom-in"><img src="${escapeHtml(mediaUrl)}" alt="${escapeHtml(a.title || "")}" class="w-full h-auto max-h-64 object-contain mx-auto rounded-lg" /></div>`;
+    }
+
+    function getAnnouncementSpanClass(size) {
+      if (size === "full") return "md:col-span-3";
+      if (size === "wide") return "md:col-span-2";
+      return "md:col-span-1";
+    }
+
+    function renderAnnouncementsGrid() {
+      const { announcements } = getPublicSeasonData();
+      document.getElementById("announcements-grid").innerHTML = announcements.map(a => {
+        const isHiring = (a.tag || "").includes("Hiring");
+        const isUrgent = a.urgent === true;
+        const spanClass = getAnnouncementSpanClass(a.cardSize || "standard");
+        const badgeColors = isUrgent
+          ? "bg-red-100 text-red-800 border-red-200"
+          : isHiring
+            ? "bg-amber-100 text-amber-900 border-amber-200"
+            : "bg-sky-50 text-forces-royal border-sky-100";
+        const cardColors = isUrgent
+          ? "bg-red-50/30 border-red-300 shadow-md"
+          : isHiring
+            ? "bg-amber-50/30 border-amber-200 shadow-md"
+            : "bg-white border-slate-200 shadow-sm";
+
+        return `
+        <article class="${spanClass} ${cardColors} rounded-2xl border p-6 flex flex-col justify-between transition hover:shadow-md min-w-0">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-1.5">
+                ${isUrgent ? `<span class="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-extrabold uppercase">Urgent</span>` : ""}
+                <span class="px-2.5 py-0.5 rounded-md border ${badgeColors} text-xs font-bold uppercase">${escapeHtml(a.tag)}</span>
+              </div>
+              <span class="text-xs font-semibold text-slate-500">${escapeHtml(a.date)}</span>
+            </div>
+            <h3 class="font-display text-xl font-bold text-forces-blue uppercase leading-snug break-words">${escapeHtml(a.title)}</h3>
+            <p class="text-sm text-slate-700 mt-2 leading-relaxed whitespace-pre-line break-words">${escapeHtml(a.body)}</p>
+            ${renderAnnouncementMediaHtml(a)}
+          </div>
+        </article>
+      `;
+      }).join("");
+      checkUrgentAnnouncementPopup();
+    }
+
+    async function publishAnnouncement(e) {
+      e.preventDefault();
+      const editId = document.getElementById("news-edit-id")?.value || "";
+      const title = document.getElementById("news-title").value.trim();
+      const tag = document.getElementById("news-tag").value;
+      const cardSize = document.getElementById("news-card-size")?.value || "standard";
+      const body = document.getElementById("news-body").value.trim();
+      const urgent = document.getElementById("news-urgent")?.checked || false;
+      const fileInput = document.getElementById("news-media-file");
+      const file = fileInput && fileInput.files && fileInput.files[0];
+      const date = new Date().toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" });
+
+      const existing = editId ? state.announcements.find(a => a.id === editId) : null;
+      let mediaUrl = existing ? (existing.mediaUrl || "") : "";
+      let mediaType = existing ? (existing.mediaType || "") : "";
+
+      if (file) {
+        const isVideo = (file.type || "").startsWith("video/");
+        const path = `announcements/${Date.now()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
+        showToast(isVideo ? "Uploading announcement video..." : "Uploading announcement photo...", "info");
+        const upload = await uploadTeamPhotoObject(path, file);
+        if (!upload.ok) {
+          showToast("Media upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
+          return;
+        }
+        mediaUrl = upload.publicUrl;
+        mediaType = isVideo ? "video" : "image";
+      }
+
+      if (existing) {
+        existing.title = title;
+        existing.tag = tag;
+        existing.cardSize = cardSize;
+        existing.body = body;
+        existing.urgent = urgent;
+        existing.mediaUrl = mediaUrl;
+        existing.mediaType = mediaType;
+      } else {
+        state.announcements.unshift({ id: `n-${Date.now()}`, title, tag, cardSize, date, body, urgent, mediaUrl, mediaType });
+      }
+
+      persistState();
+      cancelEditAnnouncement();
+      renderAdminNews();
+      renderPublicPortal();
+      showToast(existing ? "Announcement updated!" : "Announcement published!", "success");
+    }
+
+    function startEditAnnouncement(id) {
+      const ann = state.announcements.find(a => a.id === id);
+      if (!ann) return;
+      document.getElementById("news-edit-id").value = ann.id;
+      document.getElementById("news-title").value = ann.title || "";
+      document.getElementById("news-tag").value = ann.tag || "Forces Athletics";
+      document.getElementById("news-card-size").value = ann.cardSize || "standard";
+      document.getElementById("news-body").value = ann.body || "";
+      document.getElementById("news-urgent").checked = ann.urgent === true;
+      document.getElementById("news-form-heading").textContent = "Edit Department Announcement";
+      document.getElementById("btn-submit-news").textContent = "Save Announcement Changes";
+      document.getElementById("btn-cancel-edit-news").classList.remove("hidden");
+      document.getElementById("admin-panel-news").scrollIntoView({ behavior: "smooth" });
+    }
+
+    function cancelEditAnnouncement() {
+      if (document.getElementById("news-edit-id")) document.getElementById("news-edit-id").value = "";
+      document.getElementById("news-title").value = "";
+      document.getElementById("news-body").value = "";
+      if (document.getElementById("news-card-size")) document.getElementById("news-card-size").value = "standard";
+      if (document.getElementById("news-urgent")) document.getElementById("news-urgent").checked = false;
+      if (document.getElementById("news-media-file")) document.getElementById("news-media-file").value = "";
+      if (document.getElementById("news-form-heading")) document.getElementById("news-form-heading").textContent = "Publish Department Announcement";
+      if (document.getElementById("btn-submit-news")) document.getElementById("btn-submit-news").textContent = "Publish to Portal";
+      document.getElementById("btn-cancel-edit-news")?.classList.add("hidden");
+    }
+
+    function updateAnnouncementCardSize(id, size) {
+      const ann = state.announcements.find(a => a.id === id);
+      if (!ann) return;
+      ann.cardSize = size;
+      persistState();
+      renderPublicPortal();
+      showToast("Announcement card size updated!", "success");
+    }
+
+    function renderAdminNews() {
+      document.getElementById("admin-news-list").innerHTML = state.announcements.map(a => `
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold text-forces-royal uppercase">${escapeHtml(a.tag)} • ${escapeHtml(a.date)}</span>
+              ${a.urgent ? `<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 text-[10px] font-extrabold uppercase">Urgent Pop-Up</span>` : ""}
+            </div>
+            <h4 class="font-bold text-sm text-slate-900 mt-0.5 break-words">${escapeHtml(a.title)}</h4>
+            <p class="text-xs text-slate-600 mt-1 whitespace-pre-line break-words">${escapeHtml(a.body)}</p>
+            ${a.mediaUrl ? `<div class="max-w-xs">${renderAnnouncementMediaHtml(a)}</div>` : ""}
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <select data-ui-event="change" data-ui-action="updateAnnouncementCardSize" data-announcement-id="${escapeHtml(a.id)}" title="Card Size" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
+              <option value="standard" ${(a.cardSize || "standard") === "standard" ? "selected" : ""}>1 Col</option>
+              <option value="wide" ${a.cardSize === "wide" ? "selected" : ""}>2 Cols</option>
+              <option value="full" ${a.cardSize === "full" ? "selected" : ""}>Full Width</option>
+            </select>
+            <button type="button" data-ui-action="startEditAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-sky-100 text-forces-blue text-xs font-bold hover:bg-sky-200">Edit</button>
+            <button type="button" data-ui-action="deleteAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100">Delete</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // ---------------------------------------------------------
+    // INTERNAL TEAM CHAT & GROUP MESSAGING (AD, COACH, STUDENT)
+    // ---------------------------------------------------------

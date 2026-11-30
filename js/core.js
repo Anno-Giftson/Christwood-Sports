@@ -1,0 +1,1350 @@
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function safePublicMediaUrl(value) {
+      try {
+        const url = new URL(String(value || ""));
+        const projectOrigin = new URL(SUPABASE_DEFAULT.url).origin;
+        if (url.protocol !== "https:" || url.origin !== projectOrigin ||
+            !url.pathname.startsWith("/storage/v1/object/public/team-photos/")) {
+          return "";
+        }
+        return url.href;
+      } catch {
+        return "";
+      }
+    }
+
+    function sanitizeArchivedSports(archives) {
+      return archives.map(archive => ({
+        id: archive.id,
+        academicYear: archive.academicYear,
+        season: archive.season,
+        archivedAt: archive.archivedAt,
+        teams: (archive.teams || []).map(team => getArchivedTeamSnapshot(team)),
+        games: (archive.games || []).map(game => ({
+          id: game.id,
+          teamId: game.teamId,
+          opponent: game.opponent || "",
+          date: game.date || "",
+          time: game.time || "",
+          homeAway: game.homeAway || "Home",
+          location: game.location || "",
+          status: game.status || "Final",
+          cswScore: game.cswScore ?? null,
+          oppScore: game.oppScore ?? null,
+          busTime: game.busTime || "",
+          busNum: game.busNum || ""
+        })),
+        practices: (archive.practices || []).map(practice => ({
+          id: practice.id,
+          teamId: practice.teamId,
+          date: practice.date || "",
+          time: practice.time || "",
+          location: practice.location || ""
+        })),
+        teamPhotos: (archive.teamPhotos || []).filter(photo => safePublicMediaUrl(photo.url)).map(photo => ({
+          id: photo.id,
+          teamId: photo.teamId,
+          url: safePublicMediaUrl(photo.url),
+          caption: photo.caption || "",
+          mediaType: photo.mediaType || "image"
+        })),
+        teamForms: (archive.teamForms || []).filter(form => !form.audience || form.audience === "PUBLIC").map(form => ({
+          id: form.id,
+          teamId: form.teamId,
+          title: form.title || "",
+          description: form.description || "",
+          questions: (form.questions || []).map(question => typeof question === "string" ? question : question.label || "")
+        })),
+        announcements: (archive.announcements || []).map(item => ({
+          id: item.id,
+          teamId: item.teamId,
+          title: item.title || "",
+          tag: item.tag || "",
+          date: item.date || "",
+          body: item.body || "",
+          mediaUrl: safePublicMediaUrl(item.mediaUrl),
+          mediaType: item.mediaType || ""
+        }))
+      }));
+    }
+
+    function getUploadMediaType(file) {
+      const allowedTypes = new Set([
+        "image/avif", "image/gif", "image/jpeg", "image/png", "image/webp",
+        "video/mp4", "video/ogg", "video/quicktime", "video/webm"
+      ]);
+      if (!file || !allowedTypes.has((file.type || "").toLowerCase())) return "";
+      if (file.size <= 0 || file.size > 100 * 1024 * 1024) return "";
+      return file.type.toLowerCase();
+    }
+
+    function getChatMediaChannelKey(channelId) {
+      const bytes = new TextEncoder().encode(channelId);
+      const binary = Array.from(bytes, byte => String.fromCharCode(byte)).join("");
+      return "c_" + btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+    }
+
+    function getCoachTeamIds(user) {
+      if (!user) return [];
+      if (user.role === "AD") return state.teams.map(t => t.id);
+      if (Array.isArray(user.assignedTeamIds) && user.assignedTeamIds.length > 0) {
+        return user.assignedTeamIds;
+      }
+      if (user.assignedTeamId) {
+        return [user.assignedTeamId];
+      }
+      return [];
+    }
+
+    function canStaffManageTeam(user, teamId) {
+      if (!user) return false;
+      if (user.role === "AD") return true;
+      return getCoachTeamIds(user).includes(teamId);
+    }
+
+    function getStudentTeamIds(email) {
+      const lower = (email || "").toLowerCase();
+      return state.teams
+        .filter(t => (t.roster || []).some(r => (r.email || "").toLowerCase() === lower))
+        .map(t => t.id);
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const palette = type === "error"
+        ? "bg-rose-600 text-white border-rose-700"
+        : type === "success"
+          ? "bg-emerald-600 text-white border-emerald-700"
+          : "bg-forces-blue text-white border-forces-royal";
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-semibold transition-all duration-300 ${palette}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      const wasOpen = modal && !modal.classList.contains("hidden");
+      modal?.classList.add("hidden");
+      if (id === "alert-signup-modal") {
+        if (!wasOpen) return;
+        document.removeEventListener("keydown", handleAlertSignupModalKeydown);
+        document.body.style.overflow = alertSignupPreviousOverflow;
+        document.documentElement.style.overflow = alertSignupPreviousRootOverflow;
+        if (alertSignupPreviousFocus?.isConnected) {
+          alertSignupPreviousFocus.focus({ preventScroll: true });
+        }
+        alertSignupPreviousFocus = null;
+        alertSignupPreviousOverflow = "";
+        alertSignupPreviousRootOverflow = "";
+      }
+    }
+
+    function handleAlertSignupModalKeydown(event) {
+      const modal = document.getElementById("alert-signup-modal");
+      if (!modal || modal.classList.contains("hidden")) return;
+      if (event.key === "Escape") {
+        closeModal("alert-signup-modal");
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = [...modal.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+      )].filter(element => element.getClientRects().length > 0);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    function handleDynamicUiAction(event) {
+      if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+      if (event.type === "keydown" && ["BUTTON", "A"].includes(event.target?.tagName)) return;
+      const eventAttr = event.type === "submit" ? "uiSubmit" : "uiAction";
+      const target = event.target instanceof Element
+        ? event.target.closest(`[data-${eventAttr.replace(/[A-Z]/g, c => "-" + c.toLowerCase())}]`)
+        : null;
+      if (!target) return;
+      if (event.type !== "submit") {
+        if (target.dataset.uiEvent) {
+          if (target.dataset.uiEvent !== event.type) return;
+        } else if (event.type !== "click" && event.type !== "keydown") {
+          return;
+        }
+      }
+      if (event.type === "submit") event.preventDefault();
+      if (event.type === "keydown") event.preventDefault();
+
+      const action = target.dataset.uiAction || target.dataset.uiSubmit;
+      const id = target.dataset.userId;
+      let result;
+      try {
+        switch (action) {
+          case "openTeamChatDirect": result = openTeamChatDirect(target.dataset.teamId); break;
+          case "openSportPage": result = openSportPage(target.dataset.teamId); break;
+          case "archiveSingleSport": result = archiveSingleSport(target.dataset.teamId); break;
+          case "createClassExcusal": result = createClassExcusal(event); break;
+          case "createCustomChatGroup": result = createCustomChatGroup(event); break;
+          case "saveGroupSettings": result = saveGroupSettings(event); break;
+          case "startDirectMessage": result = startDirectMessage(event); break;
+          case "deleteActiveCustomGroup": result = deleteActiveCustomGroup(); break;
+          case "openMediaLightbox":
+            result = openMediaLightbox(target.dataset.mediaUrl, target.dataset.mediaType, target.dataset.mediaCaption);
+            break;
+          case "deleteTeamPhoto": result = deleteTeamPhoto(target.dataset.photoId, target.dataset.storagePath); break;
+          case "updateTeamPhotoSize": result = updateTeamPhotoSize(target.dataset.photoId, target.value); break;
+          case "updateDraftQuestion":
+            result = updateDraftQuestion(Number(target.dataset.questionIndex), target.dataset.questionField,
+              target.type === "checkbox" ? target.checked : target.value);
+            break;
+          case "updateDraftOption":
+            result = updateDraftOption(Number(target.dataset.questionIndex), Number(target.dataset.optionIndex), target.value);
+            break;
+          case "removeDraftOption":
+            result = removeDraftOption(Number(target.dataset.questionIndex), Number(target.dataset.optionIndex));
+            break;
+          case "addDraftOption": result = addDraftOption(Number(target.dataset.questionIndex)); break;
+          case "removeVisualFormQuestion": result = removeVisualFormQuestion(Number(target.dataset.questionIndex)); break;
+          case "openFormResultsModal": result = openFormResultsModal(target.dataset.formId); break;
+          case "startEditTeamForm": result = startEditTeamForm(target.dataset.formId); break;
+          case "exportFormResponsesCsv": result = exportFormResponsesCsv(target.dataset.formId); break;
+          case "deleteTeamForm": result = deleteTeamForm(target.dataset.formId); break;
+          case "submitTeamFormResponse": result = submitTeamFormResponse(event, target.dataset.formId); break;
+          case "updateAnnouncementCardSize": result = updateAnnouncementCardSize(target.dataset.announcementId, target.value); break;
+          case "startEditAnnouncement": result = startEditAnnouncement(target.dataset.announcementId); break;
+          case "deleteAnnouncement": result = deleteAnnouncement(target.dataset.announcementId); break;
+          case "selectChatChannel": result = selectChatChannel(target.dataset.channelId); break;
+          case "saveGameScore": result = saveGameScore(target.dataset.gameId); break;
+          case "deleteGame": result = deleteGame(target.dataset.gameId); break;
+          case "deletePractice": result = deletePractice(target.dataset.practiceId); break;
+          case "setPracticeAttendance":
+            result = setPracticeAttendance(target.dataset.practiceId, target.dataset.studentEmail, target.value);
+            break;
+          case "removeProgramCoachEntry":
+            result = removeProgramCoachEntry(target.dataset.teamId, Number(target.dataset.entryIndex));
+            break;
+          case "removeRosterPlayer":
+            result = removeRosterPlayer(target.dataset.teamId, Number(target.dataset.entryIndex));
+            break;
+          case "openPrintableExcusal": result = openPrintableExcusal(target.dataset.excusalId); break;
+          case "deleteExcusal": result = deleteExcusal(target.dataset.excusalId); break;
+          case "dismissPasswordResetAlert": result = dismissPasswordResetAlert(target.dataset.alertId); break;
+          case "dismissAllPasswordResetAlerts": result = dismissAllPasswordResetAlerts(); break;
+          case "populateExcusalRosterCheckboxes": result = populateExcusalRosterCheckboxes(); break;
+          case "populateGroupMemberCheckboxes": result = populateGroupMemberCheckboxes(); break;
+          case "toggleAllGroupMembers": result = toggleAllGroupMembers(); break;
+          case "closeModal": result = closeModal(target.dataset.modalId); break;
+          case "sendResetEmailById": result = sendResetEmailById(id, target.dataset.accountType); break;
+          case "deleteStudentFromDirectory": result = deleteStudentFromDirectory(id); break;
+          case "archiveStudentAccount": result = archiveStudentAccount(id); break;
+          case "openEditStaffModal": result = openEditStaffModal(id); break;
+          case "resetStaffTwoFactor": result = resetStaffTwoFactor(id); break;
+          case "deleteStaffUser": result = deleteStaffUser(id); break;
+          default: return;
+        }
+      } catch (error) {
+        console.error("UI action failed:", error);
+        showToast("That action could not be completed: " + (error?.message || "Unexpected error."), "error");
+        return;
+      }
+
+      if (result && typeof result.then === "function") {
+        result.catch(error => {
+          console.error("UI action failed:", error);
+          showToast("That action could not be completed: " + (error?.message || "Unexpected error."), "error");
+        });
+      }
+    }
+
+    function scrollToSection(id) {
+      setTimeout(() => {
+        const el = document.getElementById(id);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+    }
+
+    function toggleMobileMenu() {
+      document.getElementById("mobile-menu").classList.toggle("hidden");
+    }
+
+    function setCloudStatus(text, isHealthy = true) {
+      const label = document.getElementById("cloud-sync-text");
+      const pill = document.getElementById("cloud-sync-pill");
+      if (!label || !pill) return;
+      label.textContent = text;
+      pill.className = `inline-flex items-center gap-1.5 text-[11px] font-medium ${isHealthy ? "text-emerald-300" : "text-amber-300"}`;
+    }
+
+    function mergeById(localArr = [], remoteArr = []) {
+      const map = new Map();
+      (localArr || []).forEach(item => { if (item && item.id) map.set(item.id, item); });
+      (remoteArr || []).forEach(item => { if (item && item.id) map.set(item.id, item); });
+      return Array.from(map.values());
+    }
+
+    function applyLoadedPayload(payload, isRemoteMerge = false) {
+      if (!payload || typeof payload !== "object") return;
+      if (payload.lastUpdated) state.lastUpdated = payload.lastUpdated;
+      if (Array.isArray(payload.teams) && payload.teams.length > 0) {
+        state.teams = payload.teams.map(t => {
+          const def = DEFAULT_TEAMS.find(d => d.id === t.id);
+          return {
+            ...t,
+            name: (t.name && t.name.includes("Coed") && def) ? def.name : t.name,
+            roster: Array.isArray(t.roster) ? t.roster : []
+          };
+        });
+      }
+      if (Array.isArray(payload.games)) state.games = payload.games;
+      if (Array.isArray(payload.practices)) {
+        state.practices = isRemoteMerge ? mergeById(state.practices, payload.practices) : payload.practices;
+      }
+      if (Array.isArray(payload.announcements)) state.announcements = payload.announcements;
+      if (Array.isArray(payload.alertSubscribers)) state.alertSubscribers = payload.alertSubscribers;
+      if (Array.isArray(payload.teacherMailingList)) state.teacherMailingList = payload.teacherMailingList;
+      if (payload.urgentAlert && typeof payload.urgentAlert === "object") state.urgentAlert = payload.urgentAlert;
+      if (payload.teamChatPermissions && typeof payload.teamChatPermissions === "object") {
+        state.teamChatPermissions = { ...state.teamChatPermissions, ...payload.teamChatPermissions };
+      }
+      if (Array.isArray(payload.chatMessages)) {
+        const mergedMsgs = isRemoteMerge ? mergeById(state.chatMessages, payload.chatMessages) : payload.chatMessages;
+        mergedMsgs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+        state.chatMessages = mergedMsgs.slice(-500);
+      }
+      if (Array.isArray(payload.teamPhotos)) state.teamPhotos = payload.teamPhotos;
+      if (Array.isArray(payload.teamForms)) state.teamForms = payload.teamForms;
+      if (Array.isArray(payload.archivedSports)) state.archivedSports = sanitizeArchivedSports(payload.archivedSports);
+      if (payload.webhookConfig && payload.webhookConfig.url) {
+        state.webhookConfig = payload.webhookConfig;
+      } else if (!state.webhookConfig || !state.webhookConfig.url) {
+        state.webhookConfig = { ...GAS_DEFAULT };
+      }
+    }
+
+    function saveLocalCache() {
+      try {
+        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({
+          ...state,
+          excusals: [],
+          chatGroups: [],
+          chatMessages: [],
+          chatReactions: [],
+          staffUsers: [],
+          studentDirectory: [],
+          passwordResetLogs: []
+        }));
+        return true;
+      } catch (e) {
+        console.error("Local cache save failed:", e);
+        return false;
+      }
+    }
+
+    function loadLocalCache() {
+      try {
+        const raw = localStorage.getItem(LOCAL_CACHE_KEY);
+        if (raw) {
+          applyLoadedPayload(JSON.parse(raw), false);
+          state.excusals = [];
+          state.chatGroups = [];
+          state.chatMessages = [];
+          state.chatReactions = [];
+          state.staffUsers = [];
+          state.studentDirectory = [];
+          state.passwordResetLogs = [];
+        }
+      } catch (e) {}
+    }
+
+    function persistState() {
+      state.lastUpdated = Date.now();
+      saveLocalCache();
+      clearTimeout(pushSyncTimer);
+      pushSyncTimer = setTimeout(() => {
+        pushStateToSupabase();
+      }, 250);
+    }
+
+    async function initSupabaseCloudSync() {
+      try {
+        const cfg = state.supabaseConfig || SUPABASE_DEFAULT;
+        if (!window.supabase || !cfg.url || !cfg.anonKey) {
+          gamesDataLoaded = true;
+          renderPublicPortal();
+          return;
+        }
+        if (!supabaseClient) supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey);
+        attachAuthListener();
+
+        // 1. Fetch shared settings & non-normalized state. Public visitors receive
+        // a sanitized server payload; signed-in staff receive the protected row.
+        const { data: sessionData } = await supabaseClient.auth.getSession();
+        let cloudPayload = null;
+        let stateLoadError = null;
+
+        if (sessionData?.session) {
+          const { data, error } = await supabaseClient
+            .from(cfg.tableName || "csw_forces_state")
+            .select("payload")
+            .eq("id", "primary")
+            .maybeSingle();
+          stateLoadError = error;
+          cloudPayload = data?.payload || null;
+        } else {
+          const { data, error } = await supabaseClient.rpc("get_public_forces_state");
+          stateLoadError = error;
+          cloudPayload = data && typeof data === "object" && !Array.isArray(data) ? data : null;
+        }
+
+        if (!stateLoadError && cloudPayload) {
+          const localUpdated = state.lastUpdated || 0;
+          const remoteUpdated = cloudPayload.lastUpdated || 0;
+          const hasLegacyExcusals = Object.hasOwn(cloudPayload, "excusals");
+
+          if (localUpdated > remoteUpdated) {
+            console.warn("Local state is newer than cloud. Pushing local to cloud instead of overriding.");
+            await pushStateToSupabase();
+          } else {
+            applyLoadedPayload(cloudPayload, true);
+            if (hasLegacyExcusals) {
+              const sanitized = await pushStateToSupabase();
+              if (!sanitized) {
+                console.error("Could not remove legacy excusal data from the shared cloud payload. Verify row permissions and remove it manually.");
+              }
+            } else {
+              setCloudStatus("Cloud Synced", true);
+            }
+          }
+        } else if (!stateLoadError && !cloudPayload) {
+          await pushStateToSupabase();
+        } else if (stateLoadError) {
+          console.error("Supabase Fetch Error:", stateLoadError.message);
+          setCloudStatus("Local Save Only", false);
+        }
+
+        // 2. Public game data is loaded here; private directories and chat load after sign-in.
+        const [gamesRes] = await Promise.all([
+          supabaseClient.from("csw_games").select("*").order("game_date", { ascending: true })
+        ]);
+
+        if (gamesRes.error) {
+          console.error("Could not load games:", gamesRes.error.message);
+        } else if (gamesRes.data) {
+          state.games = gamesRes.data.map(g => ({
+            id: g.id,
+            teamId: g.team_id,
+            opponent: g.opponent,
+            date: g.game_date ? g.game_date.split("T")[0] : "",
+            time: g.game_time || "",
+            homeAway: g.home_away || "Home",
+            location: g.location || "",
+            status: g.status || "Upcoming",
+            cswScore: g.score_us,
+            oppScore: g.score_them,
+            busTime: g.bus_time || "",
+            busNum: g.bus_num || ""
+          }));
+        }
+
+        gamesDataLoaded = true;
+        saveLocalCache();
+        renderAll();
+        await maybeAutoArchiveEndedSports();
+
+        // 3. Subscribe to Realtime updates
+        try {
+          if (!stateChannel) stateChannel = supabaseClient
+            .channel("csw-forces-realtime")
+            .on("postgres_changes", { event: "*", schema: "public", table: cfg.tableName || "csw_forces_state" }, (change) => {
+              if (change.new && change.new.payload) {
+                const localUpdated = state.lastUpdated || 0;
+                const remoteUpdated = change.new.payload.lastUpdated || 0;
+                if (remoteUpdated > localUpdated) {
+                  applyLoadedPayload(change.new.payload, true);
+                  saveLocalCache();
+                  renderAll();
+                  setTimeout(() => maybeAutoArchiveEndedSports(), 0);
+                }
+              }
+            })
+            .subscribe((status, err) => {
+              if (err) console.info("Realtime connection limited by environment:", err.message || err);
+            });
+        } catch (wsErr) {
+          console.info("Could not subscribe to Realtime:", wsErr.message);
+        }
+      } catch (e) {
+        setCloudStatus("Cloud Sync Ready", true);
+        if (!gamesDataLoaded) {
+          gamesDataLoaded = true;
+          renderPublicPortal();
+        }
+      }
+    }
+
+    async function pushStateToSupabase() {
+      if (!supabaseClient) return false;
+      if (activeCloudSaves === 0) cloudSaveHealthy = true;
+      activeCloudSaves += 1;
+      setCloudStatus("Saving...", true);
+      let saved = false;
+      try {
+        const cfg = state.supabaseConfig || SUPABASE_DEFAULT;
+        state.lastUpdated = state.lastUpdated || Date.now();
+        const payloadToSave = {
+          lastUpdated: state.lastUpdated,
+          teams: state.teams,
+          practices: state.practices,
+          announcements: state.announcements,
+          alertSubscribers: state.alertSubscribers,
+          teacherMailingList: state.teacherMailingList,
+          urgentAlert: state.urgentAlert,
+          teamChatPermissions: state.teamChatPermissions,
+          teamPhotos: state.teamPhotos,
+          teamForms: state.teamForms,
+          archivedSports: state.archivedSports,
+          webhookConfig: state.webhookConfig,
+        };
+        const { error } = await supabaseClient
+          .from(cfg.tableName || "csw_forces_state")
+          .upsert({ id: "primary", payload: payloadToSave, updated_at: new Date().toISOString() });
+
+        if (error) {
+          console.warn("Cloud Save Rejected (Check Supabase RLS/Permissions):", error.message);
+          cloudSaveHealthy = false;
+        } else {
+          saved = true;
+        }
+      } catch (e) {
+        console.error("Cloud Save Exception:", e);
+        cloudSaveHealthy = false;
+      } finally {
+        activeCloudSaves -= 1;
+        if (activeCloudSaves === 0) {
+          setCloudStatus(cloudSaveHealthy ? "Cloud Synced" : "Local Save Only", cloudSaveHealthy);
+        }
+      }
+      return saved;
+    }
+
+    async function callAppsScriptBridge(action, dataObj) {
+      const cfg = (state.webhookConfig && state.webhookConfig.url) ? state.webhookConfig : GAS_DEFAULT;
+      const fail = (message) => {
+        console.error("Apps Script Bridge Delivery Error:", message);
+        showToast("Could not send the notification: " + message, "error");
+        return { ok: false, error: message };
+      };
+      const schemas = {
+        schedule_alert: { recipients: "emails", subject: "text", message: "text" },
+        roster_blast: { recipients: "emails", teamName: "text", senderName: "text", subject: "text", message: "text" },
+        class_excusal: { recipients: "emails", teamName: "text", date: "text", time: "text", reason: "text", students: "text_list", issuedBy: "text" }
+      };
+      const schema = schemas[action];
+      if (!cfg || !cfg.url) return fail("No Apps Script URL is configured.");
+      if (!schema) return fail("Unsupported notification action.");
+      if (!dataObj || typeof dataObj !== "object" || Array.isArray(dataObj)) return fail("Invalid notification payload.");
+
+      const unexpectedFields = Object.keys(dataObj).filter(key => !Object.hasOwn(schema, key));
+      if (unexpectedFields.length > 0) return fail("The notification contains unsupported fields.");
+
+      const safeFields = {};
+      for (const [field, type] of Object.entries(schema)) {
+        const value = dataObj[field];
+        if (type === "emails") {
+          if (!Array.isArray(value) || value.length === 0 || value.length > 500 ||
+              value.some(email => typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+            return fail("The notification has an invalid recipient list.");
+          }
+          safeFields[field] = [...new Set(value.map(email => email.trim().toLowerCase()))];
+        } else if (type === "text_list") {
+          if (!Array.isArray(value) || value.length > 500 ||
+              value.some(item => typeof item !== "string" || item.length > 500)) {
+            return fail("The notification contains invalid student entries.");
+          }
+          safeFields[field] = value.map(item => item.trim());
+        } else {
+          const maxLength = field === "message" || field === "reason" ? 10000 : 500;
+          if (typeof value !== "string" || value.length > maxLength) {
+            return fail("The notification contains invalid text.");
+          }
+          safeFields[field] = value;
+        }
+      }
+
+      let endpoint;
+      try {
+        endpoint = new URL(cfg.url);
+      } catch {
+        return fail("The Apps Script URL is invalid.");
+      }
+      if (endpoint.protocol !== "https:" || endpoint.hostname !== "script.google.com") {
+        return fail("The Apps Script URL must use the trusted Google Apps Script host.");
+      }
+      if (!supabaseClient) return fail("Supabase authentication is unavailable.");
+
+      let session;
+      try {
+        const { data, error } = await supabaseClient.auth.getSession();
+        if (error) return fail("Could not verify the current sign-in: " + error.message);
+        session = data?.session;
+      } catch (error) {
+        return fail("Could not verify the current sign-in: " + (error?.message || "unknown error"));
+      }
+      if (!session?.access_token) return fail("Sign in again before sending this notification.");
+
+      const payloadObj = { ...safeFields, action, access_token: session.access_token };
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      try {
+        const response = await fetch(endpoint.href, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payloadObj),
+          signal: controller.signal
+        });
+        const responseText = await response.text();
+        if (!response.ok) throw new Error(`Apps Script returned HTTP ${response.status}.`);
+        if (responseText) {
+          try {
+            const result = JSON.parse(responseText);
+            if (result && (result.ok === false || result.success === false)) {
+              throw new Error(result.error || "Apps Script rejected the notification.");
+            }
+          } catch (error) {
+            if (error instanceof SyntaxError) {
+              // Plain-text responses are valid; only JSON error responses are interpreted.
+            } else {
+              throw error;
+            }
+          }
+        }
+        return { ok: true };
+      } catch (error) {
+        const message = error?.name === "AbortError"
+          ? "The Apps Script request timed out."
+          : (error?.message || "Network or CORS error while contacting Apps Script.");
+        return fail(message);
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
+
+    function saveSession(sessionObj, persistDevice = true) {
+      if (currentSession && currentSession.id !== sessionObj.id) {
+        chatMediaSignedUrlCache.clear();
+        state.chatMessages = [];
+        state.chatReactions = [];
+        state.chatGroups = [];
+        state.excusals = [];
+        state.staffUsers = [];
+        state.studentDirectory = [];
+      }
+      currentSession = sessionObj;
+      try {
+        if (persistDevice) {
+          localStorage.setItem(SESSION_KEY, JSON.stringify(sessionObj));
+          sessionStorage.removeItem(SESSION_KEY);
+        } else {
+          sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionObj));
+          localStorage.removeItem(SESSION_KEY);
+        }
+      } catch (e) {}
+      updateAuthUI();
+    }
+
+    function isSessionPersistent() {
+      try {
+        return !!localStorage.getItem(SESSION_KEY);
+      } catch {
+        return false;
+      }
+    }
+
+    function restoreSession() {
+      try {
+        const raw = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
+        if (raw) {
+          currentSession = JSON.parse(raw);
+        }
+      } catch (e) {}
+      updateAuthUI();
+    }
+
+    function logoutUser(message = "Signed out safely.") {
+      currentSession = null;
+      pending2faUser = null;
+      pendingStudentLogin = false;
+      generated2faCode = null;
+      document.getElementById("first-login-password-modal")?.remove();
+      stopChatRealtime();
+      // Don't leave private chat history on a shared device
+      state.chatMessages = [];
+      state.chatReactions = [];
+      state.chatGroups = [];
+      state.excusals = [];
+      state.staffUsers = [];
+      state.studentDirectory = [];
+      chatMediaSignedUrlCache.clear();
+      activeChatChannelId = null;
+      activeSportPageId = null;
+      lastRenderedChannelId = null;
+      openReactionPickerId = null;
+      document.getElementById("sport-page-manage-btn")?.classList.add("hidden");
+      document.getElementById("sport-photo-upload-card")?.classList.add("hidden");
+      document.getElementById("btn-sport-create-form")?.classList.add("hidden");
+      saveLocalCache();
+      try {
+        localStorage.removeItem(SESSION_KEY);
+        sessionStorage.removeItem(SESSION_KEY);
+      } catch (e) {}
+      if (supabaseClient) supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+      document.title = ORIGINAL_PAGE_TITLE;
+      updateAuthUI();
+      switchMainView("public");
+      showToast(message, "info");
+    }
+
+    // Keep the app session valid on refresh (supports Email OTP / AAL1 and AAL2 sessions).
+    async function validateRestoredSession() {
+      if (!currentSession) return;
+      if (currentSession.role === "STUDENT" && currentSession.mustChangePassword) {
+        openMandatoryStudentPasswordModal();
+      }
+      if (!supabaseClient) return;
+      try {
+        const { data: sessData, error: sessErr } = await supabaseClient.auth.getSession();
+        if (sessErr) return; // network hiccup: don't log people out for that
+        if (!sessData || !sessData.session) {
+          logoutUser("Your session expired. Please sign in again.");
+          return;
+        }
+        if (currentSession.role === "STUDENT") {
+          const { data: studentProfile, error: studentProfileError } = await supabaseClient
+            .from("csw_profiles")
+            .select("role,grade")
+            .eq("id", currentSession.id)
+            .maybeSingle();
+          if (studentProfileError) {
+            showToast("Could not verify the student account status: " + studentProfileError.message, "error");
+            return;
+          }
+          if (!studentProfile || studentProfile.role !== "STUDENT" || String(studentProfile.grade).toLowerCase() === "archived") {
+            logoutUser("This student account is no longer active. Contact the Athletic Director.");
+            return;
+          }
+        }
+        if (currentSession.role === "STUDENT" && currentSession.mustChangePassword) return;
+        initChatSession();
+      } catch (e) {
+        console.warn("Session validation skipped:", e);
+      }
+    }
+
+    function attachAuthListener() {
+      if (authListenerAttached || !supabaseClient) return;
+      authListenerAttached = true;
+      supabaseClient.auth.onAuthStateChange((event) => {
+        if (event === "SIGNED_OUT" && currentSession) {
+          setTimeout(() => logoutUser("Your session ended. Please sign in again."), 0);
+        }
+        if (event === "PASSWORD_RECOVERY") {
+          setTimeout(openPasswordRecoveryModal, 0);
+        }
+      });
+    }
+
+    // Opened when a user lands here from a "reset password" email link.
+    function openPasswordRecoveryModal() {
+      if (document.getElementById("recovery-modal")) return;
+      const wrap = document.createElement("div");
+      wrap.id = "recovery-modal";
+      wrap.className = "fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4";
+      wrap.innerHTML = `
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200">
+          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Account Recovery</span>
+          <h3 class="font-display text-2xl font-bold text-forces-blue uppercase mb-4">Set a New Password</h3>
+          <form onsubmit="handlePasswordRecovery(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Current Password</label>
+              <input type="password" id="recovery-current-pass" required autocomplete="current-password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">New Password</label>
+              <input type="password" id="recovery-new-pass" required minlength="6" autocomplete="new-password" placeholder="Minimum 6 characters" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-md">Save New Password</button>
+            <button type="button" onclick="cancelPasswordRecovery()" class="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-800">Cancel</button>
+          </form>
+        </div>`;
+      document.body.appendChild(wrap);
+    }
+
+    function cancelPasswordRecovery() {
+      const el = document.getElementById("recovery-modal");
+      if (el) el.remove();
+      if (!currentSession && supabaseClient) supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+    }
+
+    async function verifyCurrentPassword(email, password) {
+      if (!email || !password || !window.supabase) return "Enter your current password to continue.";
+      try {
+        const verifier = createIsolatedAuthClient();
+        const { error } = await verifier.auth.signInWithPassword({ email, password });
+        await verifier.auth.signOut({ scope: "local" });
+        return error ? "The current password is incorrect." : "";
+      } catch (error) {
+        console.error("Could not verify the current password:", error);
+        return "Could not verify the current password. Check your connection and try again.";
+      }
+    }
+
+    async function handlePasswordRecovery(e) {
+      e.preventDefault();
+      const currentPassword = document.getElementById("recovery-current-pass").value;
+      const pw = document.getElementById("recovery-new-pass").value;
+      if (pw.length < 6) { showToast("Password must be at least 6 characters.", "error"); return; }
+      try {
+        const { data: userData } = await supabaseClient.auth.getUser();
+        const recoveryEmail = (userData?.user?.email || "").toLowerCase();
+        if (!recoveryEmail) {
+          showToast("Could not verify the account email for this password change.", "error");
+          return;
+        }
+        const passwordError = await verifyCurrentPassword(recoveryEmail, currentPassword);
+        if (passwordError) {
+          showToast(passwordError, "error");
+          return;
+        }
+        const { error } = await supabaseClient.auth.updateUser({
+          password: pw,
+          data: { must_change_password: false }
+        });
+        if (error) { showToast("Could not update password: " + error.message, "error"); return; }
+        const stu = state.studentDirectory.find(s => (s.email || "").toLowerCase() === recoveryEmail);
+        if (stu) {
+          notifyAdOfStudentPasswordChange(stu.name, stu.email, "Email Recovery Link");
+        }
+        document.getElementById("recovery-modal")?.remove();
+        await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+        try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (err) {}
+        showToast("Password updated! Please sign in with your new password.", "success");
+      } catch (err) {
+        showToast("Something went wrong: " + (err.message || err), "error");
+      }
+    }
+
+    function updateAuthUI() {
+      const badge = document.getElementById("auth-status-badge");
+      const roleLabel = document.getElementById("auth-role-label");
+      const btnStaffLogin = document.getElementById("btn-open-login");
+      const btnStudentLogin = document.getElementById("btn-open-student-login");
+      const stuDivider = document.getElementById("student-nav-divider");
+      const btnLogout = document.getElementById("btn-logout");
+
+      const navChat = document.getElementById("nav-team-chat-btn");
+      const mobChat = document.getElementById("mobile-chat-btn");
+      const navStudent = document.getElementById("nav-student-btn");
+      const mobStudent = document.getElementById("mobile-student-btn");
+      const navAdmin = document.getElementById("nav-admin-btn");
+      const mobAdmin = document.getElementById("mobile-admin-btn");
+      const navAdminLabel = document.getElementById("nav-admin-label");
+
+      if (!currentSession) {
+        badge.classList.add("hidden");
+        badge.classList.remove("inline-flex");
+        btnStaffLogin.classList.remove("hidden");
+        btnStudentLogin.classList.remove("hidden");
+        stuDivider.classList.remove("hidden");
+        btnLogout.classList.add("hidden");
+
+        navChat.classList.add("hidden");
+        navChat.classList.remove("inline-flex");
+        mobChat.classList.add("hidden");
+        mobChat.classList.remove("inline-flex");
+
+        navStudent.classList.add("hidden");
+        navStudent.classList.remove("inline-flex");
+        mobStudent.classList.add("hidden");
+
+        navAdmin.classList.add("hidden");
+        navAdmin.classList.remove("inline-flex");
+        mobAdmin.classList.add("hidden");
+        return;
+      }
+
+      badge.classList.remove("hidden");
+      badge.classList.add("inline-flex");
+      btnStaffLogin.classList.add("hidden");
+      btnStudentLogin.classList.add("hidden");
+      stuDivider.classList.add("hidden");
+      btnLogout.classList.remove("hidden");
+
+      navChat.classList.remove("hidden");
+      navChat.classList.add("inline-flex");
+      mobChat.classList.remove("hidden");
+      mobChat.classList.add("inline-flex");
+
+      if (currentSession.role === "STUDENT") {
+        roleLabel.textContent = `Student: ${currentSession.name}`;
+        navStudent.classList.remove("hidden");
+        navStudent.classList.add("inline-flex");
+        mobStudent.classList.remove("hidden");
+        navAdmin.classList.add("hidden");
+        mobAdmin.classList.add("hidden");
+      } else {
+        roleLabel.textContent = `${currentSession.role === "AD" ? "Athletic Director" : "Coach"}: ${currentSession.name}`;
+        navAdmin.classList.remove("hidden");
+        navAdmin.classList.add("inline-flex");
+        mobAdmin.classList.remove("hidden");
+        navAdminLabel.textContent = currentSession.role === "AD" ? "AD Admin Center" : "Coach Portal";
+        navStudent.classList.add("hidden");
+        mobStudent.classList.add("hidden");
+      }
+      updateUnreadChatBadges();
+      if (activeSportPageId) {
+        const activeTeam = state.teams.find(t => t.id === activeSportPageId);
+        if (activeTeam) renderSportPageContent(activeTeam);
+      }
+    }
+
+    function switchMainView(view, preserveScroll = false) {
+      if (currentSession?.role === "STUDENT" && currentSession.mustChangePassword) {
+        openMandatoryStudentPasswordModal();
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast("You are currently offline. Displaying cached data.", "error");
+      }
+
+      if (activeSportPageId) {
+        activeSportPageId = null;
+        if (getSportPageRouteTeamId()) {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+      }
+
+      const pub = document.getElementById("public-view");
+      const sportView = document.getElementById("sport-detail-view");
+      const chat = document.getElementById("team-chat-view");
+      const stu = document.getElementById("student-portal-view");
+      const adm = document.getElementById("admin-view");
+
+      pub.classList.add("hidden");
+      sportView.classList.add("hidden");
+      chat.classList.add("hidden");
+      stu.classList.add("hidden");
+      adm.classList.add("hidden");
+
+      if (view === "chat") {
+        if (!currentSession) {
+          showToast("Please sign in as a Coach, AD, or Student-Athlete to access Team Chat.", "error");
+          pub.classList.remove("hidden");
+          return;
+        }
+        chat.classList.remove("hidden");
+        renderTeamChatHub();
+      } else if (view === "student") {
+        if (!currentSession || currentSession.role !== "STUDENT") {
+          pub.classList.remove("hidden");
+          return;
+        }
+        stu.classList.remove("hidden");
+        renderStudentPortal();
+      } else if (view === "admin") {
+        if (!currentSession || (currentSession.role !== "AD" && currentSession.role !== "COACH")) {
+          pub.classList.remove("hidden");
+          return;
+        }
+        adm.classList.remove("hidden");
+        renderAdminPortal();
+      } else {
+        pub.classList.remove("hidden");
+        renderPublicPortal();
+      }
+      if (!preserveScroll) window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function openLoginModal() {
+      resetStaffLoginModal();
+      document.getElementById("login-modal").classList.remove("hidden");
+    }
+
+    let activeMfaFactorId = null;
+    let mfaFailedAttempts = 0;
+    let mfaVerifying = false;
+    let staffLoginBusy = false;
+    const MFA_MAX_ATTEMPTS = 5;
+
+    function resetStaffLoginModal() {
+      pending2faUser = null;
+      pendingStudentLogin = false;
+      activeMfaFactorId = null;
+      mfaFailedAttempts = 0;
+      document.getElementById("login-step-1").classList.remove("hidden");
+      document.getElementById("login-step-2").classList.add("hidden");
+      document.getElementById("twofa-code-input").value = "";
+      document.getElementById("twofa-target-desc").textContent = "We sent a 6-digit verification code to your CSW staff email.";
+      document.querySelector("#login-step-2 button[type='submit']").innerHTML = "Verify Code &amp; Enter Staff Portal";
+      document.querySelector("#login-modal h3").textContent = "Staff Sign In";
+      const pwEl = document.getElementById("login-password");
+      if (pwEl) pwEl.value = "";
+    }
+
+    function cancelStaffLogin() {
+      resetStaffLoginModal();
+      closeModal("login-modal");
+    }
+
+    async function handleStaffStep1(e) {
+      e.preventDefault();
+      if (staffLoginBusy) return;
+      if (!navigator.onLine) {
+        showToast("You are offline. Please reconnect to sign in.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("Cloud connection is not ready yet. Please try again in a moment.", "error");
+        return;
+      }
+      staffLoginBusy = true;
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+
+      const abort = async (msg) => {
+        await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+        showToast(msg, "error");
+      };
+
+      try {
+        pendingStudentLogin = false;
+        const email = document.getElementById("login-email").value.trim().toLowerCase();
+        const pass = document.getElementById("login-password").value;
+
+        // 1. Verify staff password credentials first
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
+        if (error) {
+          showToast("Login failed: " + error.message, "error");
+          return;
+        }
+
+        // 2. Verify staff role in csw_profiles
+        let found = null;
+        const { data: profileRow, error: profileErr } = await supabaseClient
+          .from("csw_profiles")
+          .select("id,email,full_name,role,phone,team_id,assigned_team_ids")
+          .eq("id", data.user.id)
+          .maybeSingle();
+
+        if (profileErr) {
+          await abort("Could not verify your staff profile: " + profileErr.message);
+          return;
+        }
+        if (profileRow && (profileRow.role === "AD" || profileRow.role === "COACH")) {
+          found = {
+            id: profileRow.id,
+            role: profileRow.role,
+            name: profileRow.full_name,
+            email: profileRow.email,
+            phone: profileRow.phone || "",
+            assignedTeamIds: profileRow.assigned_team_ids || (profileRow.team_id ? [profileRow.team_id] : [])
+          };
+          state.staffUsers = state.staffUsers.filter(u => u.id !== found.id);
+          state.staffUsers.push(found);
+          saveLocalCache();
+        }
+
+        if (!found) {
+          await abort("This account is not a staff account. Students: use Student Sign In.");
+          return;
+        }
+
+        // 3. Sign out the temporary password session so full login requires the Email OTP
+        await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+
+        // 4. Send 6-digit Email OTP to the verified staff email
+        const { error: otpErr } = await supabaseClient.auth.signInWithOtp({
+          email: found.email,
+          options: { shouldCreateUser: false }
+        });
+
+        if (otpErr) {
+          showToast("Could not send email verification code: " + otpErr.message, "error");
+          return;
+        }
+
+        pending2faUser = found;
+        mfaFailedAttempts = 0;
+        document.getElementById("login-step-1").classList.add("hidden");
+        document.getElementById("login-step-2").classList.remove("hidden");
+        document.getElementById("twofa-target-desc").textContent =
+          `We sent a 6-digit verification code to ${found.email}. Enter it below to complete sign-in:`;
+        document.getElementById("twofa-code-input").focus();
+        showToast("6-digit verification code sent to " + found.email, "success");
+      } catch (err) {
+        console.error("Staff sign-in error:", err);
+        showToast("Sign-in error: " + (err.message || err), "error");
+      } finally {
+        staffLoginBusy = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    }
+
+    async function resendStaffEmailOtp() {
+      if (!pending2faUser || !supabaseClient) return;
+      const btn = document.getElementById("btn-resend-email-otp");
+      if (btn) btn.disabled = true;
+      try {
+        const { error } = await supabaseClient.auth.signInWithOtp({
+          email: pending2faUser.email,
+          options: { shouldCreateUser: false }
+        });
+        if (error) {
+          showToast("Resend failed: " + error.message, "error");
+        } else {
+          showToast("A new 6-digit code was sent to " + pending2faUser.email, "success");
+        }
+      } finally {
+        setTimeout(() => { if (btn) btn.disabled = false; }, 4000);
+      }
+    }
+
+    async function verify2faCode(e) {
+      e.preventDefault();
+      if (mfaVerifying) return;
+      const input = document.getElementById("twofa-code-input");
+      const code = input.value.replace(/\D/g, "");
+      if (code.length !== 6) {
+        showToast("Enter the 6-digit code sent to your email.", "error");
+        return;
+      }
+      if (!pending2faUser) {
+        showToast("Missing verification session. Please sign in again.", "error");
+        resetStaffLoginModal();
+        return;
+      }
+
+      mfaVerifying = true;
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+
+      try {
+        const { data: verifyData, error: verifyErr } = await supabaseClient.auth.verifyOtp({
+          email: pending2faUser.email,
+          token: code,
+          type: "email"
+        });
+
+        if (verifyErr || !verifyData?.session) {
+          mfaFailedAttempts++;
+          input.value = "";
+          if (mfaFailedAttempts >= MFA_MAX_ATTEMPTS) {
+            resetStaffLoginModal();
+            showToast("Too many incorrect codes. Please sign in again.", "error");
+            return;
+          }
+          showToast(`Invalid or expired email code (${MFA_MAX_ATTEMPTS - mfaFailedAttempts} tries left).`, "error");
+          input.focus();
+          return;
+        }
+
+        const verifiedUser = pending2faUser;
+        if (verifyData.user?.id !== verifiedUser.id) {
+          await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+          resetStaffLoginModal();
+          showToast("The verification code matched a different account. Please sign in again.", "error");
+          return;
+        }
+        const isStudent = pendingStudentLogin;
+        const staySignedIn = isStudent
+          ? document.getElementById("stu-stay-signed-in").checked
+          : document.getElementById("staff-stay-signed-in").checked;
+        const session = {
+          id: verifiedUser.id,
+          role: verifiedUser.role,
+          name: verifiedUser.name,
+          email: verifiedUser.email,
+          assignedTeamIds: getCoachTeamIds(verifiedUser)
+        };
+        if (isStudent) {
+          session.grade = verifiedUser.grade;
+          session.mustChangePassword = verifiedUser.mustChangePassword;
+        }
+        saveSession(session, staySignedIn);
+        closeModal("login-modal");
+        resetStaffLoginModal();
+        await initChatSession();
+        if (isStudent && currentSession.mustChangePassword) {
+          openMandatoryStudentPasswordModal();
+          showToast("Email verified. Set a new password before using the student portal.", "info");
+          return;
+        }
+        switchMainView(isStudent ? "student" : "admin");
+        showToast(`Email verified! Welcome back, ${currentSession.name}.`, "success");
+      } catch (err) {
+        console.error("Email OTP verify error:", err);
+        showToast("Verification error: " + (err.message || err), "error");
+      } finally {
+        mfaVerifying = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    }
+
+    function openStudentLoginModal() {
+      document.getElementById("student-login-modal").classList.remove("hidden");
+    }
+
+    async function handleStudentLogin(e) {
+      e.preventDefault();
+      if (!navigator.onLine) {
+        showToast("You are offline. Please reconnect to sign in.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("Cloud connection is not ready yet. Please try again in a moment.", "error");
+        return;
+      }
+      const email = document.getElementById("stu-login-email").value.trim().toLowerCase();
+      const pass = document.getElementById("stu-login-pass").value;
+
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
+      if (error || !data?.user) {
+        showToast("Login failed: " + (error?.message || "Could not verify this account."), "error");
+        return;
+      }
+
+      const { data: profile, error: profileError } = await supabaseClient
+        .from("csw_profiles")
+        .select("id,email,full_name,role,grade")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (profileError || !profile || profile.role !== "STUDENT" || String(profile.grade).toLowerCase() === "archived") {
+        await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+        showToast(profileError
+          ? "Could not verify your student profile: " + profileError.message
+          : String(profile?.grade).toLowerCase() === "archived"
+            ? "This student account has been archived. Contact the Athletic Director for assistance."
+            : "This account is not a student account.", "error");
+        return;
+      }
+      const stu = {
+        id: profile.id,
+        name: profile.full_name,
+        email: profile.email,
+        grade: profile.grade || "9",
+        role: "STUDENT",
+        mustChangePassword: data.user.user_metadata?.must_change_password !== false
+      };
+      document.getElementById("stu-login-pass").value = "";
+
+      const { error: signOutError } = await supabaseClient.auth.signOut({ scope: "local" });
+      if (signOutError) {
+        showToast("Could not safely finish sign-in. Please try again.", "error");
+        return;
+      }
+      const { error: otpError } = await supabaseClient.auth.signInWithOtp({
+        email: stu.email,
+        options: { shouldCreateUser: false }
+      });
+      if (otpError) {
+        showToast("Could not send student verification code: " + otpError.message, "error");
+        return;
+      }
+      pending2faUser = stu;
+      pendingStudentLogin = true;
+      mfaFailedAttempts = 0;
+      document.getElementById("twofa-target-desc").textContent =
+        `We sent a 6-digit verification code to ${stu.email}. Enter it below to complete student sign-in:`;
+      document.querySelector("#login-step-2 button[type='submit']").innerHTML = "Verify Code &amp; Enter Student Portal";
+      document.querySelector("#login-modal h3").textContent = "Student Verification";
+      document.getElementById("login-step-1").classList.add("hidden");
+      document.getElementById("login-step-2").classList.remove("hidden");
+      closeModal("student-login-modal");
+      document.getElementById("login-modal").classList.remove("hidden");
+      document.getElementById("twofa-code-input").focus();
+      showToast("Student verification code sent to " + stu.email, "success");
+    }
+
+    function returnToSignIn() {
+      if (pendingStudentLogin) {
+        resetStaffLoginModal();
+        closeModal("login-modal");
+        openStudentLoginModal();
+        return;
+      }
+      resetStaffLoginModal();
+    }
+
+    function openMandatoryStudentPasswordModal() {
+      if (document.getElementById("first-login-password-modal")) return;
+      const wrap = document.createElement("div");
+      wrap.id = "first-login-password-modal";
+      wrap.className = "fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4";
+      wrap.innerHTML = `
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl">
+          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">First Sign In</span>
+          <h2 class="font-display text-2xl font-bold text-forces-blue uppercase mt-1">Change Your Password</h2>
+          <p class="text-sm text-slate-600 mt-2 mb-5">Your temporary password must be changed before you can access the student portal.</p>
+          <form onsubmit="handleFirstLoginStudentPasswordChange(event)" class="space-y-3">
+            <input type="password" id="first-login-current-pass" required autocomplete="current-password" placeholder="Current temporary password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="password" id="first-login-new-pass" required minlength="6" autocomplete="new-password" placeholder="New password (min 6 characters)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm">Save New Password</button>
+          </form>
+        </div>`;
+      document.body.appendChild(wrap);
+    }
+
+    async function handleFirstLoginStudentPasswordChange(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role !== "STUDENT" || !currentSession.mustChangePassword) {
+        showToast("There is no required first-login password change.", "error");
+        return;
+      }
+      const oldPassword = document.getElementById("first-login-current-pass").value;
+      const newPassword = document.getElementById("first-login-new-pass").value;
+      if (newPassword.length < 6) {
+        showToast("New password must be at least 6 characters.", "error");
+        return;
+      }
+      const passwordError = await verifyCurrentPassword(currentSession.email, oldPassword);
+      if (passwordError) {
+        showToast(passwordError, "error");
+        return;
+      }
+      const { error } = await supabaseClient.auth.updateUser({
+        password: newPassword,
+        data: { must_change_password: false }
+      });
+      if (error) {
+        showToast("Could not update password: " + error.message, "error");
+        return;
+      }
+      currentSession.mustChangePassword = false;
+      saveSession(currentSession, isSessionPersistent());
+      document.getElementById("first-login-password-modal")?.remove();
+      switchMainView("student");
+      showToast("Password updated. Welcome to the student portal.", "success");
+    }

@@ -1,0 +1,2170 @@
+    function renderAdminPortal() {
+      if (!currentSession) return;
+      const isAd = currentSession.role === "AD";
+
+      document.getElementById("admin-role-pill").textContent = isAd ? "Athletic Director" : "Head Coach";
+      document.getElementById("admin-portal-heading").textContent = isAd
+        ? "Athletic Director Command Center"
+        : `${currentSession.name}'s Coach Portal`;
+
+      const coachTeamIds = getCoachTeamIds(currentSession);
+      const coachTeamNames = state.teams.filter(t => coachTeamIds.includes(t.id)).map(t => t.name);
+      document.getElementById("admin-scope-subtitle").textContent = isAd
+        ? "Full Department Access • All Sports Programs"
+        : `Assigned Programs: ${coachTeamNames.join(", ") || "None"}`;
+
+      ["operations", "students", "news", "staff"].forEach(tab => {
+        const btn = document.getElementById(`admintab-${tab}`);
+        if (btn) btn.classList.toggle("hidden", !isAd);
+      });
+      document.getElementById("admin-season-archive-card")?.classList.toggle("hidden", !isAd);
+      document.getElementById("add-sport-details")?.classList.toggle("hidden", !isAd);
+      document.getElementById("archive-selected-sport-btn")?.classList.toggle("hidden", !isAd);
+      const archiveYearInput = document.getElementById("archive-academic-year");
+      if (archiveYearInput && !archiveYearInput.value) archiveYearInput.value = currentAcademicYear();
+
+      populateAdminTeamDropdowns();
+      renderAdminGamesTable();
+      renderAdminPractices();
+      renderAttendanceSummary();
+      loadAdminTeamEditor();
+      renderAdminExcusals();
+      renderAdminMediaManager();
+
+      if (isAd) {
+        renderArchiveEditorOptions();
+        renderOperationsTab();
+        renderStudentDirectoryTable();
+        renderAdminNews();
+        renderStaffDirectory();
+        setTimeout(() => maybeAutoArchiveEndedSports(), 0);
+      }
+    }
+
+    function switchAdminTab(tab) {
+      if (["operations", "students", "news", "staff"].includes(tab) &&
+          (!currentSession || currentSession.role !== "AD")) {
+        showToast("Only an Athletic Director can access this section.", "error");
+        return;
+      }
+      const allTabs = ["games", "practices", "teams", "excusals", "media", "operations", "students", "news", "staff"];
+      allTabs.forEach(t => {
+        const btn = document.getElementById(`admintab-${t}`);
+        const panel = document.getElementById(`admin-panel-${t}`);
+        if (!btn || !panel) return;
+        if (t === tab) {
+          btn.className = "px-4 py-2.5 rounded-xl text-sm font-bold bg-forces-blue text-white shadow-sm transition";
+          panel.classList.remove("hidden");
+        } else {
+          btn.className = "px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition";
+          panel.classList.add("hidden");
+        }
+      });
+      if (tab === "media") renderAdminMediaManager();
+    }
+
+    function getArchivedTeamSnapshot(team) {
+      return {
+        id: team.id,
+        name: team.name,
+        season: team.season,
+        coach: team.coach || "",
+        record: team.record || "0-0",
+        email: team.email || "",
+        bio: team.bio || "",
+        roster: (team.roster || []).map(student => ({
+          name: student.name || "",
+          grade: student.grade || "",
+          number: student.number || "",
+          position: student.position || ""
+        }))
+      };
+    }
+
+    function archiveTeamInMemory(team, academicYear) {
+      const archiveId = `${academicYear}-${String(team.season).toLowerCase()}`;
+      let archive = (state.archivedSports || []).find(item => item.id === archiveId);
+      if (!archive) {
+        archive = {
+          id: archiveId,
+          academicYear,
+          season: team.season,
+          teams: [],
+          games: [],
+          practices: [],
+          teamPhotos: [],
+          teamForms: [],
+          announcements: []
+        };
+        state.archivedSports.push(archive);
+      }
+
+      const teamId = team.id;
+      const replaceTeamRows = (rows, replacements) => [
+        ...(rows || []).filter(row => row.teamId !== teamId),
+        ...replacements
+      ];
+      archive.teams = [
+        ...(archive.teams || []).filter(item => item.id !== teamId),
+        getArchivedTeamSnapshot(team)
+      ];
+      archive.games = replaceTeamRows(archive.games, state.games
+        .filter(game => game.teamId === teamId)
+        .map(game => ({ ...game })));
+      archive.practices = replaceTeamRows(archive.practices, state.practices
+        .filter(practice => practice.teamId === teamId)
+        .map(practice => ({
+          id: practice.id,
+          teamId: practice.teamId,
+          date: practice.date,
+          time: practice.time,
+          location: practice.location
+        })));
+      archive.teamPhotos = replaceTeamRows(archive.teamPhotos, (state.teamPhotos || [])
+        .filter(photo => photo.teamId === teamId && safePublicMediaUrl(photo.url))
+        .map(photo => ({
+          id: photo.id,
+          teamId: photo.teamId,
+          url: safePublicMediaUrl(photo.url),
+          caption: photo.caption || "",
+          mediaType: photo.mediaType || "image"
+        })));
+      archive.teamForms = replaceTeamRows(archive.teamForms, (state.teamForms || [])
+        .filter(form => form.teamId === teamId && (!form.audience || form.audience === "PUBLIC"))
+        .map(form => ({
+          id: form.id,
+          teamId: form.teamId,
+          title: form.title,
+          description: form.description || "",
+          questions: (form.questions || []).map(question => typeof question === "string" ? question : question.label || "")
+        })));
+      archive.announcements = [
+        ...(archive.announcements || []).filter(item => item.teamId !== teamId),
+        ...(state.announcements || []).filter(item => item.teamId === teamId).map(item => ({ ...item }))
+      ];
+      archive.archivedAt = new Date().toISOString();
+      return archive;
+    }
+
+    async function saveArchiveChanges(message) {
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; archive changes were not published.", "error");
+        return false;
+      }
+      state.archivedSports = sanitizeArchivedSports(state.archivedSports || []);
+      persistState();
+      clearTimeout(pushSyncTimer);
+      const saved = await pushStateToSupabase();
+      renderArchiveEditorOptions();
+      renderPublicPortal();
+      showToast(saved ? message : "Changes are saved on this device but could not be published to the cloud.", saved ? "success" : "error");
+      return saved;
+    }
+
+    async function archiveTeams(teams, academicYear, promptMessage) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can archive sports.", "error");
+        return false;
+      }
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; the archive was not published.", "error");
+        return false;
+      }
+      if (!teams.length) {
+        showToast("No sports were found to archive.", "error");
+        return false;
+      }
+      if (!/^\d{4}-\d{4}$/.test(academicYear)) {
+        showToast("Enter the academic year in YYYY-YYYY format.", "error");
+        return false;
+      }
+      if (promptMessage && !confirm(promptMessage)) return false;
+      teams.forEach(team => archiveTeamInMemory(team, academicYear));
+      await saveArchiveChanges(`${teams.length} sport${teams.length === 1 ? "" : "s"} archived for ${academicYear}.`);
+      return true;
+    }
+
+    async function archiveCompletedSeason() {
+      const season = document.getElementById("archive-season-select").value;
+      const academicYear = document.getElementById("archive-academic-year").value.trim();
+      const teams = state.teams.filter(team => team.season === season);
+      await archiveTeams(
+        teams,
+        academicYear,
+        `Archive every ${season} sport for ${academicYear}? This archives all sports in that season only; it does not archive Fall, Winter, and Spring together.`
+      );
+    }
+
+    async function archiveSelectedSport() {
+      const team = state.teams.find(item => item.id === document.getElementById("admin-team-selector").value);
+      if (!team) return;
+      const year = document.getElementById("archive-academic-year").value.trim() || currentAcademicYear();
+      await archiveTeams([team], year, `Archive only ${team.name} for ${year}? Other sports and seasons will not be archived.`);
+    }
+
+    async function archiveSingleSport(teamId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can archive sports.", "error");
+        return;
+      }
+      const team = state.teams.find(item => item.id === teamId);
+      if (!team) return;
+      const year = document.getElementById("archive-academic-year")?.value.trim() || currentAcademicYear();
+      await archiveTeams([team], year, `Archive only ${team.name} for ${year}? Other sports and seasons will not be archived.`);
+    }
+
+    let autoArchiveRunning = false;
+
+    async function maybeAutoArchiveEndedSports() {
+      if (autoArchiveRunning || !supabaseClient || !gamesDataLoaded ||
+          !currentSession || currentSession.role !== "AD") return;
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const endedSports = state.teams.flatMap(team => {
+        const games = state.games.filter(game => game.teamId === team.id);
+        const ended = games.length > 0 &&
+          games.every(game => ["Final", "Cancelled"].includes(game.status)) &&
+          games.every(game => game.date && game.date < today);
+        if (!ended) return [];
+        const academicYear = academicYearForDate(games.reduce((latest, game) => game.date > latest ? game.date : latest, ""));
+        const alreadyArchived = (state.archivedSports || [])
+          .filter(archive => archive.academicYear === academicYear)
+          .some(archive => (archive.teams || []).some(archivedTeam => archivedTeam.id === team.id));
+        return alreadyArchived ? [] : [{ team, academicYear }];
+      });
+      if (!endedSports.length) return;
+
+      autoArchiveRunning = true;
+      try {
+        endedSports.forEach(({ team, academicYear }) => archiveTeamInMemory(team, academicYear));
+        const saved = await saveArchiveChanges(
+          `Automatically archived ${endedSports.length} completed sport${endedSports.length === 1 ? "" : "s"} in the academic year of their final game.`
+        );
+        if (!saved) console.error("Automatic sport archives could not be published to the cloud.");
+      } finally {
+        autoArchiveRunning = false;
+      }
+    }
+
+    function renderArchiveEditorOptions() {
+      const select = document.getElementById("archive-editor-select");
+      if (!select) return;
+      const previous = select.value;
+      const entries = (state.archivedSports || []).flatMap(archive =>
+        (archive.teams || []).map(team => ({
+          value: `${archive.id}::${team.id}`,
+          label: `${archive.academicYear} • ${archive.season} • ${team.name}`
+        })));
+      select.innerHTML = entries.length
+        ? entries.map(entry => `<option value="${escapeHtml(entry.value)}">${escapeHtml(entry.label)}</option>`).join("")
+        : `<option value="">No archived sports yet</option>`;
+      if (entries.some(entry => entry.value === previous)) select.value = previous;
+      loadArchiveForEditing();
+    }
+
+    function getSelectedArchiveEntry() {
+      const value = document.getElementById("archive-editor-select")?.value || "";
+      const separator = value.indexOf("::");
+      if (separator < 0) return null;
+      const archiveId = value.slice(0, separator);
+      const teamId = value.slice(separator + 2);
+      const archive = (state.archivedSports || []).find(item => item.id === archiveId);
+      const team = archive?.teams?.find(item => item.id === teamId);
+      return archive && team ? { archive, team } : null;
+    }
+
+    function loadArchiveForEditing() {
+      const form = document.getElementById("archive-edit-form");
+      const entry = getSelectedArchiveEntry();
+      if (!form) return;
+      form.classList.toggle("hidden", !entry);
+      if (!entry) return;
+      const { archive, team } = entry;
+      document.getElementById("archive-edit-name").value = team.name || "";
+      document.getElementById("archive-edit-season").value = archive.season || team.season || "";
+      document.getElementById("archive-edit-coach").value = team.coach || "";
+      document.getElementById("archive-edit-record").value = team.record || "";
+      document.getElementById("archive-edit-email").value = team.email || "";
+      document.getElementById("archive-edit-year").value = archive.academicYear || "";
+      document.getElementById("archive-edit-bio").value = team.bio || "";
+      document.getElementById("archive-edit-roster").value = (team.roster || [])
+        .map(student => [student.name, student.grade, student.number, student.position].join(" | "))
+        .join("\n");
+      const games = (archive.games || []).filter(game => game.teamId === team.id);
+      document.getElementById("archive-edit-games").innerHTML = games.length
+        ? games.map((game, index) => `
+          <div class="grid sm:grid-cols-2 lg:grid-cols-7 gap-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-game="${escapeHtml(game.id)}">
+            <label class="text-[11px] font-bold text-slate-600">Date<input data-field="date" type="date" value="${escapeHtml(game.date || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Opponent<input data-field="opponent" value="${escapeHtml(game.opponent || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Status<select data-field="status" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs"><option ${game.status === "Final" ? "selected" : ""}>Final</option><option ${game.status === "Upcoming" ? "selected" : ""}>Upcoming</option><option ${game.status === "Cancelled" ? "selected" : ""}>Cancelled</option><option ${game.status === "Postponed" ? "selected" : ""}>Postponed</option></select></label>
+            <label class="text-[11px] font-bold text-slate-600">Forces score<input data-field="cswScore" type="number" value="${escapeHtml(game.cswScore ?? "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Opponent score<input data-field="oppScore" type="number" value="${escapeHtml(game.oppScore ?? "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Time<input data-field="time" value="${escapeHtml(game.time || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Location<input data-field="location" value="${escapeHtml(game.location || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+          </div>`).join("")
+        : `<p class="text-xs text-slate-500">No games were included in this archive.</p>`;
+      const practices = (archive.practices || []).filter(practice => practice.teamId === team.id);
+      document.getElementById("archive-edit-practices").innerHTML = practices.length
+        ? practices.map(practice => `
+          <div class="grid sm:grid-cols-3 gap-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-practice="${escapeHtml(practice.id)}">
+            <label class="text-[11px] font-bold text-slate-600">Date<input data-field="date" type="date" value="${escapeHtml(practice.date || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Time<input data-field="time" value="${escapeHtml(practice.time || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Location<input data-field="location" value="${escapeHtml(practice.location || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+          </div>`).join("")
+        : `<p class="text-xs text-slate-500">No practices were included in this archive.</p>`;
+      const photos = (archive.teamPhotos || []).filter(photo => photo.teamId === team.id);
+      document.getElementById("archive-edit-photos").innerHTML = photos.length
+        ? photos.map(photo => `
+          <div class="grid sm:grid-cols-2 gap-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-photo="${escapeHtml(photo.id)}">
+            <label class="text-[11px] font-bold text-slate-600">Caption<input data-field="caption" value="${escapeHtml(photo.caption || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Public media URL<input data-field="url" type="url" value="${escapeHtml(photo.url || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+          </div>`).join("")
+        : `<p class="text-xs text-slate-500">No photos or videos were included in this archive.</p>`;
+      const forms = (archive.teamForms || []).filter(formItem => formItem.teamId === team.id);
+      document.getElementById("archive-edit-forms").innerHTML = forms.length
+        ? forms.map(formItem => `
+          <div class="grid sm:grid-cols-2 gap-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-form="${escapeHtml(formItem.id)}">
+            <label class="text-[11px] font-bold text-slate-600">Form title<input data-field="title" value="${escapeHtml(formItem.title || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Description<input data-field="description" value="${escapeHtml(formItem.description || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600 sm:col-span-2">Questions (one per line)<textarea data-field="questions" rows="3" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs">${escapeHtml((formItem.questions || []).join("\n"))}</textarea></label>
+          </div>`).join("")
+        : `<p class="text-xs text-slate-500">No public forms were included in this archive.</p>`;
+      const announcements = (archive.announcements || []).filter(item => item.teamId === team.id);
+      document.getElementById("archive-edit-announcements").innerHTML = announcements.length
+        ? announcements.map(item => `
+          <div class="space-y-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-announcement="${escapeHtml(item.id)}">
+            <div class="grid sm:grid-cols-3 gap-2">
+              <label class="text-[11px] font-bold text-slate-600">Title<input data-field="title" value="${escapeHtml(item.title || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+              <label class="text-[11px] font-bold text-slate-600">Category<input data-field="tag" value="${escapeHtml(item.tag || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+              <label class="text-[11px] font-bold text-slate-600">Date<input data-field="date" value="${escapeHtml(item.date || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            </div>
+            <label class="block text-[11px] font-bold text-slate-600">Announcement<textarea data-field="body" rows="2" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs">${escapeHtml(item.body || "")}</textarea></label>
+          </div>`).join("")
+        : `<p class="text-xs text-slate-500">No announcements were included in this archive.</p>`;
+    }
+
+    async function saveArchivedSport(event) {
+      event.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can edit archives.", "error");
+        return;
+      }
+      const entry = getSelectedArchiveEntry();
+      if (!entry) return;
+      const { archive, team } = entry;
+      const newYear = document.getElementById("archive-edit-year").value.trim();
+      if (!/^\d{4}-\d{4}$/.test(newYear)) {
+        showToast("Enter the academic year in YYYY-YYYY format.", "error");
+        return;
+      }
+      const newId = `${newYear}-${String(archive.season).toLowerCase()}`;
+      const conflictingArchive = (state.archivedSports || []).find(item => item.id === newId && item !== archive);
+      if (conflictingArchive) {
+        showToast("An archive already exists for that academic year and season. Choose another year.", "error");
+        return;
+      }
+      const photoEdits = (archive.teamPhotos || []).filter(item => item.teamId === team.id).map(photo => {
+        const row = [...document.querySelectorAll("#archive-edit-photos [data-archive-photo]")]
+          .find(item => item.dataset.archivePhoto === photo.id);
+        return { photo, row, url: row?.querySelector('[data-field="url"]').value.trim() || "" };
+      });
+      if (photoEdits.some(edit => !safePublicMediaUrl(edit.url))) {
+        showToast("Archived media URLs must point to a public Forces team-photos file.", "error");
+        return;
+      }
+      team.name = document.getElementById("archive-edit-name").value.trim();
+      team.coach = document.getElementById("archive-edit-coach").value.trim();
+      team.record = document.getElementById("archive-edit-record").value.trim();
+      team.email = document.getElementById("archive-edit-email").value.trim();
+      team.bio = document.getElementById("archive-edit-bio").value.trim();
+      team.roster = document.getElementById("archive-edit-roster").value.split(/\r?\n/)
+        .map(line => line.split("|").map(part => part.trim()))
+        .filter(parts => parts[0])
+        .map(([name, grade = "", number = "", position = ""]) => ({ name, grade, number, position }));
+      (archive.games || []).filter(game => game.teamId === team.id).forEach(game => {
+        const row = [...document.querySelectorAll("#archive-edit-games [data-archive-game]")]
+          .find(item => item.dataset.archiveGame === game.id);
+        if (!row) return;
+        game.date = row.querySelector('[data-field="date"]').value;
+        game.opponent = row.querySelector('[data-field="opponent"]').value.trim();
+        game.status = row.querySelector('[data-field="status"]').value;
+        const cswScore = row.querySelector('[data-field="cswScore"]').value;
+        const oppScore = row.querySelector('[data-field="oppScore"]').value;
+        game.cswScore = cswScore === "" ? null : Number(cswScore);
+        game.oppScore = oppScore === "" ? null : Number(oppScore);
+        game.time = row.querySelector('[data-field="time"]').value.trim();
+        game.location = row.querySelector('[data-field="location"]').value.trim();
+      });
+      (archive.practices || []).filter(practice => practice.teamId === team.id).forEach(practice => {
+        const row = [...document.querySelectorAll("#archive-edit-practices [data-archive-practice]")]
+          .find(item => item.dataset.archivePractice === practice.id);
+        if (!row) return;
+        practice.date = row.querySelector('[data-field="date"]').value;
+        practice.time = row.querySelector('[data-field="time"]').value.trim();
+        practice.location = row.querySelector('[data-field="location"]').value.trim();
+      });
+      photoEdits.forEach(({ photo, row, url }) => {
+        photo.url = safePublicMediaUrl(url);
+        photo.caption = row.querySelector('[data-field="caption"]').value.trim();
+      });
+      (archive.teamForms || []).filter(formItem => formItem.teamId === team.id).forEach(formItem => {
+        const row = [...document.querySelectorAll("#archive-edit-forms [data-archive-form]")]
+          .find(item => item.dataset.archiveForm === formItem.id);
+        if (!row) return;
+        formItem.title = row.querySelector('[data-field="title"]').value.trim();
+        formItem.description = row.querySelector('[data-field="description"]').value.trim();
+        formItem.questions = row.querySelector('[data-field="questions"]').value.split(/\r?\n/).map(question => question.trim()).filter(Boolean);
+      });
+      (archive.announcements || []).filter(item => item.teamId === team.id).forEach(item => {
+        const row = [...document.querySelectorAll("#archive-edit-announcements [data-archive-announcement]")]
+          .find(entry => entry.dataset.archiveAnnouncement === item.id);
+        if (!row) return;
+        item.title = row.querySelector('[data-field="title"]').value.trim();
+        item.tag = row.querySelector('[data-field="tag"]').value.trim();
+        item.date = row.querySelector('[data-field="date"]').value.trim();
+        item.body = row.querySelector('[data-field="body"]').value.trim();
+      });
+      archive.academicYear = newYear;
+      archive.id = newId;
+      await saveArchiveChanges("Archived sport updated.");
+    }
+
+    async function deleteArchivedSport() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can delete archives.", "error");
+        return;
+      }
+      const entry = getSelectedArchiveEntry();
+      if (!entry || !confirm(`Delete the archived copy of ${entry.team.name} for ${entry.archive.academicYear}?`)) return;
+      const { archive, team } = entry;
+      for (const key of ["teams", "games", "practices", "teamPhotos", "teamForms", "announcements"]) {
+        archive[key] = (archive[key] || []).filter(item => key === "teams" ? item.id !== team.id : item.teamId !== team.id);
+      }
+      if (!archive.teams.length) state.archivedSports = state.archivedSports.filter(item => item !== archive);
+      await saveArchiveChanges(`${team.name} archive deleted.`);
+    }
+
+    async function uploadAdminTeamMedia(e) {
+      e.preventDefault();
+      const teamId = document.getElementById("admin-media-team-select")?.value;
+      const fileInput = document.getElementById("admin-media-file");
+      const caption = document.getElementById("admin-media-caption").value.trim();
+      const displaySize = document.getElementById("admin-media-size")?.value || "standard";
+      const file = fileInput && fileInput.files && fileInput.files[0];
+      if (!teamId || !file) return;
+
+      const isVideo = (file.type || "").startsWith("video/");
+      const path = `${teamId}/${crypto.randomUUID()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
+      showToast(isVideo ? "Uploading team video..." : "Uploading team photo...", "info");
+
+      const upload = await uploadTeamPhotoObject(path, file);
+      if (!upload.ok) {
+        showToast("Upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
+        return;
+      }
+
+      state.teamPhotos.unshift({
+        id: `photo-${crypto.randomUUID()}`,
+        teamId,
+        url: upload.publicUrl,
+        storagePath: path,
+        caption,
+        mediaType: isVideo ? "video" : "image",
+        displaySize,
+        uploadedBy: currentSession.name
+      });
+
+      persistState();
+      e.target.reset();
+      document.getElementById("admin-media-team-select").value = teamId;
+      renderAdminMediaManager();
+      if (activeSportPageId === teamId) {
+        const team = state.teams.find(t => t.id === teamId);
+        if (team) renderSportPageContent(team);
+      }
+      showToast(isVideo ? "Video uploaded to team gallery!" : "Photo uploaded to team gallery!", "success");
+    }
+
+    function renderAdminMediaManager() {
+      const sel = document.getElementById("admin-media-team-select");
+      const grid = document.getElementById("admin-media-grid");
+      const countEl = document.getElementById("admin-media-count");
+      if (!sel || !grid) return;
+      const teamId = sel.value;
+      const items = getCurrentSeasonData().teamPhotos.filter(p => p.teamId === teamId && safePublicMediaUrl(p.url));
+      if (countEl) countEl.textContent = `${items.length} item${items.length === 1 ? "" : "s"}`;
+      if (items.length === 0) {
+        grid.innerHTML = `<p class="text-xs text-slate-500 col-span-full">No photos or videos uploaded for this program yet.</p>`;
+        return;
+      }
+      grid.innerHTML = items.map(item => {
+        const isVid = isVideoMediaItem(item);
+        const sizeKey = item.displaySize || "standard";
+        return `
+          <div class="rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 flex flex-col justify-between shadow-sm">
+            ${isVid
+              ? `<div class="bg-slate-900"><video src="${escapeHtml(safePublicMediaUrl(item.url))}" controls playsinline preload="metadata" class="w-full max-h-56 object-contain"></video></div>`
+              : `<div data-ui-action="openMediaLightbox" data-media-url="${escapeHtml(safePublicMediaUrl(item.url))}" data-media-type="image" data-media-caption="${escapeHtml(item.caption || "")}" role="button" tabindex="0" class="bg-slate-100 p-2 cursor-zoom-in"><img src="${escapeHtml(safePublicMediaUrl(item.url))}" alt="${escapeHtml(item.caption)}" class="w-full h-auto max-h-56 object-contain mx-auto rounded-lg" /></div>`
+            }
+            <div class="p-3 bg-white border-t border-slate-100 space-y-2 text-xs">
+              <div class="font-semibold text-slate-800">${escapeHtml(item.caption)}</div>
+              <div class="flex items-center justify-between gap-2">
+                ${!isVid ? `
+                  <select data-ui-event="change" data-ui-action="updateTeamPhotoSize" data-photo-id="${escapeHtml(item.id)}" class="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 text-[11px] font-semibold">
+                    <option value="compact" ${sizeKey === "compact" ? "selected" : ""}>Compact</option>
+                    <option value="standard" ${sizeKey === "standard" ? "selected" : ""}>Standard</option>
+                    <option value="large" ${sizeKey === "large" ? "selected" : ""}>Large / Wide</option>
+                    <option value="full" ${sizeKey === "full" ? "selected" : ""}>Full Width</option>
+                  </select>
+                ` : `<span class="px-2 py-0.5 rounded bg-sky-100 text-forces-blue font-bold text-[10px] uppercase">Video</span>`}
+                <button type="button" data-ui-action="deleteTeamPhoto" data-photo-id="${escapeHtml(item.id)}" data-storage-path="${escapeHtml(item.storagePath || "")}" class="text-rose-600 font-bold hover:underline">Delete</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function populateAdminTeamDropdowns() {
+      const allowedTeams = currentSession.role === "AD"
+        ? state.teams
+        : state.teams.filter(t => canStaffManageTeam(currentSession, t.id));
+
+      const opts = allowedTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(t.season)})</option>`).join("");
+      ["new-game-team", "prac-team-select", "attendance-summary-team", "admin-team-selector", "excusal-team-select", "admin-media-team-select"].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = opts;
+        if ([...el.options].some(o => o.value === prev)) el.value = prev;
+      });
+      populateExcusalRosterCheckboxes();
+    }
+
+    async function addNewGame(e) {
+      e.preventDefault();
+      const teamId = document.getElementById("new-game-team").value;
+      const opponent = document.getElementById("new-game-opponent").value.trim();
+      const date = document.getElementById("new-game-date").value;
+      const time = document.getElementById("new-game-time").value.trim();
+      const homeAway = document.getElementById("new-game-homeaway").value;
+      const location = document.getElementById("new-game-location").value.trim();
+      const busTime = document.getElementById("new-game-bus-time").value.trim();
+      const busNum = document.getElementById("new-game-bus-num").value.trim();
+
+      const { data, error } = await supabaseClient
+        .from("csw_games")
+        .insert({
+          team_id: teamId,
+          opponent,
+          game_date: `${date}T12:00:00Z`,
+          game_time: time,
+          home_away: homeAway,
+          location,
+          status: "Upcoming",
+          bus_time: busTime,
+          bus_num: busNum
+        })
+        .select()
+        .single();
+
+      if (error) {
+        showToast("Could not add game: " + error.message, "error");
+        return;
+      }
+
+      state.games.unshift({
+        id: data.id,
+        teamId,
+        opponent,
+        date,
+        time,
+        homeAway,
+        location,
+        status: "Upcoming",
+        cswScore: null,
+        oppScore: null,
+        busTime,
+        busNum
+      });
+
+      saveLocalCache();
+      renderAdminGamesTable();
+      renderPublicPortal();
+      e.target.reset();
+      showToast("Contest added to schedule!", "success");
+
+      if (state.alertSubscribers.length > 0) {
+        const team = state.teams.find(t => t.id === teamId);
+        callAppsScriptBridge("schedule_alert", {
+          recipients: state.alertSubscribers,
+          subject: `CSW Schedule Update: ${team?.name || "Forces"} vs ${opponent}`,
+          message: `New contest scheduled for ${team?.name || "Forces"} ${homeAway === "Away" ? "@" : "vs"} ${opponent} on ${date} at ${time} (${location}).`
+        });
+      }
+    }
+
+    function renderAdminGamesTable() {
+      const currentGames = getCurrentSeasonData().games;
+      const allowedGames = currentSession.role === "AD"
+        ? currentGames
+        : currentGames.filter(g => canStaffManageTeam(currentSession, g.teamId));
+
+      document.getElementById("admin-games-scope-note").textContent = `Showing ${allowedGames.length} contest(s)`;
+      document.getElementById("admin-games-tbody").innerHTML = allowedGames.map(g => {
+        const team = state.teams.find(t => t.id === g.teamId);
+        return `
+          <tr>
+            <td class="py-3 px-4 font-bold text-forces-blue">${escapeHtml(team?.name || "")}</td>
+            <td class="py-3 px-4">
+              <div class="font-semibold">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(g.date)} • ${escapeHtml(g.time)}</div>
+            </td>
+            <td class="py-3 px-4">
+              <select id="game-status-${g.id}" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white">
+                <option value="Upcoming" ${g.status === "Upcoming" ? "selected" : ""}>Upcoming</option>
+                <option value="Final" ${g.status === "Final" ? "selected" : ""}>Final</option>
+                <option value="Postponed" ${g.status === "Postponed" ? "selected" : ""}>Postponed</option>
+                <option value="Cancelled" ${g.status === "Cancelled" ? "selected" : ""}>Cancelled</option>
+              </select>
+            </td>
+            <td class="py-3 px-4">
+              <input type="number" id="game-csw-${escapeHtml(g.id)}" value="${escapeHtml(g.cswScore ?? "")}" placeholder="-" class="w-16 px-2 py-1 rounded-lg border border-slate-300 text-xs text-center font-bold" />
+            </td>
+            <td class="py-3 px-4">
+              <input type="number" id="game-opp-${escapeHtml(g.id)}" value="${escapeHtml(g.oppScore ?? "")}" placeholder="-" class="w-16 px-2 py-1 rounded-lg border border-slate-300 text-xs text-center font-bold" />
+            </td>
+            <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+              <button type="button" data-ui-action="saveGameScore" data-game-id="${escapeHtml(g.id)}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Save</button>
+              <button type="button" data-ui-action="deleteGame" data-game-id="${escapeHtml(g.id)}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function saveGameScore(gameId) {
+      const game = state.games.find(g => g.id === gameId);
+      if (!game) return;
+      const prevStatus = game.status;
+      const newStatus = document.getElementById(`game-status-${gameId}`).value;
+      const cswVal = document.getElementById(`game-csw-${gameId}`).value;
+      const oppVal = document.getElementById(`game-opp-${gameId}`).value;
+
+      const scoreUs = cswVal === "" ? null : Number(cswVal);
+      const scoreThem = oppVal === "" ? null : Number(oppVal);
+
+      const { error } = await supabaseClient
+        .from("csw_games")
+        .update({ status: newStatus, score_us: scoreUs, score_them: scoreThem })
+        .eq("id", gameId);
+
+      if (error) {
+        showToast("Failed to save score: " + error.message, "error");
+        return;
+      }
+
+      game.status = newStatus;
+      game.cswScore = scoreUs;
+      game.oppScore = scoreThem;
+      saveLocalCache();
+      renderPublicPortal();
+      showToast("Contest updated!", "success");
+      await maybeAutoArchiveEndedSports();
+
+      if ((newStatus === "Postponed" || newStatus === "Cancelled") && prevStatus !== newStatus && state.alertSubscribers.length > 0) {
+        const team = state.teams.find(t => t.id === game.teamId);
+        callAppsScriptBridge("schedule_alert", {
+          recipients: state.alertSubscribers,
+          subject: `ALERT: ${team?.name || "Forces"} vs ${game.opponent} ${newStatus}`,
+          message: `The ${team?.name || "Forces"} contest against ${game.opponent} on ${game.date} has been marked as ${newStatus}.`
+        });
+      }
+    }
+
+    async function deleteGame(gameId) {
+      const game = state.games.find(item => item.id === gameId);
+      if (!confirm(`Delete the contest against ${game?.opponent || "this opponent"}?`)) return;
+      const { error } = await supabaseClient.from("csw_games").delete().eq("id", gameId);
+      if (error) {
+        showToast("Could not delete contest: " + error.message, "error");
+        return;
+      }
+      state.games = state.games.filter(g => g.id !== gameId);
+      saveLocalCache();
+      renderAdminGamesTable();
+      renderPublicPortal();
+      showToast("Contest removed.", "info");
+    }
+
+    function addPracticeSession(e) {
+      e.preventDefault();
+      const teamId = document.getElementById("prac-team-select").value;
+      const date = document.getElementById("prac-date").value;
+      const time = document.getElementById("prac-time").value.trim();
+      const location = document.getElementById("prac-location").value.trim();
+
+      state.practices.unshift({
+        id: `p-${Date.now()}`,
+        teamId,
+        date,
+        time,
+        location,
+        attendance: {}
+      });
+      persistState();
+      renderAdminPractices();
+      renderAttendanceSummary();
+      e.target.reset();
+      showToast("Practice session added!", "success");
+    }
+
+    function renderAdminPractices() {
+      const currentPractices = getCurrentSeasonData().practices;
+      const allowedPractices = currentSession.role === "AD"
+        ? currentPractices
+        : currentPractices.filter(p => canStaffManageTeam(currentSession, p.teamId));
+
+      const container = document.getElementById("admin-practices-list");
+      if (allowedPractices.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500">No practices scheduled yet.</p>`;
+        return;
+      }
+
+      container.innerHTML = allowedPractices.map(p => {
+        const team = state.teams.find(t => t.id === p.teamId);
+        const roster = team?.roster || [];
+        return `
+          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="px-2 py-0.5 rounded bg-sky-100 text-forces-blue text-xs font-bold">${escapeHtml(team?.name || "")}</span>
+                <span class="font-bold text-sm text-slate-900 ml-2">${escapeHtml(p.date)} • ${escapeHtml(p.time)}</span>
+                <span class="text-xs text-slate-500 ml-2">(${escapeHtml(p.location)})</span>
+              </div>
+              <button type="button" data-ui-action="deletePractice" data-practice-id="${escapeHtml(p.id)}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
+            </div>
+            ${roster.length === 0
+              ? `<p class="text-xs text-slate-500">Add athletes to this team's roster to take attendance.</p>`
+              : `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  ${roster.map(r => {
+                    const cur = (p.attendance && p.attendance[r.email]) || "Present";
+                    return `
+                      <div class="p-2.5 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                        <span class="font-semibold truncate">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</span>
+                        <select data-ui-event="change" data-ui-action="setPracticeAttendance" data-practice-id="${escapeHtml(p.id)}" data-student-email="${escapeHtml(r.email)}" class="px-2 py-1 rounded border border-slate-300 font-bold text-[11px] bg-slate-50">
+                          <option value="Present" ${cur === "Present" ? "selected" : ""}>Present</option>
+                          <option value="Tardy" ${cur === "Tardy" ? "selected" : ""}>Tardy</option>
+                          <option value="Excused" ${cur === "Excused" ? "selected" : ""}>Excused</option>
+                          <option value="Absent" ${cur === "Absent" ? "selected" : ""}>Absent</option>
+                        </select>
+                      </div>
+                    `;
+                  }).join("")}
+                </div>`
+            }
+          </div>
+        `;
+      }).join("");
+    }
+
+    function setPracticeAttendance(practiceId, studentEmail, status) {
+      const prac = state.practices.find(p => p.id === practiceId);
+      if (!prac) return;
+      if (!prac.attendance) prac.attendance = {};
+      prac.attendance[studentEmail] = status;
+      persistState();
+      renderAttendanceSummary();
+    }
+
+    function deletePractice(practiceId) {
+      const practice = state.practices.find(item => item.id === practiceId);
+      if (!confirm(`Delete the practice scheduled for ${practice?.date || "this date"}?`)) return;
+      state.practices = state.practices.filter(p => p.id !== practiceId);
+      persistState();
+      renderAdminPractices();
+      renderAttendanceSummary();
+    }
+
+    function renderAttendanceSummary() {
+      const sel = document.getElementById("attendance-summary-team");
+      if (!sel || !sel.value) return;
+      const teamId = sel.value;
+      const team = state.teams.find(t => t.id === teamId);
+      const roster = team?.roster || [];
+      const teamPractices = state.practices.filter(p => p.teamId === teamId);
+
+      const tbody = document.getElementById("attendance-summary-tbody");
+      if (roster.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-4 px-4 text-xs text-slate-500 text-center">No athletes rostered on this team yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = roster.map(r => {
+        let present = 0, tardy = 0, excused = 0, absent = 0;
+        teamPractices.forEach(p => {
+          const st = (p.attendance && p.attendance[r.email]) || "Present";
+          if (st === "Present") present++;
+          else if (st === "Tardy") tardy++;
+          else if (st === "Excused") excused++;
+          else if (st === "Absent") absent++;
+        });
+        const total = teamPractices.length;
+        const pct = total === 0 ? 100 : Math.round(((present + tardy) / total) * 100);
+        return `
+          <tr>
+            <td class="py-2.5 px-4 font-semibold">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</td>
+            <td class="py-2.5 px-3 text-center text-emerald-700 font-bold">${present}</td>
+            <td class="py-2.5 px-3 text-center text-amber-700 font-bold">${tardy}</td>
+            <td class="py-2.5 px-3 text-center text-sky-700 font-bold">${excused}</td>
+            <td class="py-2.5 px-3 text-center text-rose-700 font-bold">${absent}</td>
+            <td class="py-2.5 px-4 text-right font-bold">${pct}%</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function exportAttendanceCsv() {
+      const teamId = document.getElementById("attendance-summary-team").value;
+      const team = state.teams.find(t => t.id === teamId);
+      if (!team) return;
+      const teamPractices = state.practices.filter(p => p.teamId === teamId);
+      const rows = [["Athlete", "Email", "Jersey", "Present", "Tardy", "Excused", "Absent", "Attendance %"]];
+
+      (team.roster || []).forEach(r => {
+        let present = 0, tardy = 0, excused = 0, absent = 0;
+        teamPractices.forEach(p => {
+          const st = (p.attendance && p.attendance[r.email]) || "Present";
+          if (st === "Present") present++;
+          else if (st === "Tardy") tardy++;
+          else if (st === "Excused") excused++;
+          else if (st === "Absent") absent++;
+        });
+        const total = teamPractices.length;
+        const pct = total === 0 ? "100%" : `${Math.round(((present + tardy) / total) * 100)}%`;
+        rows.push([r.name, r.email, r.number, present, tardy, excused, absent, pct]);
+      });
+
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${team.name.replace(/\s+/g, "_")}_Attendance.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Attendance CSV downloaded!", "success");
+    }
+
+    function loadAdminTeamEditor() {
+      const sel = document.getElementById("admin-team-selector");
+      if (!sel || !sel.value) return;
+      const team = state.teams.find(t => t.id === sel.value);
+      if (!team) return;
+      document.getElementById("archive-selected-sport-btn")?.classList.toggle("hidden", currentSession?.role !== "AD");
+
+      document.getElementById("edit-team-coach").value = team.coach;
+      document.getElementById("edit-team-record").value = team.record;
+      document.getElementById("edit-team-email").value = team.email;
+      document.getElementById("edit-team-bio").value = team.bio || "";
+
+const coachesListEl = document.getElementById("admin-program-coaches-list");
+    const progCoaches = getProgramCoachesList(team);
+    coachesListEl.innerHTML = progCoaches.length === 0
+      ? `<p class="text-xs text-slate-500 col-span-3">No coaches assigned yet.</p>`
+      : progCoaches.map((c, idx) => `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-sm text-slate-900">${escapeHtml(c.name)}</div>
+              <div class="text-xs text-forces-royal font-semibold">${escapeHtml(c.title)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(c.email)}</div>
+            </div>
+            ${(team.coaches || []).length > idx ? `<button type="button" data-ui-action="removeProgramCoachEntry" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>` : `<span class="text-[10px] font-bold text-slate-400">AD Synced</span>`}
+          </div>
+        `).join("");
+
+      const dirSel = document.getElementById("roster-directory-select");
+      dirSel.innerHTML = state.studentDirectory.length === 0
+        ? `<option value="">No registered students in directory yet</option>`
+        : state.studentDirectory.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (Grade ${escapeHtml(s.grade)})</option>`).join("");
+
+      const rosterList = document.getElementById("admin-roster-list");
+      const roster = team.roster || [];
+      rosterList.innerHTML = roster.length === 0
+        ? `<p class="text-xs text-slate-500 col-span-3">No athletes rostered yet.</p>`
+        : roster.map((r, idx) => `
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+              <div>
+                <div class="font-bold text-sm text-slate-900">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</div>
+                <div class="text-xs text-slate-500">Grade ${escapeHtml(r.grade)} • ${escapeHtml(r.position)}</div>
+              </div>
+              <button type="button" data-ui-action="removeRosterPlayer" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
+            </div>
+          `).join("");
+
+      renderAdminTeamForms();
+    }
+
+    function saveTeamDetails(e) {
+      e.preventDefault();
+      const teamId = document.getElementById("admin-team-selector").value;
+      const team = state.teams.find(t => t.id === teamId);
+      if (!team) return;
+
+      team.coach = document.getElementById("edit-team-coach").value.trim();
+      team.record = document.getElementById("edit-team-record").value.trim();
+      team.email = document.getElementById("edit-team-email").value.trim();
+      team.bio = document.getElementById("edit-team-bio").value.trim();
+
+      persistState();
+      renderPublicPortal();
+      showToast("Program info saved!", "success");
+    }
+
+    function addNewSport(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can add sports.", "error");
+        return;
+      }
+      const name = document.getElementById("new-sport-name").value.trim();
+      const season = document.getElementById("new-sport-season").value;
+      const coach = document.getElementById("new-sport-coach").value.trim() || "Coach TBD";
+      const email = document.getElementById("new-sport-email").value.trim().toLowerCase();
+      if (!name || !["Fall", "Winter", "Spring"].includes(season) || !email) {
+        showToast("Enter a sport name, valid season, and contact email.", "error");
+        return;
+      }
+      if (state.teams.some(team => team.name.toLowerCase() === name.toLowerCase() && team.season === season)) {
+        showToast(`A ${season.toLowerCase()} program named "${name}" already exists.`, "error");
+        return;
+      }
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const team = {
+        id: `custom-${slug || "sport"}-${Date.now()}`,
+        name,
+        season,
+        coach,
+        record: "0-0",
+        email,
+        roster: []
+      };
+      state.teams.push(team);
+      persistState();
+      populateAdminTeamDropdowns();
+      document.getElementById("admin-team-selector").value = team.id;
+      document.getElementById("admin-media-team-select").value = team.id;
+      document.getElementById("new-game-team").value = team.id;
+      document.getElementById("prac-team-select").value = team.id;
+      document.getElementById("attendance-summary-team").value = team.id;
+      document.getElementById("excusal-team-select").value = team.id;
+      loadAdminTeamEditor();
+      currentTeamSeasonTab = season;
+      setTeamSeasonTab(season);
+      renderAdminMediaManager();
+      renderPublicPortal();
+      e.target.reset();
+      document.getElementById("new-sport-email").value = "athletics@charterschool.org";
+      showToast(`${name} added to ${season} sports.`, "success");
+    }
+
+    function addStudentFromDirectoryToRoster(e) {
+      e.preventDefault();
+      const teamId = document.getElementById("admin-team-selector").value;
+      const team = state.teams.find(t => t.id === teamId);
+      const stuId = document.getElementById("roster-directory-select").value;
+      const stu = state.studentDirectory.find(s => s.id === stuId);
+      if (!team || !stu) {
+        showToast("Please register students in the Student Directory first.", "error");
+        return;
+      }
+
+      if ((team.roster || []).some(r => (r.email || "").toLowerCase() === stu.email.toLowerCase())) {
+        showToast("Student is already on this roster.", "error");
+        return;
+      }
+
+      const number = document.getElementById("roster-player-num").value.trim();
+      const position = document.getElementById("roster-player-pos").value.trim();
+
+      team.roster.push({
+        name: stu.name,
+        email: stu.email,
+        grade: stu.grade,
+        number,
+        position
+      });
+
+      persistState();
+      loadAdminTeamEditor();
+      renderPublicPortal();
+      e.target.reset();
+      showToast(`${stu.name} added to ${team.name}!`, "success");
+    }
+
+    function removeRosterPlayer(teamId, idx) {
+      const team = state.teams.find(t => t.id === teamId);
+      if (!team) return;
+      team.roster.splice(idx, 1);
+      persistState();
+      loadAdminTeamEditor();
+      renderPublicPortal();
+    }
+
+    function openRosterEmailBlastModal() {
+      const teamId = document.getElementById("admin-team-selector").value;
+      const team = state.teams.find(t => t.id === teamId);
+      if (!team) return;
+      const count = (team.roster || []).length;
+      if (count === 0) {
+        showToast("Add athletes to the roster before sending an email blast.", "error");
+        return;
+      }
+      document.getElementById("roster-blast-subtitle").textContent = `Recipient Team: ${team.name} (${count} rostered student-athletes)`;
+      document.getElementById("roster-blast-modal").classList.remove("hidden");
+    }
+
+    async function sendRosterEmailBlast(e) {
+      e.preventDefault();
+      const teamId = document.getElementById("admin-team-selector").value;
+      const team = state.teams.find(t => t.id === teamId);
+      if (!team) return;
+      const recipients = (team.roster || []).map(r => r.email).filter(Boolean);
+      const subject = document.getElementById("roster-blast-subject").value.trim();
+      const message = document.getElementById("roster-blast-body").value.trim();
+
+      showToast(`Sending email to ${recipients.length} athletes...`, "info");
+
+      const result = await callAppsScriptBridge("roster_blast", {
+        recipients,
+        teamName: team.name,
+        senderName: currentSession.name,
+        subject: `[${team.name}] ${subject}`,
+        message
+      });
+      if (!result.ok) return;
+
+      closeModal("roster-blast-modal");
+      e.target.reset();
+      showToast(`Email sent to ${team.name} roster!`, "success");
+    }
+
+    function populateExcusalRosterCheckboxes() {
+      const sel = document.getElementById("excusal-team-select");
+      if (!sel || !sel.value) return;
+      const team = state.teams.find(t => t.id === sel.value);
+      const container = document.getElementById("excusal-student-checkboxes");
+      const roster = team?.roster || [];
+
+      if (roster.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500 col-span-3">No athletes rostered on this team yet.</p>`;
+        return;
+      }
+      container.innerHTML = roster.map(r => `
+        <label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
+          <input type="checkbox" name="excusal-stu" value="${escapeHtml(r.name)} (Gr ${escapeHtml(r.grade)})" checked class="w-4 h-4 rounded text-forces-blue" />
+          <span>${escapeHtml(r.name)} (Gr ${escapeHtml(r.grade)})</span>
+        </label>
+      `).join("");
+    }
+
+    function toggleAllExcusalStudents() {
+      const boxes = document.querySelectorAll('input[name="excusal-stu"]');
+      const anyUnchecked = [...boxes].some(b => !b.checked);
+      boxes.forEach(b => { b.checked = anyUnchecked; });
+    }
+
+    async function createClassExcusal(e) {
+      e.preventDefault();
+      const teamId = document.getElementById("excusal-team-select").value;
+      const team = state.teams.find(t => t.id === teamId);
+      const date = document.getElementById("excusal-date").value;
+      const time = document.getElementById("excusal-time").value.trim();
+      const reason = document.getElementById("excusal-reason").value.trim();
+      const students = [...document.querySelectorAll('input[name="excusal-stu"]:checked')].map(b => b.value);
+
+      if (students.length === 0) {
+        showToast("Please select at least one student-athlete.", "error");
+        return;
+      }
+
+      const { data: row, error } = await supabaseClient.from("csw_excusals").insert({
+        id: crypto.randomUUID(),
+        team_id: teamId,
+        team_name: team?.name || "Forces Athletics",
+        date,
+        time,
+        reason,
+        students,
+        issued_by: currentSession.name
+      }).select("*").single();
+      if (error) {
+        showToast("Could not save class excusal: " + error.message, "error");
+        return;
+      }
+
+      const excusal = mapExcusalRow(row);
+      state.excusals.unshift(excusal);
+      renderAdminExcusals();
+      e.target.reset();
+      populateExcusalRosterCheckboxes();
+      showToast("Class excusal released.", "success");
+
+      if (state.teacherMailingList.length > 0) {
+        await callAppsScriptBridge("class_excusal", {
+          recipients: state.teacherMailingList,
+          teamName: excusal.teamName,
+          date,
+          time,
+          reason,
+          students,
+          issuedBy: currentSession.name
+        });
+      }
+    }
+
+    function renderAdminExcusals() {
+      const allowed = currentSession.role === "AD"
+        ? state.excusals
+        : state.excusals.filter(ex => canStaffManageTeam(currentSession, ex.teamId));
+
+      const container = document.getElementById("admin-excusals-list");
+      if (allowed.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500">No class excusals issued yet.</p>`;
+        return;
+      }
+
+      container.innerHTML = allowed.map(ex => `
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-sky-100 text-forces-blue text-xs font-bold">${escapeHtml(ex.teamName)}</span>
+              <span class="font-bold text-sm text-slate-900">${escapeHtml(ex.date)} • Dismiss at ${escapeHtml(ex.time)}</span>
+            </div>
+            <div class="text-xs text-slate-600 mt-1">${escapeHtml(ex.reason)} • ${ex.students.length} Student(s)</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" data-ui-action="openPrintableExcusal" data-excusal-id="${escapeHtml(ex.id)}" class="px-3.5 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold hover:bg-forces-royal">View / Print Pass</button>
+            <button type="button" data-ui-action="deleteExcusal" data-excusal-id="${escapeHtml(ex.id)}" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">Delete</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function openPrintableExcusal(id) {
+      const ex = state.excusals.find(x => x.id === id);
+      if (!ex) return;
+      document.getElementById("printable-excusal-sheet").innerHTML = `
+        <div class="border-b-2 border-forces-blue pb-3">
+          <div class="text-xs font-bold uppercase tracking-widest text-forces-royal">Charter School of Wilmington • Athletics Department</div>
+          <h2 class="font-display text-2xl font-bold text-forces-blue uppercase mt-1">Official Early Dismissal Pass</h2>
+        </div>
+        <div class="grid grid-cols-2 gap-3 text-sm pt-2">
+          <div><span class="font-bold">Program:</span> ${escapeHtml(ex.teamName)}</div>
+          <div><span class="font-bold">Date:</span> ${escapeHtml(ex.date)}</div>
+          <div><span class="font-bold">Dismissal Time:</span> ${escapeHtml(ex.time)}</div>
+          <div><span class="font-bold">Authorized By:</span> ${escapeHtml(ex.issuedBy)}</div>
+          <div class="col-span-2"><span class="font-bold">Event / Reason:</span> ${escapeHtml(ex.reason)}</div>
+        </div>
+        <div class="pt-3">
+          <div class="text-xs font-bold uppercase text-slate-600 mb-2">Excused Student-Athletes (${ex.students.length})</div>
+          <div class="grid sm:grid-cols-2 gap-1.5 text-sm">
+            ${ex.students.map(s => `<div class="p-2 rounded bg-slate-50 border border-slate-200 font-medium">• ${escapeHtml(s)}</div>`).join("")}
+          </div>
+        </div>
+      `;
+      document.getElementById("excusal-print-modal").classList.remove("hidden");
+    }
+
+    async function deleteExcusal(id) {
+      const { error } = await supabaseClient.from("csw_excusals").delete().eq("id", id);
+      if (error) {
+        showToast("Could not delete class excusal: " + error.message, "error");
+        return;
+      }
+      state.excusals = state.excusals.filter(x => x.id !== id);
+      renderAdminExcusals();
+      showToast("Class excusal deleted.", "success");
+    }
+
+    function renderOperationsTab() {
+      document.getElementById("weather-banner-input").value = state.urgentAlert?.message || "";
+      const awayGames = state.games.filter(g => g.homeAway === "Away");
+      const tbody = document.getElementById("bus-transportation-tbody");
+      tbody.innerHTML = awayGames.length === 0
+        ? `<tr><td colspan="6" class="py-4 px-4 text-xs text-slate-500 text-center">No away games scheduled yet.</td></tr>`
+        : awayGames.map(g => {
+            const team = state.teams.find(t => t.id === g.teamId);
+            return `
+              <tr>
+                <td class="py-3 px-4 font-bold">${escapeHtml(g.date)}</td>
+                <td class="py-3 px-4 font-semibold text-forces-blue">${escapeHtml(team?.name || "")}</td>
+                <td class="py-3 px-4">@ ${escapeHtml(g.opponent)} (${escapeHtml(g.location)})</td>
+                <td class="py-3 px-4">${escapeHtml(g.time)}</td>
+                <td class="py-3 px-4 font-bold text-amber-700">${escapeHtml(g.busTime || "Not Set")}</td>
+                <td class="py-3 px-4">${escapeHtml(g.busNum || "TBD")}</td>
+              </tr>
+            `;
+          }).join("");
+    }
+
+    function publishWeatherBanner(e) {
+      e.preventDefault();
+      const msg = document.getElementById("weather-banner-input").value.trim();
+      if (!msg) return;
+      state.urgentAlert = {
+        active: true,
+        message: msg,
+        updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      };
+      persistState();
+      renderPublicPortal();
+      showToast("Urgent weather/field alert banner published!", "success");
+    }
+
+    function clearWeatherBanner() {
+      state.urgentAlert = { active: false, message: "", updatedAt: "" };
+      document.getElementById("weather-banner-input").value = "";
+      persistState();
+      renderPublicPortal();
+      showToast("Urgent alert banner cleared.", "info");
+    }
+
+    function createIsolatedAuthClient() {
+      const cfg = state.supabaseConfig || SUPABASE_DEFAULT;
+      return window.supabase.createClient(cfg.url, cfg.anonKey, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false
+        }
+      });
+    }
+
+    async function addStudentToDirectory(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can add student accounts.", "error");
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast("You are offline. Reconnect to register students.", "error");
+        return;
+      }
+      const name = document.getElementById("new-stu-name").value.trim();
+      const email = document.getElementById("new-stu-email").value.trim().toLowerCase();
+      const grade = document.getElementById("new-stu-grade").value;
+      const password = document.getElementById("new-stu-pass").value;
+
+      if (state.studentDirectory.some(s => s.email.toLowerCase() === email)) {
+        showToast("A student with this email is already in the directory.", "error");
+        return;
+      }
+
+      const tempAuthClient = createIsolatedAuthClient();
+      const { data, error } = await tempAuthClient.auth.signUp({
+        email,
+        password,
+        options: { data: { must_change_password: true } }
+      });
+
+      const alreadyInAuth =
+        (error && /already registered|already exists/i.test(error.message)) ||
+        (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0);
+
+      if (alreadyInAuth) {
+        const { data: relinkedId, error: rpcErr } = await supabaseClient.rpc("admin_relink_student", {
+          target_email: email,
+          full_name: name,
+          stu_grade: grade
+        });
+        if (!rpcErr && relinkedId) {
+          state.studentDirectory.push({ id: relinkedId, name, email, grade });
+          persistState();
+          renderStudentDirectoryTable();
+          loadAdminTeamEditor();
+          e.target.reset();
+          await supabaseClient.auth.resetPasswordForEmail(email, {
+            redirectTo: window.location.origin + window.location.pathname
+          });
+          showToast(`${name} restored to directory & password reset email sent!`, "success");
+          return;
+        }
+        showToast("Run the admin_relink_student SQL snippet in Supabase once to re-link previously deleted student emails.", "error");
+        return;
+      }
+
+      if (error) {
+        showToast("Supabase Auth error: " + error.message, "error");
+        return;
+      }
+
+      if (data?.user) {
+        const { error: profErr } = await supabaseClient.from("csw_profiles").upsert({
+          id: data.user.id,
+          email,
+          full_name: name,
+          role: "STUDENT",
+          grade
+        });
+        if (profErr) {
+          showToast("Account created, but saving profile failed: " + profErr.message, "error");
+          return;
+        }
+        state.studentDirectory.push({ id: data.user.id, name, email, grade });
+      }
+
+      persistState();
+      renderStudentDirectoryTable();
+      loadAdminTeamEditor();
+      e.target.reset();
+      showToast(`${name} registered in CSW Student Directory!`, "success");
+    }
+
+
+    async function deleteStudentFromDirectory(studentId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can delete student accounts.", "error");
+        return;
+      }
+      const stu = state.studentDirectory.find(s => s.id === studentId);
+      if (!stu) return;
+      if (!confirm(`Remove ${stu.name} from the student directory and all rosters?`)) return;
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; the student account was not deleted.", "error");
+        return;
+      }
+      const { error } = await supabaseClient.rpc("admin_delete_user", { target_id: studentId });
+      if (error) {
+        showToast("Could not delete the student account: " + error.message, "error");
+        return;
+      }
+      state.studentDirectory = state.studentDirectory.filter(s => s.id !== studentId);
+      state.teams.forEach(t => {
+        t.roster = (t.roster || []).filter(r => (r.email || "").toLowerCase() !== stu.email.toLowerCase());
+      });
+      persistState();
+      renderStudentDirectoryTable();
+      loadAdminTeamEditor();
+      renderPublicPortal();
+    }
+
+    function downloadSampleStudentCsv() {
+      const sample = [
+        "First Name,Last Name,Email,Grade",
+        "Jordan,Vance,jvance@charterschool.org,11",
+        "Maya,Lin,mlin@cabcalloway.redclay.k12.de.us,10"
+      ].join("\n");
+      const blob = new Blob([sample], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "CSW_Student_Import_Template.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function parseCsvLine(line) {
+      const result = [];
+      let current = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            current += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === "," && !inQuotes) {
+          result.push(current.trim());
+          current = "";
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current.trim());
+      return result;
+    }
+
+    async function handleBulkStudentCsvImport() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can import student accounts.", "error");
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast("You are offline. Reconnect before importing students.", "error");
+        return;
+      }
+
+      const fileInput = document.getElementById("bulk-stu-csv-input");
+      const defaultPass = document.getElementById("bulk-stu-default-pass").value.trim();
+      const file = fileInput.files && fileInput.files[0];
+
+      if (!file) {
+        showToast("Please choose a CSV file first.", "error");
+        return;
+      }
+      if (defaultPass.length < 6) {
+        showToast("Default password must be at least 6 characters.", "error");
+        return;
+      }
+
+      const rawText = await file.text();
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length < 2) {
+        showToast("CSV file appears to be empty.", "error");
+        return;
+      }
+
+      // Auto-detect headers from Infinite Campus or Schoology exports
+      const headers = parseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
+      const emailIdx = headers.findIndex(h => h.includes("email") || h.includes("mail"));
+      const fullNameIdx = headers.findIndex(h => h === "name" || h === "fullname" || h === "studentname");
+      const firstIdx = headers.findIndex(h => h.includes("first"));
+      const lastIdx = headers.findIndex(h => h.includes("last"));
+      const gradeIdx = headers.findIndex(h => h.includes("grade") || h === "gr");
+
+      if (emailIdx === -1 || (fullNameIdx === -1 && (firstIdx === -1 || lastIdx === -1))) {
+        showToast("CSV must include an Email column and Name (or First Name & Last Name) columns.", "error");
+        return;
+      }
+
+      const candidates = [];
+      const existingEmails = new Set(state.studentDirectory.map(s => s.email.toLowerCase()));
+
+      for (let i = 1; i < lines.length; i++) {
+        const cols = parseCsvLine(lines[i]);
+        const email = (cols[emailIdx] || "").trim().toLowerCase();
+        if (!email || !email.includes("@") || existingEmails.has(email)) continue;
+
+        let name = "";
+        if (fullNameIdx !== -1 && cols[fullNameIdx]) {
+          name = cols[fullNameIdx].trim();
+        } else {
+          const first = (cols[firstIdx] || "").trim();
+          const last = (cols[lastIdx] || "").trim();
+          name = `${first} ${last}`.trim();
+        }
+        if (!name) continue;
+
+        const rawGrade = gradeIdx !== -1 ? (cols[gradeIdx] || "").replace(/[^0-9]/g, "") : "9";
+        const grade = ["9", "10", "11", "12"].includes(rawGrade) ? rawGrade : "9";
+
+        existingEmails.add(email);
+        candidates.push({ name, email, grade });
+      }
+
+      if (candidates.length === 0) {
+        showToast("No new student records found (all emails may already be registered).", "info");
+        return;
+      }
+
+      const btn = document.getElementById("btn-run-bulk-csv");
+      const progressBox = document.getElementById("bulk-csv-progress-box");
+      const progressText = document.getElementById("bulk-csv-progress-text");
+      const progressCount = document.getElementById("bulk-csv-progress-count");
+
+      btn.disabled = true;
+      btn.classList.add("opacity-60", "cursor-not-allowed");
+      progressBox.classList.remove("hidden");
+
+      let importedCount = 0;
+      let failedCount = 0;
+      const tempAuthClient = createIsolatedAuthClient();
+
+      for (let i = 0; i < candidates.length; i++) {
+        const stu = candidates[i];
+        progressText.textContent = `Provisioning ${stu.name}...`;
+        progressCount.textContent = `${i + 1} / ${candidates.length}`;
+
+        const { data, error } = await tempAuthClient.auth.signUp({
+          email: stu.email,
+          password: defaultPass,
+          options: { data: { must_change_password: true } }
+        });
+
+if (!error && data?.user) {
+  await supabaseClient.from("csw_profiles").insert({
+    id: data.user.id,
+    email: stu.email,
+    full_name: stu.name,
+    role: "STUDENT",
+    grade: stu.grade || "9"
+  });
+}
+
+        if (error && !error.message.toLowerCase().includes("already registered")) {
+          failedCount++;
+          continue;
+        }
+
+        state.studentDirectory.push({
+          id: data?.user?.id || `stu-${Date.now()}-${i}`,
+          name: stu.name,
+          email: stu.email,
+          grade: stu.grade
+        });
+        importedCount++;
+      }
+
+      persistState();
+      renderStudentDirectoryTable();
+      loadAdminTeamEditor();
+
+      btn.disabled = false;
+      btn.classList.remove("opacity-60", "cursor-not-allowed");
+      fileInput.value = "";
+      progressText.textContent = `Import finished: ${importedCount} added${failedCount ? `, ${failedCount} skipped` : ""}.`;
+      showToast(`Imported ${importedCount} student(s) into directory!`, "success");
+    }
+
+    function renderAdPasswordResetAlerts() {
+      const box = document.getElementById("ad-password-reset-alerts");
+      if (!box) return;
+      const logs = (state.passwordResetLogs || []).filter(l => !l.reviewed);
+      if (logs.length === 0) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        return;
+      }
+      box.classList.remove("hidden");
+      box.innerHTML = `
+        <div class="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-900">
+              Student Password Change Alerts (${logs.length})
+            </span>
+            <button type="button" data-ui-action="dismissAllPasswordResetAlerts" class="text-xs font-bold text-amber-800 hover:underline">
+              Mark All Reviewed
+            </button>
+          </div>
+          <div class="space-y-1.5">
+            ${logs.map(l => `
+              <div class="flex items-center justify-between gap-3 bg-white/80 px-3 py-2 rounded-xl border border-amber-200 text-xs">
+                <div>
+                  <span class="font-bold text-slate-900">${escapeHtml(l.name)}</span>
+                  <span class="text-slate-600">(${escapeHtml(l.email)})</span>
+                  <span class="text-amber-800 font-medium">&bull; ${escapeHtml(l.method)} &bull; ${escapeHtml(l.timestamp)}</span>
+                </div>
+                <button type="button" data-ui-action="dismissPasswordResetAlert" data-alert-id="${escapeHtml(l.id)}" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold shrink-0">
+                  Dismiss
+                </button>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    function dismissPasswordResetAlert(id) {
+      const item = (state.passwordResetLogs || []).find(l => l.id === id);
+      if (item) item.reviewed = true;
+      persistState();
+      renderAdPasswordResetAlerts();
+    }
+
+    function dismissAllPasswordResetAlerts() {
+      (state.passwordResetLogs || []).forEach(l => { l.reviewed = true; });
+      persistState();
+      renderAdPasswordResetAlerts();
+    }
+
+    function renderStudentDirectoryTable() {
+      renderAdPasswordResetAlerts();
+      const tbody = document.getElementById("admin-students-tbody");
+      if (!tbody) return;
+      const gradeFilter = document.getElementById("student-grade-filter")?.value || "ALL";
+      const order = document.getElementById("student-order")?.value || "name-asc";
+      const students = state.studentDirectory
+        .filter(student => gradeFilter === "ALL" || String(student.grade) === gradeFilter)
+        .slice()
+        .sort((a, b) => {
+          if (order.startsWith("grade")) {
+            const gradeRank = grade => ({ Graduated: 13, Archived: 14 }[grade] || Number(grade) || 0);
+            return (gradeRank(a.grade) - gradeRank(b.grade)) * (order === "grade-desc" ? -1 : 1) ||
+              (a.name || "").localeCompare(b.name || "");
+          }
+          const field = order.startsWith("email") ? "email" : "name";
+          return (a[field] || "").localeCompare(b[field] || "") * (order === "name-desc" ? -1 : 1);
+        });
+
+      if (students.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-6 px-4 text-xs text-slate-500 text-center">No students match this grade selection.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = students.map(student => {
+        const teamNames = state.teams
+          .filter(team => (team.roster || []).some(rosterStudent => (rosterStudent.email || "").toLowerCase() === student.email.toLowerCase()))
+          .map(team => team.name);
+        const graduatedActions = String(student.grade) === "Graduated"
+          ? `<button type="button" data-ui-action="archiveStudentAccount" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-amber-700 hover:underline">Archive Account</button>`
+          : "";
+        return `<tr>
+          <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(student.name)}</td>
+          <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(student.email)}</td>
+          <td class="py-3 px-4 text-xs font-bold">${escapeHtml(student.grade === "Graduated" || student.grade === "Archived" ? student.grade : `Grade ${student.grade}`)}</td>
+          <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(teamNames.join(", ") || "None")}</td>
+          <td class="py-3 px-4 text-right whitespace-nowrap space-x-3">
+            ${student.grade !== "Archived" ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(student.id)}" data-account-type="STUDENT" class="text-xs font-bold text-forces-royal hover:underline">Send Password Reset</button>` : ""}
+            ${graduatedActions}
+            <button type="button" data-ui-action="deleteStudentFromDirectory" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function promoteStudentGrades() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can promote students.", "error");
+        return;
+      }
+      const eligible = state.studentDirectory.filter(student => ["9", "10", "11", "12"].includes(String(student.grade)));
+      if (!eligible.length) {
+        showToast("There are no grade 9–12 students to promote.", "info");
+        return;
+      }
+      if (!confirm(`Promote ${eligible.length} students? Grades 9–11 will move up one grade and grade 12 students will be marked Graduated.`)) return;
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; no student grades were changed.", "error");
+        return;
+      }
+
+      let updated = 0;
+      const failures = [];
+      for (const student of eligible) {
+        const nextGrade = String(student.grade) === "12" ? "Graduated" : String(Number(student.grade) + 1);
+        const { data, error } = await supabaseClient.from("csw_profiles")
+          .update({ grade: nextGrade }).eq("id", student.id).select("id");
+        if (error || !data?.length) {
+          failures.push(student.email);
+          continue;
+        }
+        student.grade = nextGrade;
+        state.teams.forEach(team => {
+          (team.roster || []).forEach(rosterStudent => {
+            if ((rosterStudent.email || "").toLowerCase() === student.email.toLowerCase()) {
+              rosterStudent.grade = nextGrade;
+            }
+          });
+        });
+        updated++;
+      }
+      let stateSynced = true;
+      if (updated) {
+        persistState();
+        clearTimeout(pushSyncTimer);
+        stateSynced = await pushStateToSupabase();
+      }
+      renderStudentDirectoryTable();
+      if (failures.length) {
+        showToast(`Promoted ${updated} students. Could not update: ${failures.join(", ")}.`, "error");
+      } else if (!stateSynced) {
+        showToast(`Student profiles were promoted, but the updated roster data could not be saved to the cloud.`, "error");
+      } else {
+        showToast(`Promoted ${updated} students; grade 12 students are now Graduated.`, "success");
+      }
+    }
+
+    async function archiveStudentAccount(studentId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can archive student accounts.", "error");
+        return;
+      }
+      const student = state.studentDirectory.find(item => item.id === studentId);
+      if (!student || String(student.grade) !== "Graduated") return;
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; the account was not archived.", "error");
+        return;
+      }
+      if (!confirm(`Archive ${student.name}'s account? Their profile and history will be retained, but they will no longer be able to sign in.`)) return;
+      const { data, error } = await supabaseClient.from("csw_profiles")
+        .update({ grade: "Archived" }).eq("id", studentId).select("id");
+      if (error || !data?.length) {
+        showToast("Could not archive this account: " + (error?.message || "profile update was not permitted."), "error");
+        return;
+      }
+      student.grade = "Archived";
+      renderStudentDirectoryTable();
+      showToast(`${student.name}'s account has been archived.`, "success");
+    }
+
+    function deleteAnnouncement(id) {
+      const announcement = state.announcements.find(item => item.id === id);
+      if (!confirm(`Delete the announcement "${announcement?.title || "this announcement"}"?`)) return;
+      state.announcements = state.announcements.filter(a => a.id !== id);
+      persistState();
+      renderAdminNews();
+      renderPublicPortal();
+    }
+
+    function renderStaffDirectory() {
+      document.getElementById("teacher-mailing-list-input").value = (state.teacherMailingList || []).join(", ");
+
+      const boxWrap = document.getElementById("staff-new-sports-checkboxes");
+      boxWrap.innerHTML = state.teams.map(t => `
+        <label class="flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
+          <input type="checkbox" name="staff-new-sport" value="${escapeHtml(t.id)}" onchange="updateSelectedSportsCount()" class="w-3.5 h-3.5 rounded text-forces-blue" />
+          <span class="truncate">${escapeHtml(t.name)}</span>
+        </label>
+      `).join("");
+      updateSelectedSportsCount();
+
+      document.getElementById("admin-staff-tbody").innerHTML = state.staffUsers.map(u => {
+        const ids = getCoachTeamIds(u);
+        const sportNames = u.role === "AD"
+          ? "All Sports Programs (Full Department)"
+          : state.teams.filter(t => ids.includes(t.id)).map(t => t.name).join(", ") || "None Assigned";
+        return `
+          <tr>
+            <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(u.name)}</td>
+            <td class="py-3 px-4">
+              <span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-forces-blue"}">${u.role}</span>
+            </td>
+            <td class="py-3 px-4 text-xs text-slate-600">
+              <div>${escapeHtml(u.email)}</div>
+              <div class="text-slate-400">${escapeHtml(u.phone || "")}</div>
+            </td>
+            <td class="py-3 px-4 text-xs text-slate-700 max-w-xs">${escapeHtml(sportNames)}</td>
+            <td class="py-3 px-4 text-right whitespace-nowrap space-x-2">
+           ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(u.id)}" data-account-type="STAFF" class="text-xs font-bold text-amber-700 hover:underline">Send Password Reset</button>` : ""}
+           <button type="button" data-ui-action="openEditStaffModal" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-forces-royal hover:underline">Edit Info</button>
+           ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="resetStaffTwoFactor" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-sky-700 hover:underline">Reset 2FA</button>` : ""}
+           ${u.id !== currentSession.id ? `<button type="button" data-ui-action="deleteStaffUser" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>` : ""}
+         </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function toggleStaffSportField() {
+      const role = document.getElementById("staff-new-role").value;
+      document.getElementById("staff-sport-assign-wrapper").classList.toggle("hidden", role === "AD");
+    }
+
+    function updateSelectedSportsCount() {
+      const count = document.querySelectorAll('input[name="staff-new-sport"]:checked').length;
+      document.getElementById("staff-selected-sports-count").textContent = `${count} selected`;
+    }
+
+    async function createStaffAccount(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can create staff accounts.", "error");
+        return;
+      }
+      const role = document.getElementById("staff-new-role").value;
+      const name = document.getElementById("staff-new-name").value.trim();
+      const email = document.getElementById("staff-new-email").value.trim().toLowerCase();
+      const phone = document.getElementById("staff-new-phone").value.trim();
+      const password = document.getElementById("staff-new-password").value;
+      const assignedTeamIds = role === "COACH"
+        ? [...document.querySelectorAll('input[name="staff-new-sport"]:checked')].map(b => b.value)
+        : [];
+
+      if (state.staffUsers.some(u => u.email.toLowerCase() === email)) {
+        showToast("A staff account with this email already exists.", "error");
+        return;
+      }
+
+      if (role === "COACH" && assignedTeamIds.length === 0) {
+        showToast("Please select at least one sport for this Head Coach.", "error");
+        return;
+      }
+
+      const tempAuthClient = createIsolatedAuthClient();
+      const { data, error } = await tempAuthClient.auth.signUp({
+        email: email,
+        password: password
+      });
+
+      if (error) {
+        showToast("Supabase Auth error: " + error.message, "error");
+        return;
+      }
+
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        showToast("An account with this email already exists.", "error");
+        return;
+      }
+
+      // Save the coach/AD profile into csw_profiles
+      if (data?.user) {
+        const { error: profErr } = await supabaseClient.from("csw_profiles").insert({
+          id: data.user.id,
+          email: email,
+          full_name: name,
+          role: role,
+          phone: phone,
+          team_id: assignedTeamIds[0] || null,
+          assigned_team_ids: assignedTeamIds
+        });
+        if (profErr) {
+          showToast("Account created, but saving the staff profile failed: " + profErr.message, "error");
+          return;
+        }
+      }
+
+      state.staffUsers.push({
+        id: data.user.id,
+        role,
+        name,
+        email,
+        phone,
+        assignedTeamIds
+      });
+
+      if (role === "COACH") {
+      assignedTeamIds.forEach(tid => {
+        syncStaffCoachToTeam(tid, name, email, "Head Coach");
+      });
+    }
+
+      persistState();
+      renderStaffDirectory();
+      renderPublicPortal();
+      e.target.reset();
+      toggleStaffSportField();
+      showToast(`${name} account provisioned!`, "success");
+    }
+
+    function openEditStaffModal(userId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can edit staff accounts.", "error");
+        return;
+      }
+      const user = state.staffUsers.find(u => u.id === userId);
+      if (!user) return;
+      document.getElementById("edit-staff-id").value = user.id;
+      document.getElementById("edit-staff-name").value = user.name;
+      document.getElementById("edit-staff-email").value = user.email;
+      document.getElementById("edit-staff-phone").value = user.phone || "";
+
+      const sportWrap = document.getElementById("edit-staff-sport-wrapper");
+      if (user.role === "AD") {
+        sportWrap.classList.add("hidden");
+      } else {
+        sportWrap.classList.remove("hidden");
+        const currentIds = getCoachTeamIds(user);
+        document.getElementById("edit-staff-sports-checkboxes").innerHTML = state.teams.map(t => `
+          <label class="flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
+            <input type="checkbox" name="edit-staff-sport" value="${escapeHtml(t.id)}" ${currentIds.includes(t.id) ? "checked" : ""} class="w-3.5 h-3.5 rounded text-forces-blue" />
+            <span class="truncate">${escapeHtml(t.name)}</span>
+          </label>
+        `).join("");
+      }
+
+      document.getElementById("edit-staff-modal").classList.remove("hidden");
+    }
+
+    async function saveEditedStaff(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can edit staff accounts.", "error");
+        return;
+      }
+      const id = document.getElementById("edit-staff-id").value;
+      const user = state.staffUsers.find(u => u.id === id);
+      if (!user) return;
+
+      user.name = document.getElementById("edit-staff-name").value.trim();
+      user.email = document.getElementById("edit-staff-email").value.trim().toLowerCase();
+      user.phone = document.getElementById("edit-staff-phone").value.trim();
+
+      if (user.role === "COACH") {
+        user.assignedTeamIds = [...document.querySelectorAll('input[name="edit-staff-sport"]:checked')].map(b => b.value);
+        user.assignedTeamIds.forEach(tid => {
+        syncStaffCoachToTeam(tid, user.name, user.email, "Head Coach");
+      });
+      }
+
+      persistState();
+      closeModal("edit-staff-modal");
+      renderStaffDirectory();
+
+      if (supabaseClient) {
+        const ids = user.assignedTeamIds || [];
+        const { error: updErr } = await supabaseClient.from("csw_profiles").update({
+          full_name: user.name,
+          email: user.email,
+          phone: user.phone,
+          team_id: ids[0] || null,
+          assigned_team_ids: ids
+        }).eq("id", user.id);
+        if (updErr) {
+          showToast("Updated here, but the database rejected the change: " + updErr.message, "error");
+          return;
+        }
+      }
+      showToast("Staff account updated!", "success");
+    }
+
+function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
+    const team = state.teams.find(t => t.id === teamId);
+    if (!team) return;
+    if (!Array.isArray(team.coaches)) team.coaches = [];
+    const existing = team.coaches.find(c => c.email.toLowerCase() === email.toLowerCase());
+    if (existing) {
+      existing.name = name;
+      existing.email = email;
+    } else {
+      team.coaches.push({ name, title, email });
+    }
+    if (team.coach === "Coach TBD" || !team.coach) {
+      team.coach = name;
+      team.email = email;
+    }
+  }
+
+  function getProgramCoachesList(team) {
+    const list = [];
+    const seen = new Set();
+    // 1. Any explicit coaches saved on the team
+    (team.coaches || []).forEach(c => {
+      const key = `${c.name.toLowerCase()}|${c.email.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(c);
+      }
+    });
+    // 2. Any staff accounts assigned to this sport by the AD
+    (state.staffUsers || []).forEach(u => {
+      if (u.role === "COACH" && getCoachTeamIds(u).includes(team.id)) {
+        const alreadyByEmail = list.some(c => c.email.toLowerCase() === u.email.toLowerCase());
+        if (!alreadyByEmail) {
+          list.push({ name: u.name, title: "Head Coach", email: u.email });
+        }
+      }
+    });
+    // 3. Fallback to team.coach if set manually and not yet in list
+    if (list.length === 0 && team.coach && team.coach !== "Coach TBD") {
+      list.push({ name: team.coach, title: "Head Coach", email: team.email || "athletics@charterschool.org" });
+    }
+    return list;
+  }
+
+  function addProgramCoachEntry(e) {
+    e.preventDefault();
+    const teamId = document.getElementById("admin-team-selector").value;
+    const team = state.teams.find(t => t.id === teamId);
+    if (!team) return;
+    if (!Array.isArray(team.coaches)) team.coaches = [];
+
+    const name = document.getElementById("prog-coach-name").value.trim();
+    const title = document.getElementById("prog-coach-title").value.trim();
+    const email = document.getElementById("prog-coach-email").value.trim();
+
+    team.coaches.push({ name, title, email });
+    if (title.toLowerCase().includes("head")) {
+      team.coach = name;
+      team.email = email;
+    }
+
+    persistState();
+    loadAdminTeamEditor();
+    renderPublicPortal();
+    e.target.reset();
+    document.getElementById("prog-coach-title").value = "Head Coach";
+    showToast(`${name} added to coaching staff!`, "success");
+  }
+
+  function removeProgramCoachEntry(teamId, idx) {
+    const team = state.teams.find(t => t.id === teamId);
+    if (!team || !Array.isArray(team.coaches)) return;
+    team.coaches.splice(idx, 1);
+    persistState();
+    loadAdminTeamEditor();
+    renderPublicPortal();
+  }
+
+    function notifyAdOfStudentPasswordChange(studentName, studentEmail, methodLabel) {
+      const timestamp = new Date().toLocaleString();
+      if (!Array.isArray(state.passwordResetLogs)) state.passwordResetLogs = [];
+      state.passwordResetLogs.unshift({
+        id: `pwr-${Date.now()}`,
+        name: studentName || studentEmail,
+        email: studentEmail,
+        method: methodLabel,
+        timestamp,
+        reviewed: false
+      });
+      persistState();
+
+      const adEmails = state.staffUsers
+        .filter(u => u.role === "AD" && u.email)
+        .map(u => u.email);
+      const recipients = adEmails.length > 0 ? adEmails : ["athletics@charterschool.org"];
+
+      callAppsScriptBridge("schedule_alert", {
+        recipients,
+        subject: `Forces Portal Alert: Student Password Changed (${studentName || studentEmail})`,
+        message: `Student-athlete ${studentName || "Unknown"} (${studentEmail}) changed their Forces Portal password (${methodLabel}) on ${timestamp}.`
+      });
+    }
+
+    async function handleStudentSelfPasswordReset(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role !== "STUDENT") return;
+      const currentPassword = document.getElementById("stu-current-self-pass").value;
+      const newPassword = document.getElementById("stu-new-self-pass").value;
+      const passwordError = await verifyCurrentPassword(currentSession.email, currentPassword);
+      if (passwordError) {
+        showToast(passwordError, "error");
+        return;
+      }
+      const { error } = await supabaseClient.auth.updateUser({
+        password: newPassword,
+        data: { must_change_password: false }
+      });
+      if (error) {
+        showToast("Could not update password: " + error.message, "error");
+        return;
+      }
+
+      currentSession.mustChangePassword = false;
+      saveSession(currentSession, isSessionPersistent());
+      notifyAdOfStudentPasswordChange(currentSession.name, currentSession.email, "Student Portal Self-Reset");
+
+      e.target.reset();
+      showToast("Password updated! Athletic Director has been notified.", "success");
+    }
+
+    async function handleStaffSelfPasswordReset(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role === "STUDENT") return;
+      const currentPassword = document.getElementById("staff-current-self-pass").value;
+      const newPassword = document.getElementById("staff-new-self-pass").value;
+      const passwordError = await verifyCurrentPassword(currentSession.email, currentPassword);
+      if (passwordError) {
+        showToast(passwordError, "error");
+        return;
+      }
+      const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
+      if (error) {
+        showToast("Could not update password: " + error.message, "error");
+        return;
+      }
+
+      e.target.reset();
+      showToast("Your staff password has been updated!", "success");
+    }
+
+    async function resetStaffTwoFactor(userId) {
+      if (!currentSession || currentSession.role !== "AD") return;
+      const u = state.staffUsers.find(x => x.id === userId);
+      if (!u) return;
+      if (!confirm(`Reset Email One-Time Passcode (OTP) verification for ${u.name}? They will need to verify with a new email code at their next sign-in.`)) return;
+      const { error } = await supabaseClient.rpc("admin_reset_mfa", { target_id: userId });
+      if (error) {
+        showToast("Could not reset 2FA (run supabase-setup.sql first): " + error.message, "error");
+        return;
+      }
+      showToast(`Email OTP verification reset for ${u.name}. They'll verify with a new email code at next sign-in.`, "success");
+    }
+
+    async function sendResetEmailById(userId, accountType) {
+  if (!currentSession || currentSession.role !== "AD") return;
+
+  const user = accountType === "STUDENT"
+    ? state.studentDirectory.find(s => s.id === userId)
+    : state.staffUsers.find(u => u.id === userId);
+
+  if (!user || !user.email) {
+    showToast("User email not found.", "error");
+    return;
+  }
+
+  const { error } = await supabaseClient.auth.resetPasswordForEmail(user.email, {
+    redirectTo: window.location.origin + window.location.pathname
+  });
+
+  if (error) {
+    showToast("Could not send reset email: " + error.message, "error");
+  } else {
+    showToast(`Password reset link sent to ${user.email}!`, "success");
+  }
+}
+
+    async function deleteStaffUser(userId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only the Athletic Director can remove staff accounts.", "error");
+        return;
+      }
+      if (userId === currentSession.id) {
+        showToast("You can't remove your own account.", "error");
+        return;
+      }
+      const target = state.staffUsers.find(u => u.id === userId);
+      if (!target) return;
+      if (!confirm(`Remove ${target.name} (${target.email})? They will lose portal access.`)) return;
+
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; the staff account was not deleted.", "error");
+        return;
+      }
+      const { error } = await supabaseClient.rpc("admin_delete_user", { target_id: userId });
+      if (error) {
+        showToast("Could not delete the staff account: " + error.message, "error");
+        return;
+      }
+      state.staffUsers = state.staffUsers.filter(u => u.id !== userId);
+      persistState();
+      renderStaffDirectory();
+      showToast("Staff account removed.", "info");
+    }
+
+    function saveTeacherMailingList(e) {
+      e.preventDefault();
+      const raw = document.getElementById("teacher-mailing-list-input").value;
+      state.teacherMailingList = raw.split(",").map(s => s.trim()).filter(Boolean);
+      persistState();
+      showToast("Faculty mailing list saved!", "success");
+    }
+
+    async function subscribeScheduleAlerts(e) {
+      e.preventDefault();
+      const emailInput = document.getElementById("alert-sub-email");
+      if (!emailInput.checkValidity()) {
+        emailInput.reportValidity();
+        return;
+      }
+      const email = emailInput.value.trim().toLowerCase();
+      const previousSubscribers = state.alertSubscribers;
+      const previousLastUpdated = state.lastUpdated;
+      if (!previousSubscribers.includes(email)) {
+        state.alertSubscribers = [...previousSubscribers, email];
+      }
+      state.lastUpdated = Date.now();
+      if (!saveLocalCache()) {
+        state.alertSubscribers = previousSubscribers;
+        state.lastUpdated = previousLastUpdated;
+        showToast("Could not save your alert preference in this browser.", "error");
+        return;
+      }
+      clearTimeout(pushSyncTimer);
+      const cloudSaved = await pushStateToSupabase();
+      closeModal("alert-signup-modal");
+      e.target.reset();
+      showToast(cloudSaved
+        ? "Alert preference synced to the cloud. Email delivery isn't active yet."
+        : "Saved only in this browser. Email delivery isn't active or synced yet.", "info");
+    }
+
+    function openAlertSignupModal() {
+      const modal = document.getElementById("alert-signup-modal");
+      if (!modal.classList.contains("hidden")) return;
+      alertSignupPreviousFocus = document.activeElement;
+      alertSignupPreviousOverflow = document.body.style.overflow;
+      alertSignupPreviousRootOverflow = document.documentElement.style.overflow;
+      document.body.style.overflow = "hidden";
+      document.documentElement.style.overflow = "hidden";
+      modal.classList.remove("hidden");
+      document.addEventListener("keydown", handleAlertSignupModalKeydown);
+      document.getElementById("alert-sub-email").focus({ preventScroll: true });
+    }
+
+    function openContactAdModal() {
+      document.getElementById("contact-ad-modal").classList.remove("hidden");
+    }
