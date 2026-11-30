@@ -248,7 +248,7 @@
                 View Game Schedules
               </button>
               <button onclick="scrollToSection('teams-section')" class="px-5 py-3 rounded-xl bg-forces-royal/80 hover:bg-forces-royal text-white border border-sky-400/30 font-semibold text-sm transition">
-                Browse 27 Varsity Programs
+                Browse Sports Programs
               </button>
               <button onclick="openAlertSignupModal()" class="px-5 py-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-sky-200 border border-slate-700 font-semibold text-sm transition flex items-center gap-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
@@ -374,7 +374,7 @@
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
-            <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">27 Varsity &amp; JV Programs</span>
+            <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Varsity &amp; JV Sports Programs</span>
             <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Forces Teams &amp; Rosters</h2>
           </div>
 
@@ -827,9 +827,12 @@
 
     <!-- TAB A: Manage Schedules & Scores -->
     <div id="admin-panel-games" class="space-y-8">
-      <div id="admin-season-archive-card" class="hidden bg-violet-50 border border-violet-200 rounded-2xl p-5">
-        <h2 class="font-display text-lg font-bold text-forces-blue uppercase">Archive a Completed Season</h2>
-        <p class="text-xs text-slate-600 mt-1 mb-4">Save the season's public teams, rosters, games, practices, photos, and forms under an academic year. Archived seasons remain visible to the public.</p>
+      <div id="admin-season-archive-card" class="hidden bg-violet-50 border border-violet-200 rounded-2xl p-5 space-y-5">
+        <div>
+          <h2 class="font-display text-lg font-bold text-forces-blue uppercase">Season Archives</h2>
+          <p class="text-sm text-slate-700 mt-1"><strong>Archive this whole season</strong> saves every sport assigned to the selected season (Fall, Winter, or Spring) for one academic year. It does not archive the whole school year.</p>
+          <p class="text-xs text-slate-600 mt-1">Automatic archive runs when an AD is signed in: after a sport's last scheduled game date has passed and every game is marked Final or Cancelled. It checks at dashboard load, game updates, and every 15 minutes while open. Sports without scheduled games are skipped. You can also archive a sport manually from its card or program editor. Public archives can be selected by academic year.</p>
+        </div>
         <div class="flex flex-wrap items-end gap-3">
           <label class="text-xs font-bold uppercase text-slate-600">Season
             <select id="archive-season-select" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
@@ -839,7 +842,52 @@
           <label class="text-xs font-bold uppercase text-slate-600">Academic Year
             <input id="archive-academic-year" type="text" required pattern="[0-9]{4}-[0-9]{4}" placeholder="2025-2026" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
           </label>
-          <button type="button" onclick="archiveCompletedSeason()" class="px-4 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold">Archive Season</button>
+          <button type="button" onclick="archiveCompletedSeason()" class="px-4 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold">Archive All Sports in This Season</button>
+        </div>
+        <div class="border-t border-violet-200 pt-4">
+          <h3 class="font-display font-bold text-forces-blue uppercase">Edit an Archived Sport</h3>
+          <p class="text-xs text-slate-600 mt-1 mb-3">Select an archive to edit its public program details, roster, games, practices, photos/videos, forms, and announcements.</p>
+          <label class="block text-xs font-bold uppercase text-slate-600">Archived Sport
+            <select id="archive-editor-select" onchange="loadArchiveForEditing()" class="block mt-1 w-full sm:max-w-lg px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"></select>
+          </label>
+          <form id="archive-edit-form" onsubmit="saveArchivedSport(event)" class="hidden mt-4 space-y-4">
+            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <label class="text-xs font-bold text-slate-600">Sport/program name<input id="archive-edit-name" required class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+              <label class="text-xs font-bold text-slate-600">Season<input id="archive-edit-season" readonly class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-100 text-sm" /></label>
+              <label class="text-xs font-bold text-slate-600">Head coach<input id="archive-edit-coach" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+              <label class="text-xs font-bold text-slate-600">Record<input id="archive-edit-record" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+              <label class="text-xs font-bold text-slate-600">Contact email<input id="archive-edit-email" type="email" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+              <label class="text-xs font-bold text-slate-600">Academic year<input id="archive-edit-year" required pattern="[0-9]{4}-[0-9]{4}" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+            </div>
+            <label class="block text-xs font-bold text-slate-600">Program overview<textarea id="archive-edit-bio" rows="2" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"></textarea></label>
+            <label class="block text-xs font-bold text-slate-600">Archived roster <span class="font-normal">— one student per line: Name | Grade | Jersey number | Position</span>
+              <textarea id="archive-edit-roster" rows="5" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"></textarea>
+            </label>
+            <div>
+              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived games</h4>
+              <div id="archive-edit-games" class="space-y-2"></div>
+            </div>
+            <div>
+              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived practices</h4>
+              <div id="archive-edit-practices" class="space-y-2"></div>
+            </div>
+            <div>
+              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived photos and videos</h4>
+              <div id="archive-edit-photos" class="space-y-2"></div>
+            </div>
+            <div>
+              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived public forms</h4>
+              <div id="archive-edit-forms" class="space-y-2"></div>
+            </div>
+            <div>
+              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived announcements</h4>
+              <div id="archive-edit-announcements" class="space-y-2"></div>
+            </div>
+            <div class="flex flex-wrap justify-between gap-2">
+              <button type="button" onclick="deleteArchivedSport()" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Delete This Archive</button>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold">Save Archive Changes</button>
+            </div>
+          </form>
         </div>
       </div>
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
@@ -993,6 +1041,9 @@
           </div>
           <select id="admin-team-selector" onchange="loadAdminTeamEditor()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-forces-blue bg-white"></select>
         </div>
+        <div class="flex flex-wrap gap-2 mb-4">
+          <button id="archive-selected-sport-btn" type="button" onclick="archiveSelectedSport()" class="hidden px-4 py-2 rounded-xl bg-violet-100 text-violet-900 border border-violet-200 text-xs font-bold">Archive This Sport</button>
+        </div>
 
         <form onsubmit="saveTeamDetails(event)" class="grid sm:grid-cols-3 gap-4 pb-6 border-b border-slate-200">
           <div>
@@ -1023,6 +1074,19 @@
             </button>
           </div>
         </form>
+
+        <details id="add-sport-details" class="hidden mt-5 rounded-xl border border-sky-200 bg-sky-50 p-4">
+          <summary class="cursor-pointer font-bold text-forces-blue text-sm">Add a New Sport / Program</summary>
+          <form onsubmit="addNewSport(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+            <label class="text-xs font-bold text-slate-600">Sport/program name<input id="new-sport-name" required maxlength="80" placeholder="e.g., Girls Flag Football" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+            <label class="text-xs font-bold text-slate-600">Season
+              <select id="new-sport-season" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"><option>Fall</option><option>Winter</option><option>Spring</option></select>
+            </label>
+            <label class="text-xs font-bold text-slate-600">Head coach<input id="new-sport-coach" placeholder="Coach TBD" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+            <label class="text-xs font-bold text-slate-600">Contact email<input id="new-sport-email" type="email" value="athletics@charterschool.org" required class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+            <button type="submit" class="sm:col-span-2 lg:col-span-4 justify-self-end px-4 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold">Add Sport</button>
+          </form>
+        </details>
 
         <!-- Program Coaching Staff (Auto-synced + Editable) -->
         <div class="py-6 border-b border-slate-200 space-y-4">
@@ -2045,6 +2109,61 @@
       }
     }
 
+    function sanitizeArchivedSports(archives) {
+      return archives.map(archive => ({
+        id: archive.id,
+        academicYear: archive.academicYear,
+        season: archive.season,
+        archivedAt: archive.archivedAt,
+        teams: (archive.teams || []).map(team => getArchivedTeamSnapshot(team)),
+        games: (archive.games || []).map(game => ({
+          id: game.id,
+          teamId: game.teamId,
+          opponent: game.opponent || "",
+          date: game.date || "",
+          time: game.time || "",
+          homeAway: game.homeAway || "Home",
+          location: game.location || "",
+          status: game.status || "Final",
+          cswScore: game.cswScore ?? null,
+          oppScore: game.oppScore ?? null,
+          busTime: game.busTime || "",
+          busNum: game.busNum || ""
+        })),
+        practices: (archive.practices || []).map(practice => ({
+          id: practice.id,
+          teamId: practice.teamId,
+          date: practice.date || "",
+          time: practice.time || "",
+          location: practice.location || ""
+        })),
+        teamPhotos: (archive.teamPhotos || []).filter(photo => safePublicMediaUrl(photo.url)).map(photo => ({
+          id: photo.id,
+          teamId: photo.teamId,
+          url: safePublicMediaUrl(photo.url),
+          caption: photo.caption || "",
+          mediaType: photo.mediaType || "image"
+        })),
+        teamForms: (archive.teamForms || []).filter(form => !form.audience || form.audience === "PUBLIC").map(form => ({
+          id: form.id,
+          teamId: form.teamId,
+          title: form.title || "",
+          description: form.description || "",
+          questions: (form.questions || []).map(question => typeof question === "string" ? question : question.label || "")
+        })),
+        announcements: (archive.announcements || []).map(item => ({
+          id: item.id,
+          teamId: item.teamId,
+          title: item.title || "",
+          tag: item.tag || "",
+          date: item.date || "",
+          body: item.body || "",
+          mediaUrl: safePublicMediaUrl(item.mediaUrl),
+          mediaType: item.mediaType || ""
+        }))
+      }));
+    }
+
     function getUploadMediaType(file) {
       const allowedTypes = new Set([
         "image/avif", "image/gif", "image/jpeg", "image/png", "image/webp",
@@ -2174,6 +2293,7 @@
         switch (action) {
           case "openTeamChatDirect": result = openTeamChatDirect(target.dataset.teamId); break;
           case "openSportPage": result = openSportPage(target.dataset.teamId); break;
+          case "archiveSingleSport": result = archiveSingleSport(target.dataset.teamId); break;
           case "createClassExcusal": result = createClassExcusal(event); break;
           case "createCustomChatGroup": result = createCustomChatGroup(event); break;
           case "saveGroupSettings": result = saveGroupSettings(event); break;
@@ -2304,7 +2424,7 @@
       }
       if (Array.isArray(payload.teamPhotos)) state.teamPhotos = payload.teamPhotos;
       if (Array.isArray(payload.teamForms)) state.teamForms = payload.teamForms;
-      if (Array.isArray(payload.archivedSports)) state.archivedSports = payload.archivedSports;
+      if (Array.isArray(payload.archivedSports)) state.archivedSports = sanitizeArchivedSports(payload.archivedSports);
       if (payload.webhookConfig && payload.webhookConfig.url) {
         state.webhookConfig = payload.webhookConfig;
       } else if (!state.webhookConfig || !state.webhookConfig.url) {
@@ -2440,6 +2560,7 @@
         gamesDataLoaded = true;
         saveLocalCache();
         renderAll();
+        await maybeAutoArchiveEndedSports();
 
         // 3. Subscribe to Realtime updates
         try {
@@ -2453,6 +2574,7 @@
                   applyLoadedPayload(change.new.payload, true);
                   saveLocalCache();
                   renderAll();
+                  setTimeout(() => maybeAutoArchiveEndedSports(), 0);
                 }
               }
             })
@@ -3397,19 +3519,27 @@
       return now.getMonth() >= 6 ? `${year}-${year + 1}` : `${year - 1}-${year}`;
     }
 
+    function academicYearForDate(dateValue) {
+      const date = new Date(`${dateValue}T12:00:00`);
+      if (Number.isNaN(date.getTime())) return currentAcademicYear();
+      const year = date.getFullYear();
+      return date.getMonth() >= 6 ? `${year}-${year + 1}` : `${year - 1}-${year}`;
+    }
+
     function getCurrentSeasonData() {
       const archivedIds = key => new Set((state.archivedSports || []).flatMap(archive => archive[key] || []).map(item => item.id));
       const archivedGameIds = archivedIds("games");
       const archivedPracticeIds = archivedIds("practices");
       const archivedPhotoIds = archivedIds("teamPhotos");
       const archivedFormIds = archivedIds("teamForms");
+      const archivedAnnouncementIds = archivedIds("announcements");
       return {
         teams: state.teams,
         games: state.games.filter(game => !archivedGameIds.has(game.id)),
         practices: state.practices.filter(practice => !archivedPracticeIds.has(practice.id)),
         teamPhotos: (state.teamPhotos || []).filter(photo => !archivedPhotoIds.has(photo.id)),
         teamForms: (state.teamForms || []).filter(form => !archivedFormIds.has(form.id)),
-        announcements: state.announcements
+        announcements: state.announcements.filter(item => !archivedAnnouncementIds.has(item.id))
       };
     }
 
@@ -3616,6 +3746,7 @@
           <div class="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
             <a href="mailto:${escapeHtml(t.email)}" class="text-xs font-semibold text-slate-500 hover:text-forces-blue">Contact Coach</a>
             ${selectedAcademicYear === "CURRENT" ? `<button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">Open Team Page →</button>` : ""}
+            ${selectedAcademicYear === "CURRENT" && currentSession?.role === "AD" ? `<button type="button" data-ui-action="archiveSingleSport" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-violet-100 hover:bg-violet-200 text-violet-900 text-xs font-bold transition">Archive This Sport</button>` : ""}
           </div>
           ${selectedAcademicYear !== "CURRENT" ? `<details class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600">
             <summary class="cursor-pointer font-bold text-forces-royal">View archived season details</summary>
@@ -6115,7 +6246,7 @@
       const coachTeamIds = getCoachTeamIds(currentSession);
       const coachTeamNames = state.teams.filter(t => coachTeamIds.includes(t.id)).map(t => t.name);
       document.getElementById("admin-scope-subtitle").textContent = isAd
-        ? "Full Department Access • All 27 Programs"
+        ? "Full Department Access • All Sports Programs"
         : `Assigned Programs: ${coachTeamNames.join(", ") || "None"}`;
 
       ["operations", "students", "news", "staff"].forEach(tab => {
@@ -6123,6 +6254,8 @@
         if (btn) btn.classList.toggle("hidden", !isAd);
       });
       document.getElementById("admin-season-archive-card")?.classList.toggle("hidden", !isAd);
+      document.getElementById("add-sport-details")?.classList.toggle("hidden", !isAd);
+      document.getElementById("archive-selected-sport-btn")?.classList.toggle("hidden", !isAd);
       const archiveYearInput = document.getElementById("archive-academic-year");
       if (archiveYearInput && !archiveYearInput.value) archiveYearInput.value = currentAcademicYear();
 
@@ -6135,10 +6268,12 @@
       renderAdminMediaManager();
 
       if (isAd) {
+        renderArchiveEditorOptions();
         renderOperationsTab();
         renderStudentDirectoryTable();
         renderAdminNews();
         renderStaffDirectory();
+        setTimeout(() => maybeAutoArchiveEndedSports(), 0);
       }
     }
 
@@ -6164,76 +6299,385 @@
       if (tab === "media") renderAdminMediaManager();
     }
 
-    async function archiveCompletedSeason() {
-      if (!currentSession || currentSession.role !== "AD") {
-        showToast("Only an Athletic Director can archive a season.", "error");
-        return;
-      }
-      if (!supabaseClient) {
-        showToast("The cloud connection is unavailable; the season was not archived.", "error");
-        return;
-      }
-      const season = document.getElementById("archive-season-select").value;
-      const academicYear = document.getElementById("archive-academic-year").value.trim();
-      if (!/^\d{4}-\d{4}$/.test(academicYear)) {
-        showToast("Enter the academic year in YYYY-YYYY format.", "error");
-        return;
-      }
-      const teams = state.teams.filter(team => team.season === season);
-      if (!teams.length) {
-        showToast(`No ${season.toLowerCase()} teams were found to archive.`, "error");
-        return;
-      }
-      const teamIds = new Set(teams.map(team => team.id));
-      const archiveId = `${academicYear}-${season.toLowerCase()}`;
-      const existing = (state.archivedSports || []).find(archive => archive.id === archiveId);
-      if (existing && !confirm(`${season} ${academicYear} has already been archived. Replace that snapshot?`)) return;
-      if (!existing && !confirm(`Archive all ${season.toLowerCase()} sports for ${academicYear}? The snapshot will be visible to the public.`)) return;
+    function getArchivedTeamSnapshot(team) {
+      return {
+        id: team.id,
+        name: team.name,
+        season: team.season,
+        coach: team.coach || "",
+        record: team.record || "0-0",
+        email: team.email || "",
+        bio: team.bio || "",
+        roster: (team.roster || []).map(student => ({
+          name: student.name || "",
+          grade: student.grade || "",
+          number: student.number || "",
+          position: student.position || ""
+        }))
+      };
+    }
 
-      const archive = {
-        id: archiveId,
-        academicYear,
-        season,
-        archivedAt: new Date().toISOString(),
-        teams: teams.map(team => JSON.parse(JSON.stringify(team))),
-        games: state.games.filter(game => teamIds.has(game.teamId)).map(game => ({ ...game })),
-        practices: state.practices.filter(practice => teamIds.has(practice.teamId)).map(practice => ({
+    function archiveTeamInMemory(team, academicYear) {
+      const archiveId = `${academicYear}-${String(team.season).toLowerCase()}`;
+      let archive = (state.archivedSports || []).find(item => item.id === archiveId);
+      if (!archive) {
+        archive = {
+          id: archiveId,
+          academicYear,
+          season: team.season,
+          teams: [],
+          games: [],
+          practices: [],
+          teamPhotos: [],
+          teamForms: [],
+          announcements: []
+        };
+        state.archivedSports.push(archive);
+      }
+
+      const teamId = team.id;
+      const replaceTeamRows = (rows, replacements) => [
+        ...(rows || []).filter(row => row.teamId !== teamId),
+        ...replacements
+      ];
+      archive.teams = [
+        ...(archive.teams || []).filter(item => item.id !== teamId),
+        getArchivedTeamSnapshot(team)
+      ];
+      archive.games = replaceTeamRows(archive.games, state.games
+        .filter(game => game.teamId === teamId)
+        .map(game => ({ ...game })));
+      archive.practices = replaceTeamRows(archive.practices, state.practices
+        .filter(practice => practice.teamId === teamId)
+        .map(practice => ({
           id: practice.id,
           teamId: practice.teamId,
           date: practice.date,
           time: practice.time,
           location: practice.location
-        })),
-        teamPhotos: (state.teamPhotos || [])
-          .filter(photo => teamIds.has(photo.teamId) && safePublicMediaUrl(photo.url))
-          .map(photo => ({
-            id: photo.id,
-            teamId: photo.teamId,
-            url: safePublicMediaUrl(photo.url),
-            caption: photo.caption || "",
-            mediaType: photo.mediaType || "image"
-          })),
-        teamForms: (state.teamForms || [])
-          .filter(form => teamIds.has(form.teamId) && (!form.audience || form.audience === "PUBLIC"))
-          .map(form => ({
-            id: form.id,
-            teamId: form.teamId,
-            title: form.title,
-            description: form.description || "",
-            questions: (form.questions || []).map(question => typeof question === "string" ? question : question.label || "")
-          })),
-        announcements: (state.announcements || []).filter(announcement => teamIds.has(announcement.teamId)).map(item => structuredClone(item))
-      };
-      state.archivedSports = (state.archivedSports || []).filter(item => item.id !== archiveId);
-      state.archivedSports.push(archive);
+        })));
+      archive.teamPhotos = replaceTeamRows(archive.teamPhotos, (state.teamPhotos || [])
+        .filter(photo => photo.teamId === teamId && safePublicMediaUrl(photo.url))
+        .map(photo => ({
+          id: photo.id,
+          teamId: photo.teamId,
+          url: safePublicMediaUrl(photo.url),
+          caption: photo.caption || "",
+          mediaType: photo.mediaType || "image"
+        })));
+      archive.teamForms = replaceTeamRows(archive.teamForms, (state.teamForms || [])
+        .filter(form => form.teamId === teamId && (!form.audience || form.audience === "PUBLIC"))
+        .map(form => ({
+          id: form.id,
+          teamId: form.teamId,
+          title: form.title,
+          description: form.description || "",
+          questions: (form.questions || []).map(question => typeof question === "string" ? question : question.label || "")
+        })));
+      archive.announcements = [
+        ...(archive.announcements || []).filter(item => item.teamId !== teamId),
+        ...(state.announcements || []).filter(item => item.teamId === teamId).map(item => ({ ...item }))
+      ];
+      archive.archivedAt = new Date().toISOString();
+      return archive;
+    }
+
+    async function saveArchiveChanges(message) {
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; archive changes were not published.", "error");
+        return false;
+      }
+      state.archivedSports = sanitizeArchivedSports(state.archivedSports || []);
       persistState();
       clearTimeout(pushSyncTimer);
       const saved = await pushStateToSupabase();
+      renderArchiveEditorOptions();
       renderPublicPortal();
-      showToast(saved
-        ? `${season} ${academicYear} season archived and available in the public academic-year selector.`
-        : "The archive is saved on this device but could not be published to the cloud. Try again when connected.",
-      saved ? "success" : "error");
+      showToast(saved ? message : "Changes are saved on this device but could not be published to the cloud.", saved ? "success" : "error");
+      return saved;
+    }
+
+    async function archiveTeams(teams, academicYear, promptMessage) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can archive sports.", "error");
+        return false;
+      }
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; the archive was not published.", "error");
+        return false;
+      }
+      if (!teams.length) {
+        showToast("No sports were found to archive.", "error");
+        return false;
+      }
+      if (!/^\d{4}-\d{4}$/.test(academicYear)) {
+        showToast("Enter the academic year in YYYY-YYYY format.", "error");
+        return false;
+      }
+      if (promptMessage && !confirm(promptMessage)) return false;
+      teams.forEach(team => archiveTeamInMemory(team, academicYear));
+      await saveArchiveChanges(`${teams.length} sport${teams.length === 1 ? "" : "s"} archived for ${academicYear}.`);
+      return true;
+    }
+
+    async function archiveCompletedSeason() {
+      const season = document.getElementById("archive-season-select").value;
+      const academicYear = document.getElementById("archive-academic-year").value.trim();
+      const teams = state.teams.filter(team => team.season === season);
+      await archiveTeams(
+        teams,
+        academicYear,
+        `Archive every ${season} sport for ${academicYear}? This archives all sports in that season only; it does not archive Fall, Winter, and Spring together.`
+      );
+    }
+
+    async function archiveSelectedSport() {
+      const team = state.teams.find(item => item.id === document.getElementById("admin-team-selector").value);
+      if (!team) return;
+      const year = document.getElementById("archive-academic-year").value.trim() || currentAcademicYear();
+      await archiveTeams([team], year, `Archive only ${team.name} for ${year}? Other sports and seasons will not be archived.`);
+    }
+
+    async function archiveSingleSport(teamId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can archive sports.", "error");
+        return;
+      }
+      const team = state.teams.find(item => item.id === teamId);
+      if (!team) return;
+      const year = document.getElementById("archive-academic-year")?.value.trim() || currentAcademicYear();
+      await archiveTeams([team], year, `Archive only ${team.name} for ${year}? Other sports and seasons will not be archived.`);
+    }
+
+    let autoArchiveRunning = false;
+
+    async function maybeAutoArchiveEndedSports() {
+      if (autoArchiveRunning || !supabaseClient || !gamesDataLoaded ||
+          !currentSession || currentSession.role !== "AD") return;
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const endedSports = state.teams.flatMap(team => {
+        const games = state.games.filter(game => game.teamId === team.id);
+        const ended = games.length > 0 &&
+          games.every(game => ["Final", "Cancelled"].includes(game.status)) &&
+          games.every(game => game.date && game.date < today);
+        if (!ended) return [];
+        const academicYear = academicYearForDate(games.reduce((latest, game) => game.date > latest ? game.date : latest, ""));
+        const alreadyArchived = (state.archivedSports || [])
+          .filter(archive => archive.academicYear === academicYear)
+          .some(archive => (archive.teams || []).some(archivedTeam => archivedTeam.id === team.id));
+        return alreadyArchived ? [] : [{ team, academicYear }];
+      });
+      if (!endedSports.length) return;
+
+      autoArchiveRunning = true;
+      try {
+        endedSports.forEach(({ team, academicYear }) => archiveTeamInMemory(team, academicYear));
+        const saved = await saveArchiveChanges(
+          `Automatically archived ${endedSports.length} completed sport${endedSports.length === 1 ? "" : "s"} in the academic year of their final game.`
+        );
+        if (!saved) console.error("Automatic sport archives could not be published to the cloud.");
+      } finally {
+        autoArchiveRunning = false;
+      }
+    }
+
+    function renderArchiveEditorOptions() {
+      const select = document.getElementById("archive-editor-select");
+      if (!select) return;
+      const previous = select.value;
+      const entries = (state.archivedSports || []).flatMap(archive =>
+        (archive.teams || []).map(team => ({
+          value: `${archive.id}::${team.id}`,
+          label: `${archive.academicYear} • ${archive.season} • ${team.name}`
+        })));
+      select.innerHTML = entries.length
+        ? entries.map(entry => `<option value="${escapeHtml(entry.value)}">${escapeHtml(entry.label)}</option>`).join("")
+        : `<option value="">No archived sports yet</option>`;
+      if (entries.some(entry => entry.value === previous)) select.value = previous;
+      loadArchiveForEditing();
+    }
+
+    function getSelectedArchiveEntry() {
+      const value = document.getElementById("archive-editor-select")?.value || "";
+      const separator = value.indexOf("::");
+      if (separator < 0) return null;
+      const archiveId = value.slice(0, separator);
+      const teamId = value.slice(separator + 2);
+      const archive = (state.archivedSports || []).find(item => item.id === archiveId);
+      const team = archive?.teams?.find(item => item.id === teamId);
+      return archive && team ? { archive, team } : null;
+    }
+
+    function loadArchiveForEditing() {
+      const form = document.getElementById("archive-edit-form");
+      const entry = getSelectedArchiveEntry();
+      if (!form) return;
+      form.classList.toggle("hidden", !entry);
+      if (!entry) return;
+      const { archive, team } = entry;
+      document.getElementById("archive-edit-name").value = team.name || "";
+      document.getElementById("archive-edit-season").value = archive.season || team.season || "";
+      document.getElementById("archive-edit-coach").value = team.coach || "";
+      document.getElementById("archive-edit-record").value = team.record || "";
+      document.getElementById("archive-edit-email").value = team.email || "";
+      document.getElementById("archive-edit-year").value = archive.academicYear || "";
+      document.getElementById("archive-edit-bio").value = team.bio || "";
+      document.getElementById("archive-edit-roster").value = (team.roster || [])
+        .map(student => [student.name, student.grade, student.number, student.position].join(" | "))
+        .join("\n");
+      const games = (archive.games || []).filter(game => game.teamId === team.id);
+      document.getElementById("archive-edit-games").innerHTML = games.length
+        ? games.map((game, index) => `
+          <div class="grid sm:grid-cols-2 lg:grid-cols-7 gap-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-game="${escapeHtml(game.id)}">
+            <label class="text-[11px] font-bold text-slate-600">Date<input data-field="date" type="date" value="${escapeHtml(game.date || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Opponent<input data-field="opponent" value="${escapeHtml(game.opponent || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Status<select data-field="status" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs"><option ${game.status === "Final" ? "selected" : ""}>Final</option><option ${game.status === "Upcoming" ? "selected" : ""}>Upcoming</option><option ${game.status === "Cancelled" ? "selected" : ""}>Cancelled</option><option ${game.status === "Postponed" ? "selected" : ""}>Postponed</option></select></label>
+            <label class="text-[11px] font-bold text-slate-600">Forces score<input data-field="cswScore" type="number" value="${escapeHtml(game.cswScore ?? "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Opponent score<input data-field="oppScore" type="number" value="${escapeHtml(game.oppScore ?? "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Time<input data-field="time" value="${escapeHtml(game.time || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Location<input data-field="location" value="${escapeHtml(game.location || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+          </div>`).join("")
+        : `<p class="text-xs text-slate-500">No games were included in this archive.</p>`;
+      const practices = (archive.practices || []).filter(practice => practice.teamId === team.id);
+      document.getElementById("archive-edit-practices").innerHTML = practices.length
+        ? practices.map(practice => `
+          <div class="grid sm:grid-cols-3 gap-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-practice="${escapeHtml(practice.id)}">
+            <label class="text-[11px] font-bold text-slate-600">Date<input data-field="date" type="date" value="${escapeHtml(practice.date || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Time<input data-field="time" value="${escapeHtml(practice.time || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Location<input data-field="location" value="${escapeHtml(practice.location || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+          </div>`).join("")
+        : `<p class="text-xs text-slate-500">No practices were included in this archive.</p>`;
+      const photos = (archive.teamPhotos || []).filter(photo => photo.teamId === team.id);
+      document.getElementById("archive-edit-photos").innerHTML = photos.length
+        ? photos.map(photo => `
+          <div class="grid sm:grid-cols-2 gap-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-photo="${escapeHtml(photo.id)}">
+            <label class="text-[11px] font-bold text-slate-600">Caption<input data-field="caption" value="${escapeHtml(photo.caption || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Public media URL<input data-field="url" type="url" value="${escapeHtml(photo.url || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+          </div>`).join("")
+        : `<p class="text-xs text-slate-500">No photos or videos were included in this archive.</p>`;
+      const forms = (archive.teamForms || []).filter(formItem => formItem.teamId === team.id);
+      document.getElementById("archive-edit-forms").innerHTML = forms.length
+        ? forms.map(formItem => `
+          <div class="grid sm:grid-cols-2 gap-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-form="${escapeHtml(formItem.id)}">
+            <label class="text-[11px] font-bold text-slate-600">Form title<input data-field="title" value="${escapeHtml(formItem.title || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Description<input data-field="description" value="${escapeHtml(formItem.description || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600 sm:col-span-2">Questions (one per line)<textarea data-field="questions" rows="3" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs">${escapeHtml((formItem.questions || []).join("\n"))}</textarea></label>
+          </div>`).join("")
+        : `<p class="text-xs text-slate-500">No public forms were included in this archive.</p>`;
+      const announcements = (archive.announcements || []).filter(item => item.teamId === team.id);
+      document.getElementById("archive-edit-announcements").innerHTML = announcements.length
+        ? announcements.map(item => `
+          <div class="space-y-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-announcement="${escapeHtml(item.id)}">
+            <div class="grid sm:grid-cols-3 gap-2">
+              <label class="text-[11px] font-bold text-slate-600">Title<input data-field="title" value="${escapeHtml(item.title || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+              <label class="text-[11px] font-bold text-slate-600">Category<input data-field="tag" value="${escapeHtml(item.tag || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+              <label class="text-[11px] font-bold text-slate-600">Date<input data-field="date" value="${escapeHtml(item.date || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            </div>
+            <label class="block text-[11px] font-bold text-slate-600">Announcement<textarea data-field="body" rows="2" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs">${escapeHtml(item.body || "")}</textarea></label>
+          </div>`).join("")
+        : `<p class="text-xs text-slate-500">No announcements were included in this archive.</p>`;
+    }
+
+    async function saveArchivedSport(event) {
+      event.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can edit archives.", "error");
+        return;
+      }
+      const entry = getSelectedArchiveEntry();
+      if (!entry) return;
+      const { archive, team } = entry;
+      const newYear = document.getElementById("archive-edit-year").value.trim();
+      if (!/^\d{4}-\d{4}$/.test(newYear)) {
+        showToast("Enter the academic year in YYYY-YYYY format.", "error");
+        return;
+      }
+      const newId = `${newYear}-${String(archive.season).toLowerCase()}`;
+      const conflictingArchive = (state.archivedSports || []).find(item => item.id === newId && item !== archive);
+      if (conflictingArchive) {
+        showToast("An archive already exists for that academic year and season. Choose another year.", "error");
+        return;
+      }
+      const photoEdits = (archive.teamPhotos || []).filter(item => item.teamId === team.id).map(photo => {
+        const row = [...document.querySelectorAll("#archive-edit-photos [data-archive-photo]")]
+          .find(item => item.dataset.archivePhoto === photo.id);
+        return { photo, row, url: row?.querySelector('[data-field="url"]').value.trim() || "" };
+      });
+      if (photoEdits.some(edit => !safePublicMediaUrl(edit.url))) {
+        showToast("Archived media URLs must point to a public Forces team-photos file.", "error");
+        return;
+      }
+      team.name = document.getElementById("archive-edit-name").value.trim();
+      team.coach = document.getElementById("archive-edit-coach").value.trim();
+      team.record = document.getElementById("archive-edit-record").value.trim();
+      team.email = document.getElementById("archive-edit-email").value.trim();
+      team.bio = document.getElementById("archive-edit-bio").value.trim();
+      team.roster = document.getElementById("archive-edit-roster").value.split(/\r?\n/)
+        .map(line => line.split("|").map(part => part.trim()))
+        .filter(parts => parts[0])
+        .map(([name, grade = "", number = "", position = ""]) => ({ name, grade, number, position }));
+      (archive.games || []).filter(game => game.teamId === team.id).forEach(game => {
+        const row = [...document.querySelectorAll("#archive-edit-games [data-archive-game]")]
+          .find(item => item.dataset.archiveGame === game.id);
+        if (!row) return;
+        game.date = row.querySelector('[data-field="date"]').value;
+        game.opponent = row.querySelector('[data-field="opponent"]').value.trim();
+        game.status = row.querySelector('[data-field="status"]').value;
+        const cswScore = row.querySelector('[data-field="cswScore"]').value;
+        const oppScore = row.querySelector('[data-field="oppScore"]').value;
+        game.cswScore = cswScore === "" ? null : Number(cswScore);
+        game.oppScore = oppScore === "" ? null : Number(oppScore);
+        game.time = row.querySelector('[data-field="time"]').value.trim();
+        game.location = row.querySelector('[data-field="location"]').value.trim();
+      });
+      (archive.practices || []).filter(practice => practice.teamId === team.id).forEach(practice => {
+        const row = [...document.querySelectorAll("#archive-edit-practices [data-archive-practice]")]
+          .find(item => item.dataset.archivePractice === practice.id);
+        if (!row) return;
+        practice.date = row.querySelector('[data-field="date"]').value;
+        practice.time = row.querySelector('[data-field="time"]').value.trim();
+        practice.location = row.querySelector('[data-field="location"]').value.trim();
+      });
+      photoEdits.forEach(({ photo, row, url }) => {
+        photo.url = safePublicMediaUrl(url);
+        photo.caption = row.querySelector('[data-field="caption"]').value.trim();
+      });
+      (archive.teamForms || []).filter(formItem => formItem.teamId === team.id).forEach(formItem => {
+        const row = [...document.querySelectorAll("#archive-edit-forms [data-archive-form]")]
+          .find(item => item.dataset.archiveForm === formItem.id);
+        if (!row) return;
+        formItem.title = row.querySelector('[data-field="title"]').value.trim();
+        formItem.description = row.querySelector('[data-field="description"]').value.trim();
+        formItem.questions = row.querySelector('[data-field="questions"]').value.split(/\r?\n/).map(question => question.trim()).filter(Boolean);
+      });
+      (archive.announcements || []).filter(item => item.teamId === team.id).forEach(item => {
+        const row = [...document.querySelectorAll("#archive-edit-announcements [data-archive-announcement]")]
+          .find(entry => entry.dataset.archiveAnnouncement === item.id);
+        if (!row) return;
+        item.title = row.querySelector('[data-field="title"]').value.trim();
+        item.tag = row.querySelector('[data-field="tag"]').value.trim();
+        item.date = row.querySelector('[data-field="date"]').value.trim();
+        item.body = row.querySelector('[data-field="body"]').value.trim();
+      });
+      archive.academicYear = newYear;
+      archive.id = newId;
+      await saveArchiveChanges("Archived sport updated.");
+    }
+
+    async function deleteArchivedSport() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can delete archives.", "error");
+        return;
+      }
+      const entry = getSelectedArchiveEntry();
+      if (!entry || !confirm(`Delete the archived copy of ${entry.team.name} for ${entry.archive.academicYear}?`)) return;
+      const { archive, team } = entry;
+      for (const key of ["teams", "games", "practices", "teamPhotos", "teamForms", "announcements"]) {
+        archive[key] = (archive[key] || []).filter(item => key === "teams" ? item.id !== team.id : item.teamId !== team.id);
+      }
+      if (!archive.teams.length) state.archivedSports = state.archivedSports.filter(item => item !== archive);
+      await saveArchiveChanges(`${team.name} archive deleted.`);
     }
 
     async function uploadAdminTeamMedia(e) {
@@ -6462,6 +6906,7 @@
       saveLocalCache();
       renderPublicPortal();
       showToast("Contest updated!", "success");
+      await maybeAutoArchiveEndedSports();
 
       if ((newStatus === "Postponed" || newStatus === "Cancelled") && prevStatus !== newStatus && state.alertSubscribers.length > 0) {
         const team = state.teams.find(t => t.id === game.teamId);
@@ -6652,6 +7097,7 @@
       if (!sel || !sel.value) return;
       const team = state.teams.find(t => t.id === sel.value);
       if (!team) return;
+      document.getElementById("archive-selected-sport-btn")?.classList.toggle("hidden", currentSession?.role !== "AD");
 
       document.getElementById("edit-team-coach").value = team.coach;
       document.getElementById("edit-team-record").value = team.record;
@@ -6709,6 +7155,53 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       persistState();
       renderPublicPortal();
       showToast("Program info saved!", "success");
+    }
+
+    function addNewSport(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can add sports.", "error");
+        return;
+      }
+      const name = document.getElementById("new-sport-name").value.trim();
+      const season = document.getElementById("new-sport-season").value;
+      const coach = document.getElementById("new-sport-coach").value.trim() || "Coach TBD";
+      const email = document.getElementById("new-sport-email").value.trim().toLowerCase();
+      if (!name || !["Fall", "Winter", "Spring"].includes(season) || !email) {
+        showToast("Enter a sport name, valid season, and contact email.", "error");
+        return;
+      }
+      if (state.teams.some(team => team.name.toLowerCase() === name.toLowerCase() && team.season === season)) {
+        showToast(`A ${season.toLowerCase()} program named "${name}" already exists.`, "error");
+        return;
+      }
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const team = {
+        id: `custom-${slug || "sport"}-${Date.now()}`,
+        name,
+        season,
+        coach,
+        record: "0-0",
+        email,
+        roster: []
+      };
+      state.teams.push(team);
+      persistState();
+      populateAdminTeamDropdowns();
+      document.getElementById("admin-team-selector").value = team.id;
+      document.getElementById("admin-media-team-select").value = team.id;
+      document.getElementById("new-game-team").value = team.id;
+      document.getElementById("prac-team-select").value = team.id;
+      document.getElementById("attendance-summary-team").value = team.id;
+      document.getElementById("excusal-team-select").value = team.id;
+      loadAdminTeamEditor();
+      currentTeamSeasonTab = season;
+      setTeamSeasonTab(season);
+      renderAdminMediaManager();
+      renderPublicPortal();
+      e.target.reset();
+      document.getElementById("new-sport-email").value = "athletics@charterschool.org";
+      showToast(`${name} added to ${season} sports.`, "success");
     }
 
     function addStudentFromDirectoryToRoster(e) {
@@ -7458,7 +7951,7 @@ if (!error && data?.user) {
       document.getElementById("admin-staff-tbody").innerHTML = state.staffUsers.map(u => {
         const ids = getCoachTeamIds(u);
         const sportNames = u.role === "AD"
-          ? "All 27 Programs (Full Department)"
+          ? "All Sports Programs (Full Department)"
           : state.teams.filter(t => ids.includes(t.id)).map(t => t.name).join(", ") || "None Assigned";
         return `
           <tr>
@@ -7951,6 +8444,7 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
         }
         if (!chatRealtimeConnected) pollChat();
       });
+      window.setInterval(() => maybeAutoArchiveEndedSports(), 15 * 60 * 1000);
     });
 
     function exportFilteredScheduleIcs() {
