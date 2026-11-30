@@ -73,14 +73,6 @@
       background-image: linear-gradient(135deg, rgba(6, 21, 41, 0.96) 0%, rgba(11, 35, 65, 0.92) 55%, rgba(21, 62, 117, 0.88) 100%),
                         repeating-linear-gradient(45deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 2px, transparent 2px, transparent 10px);
     }
-    #setup-ad-modal > div {
-      max-height: calc(100vh - 2rem);
-      overflow-y: auto;
-      overscroll-behavior: contain;
-    }
-    @supports (height: 100dvh) {
-      #setup-ad-modal > div { max-height: calc(100dvh - 2rem); }
-    }
     .glass-card {
       background: rgba(255, 255, 255, 0.06);
       backdrop-filter: blur(12px);
@@ -126,7 +118,7 @@
       <div class="flex items-center gap-4">
         <span class="font-semibold text-white tracking-wide uppercase">Charter School of Wilmington</span>
         <span class="hidden sm:inline text-slate-500">|</span>
-        <span class="hidden sm:inline">DIAA Member School • Blue Hen Conference (Flight A)</span>
+        <span class="hidden sm:inline">Blue Hen Conference (Flight A)</span>
         <span class="hidden md:inline text-slate-500">|</span>
         <span id="cloud-sync-pill" class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -143,9 +135,6 @@
           Student Login
         </button>
         <span id="student-nav-divider" class="text-slate-600">|</span>
-        <button id="btn-setup-ad-top" onclick="openSetupAdModal()" class="hidden text-amber-300 hover:text-amber-200 font-semibold transition">
-          Setup AD
-        </button>
         <button id="btn-open-login" onclick="openLoginModal()" class="text-white hover:text-sky-300 font-semibold transition flex items-center gap-1">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
           Staff Login
@@ -180,7 +169,7 @@
           <button onclick="switchMainView('public'); scrollToSection('schedules-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Schedules &amp; Scores</button>
           <button onclick="switchMainView('public'); scrollToSection('teams-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Teams &amp; Rosters</button>
           <button onclick="switchMainView('public'); scrollToSection('announcements-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">News</button>
-          <button onclick="switchMainView('public'); scrollToSection('facilities-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Facilities &amp; DIAA</button>
+          <button onclick="switchMainView('public'); scrollToSection('facilities-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Facilities</button>
 
           <!-- Internal Team Chat Tab (Visible ONLY when signed in as AD, Coach, or Student-Athlete) -->
           <button id="nav-team-chat-btn" onclick="switchMainView('chat')" class="hidden ml-1 px-3.5 py-2 rounded-xl text-sm font-bold bg-sky-50 text-forces-blue border border-sky-200 hover:bg-sky-100 transition items-center gap-1.5">
@@ -226,7 +215,7 @@
       <button onclick="switchMainView('public'); scrollToSection('schedules-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Schedules &amp; Scores</button>
       <button onclick="switchMainView('public'); scrollToSection('teams-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Teams &amp; Rosters</button>
       <button onclick="switchMainView('public'); scrollToSection('announcements-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">News &amp; Updates</button>
-      <button onclick="switchMainView('public'); scrollToSection('facilities-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities &amp; DIAA Forms</button>
+      <button onclick="switchMainView('public'); scrollToSection('facilities-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities &amp; Directions</button>
     </div>
   </header>
 
@@ -252,7 +241,7 @@
               Excellence in Academics <span class="text-sky-300">&amp;</span> Varsity Athletics
             </h1>
             <p class="text-slate-300 text-base sm:text-lg max-w-2xl leading-relaxed">
-              Official schedules, real-time game results, varsity and junior varsity rosters, DIAA physical registration, and Blue Hen Conference updates for Charter School of Wilmington.
+              Official schedules, real-time game results, varsity and junior varsity rosters, and Blue Hen Conference updates for Charter School of Wilmington.
             </p>
             <div class="flex flex-wrap items-center gap-3 pt-2">
               <button onclick="scrollToSection('schedules-section')" class="px-5 py-3 rounded-xl bg-white text-forces-blue font-bold text-sm hover:bg-sky-50 transition shadow-md">
@@ -330,6 +319,9 @@
 
         <!-- Filter Controls -->
         <div class="flex flex-wrap items-center gap-2.5">
+          <select id="filter-academic-year" onchange="handleAcademicYearChange()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-forces-royal">
+            <option value="CURRENT">Current Academic Year</option>
+          </select>
           <select id="filter-season" onchange="renderPublicSchedule()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-forces-royal">
             <option value="ALL">All Seasons</option>
             <option value="Fall">Fall Season</option>
@@ -399,30 +391,17 @@
       </div>
     </section>
 
-    <!-- Facilities, Registration & DIAA Compliance -->
+    <!-- Facilities & Directions -->
     <section id="facilities-section" class="py-12 sm:py-16 bg-forces-navy text-white">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="grid lg:grid-cols-2 gap-10 items-start">
           <div class="space-y-4">
-            <span class="text-xs font-bold uppercase tracking-widest text-sky-300">Student-Athlete Participation</span>
-            <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase">DIAA Physicals &amp; Eligibility</h2>
+            <span class="text-xs font-bold uppercase tracking-widest text-sky-300">Facilities &amp; Support</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase">Contact Athletics</h2>
             <p class="text-slate-300 text-sm sm:text-base leading-relaxed">
-              All Charter School of Wilmington student-athletes must submit an approved DIAA Pre-Participation Physical Evaluation (PPE) dated on or after April 1 prior to tryouts, alongside academic eligibility verification.
+              For questions about teams, schedules, or home venues, contact the athletics office.
             </p>
-            <div class="grid sm:grid-cols-2 gap-4 pt-2">
-              <div class="p-4 rounded-xl bg-white/5 border border-white/10">
-                <div class="font-bold text-white text-sm">1. DIAA Physical Form</div>
-                <p class="text-xs text-slate-300 mt-1">Signed by a licensed physician, nurse practitioner, or PA-C and uploaded prior to first practice.</p>
-              </div>
-              <div class="p-4 rounded-xl bg-white/5 border border-white/10">
-                <div class="font-bold text-white text-sm">2. Academic Standing</div>
-                <p class="text-xs text-slate-300 mt-1">Students must pass a minimum of five credits (including two major subjects) per marking period.</p>
-              </div>
-            </div>
             <div class="pt-3 flex flex-wrap gap-3">
-              <a href="https://education.delaware.gov/diaa/" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-forces-navy font-bold text-sm transition">
-                Official DIAA Portal ↗
-              </a>
               <button onclick="openContactAdModal()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/15 transition">
                 Contact Athletic Office
               </button>
@@ -761,6 +740,7 @@
         <p class="text-xs text-slate-500 mt-0.5">Update your student login password. The Athletic Director will be notified of the change.</p>
       </div>
       <form onsubmit="handleStudentSelfPasswordReset(event)" class="flex flex-wrap items-center gap-2.5">
+        <input type="password" id="stu-current-self-pass" required autocomplete="current-password" placeholder="Current password" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
         <input type="password" id="stu-new-self-pass" required minlength="6" placeholder="New password (min 6 chars)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
         <button type="submit" class="px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition shrink-0">
           Update Password
@@ -824,6 +804,7 @@
         <h2 class="font-display text-lg font-bold text-forces-blue uppercase">Change My Portal Password</h2>
       </div>
       <form onsubmit="handleStaffSelfPasswordReset(event)" class="flex flex-wrap items-center gap-2.5">
+        <input type="password" id="staff-current-self-pass" required autocomplete="current-password" placeholder="Current password" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
         <input type="password" id="staff-new-self-pass" required minlength="6" placeholder="New password (min 6 chars)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
         <button type="submit" class="px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition shrink-0">
           Update My Password
@@ -846,6 +827,21 @@
 
     <!-- TAB A: Manage Schedules & Scores -->
     <div id="admin-panel-games" class="space-y-8">
+      <div id="admin-season-archive-card" class="hidden bg-violet-50 border border-violet-200 rounded-2xl p-5">
+        <h2 class="font-display text-lg font-bold text-forces-blue uppercase">Archive a Completed Season</h2>
+        <p class="text-xs text-slate-600 mt-1 mb-4">Save the season's public teams, rosters, games, practices, photos, and forms under an academic year. Archived seasons remain visible to the public.</p>
+        <div class="flex flex-wrap items-end gap-3">
+          <label class="text-xs font-bold uppercase text-slate-600">Season
+            <select id="archive-season-select" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
+              <option>Fall</option><option>Winter</option><option>Spring</option>
+            </select>
+          </label>
+          <label class="text-xs font-bold uppercase text-slate-600">Academic Year
+            <input id="archive-academic-year" type="text" required pattern="[0-9]{4}-[0-9]{4}" placeholder="2025-2026" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
+          </label>
+          <button type="button" onclick="archiveCompletedSeason()" class="px-4 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold">Archive Season</button>
+        </div>
+      </div>
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-4">Add New Contest / Game</h2>
         <form onsubmit="addNewGame(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1231,7 +1227,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
             <h2 class="font-display text-xl font-bold text-forces-blue uppercase">Student-Athlete Directory</h2>
-            <p class="text-xs text-slate-500">Add CSW &amp; Cab Calloway student-athlete accounts</p>
+            <p class="text-xs text-slate-500">Add CSW &amp; Cab Calloway accounts. Students verify by email and must change this temporary password on first sign-in.</p>
           </div>
           <span class="px-3 py-1 rounded-full bg-sky-50 text-forces-blue border border-sky-200 text-xs font-bold">All School Domains Allowed (CSW &amp; Cab Calloway)</span>
         </div>
@@ -1256,7 +1252,7 @@
           </div>
           
           <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Student Portal Password</label>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Temporary Student Password</label>
             <input type="text" id="new-stu-pass" required placeholder="Forces2026!" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div class="sm:col-span-2 lg:col-span-4 flex justify-end">
@@ -1306,6 +1302,24 @@
       
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-4">Registered Student-Athletes</h3>
+        <div class="flex flex-wrap items-center gap-3 mb-4">
+          <label class="text-xs font-bold text-slate-600">Grade
+            <select id="student-grade-filter" onchange="renderStudentDirectoryTable()" class="ml-1 px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <option value="ALL">All grades</option>
+              <option value="9">Grade 9</option><option value="10">Grade 10</option>
+              <option value="11">Grade 11</option><option value="12">Grade 12</option>
+              <option value="Graduated">Graduated</option><option value="Archived">Archived</option>
+            </select>
+          </label>
+          <label class="text-xs font-bold text-slate-600">Order
+            <select id="student-order" onchange="renderStudentDirectoryTable()" class="ml-1 px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option>
+              <option value="grade-asc">Grade (low to high)</option><option value="grade-desc">Grade (high to low)</option>
+              <option value="email-asc">Email A–Z</option>
+            </select>
+          </label>
+          <button type="button" onclick="promoteStudentGrades()" class="ml-auto px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold">Promote All Students</button>
+        </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
             <thead>
@@ -1381,13 +1395,12 @@
           <div class="grid sm:grid-cols-3 gap-4">
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Headline</label>
-              <input type="text" id="news-title" required placeholder="e.g., Spring Sports DIAA Physical Deadline" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              <input type="text" id="news-title" required placeholder="e.g., Winter Sports Tryout Schedule" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
             </div>
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Category Tag</label>
               <select id="news-tag" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
                 <option value="Hiring / Vacancies">Hiring / Vacancies</option>
-                <option value="DIAA Compliance">DIAA Compliance</option>
                 <option value="Schedule Alert">Schedule Alert</option>
                 <option value="Forces Athletics">Forces Athletics</option>
                 <option value="Championships">Championships</option>
@@ -1528,7 +1541,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
       <div class="text-center sm:text-left">
         <div class="font-display text-base font-bold text-white uppercase tracking-wide">Forces Sports — Charter School of Wilmington</div>
-        <div class="mt-1">100 N. DuPont Road, Wilmington, DE 19807 • DIAA &amp; Blue Hen Conference Member</div>
+        <div class="mt-1">100 N. DuPont Road, Wilmington, DE 19807 • Blue Hen Conference Member</div>
       </div>
       <div class="text-center sm:text-right">
         <div>CSW Athletics Department Portal</div>
@@ -1551,7 +1564,7 @@
         </div>
         <button onclick="closeModal('student-login-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
-      <p class="text-xs text-slate-500 mb-5">Sign in with your registered <span class="font-semibold text-slate-700">CSW or Cab Calloway</span> school email account to access your rosters, practices, and Team Chat.</p>
+      <p class="text-xs text-slate-500 mb-5">      Sign in with your registered <span class="font-semibold text-slate-700">CSW or Cab Calloway</span> school email and password. A one-time email code is required to finish signing in.</p>
 
       <form onsubmit="handleStudentLogin(event)" class="space-y-4">
         <div>
@@ -1602,11 +1615,6 @@
           Continue to 2-Step Verification →
         </button>
 
-        <div class="pt-3 border-t border-slate-100 text-center">
-          <button type="button" onclick="openSetupAdModal()" class="text-xs font-semibold text-forces-royal hover:underline">
-            First-time setup or reset? Initialize Athletic Director Account
-          </button>
-        </div>
       </form>
 
       <!-- Step 2: Email OTP 2FA Verification -->
@@ -1631,7 +1639,7 @@
             <button type="button" id="btn-resend-email-otp" onclick="resendStaffEmailOtp()" class="text-xs font-bold text-forces-royal hover:underline">
               Resend Email Code
             </button>
-            <button type="button" onclick="resetStaffLoginModal()" class="text-xs font-semibold text-slate-500 hover:text-slate-800">
+            <button type="button" onclick="returnToSignIn()" class="text-xs font-semibold text-slate-500 hover:text-slate-800">
               ← Back to Sign In
             </button>
           </div>
@@ -1640,47 +1648,7 @@
     </div>
   </div>
 
-  <!-- 4. Initial Athletic Director Provisioning Modal -->
-  <div id="setup-ad-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200">
-      <div class="flex items-center justify-between mb-4">
-        <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-amber-600">Department Initialization</span>
-          <h3 class="font-display text-2xl font-bold text-forces-blue uppercase">Initialize Athletic Director</h3>
-        </div>
-        <button onclick="closeModal('setup-ad-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
-      </div>
-      <p class="text-xs text-slate-500 mb-4">Enter the CSW Department Setup Key provided by the school administration to initialize the primary Athletic Director account.</p>
-
-      <form onsubmit="handleSetupAd(event)" class="space-y-3.5">
-        <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Department Setup Key</label>
-          <input type="text" id="setup-ad-key" required placeholder="Enter setup key" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono uppercase" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Athletic Director Name</label>
-          <input type="text" id="setup-ad-name" required placeholder="e.g., Athletic Director" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Official CSW Email</label>
-          <input type="email" id="setup-ad-email" required placeholder="ad@charterschool.org" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Mobile Phone</label>
-          <input type="tel" id="setup-ad-phone" required placeholder="(XXX) XXX XXXX" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Create Password</label>
-          <input type="password" id="setup-ad-pass" required minlength="6" placeholder="Minimum 6 characters" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-        </div>
-        <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-md">
-          Save Athletic Director Account
-        </button>
-      </form>
-    </div>
-  </div>
-
-  <!-- 5. Edit Staff Account Modal (AD Only) -->
+  <!-- 4. Edit Staff Account Modal (AD Only) -->
   <div id="edit-staff-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-4">
@@ -2010,13 +1978,6 @@
           body: "The Athletics Department is currently seeking applicants for Head Coach positions in Boys Lacrosse and Varsity Golf. Interested candidates should contact the Athletic Director immediately."
         },
         {
-          id: "n-2",
-          title: "Winter & Spring DIAA Pre-Participation Physicals",
-          tag: "DIAA Compliance",
-          date: "Nov 15, 2026",
-          body: "All student-athletes planning to participate in Winter or Spring varsity sports must submit an updated DIAA physical evaluation prior to the first official practice date."
-        },
-        {
           id: "n-3",
           title: "Forces Booster & Spirit Wear Store Open",
           tag: "Forces Athletics",
@@ -2036,6 +1997,7 @@
       chatReactions: [],
       teamPhotos: [],
       teamForms: [],
+      archivedSports: [],
       supabaseConfig: { ...SUPABASE_DEFAULT },
       webhookConfig: { ...GAS_DEFAULT },
       lastUpdated: 0
@@ -2043,6 +2005,8 @@
 
     let currentSession = null;
     let pending2faUser = null;
+    let pendingStudentLogin = false;
+    let selectedAcademicYear = "CURRENT";
     let generated2faCode = null;
     let currentTeamSeasonTab = "Fall";
     let alertSignupPreviousFocus = null;
@@ -2263,6 +2227,7 @@
           case "closeModal": result = closeModal(target.dataset.modalId); break;
           case "sendResetEmailById": result = sendResetEmailById(id, target.dataset.accountType); break;
           case "deleteStudentFromDirectory": result = deleteStudentFromDirectory(id); break;
+          case "archiveStudentAccount": result = archiveStudentAccount(id); break;
           case "openEditStaffModal": result = openEditStaffModal(id); break;
           case "resetStaffTwoFactor": result = resetStaffTwoFactor(id); break;
           case "deleteStaffUser": result = deleteStaffUser(id); break;
@@ -2338,7 +2303,8 @@
         state.chatMessages = mergedMsgs.slice(-500);
       }
       if (Array.isArray(payload.teamPhotos)) state.teamPhotos = payload.teamPhotos;
-    if (Array.isArray(payload.teamForms)) state.teamForms = payload.teamForms;
+      if (Array.isArray(payload.teamForms)) state.teamForms = payload.teamForms;
+      if (Array.isArray(payload.archivedSports)) state.archivedSports = payload.archivedSports;
       if (payload.webhookConfig && payload.webhookConfig.url) {
         state.webhookConfig = payload.webhookConfig;
       } else if (!state.webhookConfig || !state.webhookConfig.url) {
@@ -2401,35 +2367,49 @@
         if (!supabaseClient) supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey);
         attachAuthListener();
 
-        // 1. Fetch shared settings & non-normalized state from csw_forces_state
-        const { data, error } = await supabaseClient
-          .from(cfg.tableName || "csw_forces_state")
-          .select("payload")
-          .eq("id", "primary")
-          .maybeSingle();
+        // 1. Fetch shared settings & non-normalized state. Public visitors receive
+        // a sanitized server payload; signed-in staff receive the protected row.
+        const { data: sessionData } = await supabaseClient.auth.getSession();
+        let cloudPayload = null;
+        let stateLoadError = null;
 
-        if (!error && data && data.payload) {
-          const cloudPayload = data.payload;
-          if (cloudPayload && cloudPayload.setupComplete === true) {
-            const setupModal = document.getElementById("setup-ad-modal");
-            if (setupModal) setupModal.remove();
-            document.querySelectorAll('[onclick*="openSetupAdModal"]').forEach(btn => btn.remove());
-            window.openSetupAdModal = () => { console.warn("Initial setup is permanently locked."); };
-          }
+        if (sessionData?.session) {
+          const { data, error } = await supabaseClient
+            .from(cfg.tableName || "csw_forces_state")
+            .select("payload")
+            .eq("id", "primary")
+            .maybeSingle();
+          stateLoadError = error;
+          cloudPayload = data?.payload || null;
+        } else {
+          const { data, error } = await supabaseClient.rpc("get_public_forces_state");
+          stateLoadError = error;
+          cloudPayload = data && typeof data === "object" && !Array.isArray(data) ? data : null;
+        }
+
+        if (!stateLoadError && cloudPayload) {
           const localUpdated = state.lastUpdated || 0;
-          const remoteUpdated = data.payload.lastUpdated || 0;
+          const remoteUpdated = cloudPayload.lastUpdated || 0;
+          const hasLegacyExcusals = Object.hasOwn(cloudPayload, "excusals");
 
           if (localUpdated > remoteUpdated) {
             console.warn("Local state is newer than cloud. Pushing local to cloud instead of overriding.");
             await pushStateToSupabase();
           } else {
-            applyLoadedPayload(data.payload, true);
-            setCloudStatus("Cloud Synced", true);
+            applyLoadedPayload(cloudPayload, true);
+            if (hasLegacyExcusals) {
+              const sanitized = await pushStateToSupabase();
+              if (!sanitized) {
+                console.error("Could not remove legacy excusal data from the shared cloud payload. Verify row permissions and remove it manually.");
+              }
+            } else {
+              setCloudStatus("Cloud Synced", true);
+            }
           }
-        } else if (!error && !data) {
+        } else if (!stateLoadError && !cloudPayload) {
           await pushStateToSupabase();
-        } else if (error) {
-          console.error("Supabase Fetch Error:", error.message);
+        } else if (stateLoadError) {
+          console.error("Supabase Fetch Error:", stateLoadError.message);
           setCloudStatus("Local Save Only", false);
         }
 
@@ -2511,8 +2491,8 @@
           teamChatPermissions: state.teamChatPermissions,
           teamPhotos: state.teamPhotos,
           teamForms: state.teamForms,
+          archivedSports: state.archivedSports,
           webhookConfig: state.webhookConfig,
-          setupComplete: state.setupComplete
         };
         const { error } = await supabaseClient
           .from(cfg.tableName || "csw_forces_state")
@@ -2661,6 +2641,14 @@
       updateAuthUI();
     }
 
+    function isSessionPersistent() {
+      try {
+        return !!localStorage.getItem(SESSION_KEY);
+      } catch {
+        return false;
+      }
+    }
+
     function restoreSession() {
       try {
         const raw = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
@@ -2674,7 +2662,9 @@
     function logoutUser(message = "Signed out safely.") {
       currentSession = null;
       pending2faUser = null;
+      pendingStudentLogin = false;
       generated2faCode = null;
+      document.getElementById("first-login-password-modal")?.remove();
       stopChatRealtime();
       // Don't leave private chat history on a shared device
       state.chatMessages = [];
@@ -2705,7 +2695,11 @@
 
     // Keep the app session valid on refresh (supports Email OTP / AAL1 and AAL2 sessions).
     async function validateRestoredSession() {
-      if (!currentSession || !supabaseClient) return;
+      if (!currentSession) return;
+      if (currentSession.role === "STUDENT" && currentSession.mustChangePassword) {
+        openMandatoryStudentPasswordModal();
+      }
+      if (!supabaseClient) return;
       try {
         const { data: sessData, error: sessErr } = await supabaseClient.auth.getSession();
         if (sessErr) return; // network hiccup: don't log people out for that
@@ -2713,6 +2707,22 @@
           logoutUser("Your session expired. Please sign in again.");
           return;
         }
+        if (currentSession.role === "STUDENT") {
+          const { data: studentProfile, error: studentProfileError } = await supabaseClient
+            .from("csw_profiles")
+            .select("role,grade")
+            .eq("id", currentSession.id)
+            .maybeSingle();
+          if (studentProfileError) {
+            showToast("Could not verify the student account status: " + studentProfileError.message, "error");
+            return;
+          }
+          if (!studentProfile || studentProfile.role !== "STUDENT" || String(studentProfile.grade).toLowerCase() === "archived") {
+            logoutUser("This student account is no longer active. Contact the Athletic Director.");
+            return;
+          }
+        }
+        if (currentSession.role === "STUDENT" && currentSession.mustChangePassword) return;
         initChatSession();
       } catch (e) {
         console.warn("Session validation skipped:", e);
@@ -2744,6 +2754,10 @@
           <h3 class="font-display text-2xl font-bold text-forces-blue uppercase mb-4">Set a New Password</h3>
           <form onsubmit="handlePasswordRecovery(event)" class="space-y-4">
             <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Current Password</label>
+              <input type="password" id="recovery-current-pass" required autocomplete="current-password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">New Password</label>
               <input type="password" id="recovery-new-pass" required minlength="6" autocomplete="new-password" placeholder="Minimum 6 characters" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
             </div>
@@ -2760,14 +2774,40 @@
       if (!currentSession && supabaseClient) supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
     }
 
+    async function verifyCurrentPassword(email, password) {
+      if (!email || !password || !window.supabase) return "Enter your current password to continue.";
+      try {
+        const verifier = createIsolatedAuthClient();
+        const { error } = await verifier.auth.signInWithPassword({ email, password });
+        await verifier.auth.signOut({ scope: "local" });
+        return error ? "The current password is incorrect." : "";
+      } catch (error) {
+        console.error("Could not verify the current password:", error);
+        return "Could not verify the current password. Check your connection and try again.";
+      }
+    }
+
     async function handlePasswordRecovery(e) {
       e.preventDefault();
+      const currentPassword = document.getElementById("recovery-current-pass").value;
       const pw = document.getElementById("recovery-new-pass").value;
       if (pw.length < 6) { showToast("Password must be at least 6 characters.", "error"); return; }
       try {
         const { data: userData } = await supabaseClient.auth.getUser();
         const recoveryEmail = (userData?.user?.email || "").toLowerCase();
-        const { error } = await supabaseClient.auth.updateUser({ password: pw });
+        if (!recoveryEmail) {
+          showToast("Could not verify the account email for this password change.", "error");
+          return;
+        }
+        const passwordError = await verifyCurrentPassword(recoveryEmail, currentPassword);
+        if (passwordError) {
+          showToast(passwordError, "error");
+          return;
+        }
+        const { error } = await supabaseClient.auth.updateUser({
+          password: pw,
+          data: { must_change_password: false }
+        });
         if (error) { showToast("Could not update password: " + error.message, "error"); return; }
         const stu = state.studentDirectory.find(s => (s.email || "").toLowerCase() === recoveryEmail);
         if (stu) {
@@ -2783,10 +2823,6 @@
     }
 
     function updateAuthUI() {
-      const hasAd = state.staffUsers.some(u => u.role === "AD");
-      const setupBtn = document.getElementById("btn-setup-ad-top");
-      if (setupBtn) setupBtn.classList.toggle("hidden", hasAd);
-
       const badge = document.getElementById("auth-status-badge");
       const roleLabel = document.getElementById("auth-role-label");
       const btnStaffLogin = document.getElementById("btn-open-login");
@@ -2861,6 +2897,10 @@
     }
 
     function switchMainView(view, preserveScroll = false) {
+      if (currentSession?.role === "STUDENT" && currentSession.mustChangePassword) {
+        openMandatoryStudentPasswordModal();
+        return;
+      }
       if (!navigator.onLine) {
         showToast("You are currently offline. Displaying cached data.", "error");
       }
@@ -2913,85 +2953,6 @@
       if (!preserveScroll) window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
-    function openSetupAdModal() {
-      closeModal("login-modal");
-      document.getElementById("setup-ad-modal").classList.remove("hidden");
-    }
-
-    async function handleSetupAd(e) {
-      e.preventDefault();
-      if (!navigator.onLine) {
-        showToast("You are offline. Please reconnect to initialize accounts.", "error");
-        return;
-      }
-
-      const key = document.getElementById("setup-ad-key").value.trim().toUpperCase();
-      const name = document.getElementById("setup-ad-name").value.trim();
-      const email = document.getElementById("setup-ad-email").value.trim().toLowerCase();
-      const phone = document.getElementById("setup-ad-phone").value.trim();
-      const password = document.getElementById("setup-ad-pass").value;
-
-      // 1. Create the Supabase Auth account
-      const { data, error } = await supabaseClient.auth.signUp({
-        email: email,
-        password: password
-      });
-
-      if (error) {
-        showToast("Setup failed: " + error.message, "error");
-        return;
-      }
-
-      // 2. Verify the secret key server-side via Supabase RPC
-      const { data: isSuccess, error: rpcError } = await supabaseClient.rpc('claim_ad_role', {
-        submitted_key: key,
-        ad_name: name
-      });
-
-      if (rpcError || !isSuccess) {
-        showToast("Invalid Department Setup Key or AD already exists.", "error");
-        return;
-      }
-
-      // 2b. Save AD profile into csw_profiles so it loads on every refresh
-      if (data?.user) {
-        await supabaseClient.from("csw_profiles").upsert({
-          id: data.user.id,
-          email,
-          full_name: name,
-          role: "AD",
-          phone,
-          assigned_team_ids: []
-        });
-      }
-      
-      // 3. Update local UI state and lock the setup modal
-      state.staffUsers = state.staffUsers.filter(u => u.role !== "AD");
-      state.staffUsers.unshift({
-        id: data.user?.id || "ad-primary",
-        role: "AD",
-        name,
-        email,
-        phone,
-        assignedTeamIds: []
-      });
-
-      state.setupComplete = true;
-      persistState();
-
-      const setupModal = document.getElementById("setup-ad-modal");
-      if (setupModal) setupModal.remove();
-      document.querySelectorAll('[onclick*="openSetupAdModal"]').forEach(btn => btn.remove());
-      window.openSetupAdModal = () => { console.warn("Initial setup is permanently locked."); };
-
-      closeModal("setup-ad-modal");
-      updateAuthUI();
-      await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
-      showToast("Athletic Director account initialized! Sign in with Staff Login to set up 2-step verification.", "success");
-      openLoginModal();
-      document.getElementById("login-email").value = email;
-    }
-    
     function openLoginModal() {
       resetStaffLoginModal();
       document.getElementById("login-modal").classList.remove("hidden");
@@ -3005,11 +2966,15 @@
 
     function resetStaffLoginModal() {
       pending2faUser = null;
+      pendingStudentLogin = false;
       activeMfaFactorId = null;
       mfaFailedAttempts = 0;
       document.getElementById("login-step-1").classList.remove("hidden");
       document.getElementById("login-step-2").classList.add("hidden");
       document.getElementById("twofa-code-input").value = "";
+      document.getElementById("twofa-target-desc").textContent = "We sent a 6-digit verification code to your CSW staff email.";
+      document.querySelector("#login-step-2 button[type='submit']").innerHTML = "Verify Code &amp; Enter Staff Portal";
+      document.querySelector("#login-modal h3").textContent = "Staff Sign In";
       const pwEl = document.getElementById("login-password");
       if (pwEl) pwEl.value = "";
     }
@@ -3040,6 +3005,7 @@
       };
 
       try {
+        pendingStudentLogin = false;
         const email = document.getElementById("login-email").value.trim().toLowerCase();
         const pass = document.getElementById("login-password").value;
 
@@ -3170,20 +3136,39 @@
           return;
         }
 
-        const staySignedIn = document.getElementById("staff-stay-signed-in").checked;
-        saveSession({
-          id: pending2faUser.id,
-          role: pending2faUser.role,
-          name: pending2faUser.name,
-          email: pending2faUser.email,
-          assignedTeamIds: getCoachTeamIds(pending2faUser)
-        }, staySignedIn);
-
+        const verifiedUser = pending2faUser;
+        if (verifyData.user?.id !== verifiedUser.id) {
+          await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+          resetStaffLoginModal();
+          showToast("The verification code matched a different account. Please sign in again.", "error");
+          return;
+        }
+        const isStudent = pendingStudentLogin;
+        const staySignedIn = isStudent
+          ? document.getElementById("stu-stay-signed-in").checked
+          : document.getElementById("staff-stay-signed-in").checked;
+        const session = {
+          id: verifiedUser.id,
+          role: verifiedUser.role,
+          name: verifiedUser.name,
+          email: verifiedUser.email,
+          assignedTeamIds: getCoachTeamIds(verifiedUser)
+        };
+        if (isStudent) {
+          session.grade = verifiedUser.grade;
+          session.mustChangePassword = verifiedUser.mustChangePassword;
+        }
+        saveSession(session, staySignedIn);
         closeModal("login-modal");
         resetStaffLoginModal();
         await initChatSession();
-        switchMainView("admin");
-        showToast(`Email Verified! Welcome back, ${currentSession.name}.`, "success");
+        if (isStudent && currentSession.mustChangePassword) {
+          openMandatoryStudentPasswordModal();
+          showToast("Email verified. Set a new password before using the student portal.", "info");
+          return;
+        }
+        switchMainView(isStudent ? "student" : "admin");
+        showToast(`Email verified! Welcome back, ${currentSession.name}.`, "success");
       } catch (err) {
         console.error("Email OTP verify error:", err);
         showToast("Verification error: " + (err.message || err), "error");
@@ -3203,12 +3188,16 @@
         showToast("You are offline. Please reconnect to sign in.", "error");
         return;
       }
+      if (!supabaseClient) {
+        showToast("Cloud connection is not ready yet. Please try again in a moment.", "error");
+        return;
+      }
       const email = document.getElementById("stu-login-email").value.trim().toLowerCase();
       const pass = document.getElementById("stu-login-pass").value;
 
       const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
-      if (error) {
-        showToast("Login failed: " + error.message, "error");
+      if (error || !data?.user) {
+        showToast("Login failed: " + (error?.message || "Could not verify this account."), "error");
         return;
       }
 
@@ -3217,33 +3206,112 @@
         .select("id,email,full_name,role,grade")
         .eq("id", data.user.id)
         .maybeSingle();
-      if (profileError || !profile || profile.role !== "STUDENT") {
+      if (profileError || !profile || profile.role !== "STUDENT" || String(profile.grade).toLowerCase() === "archived") {
         await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
         showToast(profileError
           ? "Could not verify your student profile: " + profileError.message
-          : "This account is not a student account.", "error");
+          : String(profile?.grade).toLowerCase() === "archived"
+            ? "This student account has been archived. Contact the Athletic Director for assistance."
+            : "This account is not a student account.", "error");
         return;
       }
       const stu = {
         id: profile.id,
         name: profile.full_name,
         email: profile.email,
-        grade: profile.grade || "9"
-      };
-
-      const staySignedIn = document.getElementById("stu-stay-signed-in").checked;
-      saveSession({
-        id: stu.id,
+        grade: profile.grade || "9",
         role: "STUDENT",
-        name: stu.name,
-        email: stu.email,
-        grade: stu.grade
-      }, staySignedIn);
+        mustChangePassword: data.user.user_metadata?.must_change_password !== false
+      };
+      document.getElementById("stu-login-pass").value = "";
 
+      const { error: signOutError } = await supabaseClient.auth.signOut({ scope: "local" });
+      if (signOutError) {
+        showToast("Could not safely finish sign-in. Please try again.", "error");
+        return;
+      }
+      const { error: otpError } = await supabaseClient.auth.signInWithOtp({
+        email: stu.email,
+        options: { shouldCreateUser: false }
+      });
+      if (otpError) {
+        showToast("Could not send student verification code: " + otpError.message, "error");
+        return;
+      }
+      pending2faUser = stu;
+      pendingStudentLogin = true;
+      mfaFailedAttempts = 0;
+      document.getElementById("twofa-target-desc").textContent =
+        `We sent a 6-digit verification code to ${stu.email}. Enter it below to complete student sign-in:`;
+      document.querySelector("#login-step-2 button[type='submit']").innerHTML = "Verify Code &amp; Enter Student Portal";
+      document.querySelector("#login-modal h3").textContent = "Student Verification";
+      document.getElementById("login-step-1").classList.add("hidden");
+      document.getElementById("login-step-2").classList.remove("hidden");
       closeModal("student-login-modal");
-      await initChatSession();
+      document.getElementById("login-modal").classList.remove("hidden");
+      document.getElementById("twofa-code-input").focus();
+      showToast("Student verification code sent to " + stu.email, "success");
+    }
+
+    function returnToSignIn() {
+      if (pendingStudentLogin) {
+        resetStaffLoginModal();
+        closeModal("login-modal");
+        openStudentLoginModal();
+        return;
+      }
+      resetStaffLoginModal();
+    }
+
+    function openMandatoryStudentPasswordModal() {
+      if (document.getElementById("first-login-password-modal")) return;
+      const wrap = document.createElement("div");
+      wrap.id = "first-login-password-modal";
+      wrap.className = "fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4";
+      wrap.innerHTML = `
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl">
+          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">First Sign In</span>
+          <h2 class="font-display text-2xl font-bold text-forces-blue uppercase mt-1">Change Your Password</h2>
+          <p class="text-sm text-slate-600 mt-2 mb-5">Your temporary password must be changed before you can access the student portal.</p>
+          <form onsubmit="handleFirstLoginStudentPasswordChange(event)" class="space-y-3">
+            <input type="password" id="first-login-current-pass" required autocomplete="current-password" placeholder="Current temporary password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="password" id="first-login-new-pass" required minlength="6" autocomplete="new-password" placeholder="New password (min 6 characters)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm">Save New Password</button>
+          </form>
+        </div>`;
+      document.body.appendChild(wrap);
+    }
+
+    async function handleFirstLoginStudentPasswordChange(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role !== "STUDENT" || !currentSession.mustChangePassword) {
+        showToast("There is no required first-login password change.", "error");
+        return;
+      }
+      const oldPassword = document.getElementById("first-login-current-pass").value;
+      const newPassword = document.getElementById("first-login-new-pass").value;
+      if (newPassword.length < 6) {
+        showToast("New password must be at least 6 characters.", "error");
+        return;
+      }
+      const passwordError = await verifyCurrentPassword(currentSession.email, oldPassword);
+      if (passwordError) {
+        showToast(passwordError, "error");
+        return;
+      }
+      const { error } = await supabaseClient.auth.updateUser({
+        password: newPassword,
+        data: { must_change_password: false }
+      });
+      if (error) {
+        showToast("Could not update password: " + error.message, "error");
+        return;
+      }
+      currentSession.mustChangePassword = false;
+      saveSession(currentSession, isSessionPersistent());
+      document.getElementById("first-login-password-modal")?.remove();
       switchMainView("student");
-      showToast(`Signed in as ${stu.name}`, "success");
+      showToast("Password updated. Welcome to the student portal.", "success");
     }
     
     function renderStudentPortal() {
@@ -3285,7 +3353,8 @@
         `;
       }).join("");
 
-      const myPractices = state.practices.filter(p => myTeamIds.includes(p.teamId));
+      const currentData = getCurrentSeasonData();
+      const myPractices = currentData.practices.filter(p => myTeamIds.includes(p.teamId));
       document.getElementById("student-practices-list").innerHTML = myPractices.length === 0
         ? `<p class="text-xs text-slate-500">No upcoming practices posted yet.</p>`
         : myPractices.map(p => {
@@ -3301,7 +3370,7 @@
             `;
           }).join("");
 
-      const myGames = state.games.filter(g => myTeamIds.includes(g.teamId));
+      const myGames = currentData.games.filter(g => myTeamIds.includes(g.teamId));
       document.getElementById("student-games-list").innerHTML = myGames.length === 0
         ? `<p class="text-xs text-slate-500">No games scheduled yet.</p>`
         : myGames.map(g => {
@@ -3322,6 +3391,66 @@
           }).join("");
     }
 
+    function currentAcademicYear() {
+      const now = new Date();
+      const year = now.getFullYear();
+      return now.getMonth() >= 6 ? `${year}-${year + 1}` : `${year - 1}-${year}`;
+    }
+
+    function getCurrentSeasonData() {
+      const archivedIds = key => new Set((state.archivedSports || []).flatMap(archive => archive[key] || []).map(item => item.id));
+      const archivedGameIds = archivedIds("games");
+      const archivedPracticeIds = archivedIds("practices");
+      const archivedPhotoIds = archivedIds("teamPhotos");
+      const archivedFormIds = archivedIds("teamForms");
+      return {
+        teams: state.teams,
+        games: state.games.filter(game => !archivedGameIds.has(game.id)),
+        practices: state.practices.filter(practice => !archivedPracticeIds.has(practice.id)),
+        teamPhotos: (state.teamPhotos || []).filter(photo => !archivedPhotoIds.has(photo.id)),
+        teamForms: (state.teamForms || []).filter(form => !archivedFormIds.has(form.id)),
+        announcements: state.announcements
+      };
+    }
+
+    function getPublicSeasonData() {
+      if (selectedAcademicYear === "CURRENT") return getCurrentSeasonData();
+      const archives = (state.archivedSports || []).filter(archive => archive.academicYear === selectedAcademicYear);
+      return {
+        teams: archives.flatMap(archive => archive.teams || []),
+        games: archives.flatMap(archive => archive.games || []),
+        practices: archives.flatMap(archive => archive.practices || []),
+        teamPhotos: archives.flatMap(archive => archive.teamPhotos || []),
+        teamForms: archives.flatMap(archive => archive.teamForms || []),
+        announcements: archives.flatMap(archive => archive.announcements || [])
+      };
+    }
+
+    function renderAcademicYearFilter() {
+      const select = document.getElementById("filter-academic-year");
+      if (!select) return;
+      const previous = selectedAcademicYear;
+      const years = [...new Set((state.archivedSports || []).map(archive => archive.academicYear).filter(Boolean))]
+        .sort((a, b) => b.localeCompare(a));
+      select.innerHTML = `<option value="CURRENT">Current Academic Year (${escapeHtml(currentAcademicYear())})</option>` +
+        years.map(year => `<option value="${escapeHtml(year)}">${escapeHtml(year)}</option>`).join("");
+      selectedAcademicYear = years.includes(previous) || previous === "CURRENT" ? previous : "CURRENT";
+      select.value = selectedAcademicYear;
+    }
+
+    function handleAcademicYearChange() {
+      selectedAcademicYear = document.getElementById("filter-academic-year").value;
+      const teamSelect = document.getElementById("filter-team");
+      const previousTeam = teamSelect.value;
+      const { teams } = getPublicSeasonData();
+      teamSelect.innerHTML = `<option value="ALL">All Forces Teams</option>` +
+        teams.map(team => `<option value="${escapeHtml(team.id)}">${escapeHtml(team.name)} (${escapeHtml(team.season)})</option>`).join("");
+      teamSelect.value = [...teamSelect.options].some(option => option.value === previousTeam) ? previousTeam : "ALL";
+      renderPublicSchedule();
+      renderTeamsGrid();
+      renderAnnouncementsGrid();
+    }
+
     function renderPublicPortal() {
       const banner = document.getElementById("urgent-weather-banner");
       if (state.urgentAlert && state.urgentAlert.active && state.urgentAlert.message) {
@@ -3332,16 +3461,17 @@
         banner.classList.add("hidden");
       }
 
-      document.getElementById("stat-total-games").textContent = state.games.length;
-      const wins = state.games.filter(g => g.status === "Final" && Number(g.cswScore) > Number(g.oppScore)).length;
+      const activeData = getPublicSeasonData();
+      document.getElementById("stat-total-games").textContent = activeData.games.length;
+      const wins = activeData.games.filter(g => g.status === "Final" && Number(g.cswScore) > Number(g.oppScore)).length;
       document.getElementById("stat-total-wins").textContent = wins;
 
       const heroList = document.getElementById("hero-scoreboard-list");
-      const featured = state.games.slice(0, 4);
+      const featured = activeData.games.slice(0, 4);
       heroList.innerHTML = featured.length === 0
         ? (gamesDataLoaded ? `<p class="py-2 text-sm text-slate-300">No recent or upcoming contests.</p>` : "")
         : featured.map(g => {
-        const team = state.teams.find(t => t.id === g.teamId);
+        const team = activeData.teams.find(t => t.id === g.teamId);
         const isFinal = g.status === "Final";
         return `
           <div class="p-3 rounded-xl bg-white/10 border border-white/10 flex items-center justify-between gap-3">
@@ -3361,10 +3491,12 @@
         `;
       }).join("");
 
+      renderAcademicYearFilter();
+      const { teams: visibleTeams } = getPublicSeasonData();
       const teamFilter = document.getElementById("filter-team");
       const prevTeamVal = teamFilter.value;
       teamFilter.innerHTML = `<option value="ALL">All Forces Teams</option>` +
-        state.teams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(t.season)})</option>`).join("");
+        visibleTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(t.season)})</option>`).join("");
       if ([...teamFilter.options].some(o => o.value === prevTeamVal)) teamFilter.value = prevTeamVal;
 
     renderPublicSchedule();
@@ -3398,12 +3530,13 @@
     }
 
     function renderPublicSchedule() {
+      const { teams, games } = getPublicSeasonData();
       const seasonVal = document.getElementById("filter-season").value;
       const teamVal = document.getElementById("filter-team").value;
       const statusVal = document.getElementById("filter-status").value;
 
-      const filtered = state.games.filter(g => {
-        const team = state.teams.find(t => t.id === g.teamId);
+      const filtered = games.filter(g => {
+        const team = teams.find(t => t.id === g.teamId);
         if (seasonVal !== "ALL" && team?.season !== seasonVal) return false;
         if (teamVal !== "ALL" && g.teamId !== teamVal) return false;
         if (statusVal !== "ALL" && g.status !== statusVal) return false;
@@ -3421,7 +3554,7 @@
       emptyMsg.classList.add("hidden");
 
       tbody.innerHTML = filtered.map(g => {
-        const team = state.teams.find(t => t.id === g.teamId);
+        const team = teams.find(t => t.id === g.teamId);
         const isFinal = g.status === "Final";
         const cswWon = isFinal && Number(g.cswScore) > Number(g.oppScore);
         return `
@@ -3467,7 +3600,8 @@
     }
 
     function renderTeamsGrid() {
-      const teams = state.teams.filter(t => t.season === currentTeamSeasonTab);
+      const { teams: availableTeams, games, practices, teamPhotos, teamForms } = getPublicSeasonData();
+      const teams = availableTeams.filter(t => t.season === currentTeamSeasonTab);
       document.getElementById("teams-grid").innerHTML = teams.map(t => `
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between">
           <div>
@@ -3481,10 +3615,21 @@
           </div>
           <div class="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
             <a href="mailto:${escapeHtml(t.email)}" class="text-xs font-semibold text-slate-500 hover:text-forces-blue">Contact Coach</a>
-            <button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">
-              Open Team Page →
-            </button>
+            ${selectedAcademicYear === "CURRENT" ? `<button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">Open Team Page →</button>` : ""}
           </div>
+          ${selectedAcademicYear !== "CURRENT" ? `<details class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600">
+            <summary class="cursor-pointer font-bold text-forces-royal">View archived season details</summary>
+            <p class="mt-2 font-bold">Roster</p>
+            <p>${(t.roster || []).map(student => `${escapeHtml(student.name)}${student.grade ? ` (Grade ${escapeHtml(student.grade)})` : ""}${student.number ? ` #${escapeHtml(student.number)}` : ""}${student.position ? ` - ${escapeHtml(student.position)}` : ""}`).join(", ") || "No roster recorded."}</p>
+            <p class="mt-2 font-bold">Games</p>
+            <ul>${games.filter(game => game.teamId === t.id).map(game => `<li>${escapeHtml(game.date)} - ${escapeHtml(game.opponent)}: ${escapeHtml(game.status)}${game.status === "Final" ? ` (${escapeHtml(game.cswScore)}-${escapeHtml(game.oppScore)})` : ""}</li>`).join("") || "<li>No games recorded.</li>"}</ul>
+            <p class="mt-2 font-bold">Practices</p>
+            <ul>${practices.filter(practice => practice.teamId === t.id).map(practice => `<li>${escapeHtml(practice.date)} - ${escapeHtml(practice.time)} at ${escapeHtml(practice.location)}</li>`).join("") || "<li>No practices recorded.</li>"}</ul>
+            <p class="mt-2 font-bold">Photos and videos</p>
+            <ul>${teamPhotos.filter(photo => photo.teamId === t.id && safePublicMediaUrl(photo.url)).map(photo => `<li><a href="${escapeHtml(safePublicMediaUrl(photo.url))}" target="_blank" rel="noopener noreferrer" class="text-forces-royal underline">${escapeHtml(photo.caption || (photo.mediaType === "video" ? "Video" : "Photo"))}</a></li>`).join("") || "<li>No media recorded.</li>"}</ul>
+            <p class="mt-2 font-bold">Forms</p>
+            <ul>${teamForms.filter(form => form.teamId === t.id).map(form => `<li>${escapeHtml(form.title || "Team form")}${form.description ? ` - ${escapeHtml(form.description)}` : ""}${form.questions?.length ? `<ul class="list-disc ml-5">${form.questions.map(question => `<li>${escapeHtml(typeof question === "string" ? question : question.label || "")}</li>`).join("")}</ul>` : ""}</li>`).join("") || "<li>No public forms recorded.</li>"}</ul>
+          </details>` : ""}
         </div>
       `).join("");
     }
@@ -3591,10 +3736,11 @@
     }
 
     function renderSportPageContent(team) {
-      const teamGames = state.games.filter(g => g.teamId === team.id);
+      const currentData = getCurrentSeasonData();
+      const teamGames = currentData.games.filter(g => g.teamId === team.id);
       const roster = team.roster || [];
-      const photos = (state.teamPhotos || []).filter(p => p.teamId === team.id && safePublicMediaUrl(p.url));
-      const forms = (state.teamForms || []).filter(f => f.teamId === team.id);
+      const photos = currentData.teamPhotos.filter(p => p.teamId === team.id && safePublicMediaUrl(p.url));
+      const forms = currentData.teamForms.filter(f => f.teamId === team.id);
       const canManage = currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, team.id));
 
       // Overview Bio & Quick Facts
@@ -4246,7 +4392,7 @@
       const container = document.getElementById("admin-team-forms-list");
       if (!container) return;
 
-      const forms = (state.teamForms || []).filter(f => f.teamId === teamId);
+      const forms = getCurrentSeasonData().teamForms.filter(f => f.teamId === teamId);
       if (forms.length === 0) {
         container.innerHTML = `<p class="text-xs text-slate-500">No forms created for this program yet.</p>`;
         return;
@@ -4348,7 +4494,8 @@
     }
 
     function renderAnnouncementsGrid() {
-      document.getElementById("announcements-grid").innerHTML = state.announcements.map(a => {
+      const { announcements } = getPublicSeasonData();
+      document.getElementById("announcements-grid").innerHTML = announcements.map(a => {
         const isHiring = (a.tag || "").includes("Hiring");
         const isUrgent = a.urgent === true;
         const spanClass = getAnnouncementSpanClass(a.cardSize || "standard");
@@ -4940,12 +5087,7 @@
             mediaHtml = `<div data-chat-media-path="${escapeHtml(mediaRef.slice("chat-media/".length))}" data-chat-media-type="image" role="button" tabindex="0" aria-label="View chat attachment" class="mt-1.5 rounded-xl overflow-hidden cursor-zoom-in"><img alt="Chat attachment" class="max-h-72 w-auto max-w-full object-contain rounded-xl" /></div>`;
           }
         } else {
-          const publicUrl = safePublicMediaUrl(mediaRef);
-          if (publicUrl && mType === "video") {
-            mediaHtml = `<div class="mt-1.5 rounded-xl overflow-hidden bg-slate-900"><video src="${escapeHtml(publicUrl)}" controls playsinline preload="metadata" class="max-h-72 w-auto max-w-full"></video></div>`;
-          } else if (publicUrl) {
-            mediaHtml = `<div data-chat-media-url="${escapeHtml(publicUrl)}" data-chat-media-type="image" role="button" tabindex="0" aria-label="View chat attachment" class="mt-1.5 rounded-xl overflow-hidden cursor-zoom-in"><img src="${escapeHtml(publicUrl)}" alt="Chat attachment" class="max-h-72 w-auto max-w-full object-contain rounded-xl" /></div>`;
-          }
+          mediaHtml = `<div class="mt-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">This legacy attachment is unavailable. Please contact staff to share it again.</div>`;
         }
       }
       const linked = cleanText
@@ -5523,11 +5665,6 @@
             return;
           }
 
-          const media = target.closest("[data-chat-media-url]");
-          if (media && streamEl.contains(media)) {
-            openMediaLightbox(media.dataset.chatMediaUrl, media.dataset.chatMediaType, "Chat Photo");
-            return;
-          }
           const privateMedia = target.closest("[data-chat-media-path]");
           if (privateMedia && streamEl.contains(privateMedia)) {
             if (!(privateMedia instanceof HTMLVideoElement)) {
@@ -5538,14 +5675,10 @@
         streamEl.addEventListener("keydown", event => {
           if (event.key !== "Enter" && event.key !== " ") return;
           const target = event.target instanceof Element ? event.target : null;
-          const media = target?.closest("[data-chat-media-url], [data-chat-media-path]");
+          const media = target?.closest("[data-chat-media-path]");
           if (!media || !streamEl.contains(media) || ["BUTTON", "A", "VIDEO"].includes(media.tagName)) return;
           event.preventDefault();
-          if (media.dataset.chatMediaPath) {
-            void openPrivateChatMedia(media.dataset.chatMediaPath, "image", "Chat Photo");
-          } else {
-            openMediaLightbox(media.dataset.chatMediaUrl, media.dataset.chatMediaType, "Chat Photo");
-          }
+          void openPrivateChatMedia(media.dataset.chatMediaPath, "image", "Chat Photo");
         });
         streamEl.dataset.chatActionsBound = "true";
       }
@@ -5989,6 +6122,9 @@
         const btn = document.getElementById(`admintab-${tab}`);
         if (btn) btn.classList.toggle("hidden", !isAd);
       });
+      document.getElementById("admin-season-archive-card")?.classList.toggle("hidden", !isAd);
+      const archiveYearInput = document.getElementById("archive-academic-year");
+      if (archiveYearInput && !archiveYearInput.value) archiveYearInput.value = currentAcademicYear();
 
       populateAdminTeamDropdowns();
       renderAdminGamesTable();
@@ -6007,6 +6143,11 @@
     }
 
     function switchAdminTab(tab) {
+      if (["operations", "students", "news", "staff"].includes(tab) &&
+          (!currentSession || currentSession.role !== "AD")) {
+        showToast("Only an Athletic Director can access this section.", "error");
+        return;
+      }
       const allTabs = ["games", "practices", "teams", "excusals", "media", "operations", "students", "news", "staff"];
       allTabs.forEach(t => {
         const btn = document.getElementById(`admintab-${t}`);
@@ -6021,6 +6162,78 @@
         }
       });
       if (tab === "media") renderAdminMediaManager();
+    }
+
+    async function archiveCompletedSeason() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can archive a season.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; the season was not archived.", "error");
+        return;
+      }
+      const season = document.getElementById("archive-season-select").value;
+      const academicYear = document.getElementById("archive-academic-year").value.trim();
+      if (!/^\d{4}-\d{4}$/.test(academicYear)) {
+        showToast("Enter the academic year in YYYY-YYYY format.", "error");
+        return;
+      }
+      const teams = state.teams.filter(team => team.season === season);
+      if (!teams.length) {
+        showToast(`No ${season.toLowerCase()} teams were found to archive.`, "error");
+        return;
+      }
+      const teamIds = new Set(teams.map(team => team.id));
+      const archiveId = `${academicYear}-${season.toLowerCase()}`;
+      const existing = (state.archivedSports || []).find(archive => archive.id === archiveId);
+      if (existing && !confirm(`${season} ${academicYear} has already been archived. Replace that snapshot?`)) return;
+      if (!existing && !confirm(`Archive all ${season.toLowerCase()} sports for ${academicYear}? The snapshot will be visible to the public.`)) return;
+
+      const archive = {
+        id: archiveId,
+        academicYear,
+        season,
+        archivedAt: new Date().toISOString(),
+        teams: teams.map(team => JSON.parse(JSON.stringify(team))),
+        games: state.games.filter(game => teamIds.has(game.teamId)).map(game => ({ ...game })),
+        practices: state.practices.filter(practice => teamIds.has(practice.teamId)).map(practice => ({
+          id: practice.id,
+          teamId: practice.teamId,
+          date: practice.date,
+          time: practice.time,
+          location: practice.location
+        })),
+        teamPhotos: (state.teamPhotos || [])
+          .filter(photo => teamIds.has(photo.teamId) && safePublicMediaUrl(photo.url))
+          .map(photo => ({
+            id: photo.id,
+            teamId: photo.teamId,
+            url: safePublicMediaUrl(photo.url),
+            caption: photo.caption || "",
+            mediaType: photo.mediaType || "image"
+          })),
+        teamForms: (state.teamForms || [])
+          .filter(form => teamIds.has(form.teamId) && (!form.audience || form.audience === "PUBLIC"))
+          .map(form => ({
+            id: form.id,
+            teamId: form.teamId,
+            title: form.title,
+            description: form.description || "",
+            questions: (form.questions || []).map(question => typeof question === "string" ? question : question.label || "")
+          })),
+        announcements: (state.announcements || []).filter(announcement => teamIds.has(announcement.teamId)).map(item => structuredClone(item))
+      };
+      state.archivedSports = (state.archivedSports || []).filter(item => item.id !== archiveId);
+      state.archivedSports.push(archive);
+      persistState();
+      clearTimeout(pushSyncTimer);
+      const saved = await pushStateToSupabase();
+      renderPublicPortal();
+      showToast(saved
+        ? `${season} ${academicYear} season archived and available in the public academic-year selector.`
+        : "The archive is saved on this device but could not be published to the cloud. Try again when connected.",
+      saved ? "success" : "error");
     }
 
     async function uploadAdminTeamMedia(e) {
@@ -6070,7 +6283,7 @@
       const countEl = document.getElementById("admin-media-count");
       if (!sel || !grid) return;
       const teamId = sel.value;
-      const items = (state.teamPhotos || []).filter(p => p.teamId === teamId && safePublicMediaUrl(p.url));
+      const items = getCurrentSeasonData().teamPhotos.filter(p => p.teamId === teamId && safePublicMediaUrl(p.url));
       if (countEl) countEl.textContent = `${items.length} item${items.length === 1 ? "" : "s"}`;
       if (items.length === 0) {
         grid.innerHTML = `<p class="text-xs text-slate-500 col-span-full">No photos or videos uploaded for this program yet.</p>`;
@@ -6184,9 +6397,10 @@
     }
 
     function renderAdminGamesTable() {
+      const currentGames = getCurrentSeasonData().games;
       const allowedGames = currentSession.role === "AD"
-        ? state.games
-        : state.games.filter(g => canStaffManageTeam(currentSession, g.teamId));
+        ? currentGames
+        : currentGames.filter(g => canStaffManageTeam(currentSession, g.teamId));
 
       document.getElementById("admin-games-scope-note").textContent = `Showing ${allowedGames.length} contest(s)`;
       document.getElementById("admin-games-tbody").innerHTML = allowedGames.map(g => {
@@ -6297,9 +6511,10 @@
     }
 
     function renderAdminPractices() {
+      const currentPractices = getCurrentSeasonData().practices;
       const allowedPractices = currentSession.role === "AD"
-        ? state.practices
-        : state.practices.filter(p => canStaffManageTeam(currentSession, p.teamId));
+        ? currentPractices
+        : currentPractices.filter(p => canStaffManageTeam(currentSession, p.teamId));
 
       const container = document.getElementById("admin-practices-list");
       if (allowedPractices.length === 0) {
@@ -6771,6 +6986,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
     async function addStudentToDirectory(e) {
       e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can add student accounts.", "error");
+        return;
+      }
       if (!navigator.onLine) {
         showToast("You are offline. Reconnect to register students.", "error");
         return;
@@ -6786,7 +7005,11 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
 
       const tempAuthClient = createIsolatedAuthClient();
-      const { data, error } = await tempAuthClient.auth.signUp({ email, password });
+      const { data, error } = await tempAuthClient.auth.signUp({
+        email,
+        password,
+        options: { data: { must_change_password: true } }
+      });
 
       const alreadyInAuth =
         (error && /already registered|already exists/i.test(error.message)) ||
@@ -6843,32 +7066,21 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     
 
     async function deleteStudentFromDirectory(studentId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can delete student accounts.", "error");
+        return;
+      }
       const stu = state.studentDirectory.find(s => s.id === studentId);
       if (!stu) return;
       if (!confirm(`Remove ${stu.name} from the student directory and all rosters?`)) return;
-      if (supabaseClient) {
-        const rpc = await supabaseClient.rpc("admin_delete_user", { target_id: studentId });
-        if (!rpc.error) {
-          state.studentDirectory = state.studentDirectory.filter(x => x.id !== studentId);
-          state.teams.forEach(t => {
-            t.roster = (t.roster || []).filter(r => (r.email || "").toLowerCase() !== stu.email.toLowerCase());
-          });
-          persistState();
-          renderStudentDirectoryTable();
-          loadAdminTeamEditor();
-          renderPublicPortal();
-          showToast("Student account and login fully removed.", "info");
-          return;
-        }
-        const { data: removed, error } = await supabaseClient.from("csw_profiles").delete().eq("id", studentId).select();
-        if (error) {
-          showToast("Could not remove student profile: " + error.message, "error");
-          return;
-        }
-        if (!removed || removed.length === 0) {
-          showToast("The database did not allow this removal (check Row Level Security for csw_profiles).", "error");
-          return;
-        }
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; the student account was not deleted.", "error");
+        return;
+      }
+      const { error } = await supabaseClient.rpc("admin_delete_user", { target_id: studentId });
+      if (error) {
+        showToast("Could not delete the student account: " + error.message, "error");
+        return;
       }
       state.studentDirectory = state.studentDirectory.filter(s => s.id !== studentId);
       state.teams.forEach(t => {
@@ -6920,6 +7132,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     }
 
     async function handleBulkStudentCsvImport() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can import student accounts.", "error");
+        return;
+      }
       if (!navigator.onLine) {
         showToast("You are offline. Reconnect before importing students.", "error");
         return;
@@ -7007,8 +7223,9 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         progressCount.textContent = `${i + 1} / ${candidates.length}`;
 
         const { data, error } = await tempAuthClient.auth.signUp({
-        email: stu.email,
-        password: defaultPass
+          email: stu.email,
+          password: defaultPass,
+          options: { data: { must_change_password: true } }
         });
 
 if (!error && data?.user) {
@@ -7099,54 +7316,123 @@ if (!error && data?.user) {
 
     function renderStudentDirectoryTable() {
       renderAdPasswordResetAlerts();
+      const tbody = document.getElementById("admin-students-tbody");
+      if (!tbody) return;
+      const gradeFilter = document.getElementById("student-grade-filter")?.value || "ALL";
+      const order = document.getElementById("student-order")?.value || "name-asc";
+      const students = state.studentDirectory
+        .filter(student => gradeFilter === "ALL" || String(student.grade) === gradeFilter)
+        .slice()
+        .sort((a, b) => {
+          if (order.startsWith("grade")) {
+            const gradeRank = grade => ({ Graduated: 13, Archived: 14 }[grade] || Number(grade) || 0);
+            return (gradeRank(a.grade) - gradeRank(b.grade)) * (order === "grade-desc" ? -1 : 1) ||
+              (a.name || "").localeCompare(b.name || "");
+          }
+          const field = order.startsWith("email") ? "email" : "name";
+          return (a[field] || "").localeCompare(b[field] || "") * (order === "name-desc" ? -1 : 1);
+        });
 
-const tbody = document.getElementById("admin-students-tbody");
+      if (students.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-6 px-4 text-xs text-slate-500 text-center">No students match this grade selection.</td></tr>`;
+        return;
+      }
 
-if (state.studentDirectory.length === 0) {
+      tbody.innerHTML = students.map(student => {
+        const teamNames = state.teams
+          .filter(team => (team.roster || []).some(rosterStudent => (rosterStudent.email || "").toLowerCase() === student.email.toLowerCase()))
+          .map(team => team.name);
+        const graduatedActions = String(student.grade) === "Graduated"
+          ? `<button type="button" data-ui-action="archiveStudentAccount" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-amber-700 hover:underline">Archive Account</button>`
+          : "";
+        return `<tr>
+          <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(student.name)}</td>
+          <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(student.email)}</td>
+          <td class="py-3 px-4 text-xs font-bold">${escapeHtml(student.grade === "Graduated" || student.grade === "Archived" ? student.grade : `Grade ${student.grade}`)}</td>
+          <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(teamNames.join(", ") || "None")}</td>
+          <td class="py-3 px-4 text-right whitespace-nowrap space-x-3">
+            ${student.grade !== "Archived" ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(student.id)}" data-account-type="STUDENT" class="text-xs font-bold text-forces-royal hover:underline">Send Password Reset</button>` : ""}
+            ${graduatedActions}
+            <button type="button" data-ui-action="deleteStudentFromDirectory" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
+          </td>
+        </tr>`;
+      }).join("");
+    }
 
-tbody.innerHTML = `<tr><td colspan="5" class="py-6 px-4 text-xs text-slate-500 text-center">No student-athletes registered yet.</td></tr>`;
+    async function promoteStudentGrades() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can promote students.", "error");
+        return;
+      }
+      const eligible = state.studentDirectory.filter(student => ["9", "10", "11", "12"].includes(String(student.grade)));
+      if (!eligible.length) {
+        showToast("There are no grade 9–12 students to promote.", "info");
+        return;
+      }
+      if (!confirm(`Promote ${eligible.length} students? Grades 9–11 will move up one grade and grade 12 students will be marked Graduated.`)) return;
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; no student grades were changed.", "error");
+        return;
+      }
 
-return;
+      let updated = 0;
+      const failures = [];
+      for (const student of eligible) {
+        const nextGrade = String(student.grade) === "12" ? "Graduated" : String(Number(student.grade) + 1);
+        const { data, error } = await supabaseClient.from("csw_profiles")
+          .update({ grade: nextGrade }).eq("id", student.id).select("id");
+        if (error || !data?.length) {
+          failures.push(student.email);
+          continue;
+        }
+        student.grade = nextGrade;
+        state.teams.forEach(team => {
+          (team.roster || []).forEach(rosterStudent => {
+            if ((rosterStudent.email || "").toLowerCase() === student.email.toLowerCase()) {
+              rosterStudent.grade = nextGrade;
+            }
+          });
+        });
+        updated++;
+      }
+      let stateSynced = true;
+      if (updated) {
+        persistState();
+        clearTimeout(pushSyncTimer);
+        stateSynced = await pushStateToSupabase();
+      }
+      renderStudentDirectoryTable();
+      if (failures.length) {
+        showToast(`Promoted ${updated} students. Could not update: ${failures.join(", ")}.`, "error");
+      } else if (!stateSynced) {
+        showToast(`Student profiles were promoted, but the updated roster data could not be saved to the cloud.`, "error");
+      } else {
+        showToast(`Promoted ${updated} students; grade 12 students are now Graduated.`, "success");
+      }
+    }
 
-}
-
-
-
-tbody.innerHTML = state.studentDirectory.map(s => {
-
-const teamNames = state.teams
-
-.filter(t => (t.roster || []).some(r => (r.email || "").toLowerCase() === s.email.toLowerCase()))
-
-.map(t => t.name);
-
-return `
-
-<tr>
-
-<td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(s.name)}</td>
-
-<td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(s.email)}</td>
-
-<td class="py-3 px-4 text-xs font-bold">Grade ${escapeHtml(s.grade)}</td>
-
-<td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(teamNames.join(", ") || "None")}</td>
-
-<td class="py-3 px-4 text-right whitespace-nowrap space-x-3">
-
-<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(s.id)}" data-account-type="STUDENT" class="text-xs font-bold text-forces-royal hover:underline">Send Password Reset</button>
-
-<button type="button" data-ui-action="deleteStudentFromDirectory" data-user-id="${escapeHtml(s.id)}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
-
-</td>
-
-</tr>
-
-`;
-
-}).join("");
-
-} 
+    async function archiveStudentAccount(studentId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can archive student accounts.", "error");
+        return;
+      }
+      const student = state.studentDirectory.find(item => item.id === studentId);
+      if (!student || String(student.grade) !== "Graduated") return;
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; the account was not archived.", "error");
+        return;
+      }
+      if (!confirm(`Archive ${student.name}'s account? Their profile and history will be retained, but they will no longer be able to sign in.`)) return;
+      const { data, error } = await supabaseClient.from("csw_profiles")
+        .update({ grade: "Archived" }).eq("id", studentId).select("id");
+      if (error || !data?.length) {
+        showToast("Could not archive this account: " + (error?.message || "profile update was not permitted."), "error");
+        return;
+      }
+      student.grade = "Archived";
+      renderStudentDirectoryTable();
+      showToast(`${student.name}'s account has been archived.`, "success");
+    }
     
     function deleteAnnouncement(id) {
       const announcement = state.announcements.find(item => item.id === id);
@@ -7208,6 +7494,10 @@ return `
 
     async function createStaffAccount(e) {
       e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can create staff accounts.", "error");
+        return;
+      }
       const role = document.getElementById("staff-new-role").value;
       const name = document.getElementById("staff-new-name").value.trim();
       const email = document.getElementById("staff-new-email").value.trim().toLowerCase();
@@ -7284,6 +7574,10 @@ return `
     }
 
     function openEditStaffModal(userId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can edit staff accounts.", "error");
+        return;
+      }
       const user = state.staffUsers.find(u => u.id === userId);
       if (!user) return;
       document.getElementById("edit-staff-id").value = user.id;
@@ -7310,6 +7604,10 @@ return `
 
     async function saveEditedStaff(e) {
       e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can edit staff accounts.", "error");
+        return;
+      }
       const id = document.getElementById("edit-staff-id").value;
       const user = state.staffUsers.find(u => u.id === id);
       if (!user) return;
@@ -7452,14 +7750,24 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
     async function handleStudentSelfPasswordReset(e) {
       e.preventDefault();
       if (!currentSession || currentSession.role !== "STUDENT") return;
+      const currentPassword = document.getElementById("stu-current-self-pass").value;
       const newPassword = document.getElementById("stu-new-self-pass").value;
-
-      const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
+      const passwordError = await verifyCurrentPassword(currentSession.email, currentPassword);
+      if (passwordError) {
+        showToast(passwordError, "error");
+        return;
+      }
+      const { error } = await supabaseClient.auth.updateUser({
+        password: newPassword,
+        data: { must_change_password: false }
+      });
       if (error) {
         showToast("Could not update password: " + error.message, "error");
         return;
       }
 
+      currentSession.mustChangePassword = false;
+      saveSession(currentSession, isSessionPersistent());
       notifyAdOfStudentPasswordChange(currentSession.name, currentSession.email, "Student Portal Self-Reset");
 
       e.target.reset();
@@ -7469,8 +7777,13 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
     async function handleStaffSelfPasswordReset(e) {
       e.preventDefault();
       if (!currentSession || currentSession.role === "STUDENT") return;
+      const currentPassword = document.getElementById("staff-current-self-pass").value;
       const newPassword = document.getElementById("staff-new-self-pass").value;
-
+      const passwordError = await verifyCurrentPassword(currentSession.email, currentPassword);
+      if (passwordError) {
+        showToast(passwordError, "error");
+        return;
+      }
       const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
       if (error) {
         showToast("Could not update password: " + error.message, "error");
@@ -7530,24 +7843,14 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       if (!target) return;
       if (!confirm(`Remove ${target.name} (${target.email})? They will lose portal access.`)) return;
 
-      if (supabaseClient) {
-        const rpc = await supabaseClient.rpc("admin_delete_user", { target_id: userId });
-        if (!rpc.error) {
-          state.staffUsers = state.staffUsers.filter(u => u.id !== userId);
-          persistState();
-          renderStaffDirectory();
-          showToast("Staff account and login fully removed.", "info");
-          return;
-        }
-        const { data: removed, error } = await supabaseClient.from("csw_profiles").delete().eq("id", userId).select();
-        if (error) {
-          showToast("Could not remove staff profile: " + error.message, "error");
-          return;
-        }
-        if (!removed || removed.length === 0) {
-          showToast("The database did not allow this removal (check Row Level Security for csw_profiles).", "error");
-          return;
-        }
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; the staff account was not deleted.", "error");
+        return;
+      }
+      const { error } = await supabaseClient.rpc("admin_delete_user", { target_id: userId });
+      if (error) {
+        showToast("Could not delete the staff account: " + error.message, "error");
+        return;
       }
       state.staffUsers = state.staffUsers.filter(u => u.id !== userId);
       persistState();
@@ -7655,8 +7958,9 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       const teamVal = document.getElementById("filter-team").value;
       const statusVal = document.getElementById("filter-status").value;
 
-      const filtered = state.games.filter(g => {
-        const team = state.teams.find(t => t.id === g.teamId);
+      const { teams, games } = getPublicSeasonData();
+      const filtered = games.filter(g => {
+        const team = teams.find(t => t.id === g.teamId);
         if (seasonVal !== "ALL" && team?.season !== seasonVal) return false;
         if (teamVal !== "ALL" && g.teamId !== teamVal) return false;
         if (statusVal !== "ALL" && g.status !== statusVal) return false;
@@ -7676,7 +7980,7 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       ];
 
       filtered.forEach(g => {
-        const team = state.teams.find(t => t.id === g.teamId);
+        const team = teams.find(t => t.id === g.teamId);
         const dateClean = (g.date || "").replace(/-/g, "");
         if (!dateClean) return;
 
