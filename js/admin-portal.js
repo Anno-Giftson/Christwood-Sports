@@ -1862,6 +1862,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("A student with this email is already in the directory.", "error");
         return;
       }
+      if (state.staffUsers.some(user => (user.email || "").toLowerCase() === email)) {
+        showToast("This email belongs to a staff account. Student accounts must use a different email.", "error");
+        return;
+      }
 
       const tempAuthClient = createIsolatedAuthClient();
       const { data, error } = await tempAuthClient.auth.signUp({

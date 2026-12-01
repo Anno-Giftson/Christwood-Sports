@@ -1096,18 +1096,21 @@
           logoutUser("Your session expired. Please sign in again.");
           return;
         }
-        if (currentSession.role === "STUDENT") {
-          const { data: studentProfile, error: studentProfileError } = await supabaseClient
+        if (["AD", "COACH", "STUDENT"].includes(currentSession.role)) {
+          const { data: profile, error: profileError } = await supabaseClient
             .from("csw_profiles")
             .select("role,grade")
             .eq("id", currentSession.id)
             .maybeSingle();
-          if (studentProfileError) {
-            showToast("Could not verify the student account status: " + studentProfileError.message, "error");
+          if (profileError) {
+            showToast("Could not verify the account role: " + profileError.message, "error");
             return;
           }
-          if (!studentProfile || studentProfile.role !== "STUDENT" || String(studentProfile.grade).toLowerCase() === "archived") {
-            logoutUser("This student account is no longer active. Contact the Athletic Director.");
+          if (!profile || profile.role !== currentSession.role ||
+              (currentSession.role === "STUDENT" && String(profile.grade).toLowerCase() === "archived")) {
+            logoutUser(currentSession.role === "STUDENT"
+              ? "This student account is no longer active. Contact the Athletic Director."
+              : "Your staff access could not be verified. Please sign in again.");
             return;
           }
         }
@@ -1141,11 +1144,8 @@
         <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200">
           <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Account Recovery</span>
           <h3 class="font-display text-2xl font-bold text-forces-blue uppercase mb-4">Set a New Password</h3>
+          <p class="text-sm text-slate-600 mb-4">Choose a new password for your account.</p>
           <form onsubmit="handlePasswordRecovery(event)" class="space-y-4">
-            <div>
-              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Current Password</label>
-              <input type="password" id="recovery-current-pass" required autocomplete="current-password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-            </div>
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">New Password</label>
               <input type="password" id="recovery-new-pass" required minlength="6" autocomplete="new-password" placeholder="Minimum 6 characters" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
@@ -1178,7 +1178,6 @@
 
     async function handlePasswordRecovery(e) {
       e.preventDefault();
-      const currentPassword = document.getElementById("recovery-current-pass").value;
       const pw = document.getElementById("recovery-new-pass").value;
       if (pw.length < 6) { showToast("Password must be at least 6 characters.", "error"); return; }
       try {
@@ -1186,11 +1185,6 @@
         const recoveryEmail = (userData?.user?.email || "").toLowerCase();
         if (!recoveryEmail) {
           showToast("Could not verify the account email for this password change.", "error");
-          return;
-        }
-        const passwordError = await verifyCurrentPassword(recoveryEmail, currentPassword);
-        if (passwordError) {
-          showToast(passwordError, "error");
           return;
         }
         const { error } = await supabaseClient.auth.updateUser({
