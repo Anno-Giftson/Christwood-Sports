@@ -244,11 +244,12 @@
       } catch (error) {
         console.warn("Could not read the privacy notice preference:", error);
       }
-      notice.classList.remove("hidden");
+      notice.classList.replace("hidden", "flex");
     }
 
     function dismissPrivacyStorageNotice() {
-      document.getElementById("privacy-storage-notice")?.classList.add("hidden");
+      const notice = document.getElementById("privacy-storage-notice");
+      notice?.classList.replace("flex", "hidden");
       try {
         localStorage.setItem("csw_privacy_storage_notice_dismissed_v1", "true");
       } catch (error) {
