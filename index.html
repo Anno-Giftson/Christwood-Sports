@@ -1766,6 +1766,7 @@
 
       <!-- Step 1: Email & Password -->
       <form id="login-step-1" onsubmit="handleStaffStep1(event)" class="space-y-4">
+        <p class="text-xs text-slate-600">Use the password created for your portal account. It is separate from your school network password.</p>
         <div>
           <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Staff Email</label>
           <input type="email" id="login-email" required placeholder="ad@charterschool.org" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
@@ -1781,7 +1782,9 @@
         <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-md">
           Continue to 2-Step Verification →
         </button>
-
+        <button type="button" id="btn-staff-password-reset" onclick="sendStaffPasswordReset()" class="w-full text-xs font-semibold text-forces-royal hover:underline">
+          Forgot your portal password?
+        </button>
       </form>
 
       <!-- Step 2: Email OTP 2FA Verification -->

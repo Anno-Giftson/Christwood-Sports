@@ -1392,6 +1392,44 @@
       closeModal("login-modal");
     }
 
+    async function sendStaffPasswordReset() {
+      const emailInput = document.getElementById("login-email");
+      const email = emailInput.value.trim().toLowerCase();
+      if (!email || !emailInput.checkValidity()) {
+        showToast("Enter a valid staff email address first.", "error");
+        emailInput.focus();
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast("You are offline. Please reconnect to request a password reset.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("Cloud connection is not ready yet. Please try again in a moment.", "error");
+        return;
+      }
+
+      const restoreButton = setButtonLoading(
+        document.getElementById("btn-staff-password-reset"),
+        "Sending reset link..."
+      );
+      try {
+        const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin + window.location.pathname
+        });
+        if (error) {
+          showToast("Could not request a password reset: " + error.message, "error");
+          return;
+        }
+        showToast("If a portal account exists for this email, a password reset link has been sent.", "success");
+      } catch (err) {
+        console.error("Staff password reset request error:", err);
+        showToast("Could not request a password reset: " + (err.message || err), "error");
+      } finally {
+        restoreButton();
+      }
+    }
+
     async function handleStaffStep1(e) {
       e.preventDefault();
       if (staffLoginBusy) return;
