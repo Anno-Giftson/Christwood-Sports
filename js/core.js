@@ -264,6 +264,18 @@
           case "setPracticeAttendance":
             result = setPracticeAttendance(target.dataset.practiceId, target.dataset.studentEmail, target.value);
             break;
+          case "savePrivateStudentNote":
+            result = savePrivateStudentNote(
+              target.dataset.noteKind,
+              target.dataset.teamId,
+              target.dataset.studentEmail,
+              target.dataset.practiceId,
+              target.closest("[data-private-note-editor]")?.querySelector("textarea")?.value || ""
+            );
+            break;
+          case "markPrivateNoteEdited":
+            target.dataset.userEdited = "true";
+            break;
           case "removeProgramCoachEntry":
             result = removeProgramCoachEntry(target.dataset.teamId, Number(target.dataset.entryIndex));
             break;
@@ -702,6 +714,7 @@
 
     function saveSession(sessionObj, persistDevice = true) {
       if (currentSession && currentSession.id !== sessionObj.id) {
+        if (typeof clearPrivateCoachNotes === "function") clearPrivateCoachNotes();
         chatMediaSignedUrlCache.clear();
         state.chatMessages = [];
         state.chatReactions = [];
@@ -743,6 +756,7 @@
 
     function logoutUser(message = "Signed out safely.") {
       currentSession = null;
+      if (typeof clearPrivateCoachNotes === "function") clearPrivateCoachNotes();
       pending2faUser = null;
       pendingStudentLogin = false;
       generated2faCode = null;

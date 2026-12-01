@@ -1,3 +1,9 @@
+    const privateRosterNotes = new Map();
+    const privateAttendanceNotes = new Map();
+    let privateNotesLoadedForUser = null;
+    let privateNotesLoadingForUser = null;
+    let privateNotesLoadRequest = 0;
+
     function renderAdminPortal() {
       if (!currentSession) return;
       const isAd = currentSession.role === "AD";
@@ -41,6 +47,7 @@
         renderStaffDirectory();
         setTimeout(() => maybeAutoArchiveEndedSports(), 0);
       }
+      loadPrivateCoachNotes();
     }
 
     function switchAdminTab(tab) {
@@ -1026,15 +1033,26 @@
               : `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   ${roster.map(r => {
                     const cur = (p.attendance && p.attendance[r.email]) || "Present";
+                    const noteKey = JSON.stringify([p.teamId, p.id, (r.email || "").toLowerCase()]);
+                    const note = privateAttendanceNotes.get(noteKey) || "";
                     return `
-                      <div class="p-2.5 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-2 text-xs">
-                        <span class="font-semibold truncate">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</span>
-                        <select data-ui-event="change" data-ui-action="setPracticeAttendance" data-practice-id="${escapeHtml(p.id)}" data-student-email="${escapeHtml(r.email)}" class="px-2 py-1 rounded border border-slate-300 font-bold text-[11px] bg-slate-50">
-                          <option value="Present" ${cur === "Present" ? "selected" : ""}>Present</option>
-                          <option value="Tardy" ${cur === "Tardy" ? "selected" : ""}>Tardy</option>
-                          <option value="Excused" ${cur === "Excused" ? "selected" : ""}>Excused</option>
-                          <option value="Absent" ${cur === "Absent" ? "selected" : ""}>Absent</option>
-                        </select>
+                      <div class="p-2.5 rounded-lg bg-white border border-slate-200 space-y-2 text-xs">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-semibold truncate">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</span>
+                          <select data-ui-event="change" data-ui-action="setPracticeAttendance" data-practice-id="${escapeHtml(p.id)}" data-student-email="${escapeHtml(r.email)}" class="px-2 py-1 rounded border border-slate-300 font-bold text-[11px] bg-slate-50">
+                            <option value="Present" ${cur === "Present" ? "selected" : ""}>Present</option>
+                            <option value="Tardy" ${cur === "Tardy" ? "selected" : ""}>Tardy</option>
+                            <option value="Excused" ${cur === "Excused" ? "selected" : ""}>Excused</option>
+                            <option value="Absent" ${cur === "Absent" ? "selected" : ""}>Absent</option>
+                          </select>
+                        </div>
+                        <div data-private-note-editor class="space-y-1">
+                          <label class="block text-[10px] font-bold uppercase text-slate-500">Private attendance note</label>
+                          <textarea data-ui-event="input" data-ui-action="markPrivateNoteEdited" rows="2" maxlength="2000" placeholder="Staff only" class="w-full px-2 py-1.5 rounded border border-slate-300 text-xs">${escapeHtml(note)}</textarea>
+                          <div class="flex justify-end">
+                            <button type="button" data-ui-action="savePrivateStudentNote" data-note-kind="attendance" data-team-id="${escapeHtml(p.teamId)}" data-practice-id="${escapeHtml(p.id)}" data-student-email="${escapeHtml(r.email)}" class="text-[10px] font-bold text-forces-royal hover:underline">Save note</button>
+                          </div>
+                        </div>
                       </div>
                     `;
                   }).join("")}
@@ -1043,6 +1061,147 @@
           </div>
         `;
       }).join("");
+    }
+
+    function clearPrivateCoachNotes() {
+      privateRosterNotes.clear();
+      privateAttendanceNotes.clear();
+      privateNotesLoadedForUser = null;
+      privateNotesLoadingForUser = null;
+      privateNotesLoadRequest += 1;
+    }
+
+    function applyPrivateNotesToEditors() {
+      document.querySelectorAll('[data-ui-action="savePrivateStudentNote"]').forEach(button => {
+        const editor = button.closest("[data-private-note-editor]");
+        const textarea = editor?.querySelector("textarea");
+        if (!textarea || textarea.dataset.userEdited === "true") return;
+        const { noteKind, teamId, studentEmail, practiceId } = button.dataset;
+        const email = (studentEmail || "").toLowerCase();
+        const key = noteKind === "roster"
+          ? JSON.stringify([teamId, email])
+          : JSON.stringify([teamId, practiceId, email]);
+        const notes = noteKind === "roster" ? privateRosterNotes : privateAttendanceNotes;
+        textarea.value = notes.get(key) || "";
+      });
+    }
+
+    async function loadPrivateCoachNotes() {
+      if (!currentSession || !["AD", "COACH"].includes(currentSession.role)) return;
+      const userId = currentSession.id;
+      if (privateNotesLoadedForUser === userId || privateNotesLoadingForUser === userId) return;
+
+      if (privateNotesLoadedForUser !== userId) {
+        privateRosterNotes.clear();
+        privateAttendanceNotes.clear();
+        privateNotesLoadedForUser = null;
+      }
+
+      if (!supabaseClient) {
+        showToast("Private student notes require a cloud connection.", "error");
+        return;
+      }
+
+      const teamIds = getCoachTeamIds(currentSession);
+      if (teamIds.length === 0) {
+        privateNotesLoadedForUser = userId;
+        return;
+      }
+
+      privateNotesLoadingForUser = userId;
+      const requestId = ++privateNotesLoadRequest;
+      try {
+        const [rosterResult, attendanceResult] = await Promise.all([
+          supabaseClient.from("csw_coach_roster_notes")
+            .select("team_id,student_email,note")
+            .in("team_id", teamIds),
+          supabaseClient.from("csw_coach_attendance_notes")
+            .select("practice_id,team_id,student_email,note")
+            .in("team_id", teamIds)
+        ]);
+        if (rosterResult.error) throw rosterResult.error;
+        if (attendanceResult.error) throw attendanceResult.error;
+        if (requestId !== privateNotesLoadRequest || currentSession?.id !== userId) return;
+
+        privateRosterNotes.clear();
+        privateAttendanceNotes.clear();
+        (rosterResult.data || []).forEach(row => {
+          privateRosterNotes.set(JSON.stringify([row.team_id, row.student_email.toLowerCase()]), row.note);
+        });
+        (attendanceResult.data || []).forEach(row => {
+          privateAttendanceNotes.set(
+            JSON.stringify([row.team_id, row.practice_id, row.student_email.toLowerCase()]),
+            row.note
+          );
+        });
+        privateNotesLoadedForUser = userId;
+        applyPrivateNotesToEditors();
+      } catch (error) {
+        if (requestId === privateNotesLoadRequest && currentSession?.id === userId) {
+          console.error("Could not load private student notes:", error);
+          showToast("Could not load private notes. Check the notes migration and your staff access.", "error");
+        }
+      } finally {
+        if (privateNotesLoadingForUser === userId) privateNotesLoadingForUser = null;
+      }
+    }
+
+    async function savePrivateStudentNote(noteKind, teamId, studentEmail, practiceId, note) {
+      if (!currentSession || !["AD", "COACH"].includes(currentSession.role) ||
+          !canStaffManageTeam(currentSession, teamId)) {
+        showToast("You are not authorized to edit notes for this sport.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("Cloud connection is unavailable; the note was not saved.", "error");
+        return;
+      }
+      if (!["roster", "attendance"].includes(noteKind) ||
+          (noteKind === "attendance" && !practiceId)) {
+        showToast("The note details are invalid.", "error");
+        return;
+      }
+      const email = String(studentEmail || "").trim().toLowerCase();
+      const value = String(note || "").trim();
+      if (!email || value.length > 2000) {
+        showToast("Enter a valid student email and a note of 2,000 characters or fewer.", "error");
+        return;
+      }
+
+      const table = noteKind === "roster" ? "csw_coach_roster_notes" : "csw_coach_attendance_notes";
+      const key = noteKind === "roster"
+        ? JSON.stringify([teamId, email])
+        : JSON.stringify([teamId, practiceId, email]);
+      let request;
+      if (value) {
+        const row = {
+          team_id: teamId,
+          student_email: email,
+          note: value,
+          updated_by: currentSession.id,
+          updated_at: new Date().toISOString()
+        };
+        const conflict = noteKind === "roster"
+          ? "team_id,student_email"
+          : "practice_id,team_id,student_email";
+        if (noteKind === "attendance") row.practice_id = practiceId;
+        request = supabaseClient.from(table).upsert(row, { onConflict: conflict });
+      } else {
+        request = supabaseClient.from(table).delete().eq("team_id", teamId).eq("student_email", email);
+        if (noteKind === "attendance") request = request.eq("practice_id", practiceId);
+      }
+
+      const { error } = await request;
+      if (error) {
+        console.error("Could not save private student note:", error);
+        showToast("Could not save the private note: " + error.message, "error");
+        return;
+      }
+
+      const noteMap = noteKind === "roster" ? privateRosterNotes : privateAttendanceNotes;
+      if (value) noteMap.set(key, value);
+      else noteMap.delete(key);
+      showToast(value ? "Private note saved." : "Private note removed.", "success");
     }
 
     function setPracticeAttendance(practiceId, studentEmail, status) {
@@ -1169,15 +1328,27 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const roster = team.roster || [];
       rosterList.innerHTML = roster.length === 0
         ? `<p class="text-xs text-slate-500 col-span-3">No athletes rostered yet.</p>`
-        : roster.map((r, idx) => `
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-              <div>
-                <div class="font-bold text-sm text-slate-900">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</div>
-                <div class="text-xs text-slate-500">Grade ${escapeHtml(r.grade)} • ${escapeHtml(r.position)}</div>
+        : roster.map((r, idx) => {
+          const note = privateRosterNotes.get(JSON.stringify([team.id, (r.email || "").toLowerCase()])) || "";
+          return `
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold text-sm text-slate-900">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</div>
+                  <div class="text-xs text-slate-500">Grade ${escapeHtml(r.grade)} • ${escapeHtml(r.position)}</div>
+                </div>
+                <button type="button" data-ui-action="removeRosterPlayer" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
               </div>
-              <button type="button" data-ui-action="removeRosterPlayer" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
+              <div data-private-note-editor class="space-y-1">
+                <label class="block text-[10px] font-bold uppercase text-slate-500">Private coach note</label>
+                <textarea data-ui-event="input" data-ui-action="markPrivateNoteEdited" rows="2" maxlength="2000" placeholder="Staff only" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml(note)}</textarea>
+                <div class="flex justify-end">
+                  <button type="button" data-ui-action="savePrivateStudentNote" data-note-kind="roster" data-team-id="${escapeHtml(team.id)}" data-student-email="${escapeHtml(r.email)}" class="text-[10px] font-bold text-forces-royal hover:underline">Save note</button>
+                </div>
+              </div>
             </div>
-          `).join("");
+          `;
+        }).join("");
 
       renderAdminTeamForms();
     }
