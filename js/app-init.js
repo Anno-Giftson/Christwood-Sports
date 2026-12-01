@@ -34,6 +34,7 @@
 
       loadLocalCache();
       restoreSession();
+      initializePrivacyStorageNotice();
       renderAll();
       syncSportPageWithLocation();
       initSupabaseCloudSync();

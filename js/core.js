@@ -210,6 +210,52 @@
       }
     }
 
+    function openLegalDocument(documentType) {
+      if (!["terms", "privacy"].includes(documentType)) return;
+      const dialog = document.getElementById("legal-document-dialog");
+      const title = document.getElementById("legal-document-title");
+      if (!dialog || !title) return;
+
+      const wasOpen = dialog.open;
+      title.textContent = documentType === "terms" ? "Terms of Service" : "Privacy Policy";
+      dialog.querySelectorAll("[data-legal-document-content]").forEach(section => {
+        section.classList.toggle("hidden", section.dataset.legalDocumentContent !== documentType);
+      });
+      dialog.querySelectorAll("[data-legal-document]").forEach(button => {
+        button.setAttribute("aria-pressed", String(button.dataset.legalDocument === documentType));
+      });
+      dialog.scrollTop = 0;
+      if (!wasOpen) {
+        dialog.showModal();
+        document.getElementById("legal-document-close")?.focus();
+      }
+    }
+
+    function closeLegalDocument() {
+      const dialog = document.getElementById("legal-document-dialog");
+      if (dialog?.open) dialog.close();
+    }
+
+    function initializePrivacyStorageNotice() {
+      const notice = document.getElementById("privacy-storage-notice");
+      if (!notice) return;
+      try {
+        if (localStorage.getItem("csw_privacy_storage_notice_dismissed_v1") === "true") return;
+      } catch (error) {
+        console.warn("Could not read the privacy notice preference:", error);
+      }
+      notice.classList.remove("hidden");
+    }
+
+    function dismissPrivacyStorageNotice() {
+      document.getElementById("privacy-storage-notice")?.classList.add("hidden");
+      try {
+        localStorage.setItem("csw_privacy_storage_notice_dismissed_v1", "true");
+      } catch (error) {
+        console.warn("Could not save the privacy notice preference:", error);
+      }
+    }
+
     function handleAlertSignupModalKeydown(event) {
       const modal = document.getElementById("alert-signup-modal");
       if (!modal || modal.classList.contains("hidden")) return;
@@ -327,6 +373,9 @@
           case "populateGroupMemberCheckboxes": result = populateGroupMemberCheckboxes(); break;
           case "toggleAllGroupMembers": result = toggleAllGroupMembers(); break;
           case "closeModal": result = closeModal(target.dataset.modalId); break;
+          case "openLegalDocument": result = openLegalDocument(target.dataset.legalDocument); break;
+          case "closeLegalDocument": result = closeLegalDocument(); break;
+          case "dismissPrivacyNotice": result = dismissPrivacyStorageNotice(); break;
           case "sendResetEmailById": result = sendResetEmailById(id, target.dataset.accountType); break;
           case "deleteStudentFromDirectory": result = deleteStudentFromDirectory(id); break;
           case "archiveStudentAccount": result = archiveStudentAccount(id); break;

@@ -1629,9 +1629,86 @@
       <div class="text-center sm:text-right">
         <div>CSW Athletics Department Portal</div>
         <div class="mt-1 text-slate-500">© <span id="footer-current-year">2026</span> Charter School of Wilmington Athletics</div>
+        <div class="mt-3 flex justify-center sm:justify-end gap-4">
+          <button type="button" data-ui-action="openLegalDocument" data-legal-document="terms" aria-haspopup="dialog" class="underline underline-offset-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Terms of Service</button>
+          <button type="button" data-ui-action="openLegalDocument" data-legal-document="privacy" aria-haspopup="dialog" class="underline underline-offset-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Privacy Policy</button>
+        </div>
       </div>
     </div>
   </footer>
+
+  <aside id="privacy-storage-notice" role="region" aria-label="Cookie and browser storage notice" class="hidden fixed bottom-4 left-4 right-4 z-[60] mx-auto max-w-3xl rounded-xl border border-slate-300 bg-white p-4 shadow-2xl sm:flex sm:items-center sm:justify-between sm:gap-5">
+    <p class="text-sm leading-relaxed text-slate-700">
+      This app does not set cookies in its own code. It uses browser storage for sign-in, app data, and preferences. Third-party services may have separate practices.
+      <button type="button" data-ui-action="openLegalDocument" data-legal-document="privacy" class="font-semibold text-forces-royal underline underline-offset-2">Privacy Policy</button>
+    </p>
+    <button type="button" data-ui-action="dismissPrivacyNotice" class="mt-3 shrink-0 rounded-lg bg-forces-blue px-4 py-2 text-sm font-bold text-white hover:bg-forces-royal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forces-blue sm:mt-0">
+      Dismiss
+    </button>
+  </aside>
+
+  <dialog id="legal-document-dialog" aria-labelledby="legal-document-title" class="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl border-0 bg-white p-0 shadow-2xl backdrop:bg-slate-950/70">
+    <div class="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
+      <h2 id="legal-document-title" class="font-display text-xl font-bold uppercase text-forces-blue">Terms of Service</h2>
+      <button id="legal-document-close" type="button" data-ui-action="closeLegalDocument" aria-label="Close legal document" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forces-blue">✕</button>
+    </div>
+    <nav aria-label="Legal documents" class="flex gap-2 border-b border-slate-200 px-5 py-3 sm:px-7">
+      <button type="button" data-ui-action="openLegalDocument" data-legal-document="terms" class="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200">Terms of Service</button>
+      <button type="button" data-ui-action="openLegalDocument" data-legal-document="privacy" class="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200">Privacy Policy</button>
+    </nav>
+    <article data-legal-document-content="terms" class="space-y-5 px-5 py-6 text-sm leading-relaxed text-slate-700 sm:px-7">
+      <p class="text-xs text-slate-500">Last updated: December 1, 2026. These terms describe use of the Forces Sports athletics portal and do not replace official Charter School of Wilmington policies.</p>
+      <section>
+        <h3 class="mb-1 font-bold text-slate-900">Using the portal</h3>
+        <p>This portal provides athletics information and tools for the Charter School of Wilmington community. Use it only for lawful, school-related purposes and follow applicable school rules. Staff and student accounts are for their assigned users; protect passwords and sign out on shared devices. Do not attempt to access another person's account or information, interfere with the service, or use it to harass, threaten, or distribute unlawful or harmful material.</p>
+      </section>
+      <section>
+        <h3 class="mb-1 font-bold text-slate-900">Schedules and school decisions</h3>
+        <p>Schedules, locations, announcements, and results may change or contain errors. Confirm time-sensitive information with the school or the official athletics/registration source. This portal is not the official record for registration, eligibility, or medical clearance. Medical records are managed through Arbiter; do not submit medical information here. The portal does not process payment cards.</p>
+      </section>
+      <section>
+        <h3 class="mb-1 font-bold text-slate-900">Messages and submissions</h3>
+        <p>Use team chats, forms, and other submission tools respectfully and do not include passwords, payment-card details, medical records, or information that is not needed for the athletics workflow. Information submitted to staff tools may be visible to authorized school staff. Public announcements, photos, and program information may be visible to anyone. Do not post content unless you have permission to share it.</p>
+        <p>Some staff-initiated notifications may be sent through a configured external service. Delivery depends on that service and its configuration; the portal is not an emergency-alert service and does not guarantee delivery.</p>
+      </section>
+      <section>
+        <h3 class="mb-1 font-bold text-slate-900">External services and availability</h3>
+        <p>The portal links to or relies on third-party services, including Supabase, content/font delivery providers, Arbiter, and, for configured staff notifications, Google Apps Script. Those services have their own terms and privacy practices. The portal may be unavailable, and features that depend on network access or external configuration may not work at all times.</p>
+      </section>
+      <section>
+        <h3 class="mb-1 font-bold text-slate-900">Changes and contact</h3>
+        <p>Access may be limited or suspended to protect accounts, students, or school operations. These terms may be updated as the portal changes. For questions or to report a problem, contact Charter School of Wilmington through its official school channels. School administration should review these terms for consistency with current school policies.</p>
+      </section>
+    </article>
+    <article data-legal-document-content="privacy" class="hidden space-y-5 px-5 py-6 text-sm leading-relaxed text-slate-700 sm:px-7">
+      <p class="text-xs text-slate-500">Last updated: December 1, 2026. This notice describes data handling visible in the current app. School administration should review it and confirm the applicable retention, contact, and student-privacy requirements before treating it as the school's complete privacy notice.</p>
+      <section>
+        <h3 class="mb-1 font-bold text-slate-900">Information handled by the portal</h3>
+        <p>Depending on your role and use, the portal may handle account identifiers and email addresses, staff/student roles and team assignments, roster and attendance information, messages and reactions, form submissions, excusals, private coach notes, announcements, schedules, uploaded team photos or chat media, and program details. Public pages contain information intended for public viewing; roster, attendance, chat, notes, account, and form data are intended for authorized users. Do not assume that information submitted to a staff-facing feature is public, or that information posted to a public page is private.</p>
+      </section>
+      <section>
+        <h3 class="mb-1 font-bold text-slate-900">How information is used and shared</h3>
+        <p>Information is used to operate athletics pages and schedules, authenticate users, provide role-appropriate team tools, support school athletics administration, and maintain service security. The app uses Supabase for authentication, database, and media storage. Its pages also load code or fonts from Tailwind CSS CDN, jsDelivr, and Google Fonts; requests to those providers may disclose standard connection information such as your IP address and browser details to the provider. When an authorized staff member initiates a supported notification, the app may send the notification fields and an authentication token to the configured Google Apps Script endpoint for processing. Do not include sensitive information in notifications.</p>
+        <p>The app does not contain advertising or analytics code. Information may be available to authorized school personnel according to their assigned duties and to service providers as needed to operate the portal. This notice does not promise that external vendors never process technical data; review their policies for their own practices.</p>
+      </section>
+      <section>
+        <h3 class="mb-1 font-bold text-slate-900">Browser storage and cookies</h3>
+        <p>The app's source code does not set cookies directly. It uses browser local storage and session storage for sign-in/session state, an app cache that may include athletics information available to your role, chat preferences/read markers, and dismissal preferences. Supabase's browser client also persists authentication state in browser storage. Browser storage remains on your device until removed by the app, browser, or user; signing out may not clear every browser cache entry. Avoid signing in on shared devices, sign out when finished, and use your browser settings to clear site data. Hosting, CDN, or other third-party services may have their own technologies and logging practices that this app does not control or verify.</p>
+      </section>
+      <section>
+        <h3 class="mb-1 font-bold text-slate-900">Student, medical, and payment information</h3>
+        <p>This portal is used in a school athletics context and may contain student information. Access is intended to be limited by account role and school authorization; no online system can guarantee perfect security. Do not enter medical records or payment-card information. Medical information and clearance are managed through Arbiter, and the portal does not process card payments.</p>
+      </section>
+      <section>
+        <h3 class="mb-1 font-bold text-slate-900">Retention, access, and questions</h3>
+        <p>The app does not publish a complete retention schedule. Data retention, correction, and deletion are subject to school records practices, applicable requirements, and the systems used by the school and its providers. To ask about information associated with an account or request a correction, contact Charter School of Wilmington through its official channels. The school should confirm the appropriate privacy contact and retention schedule before public launch.</p>
+      </section>
+      <section>
+        <h3 class="mb-1 font-bold text-slate-900">Updates to this notice</h3>
+        <p>This notice may be revised when the app or its service providers change. The date above identifies the current version shown here. External links and services are governed by their own privacy notices.</p>
+      </section>
+    </article>
+  </dialog>
 
   <!-- ========================================================= -->
   <!-- MODALS                                                    -->
