@@ -96,3 +96,141 @@ BEGIN
   END IF;
 END;
 $test$;
+
+DO $test$
+BEGIN
+  IF has_table_privilege('anon', 'public.csw_practices', 'SELECT')
+     IS NOT TRUE
+     OR has_table_privilege('anon', 'public.csw_practice_attendance', 'SELECT') THEN
+    RAISE EXCEPTION 'Practice schedule visibility or attendance privacy grants are incorrect';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_class AS relation
+    JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+    WHERE namespace.nspname = 'public'
+      AND relation.relname = 'csw_practice_attendance'
+      AND relation.relrowsecurity
+      AND relation.relforcerowsecurity
+  ) OR NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'csw_practice_attendance'
+      AND policyname = 'Assigned staff manage practice attendance'
+      AND cmd = 'ALL'
+      AND pg_catalog.strpos(COALESCE(with_check, ''), 'can_manage_staff_student_notes') > 0
+  ) THEN
+    RAISE EXCEPTION 'Practice attendance is missing forced RLS or assigned-team write policy';
+  END IF;
+
+  IF has_table_privilege('anon', 'public.csw_audit_log', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.csw_audit_log', 'INSERT')
+     OR NOT EXISTS (
+       SELECT 1
+       FROM pg_catalog.pg_policies
+       WHERE schemaname = 'public'
+         AND tablename = 'csw_audit_log'
+         AND policyname = 'ADs read audit log'
+         AND cmd = 'SELECT'
+         AND pg_catalog.strpos(COALESCE(qual, ''), 'is_csw_ad') > 0
+     ) THEN
+    RAISE EXCEPTION 'Audit log access is not restricted to AD readers';
+  END IF;
+
+  IF (
+    SELECT count(*)
+    FROM pg_catalog.pg_trigger AS trg
+    JOIN pg_catalog.pg_class AS relation ON relation.oid = trg.tgrelid
+    JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+    WHERE namespace.nspname = 'public'
+      AND trg.tgname IN (
+        'audit_csw_profiles',
+        'audit_roster_players',
+        'audit_csw_games',
+        'audit_csw_practices',
+        'audit_csw_practice_attendance',
+        'audit_csw_forces_state'
+      )
+      AND NOT trg.tgisinternal
+  ) <> 6 THEN
+    RAISE EXCEPTION 'One or more required audit triggers are missing';
+  END IF;
+END;
+$test$;
+
+DO $test$
+DECLARE
+  v_projection jsonb;
+BEGIN
+  IF has_table_privilege('anon', 'public.csw_games', 'SELECT') THEN
+    RAISE EXCEPTION 'Anonymous role still has direct schedule table access';
+  END IF;
+  IF has_column_privilege('authenticated', 'public.csw_games', 'bus_time', 'SELECT')
+     OR has_column_privilege('authenticated', 'public.csw_games', 'bus_num', 'SELECT') THEN
+    RAISE EXCEPTION 'Authenticated clients can directly select private travel columns';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'csw_games'
+      AND column_name NOT IN (
+        'id',
+        'team_id',
+        'opponent',
+        'game_date',
+        'game_time',
+        'home_away',
+        'location',
+        'status',
+        'score_us',
+        'score_them'
+      )
+      AND has_column_privilege('authenticated', 'public.csw_games', column_name, 'SELECT')
+  ) THEN
+    RAISE EXCEPTION 'Authenticated clients can directly select an unapproved game column';
+  END IF;
+  IF NOT has_column_privilege('authenticated', 'public.csw_games', 'opponent', 'SELECT') THEN
+    RAISE EXCEPTION 'Authenticated clients cannot select safe schedule fields needed by inserts';
+  END IF;
+  IF NOT has_function_privilege('anon', 'public.get_csw_public_games()', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'public.get_csw_public_games()', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.get_csw_private_game_travel()', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'public.get_csw_private_game_travel()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Public or team-scoped schedule RPC grants are incorrect';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.jsonb_array_elements(public.get_csw_public_games()) AS game(value)
+    WHERE game.value ? 'busTime' OR game.value ? 'busNum'
+  ) THEN
+    RAISE EXCEPTION 'Public game RPC still includes private travel details';
+  END IF;
+
+  v_projection := public.csw_strip_rosters_from_public_state(
+    '{
+      "teams":[{"id":"team-a","roster":[{"name":"Private Student"}]}],
+      "games":[{"id":"g1","busTime":"3:00 PM","busNum":"Bus 1"}],
+      "archivedSports":[{
+        "teams":[{"id":"team-a","roster":[{"name":"Archived Student"}]}],
+        "games":[{"id":"g2","busTime":"3:30 PM","busNum":"Bus 2"}]
+      }]
+    }'::jsonb
+  );
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.jsonb_array_elements(v_projection -> 'games') AS game(value)
+    WHERE game.value ? 'busTime' OR game.value ? 'busNum'
+  ) OR EXISTS (
+    SELECT 1
+    FROM pg_catalog.jsonb_array_elements(v_projection -> 'archivedSports') AS archive(value)
+    CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(archive.value -> 'games') AS game(value)
+    WHERE game.value ? 'busTime' OR game.value ? 'busNum'
+  ) THEN
+    RAISE EXCEPTION 'Public projection still includes private travel details';
+  END IF;
+END;
+$test$;

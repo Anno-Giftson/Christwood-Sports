@@ -65,7 +65,7 @@
                   <div class="text-xs font-bold text-forces-royal uppercase">${escapeHtml(team?.name || "")}</div>
                   <div class="font-bold text-sm text-slate-900">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
                   <div class="text-xs text-slate-500">${escapeHtml(g.date)} • ${escapeHtml(g.time)} • ${escapeHtml(g.location)}</div>
-                  ${g.busTime ? `<div class="text-[11px] font-semibold text-amber-700 mt-0.5">Bus Departure: ${escapeHtml(g.busTime)} (${escapeHtml(g.busNum || "TBD")})</div>` : ""}
+                  ${canViewGameTravelDetails(g) && g.busTime ? `<div class="text-[11px] font-semibold text-amber-700 mt-0.5">Bus Departure: ${escapeHtml(g.busTime)} (${escapeHtml(g.busNum || "TBD")})</div>` : ""}
                 </div>
                 <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${g.status === "Final" ? "bg-slate-200 text-slate-800" : "bg-sky-100 text-forces-blue"}">
                   ${g.status === "Final" ? `${g.cswScore}-${g.oppScore}` : escapeHtml(g.status)}
@@ -268,7 +268,7 @@
             </td>
             <td class="py-3.5 px-4 text-xs text-slate-600">
               <div>${escapeHtml(g.location)} (${escapeHtml(g.homeAway)})</div>
-              ${g.busTime ? `<div class="text-amber-700 font-semibold mt-0.5">Bus: ${escapeHtml(g.busTime)} ${g.busNum ? `• ${escapeHtml(g.busNum)}` : ""}</div>` : ""}
+              ${canViewGameTravelDetails(g) && g.busTime ? `<div class="text-amber-700 font-semibold mt-0.5">Bus: ${escapeHtml(g.busTime)} ${g.busNum ? `• ${escapeHtml(g.busNum)}` : ""}</div>` : ""}
             </td>
             <td class="py-3.5 px-4 sm:px-6 text-right whitespace-nowrap">
               ${isFinal
@@ -1186,7 +1186,7 @@
       form.responses.forEach(r => {
         rows.push([r.submittedAt, r.submittedBy, ...qHeaders.map(h => r.answers?.[h] || "")]);
       });
-      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const csv = rows.map(r => r.map(TeamOperationsTools.formatCsvCell).join(",")).join("\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

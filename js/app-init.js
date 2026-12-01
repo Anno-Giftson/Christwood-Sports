@@ -109,7 +109,7 @@
           `DTEND:${endStamp}`,
           `SUMMARY:${summary}`,
           `LOCATION:${(g.location || "").replace(/,/g, "\\,")}`,
-          `DESCRIPTION:Status: ${g.status}${g.busTime ? ` | Bus Departure: ${g.busTime}` : ""}`,
+          `DESCRIPTION:Status: ${g.status}${canViewGameTravelDetails(g) && g.busTime ? ` | Bus Departure: ${g.busTime}` : ""}`,
           "END:VEVENT"
         );
       });

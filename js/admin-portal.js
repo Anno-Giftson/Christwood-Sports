@@ -48,6 +48,7 @@
         setTimeout(() => maybeAutoArchiveEndedSports(), 0);
       }
       loadPrivateCoachNotes();
+      loadPracticeOperations();
     }
 
     function switchAdminTab(tab) {
@@ -574,7 +575,7 @@
           bus_time: busTime,
           bus_num: busNum
         })
-        .select()
+        .select("id,team_id")
         .single();
 
       if (error) {
@@ -843,7 +844,10 @@
       }
       if (!confirm(`Import ${imports.length} contest(s)? Existing schedule entries will not be changed.`)) return;
 
-      const { data, error } = await supabaseClient.from("csw_games").insert(imports).select();
+      const { data, error } = await supabaseClient
+        .from("csw_games")
+        .insert(imports)
+        .select("id,team_id,opponent,game_date,game_time,home_away,location,status,score_us,score_them");
       if (error) {
         showToast("Schedule import failed: " + error.message, "error");
         return;
@@ -853,20 +857,29 @@
         return;
       }
 
-      const importedGames = data.map(game => ({
-        id: game.id,
-        teamId: game.team_id,
-        opponent: game.opponent,
-        date: game.game_date ? game.game_date.split("T")[0] : "",
-        time: game.game_time || "",
-        homeAway: game.home_away || "Home",
-        location: game.location || "",
-        status: game.status || "Upcoming",
-        cswScore: game.score_us,
-        oppScore: game.score_them,
-        busTime: game.bus_time || "",
-        busNum: game.bus_num || ""
-      }));
+      const importedGames = data.map(game => {
+        const date = game.game_date ? game.game_date.split("T")[0] : "";
+        const source = imports.find(item =>
+          item.team_id === game.team_id &&
+          item.opponent === game.opponent &&
+          item.game_date.split("T")[0] === date &&
+          item.game_time === game.game_time
+        );
+        return {
+          id: game.id,
+          teamId: game.team_id,
+          opponent: game.opponent,
+          date,
+          time: game.game_time || "",
+          homeAway: game.home_away || "Home",
+          location: game.location || "",
+          status: game.status || "Upcoming",
+          cswScore: game.score_us,
+          oppScore: game.score_them,
+          busTime: source?.bus_time || "",
+          busNum: source?.bus_num || ""
+        };
+      });
       state.games = [...state.games, ...importedGames]
         .sort((left, right) => left.date.localeCompare(right.date) || left.time.localeCompare(right.time));
       saveLocalCache();
@@ -981,24 +994,49 @@
       showToast("Contest removed.", "info");
     }
 
-    function addPracticeSession(e) {
+    async function addPracticeSession(e) {
       e.preventDefault();
       const teamId = document.getElementById("prac-team-select").value;
       const date = document.getElementById("prac-date").value;
       const time = document.getElementById("prac-time").value.trim();
       const location = document.getElementById("prac-location").value.trim();
+      if (!currentSession || !canStaffManageTeam(currentSession, teamId)) {
+        showToast("You are not authorized to schedule practice for this team.", "error");
+        return;
+      }
+      if (!supabaseClient || !navigator.onLine) {
+        showToast("Connect to the cloud before scheduling practice.", "error");
+        return;
+      }
+
+      const { data, error } = await supabaseClient
+        .from("csw_practices")
+        .insert({
+          id: `p-${crypto.randomUUID()}`,
+          team_id: teamId,
+          practice_date: date,
+          practice_time: time,
+          location,
+          updated_by: currentSession.id
+        })
+        .select("id,team_id,practice_date,practice_time,location")
+        .single();
+      if (error) {
+        showToast("Could not save practice: " + error.message, "error");
+        return;
+      }
 
       state.practices.unshift({
-        id: `p-${Date.now()}`,
-        teamId,
-        date,
-        time,
-        location,
+        id: data.id,
+        teamId: data.team_id,
+        date: data.practice_date,
+        time: data.practice_time || "",
+        location: data.location || "",
         attendance: {}
       });
-      persistState();
       renderAdminPractices();
       renderAttendanceSummary();
+      renderPublicPortal();
       e.target.reset();
       showToast("Practice session added!", "success");
     }
@@ -1032,7 +1070,7 @@
               ? `<p class="text-xs text-slate-500">Add athletes to this team's roster to take attendance.</p>`
               : `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   ${roster.map(r => {
-                    const cur = (p.attendance && p.attendance[r.email]) || "Present";
+                    const cur = p.attendance?.[(r.email || "").toLowerCase()] || "Unmarked";
                     const noteKey = JSON.stringify([p.teamId, p.id, (r.email || "").toLowerCase()]);
                     const note = privateAttendanceNotes.get(noteKey) || "";
                     return `
@@ -1040,6 +1078,7 @@
                         <div class="flex items-center justify-between gap-2">
                           <span class="font-semibold truncate">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</span>
                           <select data-ui-event="change" data-ui-action="setPracticeAttendance" data-practice-id="${escapeHtml(p.id)}" data-student-email="${escapeHtml(r.email)}" class="px-2 py-1 rounded border border-slate-300 font-bold text-[11px] bg-slate-50">
+                            <option value="" ${cur === "Unmarked" ? "selected" : ""}>Unmarked</option>
                             <option value="Present" ${cur === "Present" ? "selected" : ""}>Present</option>
                             <option value="Tardy" ${cur === "Tardy" ? "selected" : ""}>Tardy</option>
                             <option value="Excused" ${cur === "Excused" ? "selected" : ""}>Excused</option>
@@ -1209,22 +1248,77 @@
       showToast(value ? "Private note saved." : "Private note removed.", "success");
     }
 
-    function setPracticeAttendance(practiceId, studentEmail, status) {
+    async function setPracticeAttendance(practiceId, studentEmail, status) {
       const prac = state.practices.find(p => p.id === practiceId);
       if (!prac) return;
-      if (!prac.attendance) prac.attendance = {};
-      prac.attendance[studentEmail] = status;
-      persistState();
-      renderAttendanceSummary();
-    }
+      const team = state.teams.find(item => item.id === prac.teamId);
+      const email = String(studentEmail || "").trim().toLowerCase();
+      if (!currentSession || !canStaffManageTeam(currentSession, prac.teamId) ||
+          !team?.roster?.some(player => (player.email || "").toLowerCase() === email)) {
+        showToast("You are not authorized to record attendance for this student.", "error");
+        renderAdminPractices();
+        return;
+      }
+      if (!supabaseClient || !navigator.onLine) {
+        showToast("Attendance was not saved. Reconnect to the cloud and try again.", "error");
+        renderAdminPractices();
+        return;
+      }
+      if (status && !TeamOperationsTools.isAttendanceStatus(status)) {
+        showToast("Select a valid attendance status.", "error");
+        renderAdminPractices();
+        return;
+      }
 
-    function deletePractice(practiceId) {
-      const practice = state.practices.find(item => item.id === practiceId);
-      if (!confirm(`Delete the practice scheduled for ${practice?.date || "this date"}?`)) return;
-      state.practices = state.practices.filter(p => p.id !== practiceId);
-      persistState();
+      let request = supabaseClient.from("csw_practice_attendance").delete()
+        .eq("practice_id", practiceId)
+        .eq("team_id", prac.teamId)
+        .eq("student_email", email);
+      if (status) {
+        request = supabaseClient.from("csw_practice_attendance").upsert({
+          practice_id: practiceId,
+          team_id: prac.teamId,
+          student_email: email,
+          status,
+          updated_by: currentSession.id
+        }, { onConflict: "practice_id,team_id,student_email" });
+      }
+      const { error } = await request;
+      if (error) {
+        console.error("Could not save practice attendance:", error.message);
+        showToast("Attendance was not saved: " + error.message, "error");
+        renderAdminPractices();
+        return;
+      }
+      if (!prac.attendance) prac.attendance = {};
+      if (status) prac.attendance[email] = status;
+      else delete prac.attendance[email];
       renderAdminPractices();
       renderAttendanceSummary();
+      showToast(status ? "Attendance saved." : "Attendance mark cleared.", "success");
+    }
+
+    async function deletePractice(practiceId) {
+      const practice = state.practices.find(item => item.id === practiceId);
+      if (!practice || !currentSession || !canStaffManageTeam(currentSession, practice.teamId)) {
+        showToast("You are not authorized to remove this practice.", "error");
+        return;
+      }
+      if (!confirm(`Delete the practice scheduled for ${practice?.date || "this date"}?`)) return;
+      if (!supabaseClient || !navigator.onLine) {
+        showToast("Practice was not deleted. Reconnect to the cloud and try again.", "error");
+        return;
+      }
+      const { error } = await supabaseClient.from("csw_practices").delete().eq("id", practiceId);
+      if (error) {
+        showToast("Could not delete practice: " + error.message, "error");
+        return;
+      }
+      state.practices = state.practices.filter(p => p.id !== practiceId);
+      renderAdminPractices();
+      renderAttendanceSummary();
+      renderPublicPortal();
+      showToast("Practice removed.", "success");
     }
 
     function renderAttendanceSummary() {
@@ -1237,29 +1331,21 @@
 
       const tbody = document.getElementById("attendance-summary-tbody");
       if (roster.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="py-4 px-4 text-xs text-slate-500 text-center">No athletes rostered on this team yet.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-4 px-4 text-xs text-slate-500 text-center">No athletes rostered on this team yet.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = roster.map(r => {
-        let present = 0, tardy = 0, excused = 0, absent = 0;
-        teamPractices.forEach(p => {
-          const st = (p.attendance && p.attendance[r.email]) || "Present";
-          if (st === "Present") present++;
-          else if (st === "Tardy") tardy++;
-          else if (st === "Excused") excused++;
-          else if (st === "Absent") absent++;
-        });
-        const total = teamPractices.length;
-        const pct = total === 0 ? 100 : Math.round(((present + tardy) / total) * 100);
+      tbody.innerHTML = TeamOperationsTools.summarizeAttendance(roster, teamPractices).map(summary => {
+        const { student, present, tardy, excused, absent, unmarked, percentage } = summary;
         return `
           <tr>
-            <td class="py-2.5 px-4 font-semibold">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</td>
+            <td class="py-2.5 px-4 font-semibold">#${escapeHtml(student.number)} ${escapeHtml(student.name)}</td>
             <td class="py-2.5 px-3 text-center text-emerald-700 font-bold">${present}</td>
             <td class="py-2.5 px-3 text-center text-amber-700 font-bold">${tardy}</td>
             <td class="py-2.5 px-3 text-center text-sky-700 font-bold">${excused}</td>
             <td class="py-2.5 px-3 text-center text-rose-700 font-bold">${absent}</td>
-            <td class="py-2.5 px-4 text-right font-bold">${pct}%</td>
+            <td class="py-2.5 px-3 text-center text-slate-500 font-bold">${unmarked}</td>
+            <td class="py-2.5 px-4 text-right font-bold">${percentage === null ? "—" : `${percentage}%`}</td>
           </tr>
         `;
       }).join("");
@@ -1270,23 +1356,16 @@
       const team = state.teams.find(t => t.id === teamId);
       if (!team) return;
       const teamPractices = state.practices.filter(p => p.teamId === teamId);
-      const rows = [["Athlete", "Email", "Jersey", "Present", "Tardy", "Excused", "Absent", "Attendance %"]];
-
-      (team.roster || []).forEach(r => {
-        let present = 0, tardy = 0, excused = 0, absent = 0;
-        teamPractices.forEach(p => {
-          const st = (p.attendance && p.attendance[r.email]) || "Present";
-          if (st === "Present") present++;
-          else if (st === "Tardy") tardy++;
-          else if (st === "Excused") excused++;
-          else if (st === "Absent") absent++;
-        });
-        const total = teamPractices.length;
-        const pct = total === 0 ? "100%" : `${Math.round(((present + tardy) / total) * 100)}%`;
-        rows.push([r.name, r.email, r.number, present, tardy, excused, absent, pct]);
+      const rows = [["Athlete", "Email", "Jersey", "Present", "Tardy", "Excused", "Absent", "Unmarked", "Attendance %"]];
+      TeamOperationsTools.summarizeAttendance(team.roster || [], teamPractices).forEach(summary => {
+        const { student, present, tardy, excused, absent, unmarked, percentage } = summary;
+        rows.push([
+          student.name, student.email, student.number, present, tardy, excused,
+          absent, unmarked, percentage === null ? "" : `${percentage}%`
+        ]);
       });
 
-      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const csv = rows.map(r => r.map(TeamOperationsTools.formatCsvCell).join(",")).join("\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

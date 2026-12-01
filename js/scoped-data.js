@@ -1,0 +1,81 @@
+(function (root) {
+  function sanitizeLocalCachePayload(payload) {
+    if (!payload || typeof payload !== "object") return payload;
+    const stripFields = (item, fields) => Object.fromEntries(
+      Object.entries(item || {}).filter(([key]) => !fields.includes(key))
+    );
+    const stripTeams = teams => (Array.isArray(teams) ? teams : []).map(team => ({ ...team, roster: [] }));
+    const stripPractices = practices => (Array.isArray(practices) ? practices : [])
+      .map(practice => stripFields(practice, ["attendance"]));
+    const stripGames = games => (Array.isArray(games) ? games : [])
+      .map(game => stripFields(game, ["busTime", "busNum"]));
+    const stripForms = forms => (Array.isArray(forms) ? forms : [])
+      .filter(form => form && form.audience !== "SIGNED_IN")
+      .map(form => stripFields(form, ["responses"]));
+
+    return {
+      ...payload,
+      teams: stripTeams(payload.teams),
+      games: stripGames(payload.games),
+      practices: stripPractices(payload.practices),
+      archivedSports: (Array.isArray(payload.archivedSports) ? payload.archivedSports : []).map(archive => ({
+        ...archive,
+        teams: stripTeams(archive.teams),
+        games: stripGames(archive.games),
+        practices: stripPractices(archive.practices),
+        teamForms: stripForms(archive.teamForms)
+      })),
+      teamForms: stripForms(payload.teamForms),
+      alertSubscribers: [],
+      teacherMailingList: [],
+      teamChatPermissions: {}
+    };
+  }
+
+  function mergeScopedCloudPayload(payload) {
+    if (!payload || !["coach", "student"].includes(payload.accessScope)) return payload;
+
+    const isCoach = payload.accessScope === "coach";
+    const allowedTeamIds = new Set(isCoach
+      ? (payload.privateTeams || []).map(team => team.teamId)
+      : (payload.studentTeamIds || []));
+    const privateGames = new Map((payload.privateGames || [])
+      .filter(game => allowedTeamIds.has(game.teamId))
+      .map(game => [game.id, game]));
+
+    const merged = {
+      ...payload,
+      games: (payload.games || []).map(game => {
+        const privateGame = privateGames.get(game.id);
+        return privateGame ? { ...game, busTime: privateGame.busTime || "", busNum: privateGame.busNum || "" } : game;
+      })
+    };
+
+    if (!isCoach) return merged;
+
+    const teamOverrides = new Map((payload.privateTeams || []).map(team => [team.teamId, team]));
+    const practiceOverrides = new Map((payload.privatePractices || []).map(practice => [practice.id, practice]));
+    const formOverrides = new Map((payload.privateTeamForms || []).map(form => [form.id, form]));
+    const teamForms = (payload.teamForms || []).map(form => {
+      const privateForm = formOverrides.get(form.id);
+      if (!privateForm) return form;
+      formOverrides.delete(form.id);
+      return privateForm;
+    });
+
+    return {
+      ...merged,
+      teams: (payload.teams || []).map(team => {
+        const privateTeam = teamOverrides.get(team.id);
+        return privateTeam ? { ...team, roster: privateTeam.roster || [] } : team;
+      }),
+      practices: (payload.practices || []).map(practice => {
+        const privatePractice = practiceOverrides.get(practice.id);
+        return privatePractice ? { ...practice, attendance: privatePractice.attendance || {} } : practice;
+      }),
+      teamForms: [...teamForms, ...formOverrides.values()]
+    };
+  }
+
+  root.ScopedDataTools = { mergeScopedCloudPayload, sanitizeLocalCachePayload };
+})(typeof globalThis !== "undefined" ? globalThis : window);

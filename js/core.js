@@ -32,6 +32,124 @@
       };
     }
 
+    let practiceOperationsLoadedKey = null;
+    let practiceOperationsLoadingKey = null;
+    let practiceOperationsLoadPromise = null;
+    let practiceOperationsLoadRequest = 0;
+    let gameScheduleLoadRequest = 0;
+
+    async function loadGameSchedule(isAuthenticated = Boolean(currentSession)) {
+      if (!supabaseClient) return false;
+      const requestId = ++gameScheduleLoadRequest;
+      const { data, error } = await supabaseClient.rpc("get_csw_public_games");
+      if (error) {
+        console.error("Could not load the game schedule:", error.message);
+        if (currentSession && ["AD", "COACH"].includes(currentSession.role)) {
+          showToast("The schedule could not load. Check the game schedule migration and access.", "error");
+        }
+        return false;
+      }
+
+      let privateTravel = [];
+      if (isAuthenticated) {
+        const { data: travelData, error: travelError } = await supabaseClient.rpc("get_csw_private_game_travel");
+        if (travelError) {
+          console.error("Could not load private game travel details:", travelError.message);
+          if (currentSession && ["AD", "COACH"].includes(currentSession.role)) {
+            showToast("Private travel details could not load. Check your team access.", "error");
+          }
+        } else {
+          privateTravel = travelData || [];
+        }
+      }
+
+      if (requestId !== gameScheduleLoadRequest) return false;
+      const travelByGameId = new Map(privateTravel.map(game => [String(game.id), game]));
+      state.games = (data || []).map(game => {
+        const travel = travelByGameId.get(String(game.id));
+        return {
+          ...game,
+          date: game.date ? String(game.date).split("T")[0] : "",
+          time: game.time || "",
+          homeAway: game.homeAway || "Home",
+          location: game.location || "",
+          status: game.status || "Upcoming",
+          busTime: travel?.busTime || "",
+          busNum: travel?.busNum || ""
+        };
+      });
+      return true;
+    }
+
+    async function loadPracticeOperations() {
+      if (!supabaseClient) return false;
+      const userKey = currentSession?.id || "public";
+      if (practiceOperationsLoadedKey === userKey) return true;
+      if (practiceOperationsLoadingKey === userKey) return practiceOperationsLoadPromise;
+
+      practiceOperationsLoadingKey = userKey;
+      const requestId = ++practiceOperationsLoadRequest;
+      practiceOperationsLoadPromise = (async () => {
+        const { data, error } = await supabaseClient
+          .from("csw_practices")
+          .select("id,team_id,practice_date,practice_time,location")
+          .order("practice_date", { ascending: true });
+        if (error) {
+          console.error("Could not load the practice schedule:", error.message);
+          if (currentSession && ["AD", "COACH"].includes(currentSession.role)) {
+            showToast("Practice data could not load. Check the practice/attendance migration and staff access.", "error");
+          }
+          return false;
+        }
+
+        const practices = (data || []).map(row => ({
+          id: row.id,
+          teamId: row.team_id,
+          date: row.practice_date,
+          time: row.practice_time || "",
+          location: row.location || "",
+          attendance: {}
+        }));
+
+        if (currentSession && ["AD", "COACH"].includes(currentSession.role)) {
+          const teamIds = currentSession.role === "AD" ? state.teams.map(team => team.id) : getCoachTeamIds(currentSession);
+          if (teamIds.length) {
+            const { data: attendance, error: attendanceError } = await supabaseClient
+              .from("csw_practice_attendance")
+              .select("practice_id,team_id,student_email,status")
+              .in("team_id", teamIds);
+            if (attendanceError) {
+              console.error("Could not load practice attendance:", attendanceError.message);
+              showToast("Attendance could not load. Check staff access and the practice/attendance migration.", "error");
+              return false;
+            }
+            const practicesById = new Map(practices.map(practice => [practice.id, practice]));
+            (attendance || []).forEach(row => {
+              const practice = practicesById.get(row.practice_id);
+              if (!practice || practice.teamId !== row.team_id) return;
+              practice.attendance[row.student_email.toLowerCase()] = row.status;
+            });
+          }
+        }
+
+        if (requestId !== practiceOperationsLoadRequest || userKey !== (currentSession?.id || "public")) return false;
+        state.practices = practices;
+        practiceOperationsLoadedKey = userKey;
+        renderPublicPortal();
+        if (currentSession && !document.getElementById("admin-view").classList.contains("hidden")) {
+          renderAdminPractices();
+          renderAttendanceSummary();
+        }
+        return true;
+      })().finally(() => {
+        if (practiceOperationsLoadingKey === userKey) {
+          practiceOperationsLoadingKey = null;
+          practiceOperationsLoadPromise = null;
+        }
+      });
+      return practiceOperationsLoadPromise;
+    }
+
     async function loadTeamProgramSettings() {
       if (!supabaseClient) return false;
       const { data, error } = await supabaseClient
@@ -173,6 +291,13 @@
       return state.teams
         .filter(t => (t.roster || []).some(r => (r.email || "").toLowerCase() === lower))
         .map(t => t.id);
+    }
+
+    function canViewGameTravelDetails(game) {
+      if (!currentSession || !game) return false;
+      if (currentSession.role === "AD") return true;
+      if (currentSession.role === "COACH") return canStaffManageTeam(currentSession, game.teamId);
+      return currentSession.role === "STUDENT" && getStudentTeamIds(currentSession.email).includes(game.teamId);
     }
 
     function showToast(message, type = "info") {
@@ -501,49 +626,23 @@
     }
 
     function mergeScopedCloudPayload(payload) {
-      if (!payload || typeof payload !== "object" || payload.accessScope !== "coach") return payload;
-      const teamOverrides = new Map((payload.privateTeams || []).map(team => [team.teamId, team]));
-      const practiceOverrides = new Map((payload.privatePractices || []).map(practice => [practice.id, practice]));
-      const formOverrides = new Map((payload.privateTeamForms || []).map(form => [form.id, form]));
-      const teamForms = (payload.teamForms || []).map(form => {
-        const privateForm = formOverrides.get(form.id);
-        if (!privateForm) return form;
-        formOverrides.delete(form.id);
-        return privateForm;
-      });
-
-      return {
-        ...payload,
-        teams: (payload.teams || []).map(team => {
-          const privateTeam = teamOverrides.get(team.id);
-          return privateTeam ? { ...team, roster: privateTeam.roster || [] } : team;
-        }),
-        practices: (payload.practices || []).map(practice => {
-          const privatePractice = practiceOverrides.get(practice.id);
-          return privatePractice ? { ...practice, attendance: privatePractice.attendance || {} } : practice;
-        }),
-        teamForms: [...teamForms, ...formOverrides.values()]
-      };
+      return ScopedDataTools.mergeScopedCloudPayload(payload);
     }
 
     function clearPrivateSharedState() {
       const withoutFields = (item, fields) => Object.fromEntries(
         Object.entries(item || {}).filter(([key]) => !fields.includes(key))
       );
-      state.teams = state.teams.map(team => ({
-        ...team,
-        roster: (team.roster || []).map(player => withoutFields(player, ["email"]))
-      }));
+      state.teams = state.teams.map(team => ({ ...team, roster: [] }));
       state.practices = state.practices.map(practice => withoutFields(practice, ["attendance"]));
+      state.games = state.games.map(game => withoutFields(game, ["busTime", "busNum"]));
       state.teamForms = state.teamForms
         .filter(form => form.audience !== "SIGNED_IN")
         .map(form => withoutFields(form, ["responses"]));
       state.archivedSports = (state.archivedSports || []).map(archive => ({
         ...archive,
-        teams: (archive.teams || []).map(team => ({
-          ...team,
-          roster: (team.roster || []).map(player => withoutFields(player, ["email"]))
-        })),
+        teams: (archive.teams || []).map(team => ({ ...team, roster: [] })),
+        games: (archive.games || []).map(game => withoutFields(game, ["busTime", "busNum"])),
         practices: (archive.practices || []).map(practice => withoutFields(practice, ["attendance"])),
         teamForms: (archive.teamForms || [])
           .filter(form => form.audience !== "SIGNED_IN")
@@ -554,6 +653,9 @@
       state.teamChatPermissions = {};
       state.studentTeamIds = [];
       state.webhookConfig = { ...GAS_DEFAULT };
+      practiceOperationsLoadedKey = null;
+      practiceOperationsLoadRequest += 1;
+      gameScheduleLoadRequest += 1;
     }
 
     function stopStateRealtime() {
@@ -568,14 +670,15 @@
     function saveLocalCache() {
       try {
         localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({
-          ...state,
+          ...ScopedDataTools.sanitizeLocalCachePayload(state),
           excusals: [],
           chatGroups: [],
           chatMessages: [],
           chatReactions: [],
           staffUsers: [],
           studentDirectory: [],
-          passwordResetLogs: []
+          passwordResetLogs: [],
+          webhookConfig: { ...GAS_DEFAULT }
         }));
         return true;
       } catch (e) {
@@ -588,7 +691,8 @@
       try {
         const raw = localStorage.getItem(LOCAL_CACHE_KEY);
         if (raw) {
-          applyLoadedPayload(JSON.parse(raw), false);
+          const cachedPayload = ScopedDataTools.sanitizeLocalCachePayload(JSON.parse(raw));
+          applyLoadedPayload(cachedPayload, false);
           state.excusals = [];
           state.chatGroups = [];
           state.chatMessages = [];
@@ -596,6 +700,7 @@
           state.staffUsers = [];
           state.studentDirectory = [];
           state.passwordResetLogs = [];
+          state.webhookConfig = { ...GAS_DEFAULT };
         }
       } catch (e) {}
     }
@@ -663,31 +768,10 @@
           setCloudStatus("Local Save Only", false);
         }
 
-        // 2. Public game data is loaded here; private directories and chat load after sign-in.
-        const [gamesRes] = await Promise.all([
-          supabaseClient.from("csw_games").select("*").order("game_date", { ascending: true })
-        ]);
-
-        if (gamesRes.error) {
-          console.error("Could not load games:", gamesRes.error.message);
-        } else if (gamesRes.data) {
-          state.games = gamesRes.data.map(g => ({
-            id: g.id,
-            teamId: g.team_id,
-            opponent: g.opponent,
-            date: g.game_date ? g.game_date.split("T")[0] : "",
-            time: g.game_time || "",
-            homeAway: g.home_away || "Home",
-            location: g.location || "",
-            status: g.status || "Upcoming",
-            cswScore: g.score_us,
-            oppScore: g.score_them,
-            busTime: g.bus_time || "",
-            busNum: g.bus_num || ""
-          }));
-        }
-
+        // 2. Public schedule data is filtered by the RPC; travel fields require team authorization.
+        await loadGameSchedule(Boolean(sessionData?.session));
         await loadTeamProgramSettings();
+        await loadPracticeOperations();
         gamesDataLoaded = true;
         saveLocalCache();
         renderAll();
@@ -742,7 +826,10 @@
         const payloadToSave = {
           lastUpdated: state.lastUpdated,
           teams: state.teams,
-          practices: state.practices,
+          practices: state.practices.map(practice => {
+            const { attendance, ...publicPractice } = practice;
+            return publicPractice;
+          }),
           announcements: state.announcements,
           familyResources: state.familyResources,
           alertSubscribers: state.alertSubscribers,
@@ -1233,7 +1320,32 @@
     let mfaFailedAttempts = 0;
     let mfaVerifying = false;
     let staffLoginBusy = false;
+    let studentLoginBusy = false;
     const MFA_MAX_ATTEMPTS = 5;
+
+    function setButtonLoading(button, message) {
+      if (!button) return () => {};
+      const originalHtml = button.innerHTML;
+      const wasDisabled = button.disabled;
+      const originalAriaBusy = button.getAttribute("aria-busy");
+      const originalClassName = button.className;
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      button.innerHTML = `
+        <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M12 2a10 10 0 00-10 10h4a6 6 0 016-6V2z"></path>
+        </svg>
+        <span>${message}</span>`;
+      button.classList.add("inline-flex", "items-center", "justify-center", "gap-2");
+      return () => {
+        button.innerHTML = originalHtml;
+        button.disabled = wasDisabled;
+        if (originalAriaBusy === null) button.removeAttribute("aria-busy");
+        else button.setAttribute("aria-busy", originalAriaBusy);
+        button.className = originalClassName;
+      };
+    }
 
     function resetStaffLoginModal() {
       pending2faUser = null;
@@ -1268,7 +1380,7 @@
       }
       staffLoginBusy = true;
       const submitBtn = e.target.querySelector('button[type="submit"]');
-      if (submitBtn) submitBtn.disabled = true;
+      const restoreSubmitButton = setButtonLoading(submitBtn, "Signing in...");
 
       const abort = async (msg) => {
         await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
@@ -1345,7 +1457,7 @@
         showToast("Sign-in error: " + (err.message || err), "error");
       } finally {
         staffLoginBusy = false;
-        if (submitBtn) submitBtn.disabled = false;
+        restoreSubmitButton();
       }
     }
 
@@ -1385,7 +1497,7 @@
 
       mfaVerifying = true;
       const submitBtn = e.target.querySelector('button[type="submit"]');
-      if (submitBtn) submitBtn.disabled = true;
+      const restoreSubmitButton = setButtonLoading(submitBtn, "Verifying code...");
 
       try {
         const { data: verifyData, error: verifyErr } = await supabaseClient.auth.verifyOtp({
@@ -1446,7 +1558,7 @@
         showToast("Verification error: " + (err.message || err), "error");
       } finally {
         mfaVerifying = false;
-        if (submitBtn) submitBtn.disabled = false;
+        restoreSubmitButton();
       }
     }
 
@@ -1456,6 +1568,7 @@
 
     async function handleStudentLogin(e) {
       e.preventDefault();
+      if (studentLoginBusy) return;
       if (!navigator.onLine) {
         showToast("You are offline. Please reconnect to sign in.", "error");
         return;
@@ -1464,65 +1577,75 @@
         showToast("Cloud connection is not ready yet. Please try again in a moment.", "error");
         return;
       }
-      const email = document.getElementById("stu-login-email").value.trim().toLowerCase();
-      const pass = document.getElementById("stu-login-pass").value;
+      studentLoginBusy = true;
+      const restoreSubmitButton = setButtonLoading(
+        e.target.querySelector('button[type="submit"]'),
+        "Signing in..."
+      );
+      try {
+        const email = document.getElementById("stu-login-email").value.trim().toLowerCase();
+        const pass = document.getElementById("stu-login-pass").value;
 
-      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
-      if (error || !data?.user) {
-        showToast("Login failed: " + (error?.message || "Could not verify this account."), "error");
-        return;
-      }
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
+        if (error || !data?.user) {
+          showToast("Login failed: " + (error?.message || "Could not verify this account."), "error");
+          return;
+        }
 
-      const { data: profile, error: profileError } = await supabaseClient
-        .from("csw_profiles")
-        .select("id,email,full_name,role,grade")
-        .eq("id", data.user.id)
-        .maybeSingle();
-      if (profileError || !profile || profile.role !== "STUDENT" || String(profile.grade).toLowerCase() === "archived") {
-        await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
-        showToast(profileError
-          ? "Could not verify your student profile: " + profileError.message
-          : String(profile?.grade).toLowerCase() === "archived"
-            ? "This student account has been archived. Contact the Athletic Director for assistance."
-            : "This account is not a student account.", "error");
-        return;
-      }
-      const stu = {
-        id: profile.id,
-        name: profile.full_name,
-        email: profile.email,
-        grade: profile.grade || "9",
-        role: "STUDENT",
-        mustChangePassword: data.user.user_metadata?.must_change_password !== false
-      };
-      document.getElementById("stu-login-pass").value = "";
+        const { data: profile, error: profileError } = await supabaseClient
+          .from("csw_profiles")
+          .select("id,email,full_name,role,grade")
+          .eq("id", data.user.id)
+          .maybeSingle();
+        if (profileError || !profile || profile.role !== "STUDENT" || String(profile.grade).toLowerCase() === "archived") {
+          await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+          showToast(profileError
+            ? "Could not verify your student profile: " + profileError.message
+            : String(profile?.grade).toLowerCase() === "archived"
+              ? "This student account has been archived. Contact the Athletic Director for assistance."
+              : "This account is not a student account.", "error");
+          return;
+        }
+        const stu = {
+          id: profile.id,
+          name: profile.full_name,
+          email: profile.email,
+          grade: profile.grade || "9",
+          role: "STUDENT",
+          mustChangePassword: data.user.user_metadata?.must_change_password !== false
+        };
+        document.getElementById("stu-login-pass").value = "";
 
-      const { error: signOutError } = await supabaseClient.auth.signOut({ scope: "local" });
-      if (signOutError) {
-        showToast("Could not safely finish sign-in. Please try again.", "error");
-        return;
+        const { error: signOutError } = await supabaseClient.auth.signOut({ scope: "local" });
+        if (signOutError) {
+          showToast("Could not safely finish sign-in. Please try again.", "error");
+          return;
+        }
+        const { error: otpError } = await supabaseClient.auth.signInWithOtp({
+          email: stu.email,
+          options: { shouldCreateUser: false }
+        });
+        if (otpError) {
+          showToast("Could not send student verification code: " + otpError.message, "error");
+          return;
+        }
+        pending2faUser = stu;
+        pendingStudentLogin = true;
+        mfaFailedAttempts = 0;
+        document.getElementById("twofa-target-desc").textContent =
+          `We sent a 6-digit verification code to ${stu.email}. Enter it below to complete student sign-in:`;
+        document.querySelector("#login-step-2 button[type='submit']").innerHTML = "Verify Code &amp; Enter Student Portal";
+        document.querySelector("#login-modal h3").textContent = "Student Verification";
+        document.getElementById("login-step-1").classList.add("hidden");
+        document.getElementById("login-step-2").classList.remove("hidden");
+        closeModal("student-login-modal");
+        document.getElementById("login-modal").classList.remove("hidden");
+        document.getElementById("twofa-code-input").focus();
+        showToast("Student verification code sent to " + stu.email, "success");
+      } finally {
+        studentLoginBusy = false;
+        restoreSubmitButton();
       }
-      const { error: otpError } = await supabaseClient.auth.signInWithOtp({
-        email: stu.email,
-        options: { shouldCreateUser: false }
-      });
-      if (otpError) {
-        showToast("Could not send student verification code: " + otpError.message, "error");
-        return;
-      }
-      pending2faUser = stu;
-      pendingStudentLogin = true;
-      mfaFailedAttempts = 0;
-      document.getElementById("twofa-target-desc").textContent =
-        `We sent a 6-digit verification code to ${stu.email}. Enter it below to complete student sign-in:`;
-      document.querySelector("#login-step-2 button[type='submit']").innerHTML = "Verify Code &amp; Enter Student Portal";
-      document.querySelector("#login-modal h3").textContent = "Student Verification";
-      document.getElementById("login-step-1").classList.add("hidden");
-      document.getElementById("login-step-2").classList.remove("hidden");
-      closeModal("student-login-modal");
-      document.getElementById("login-modal").classList.remove("hidden");
-      document.getElementById("twofa-code-input").focus();
-      showToast("Student verification code sent to " + stu.email, "success");
     }
 
     function returnToSignIn() {
