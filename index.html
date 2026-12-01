@@ -18,6 +18,14 @@
 </head>
 <body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-forces-royal selection:text-white">
 
+  <div id="app-loading-indicator" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2 rounded-full bg-forces-navy px-4 py-2 text-sm font-semibold text-white shadow-lg" role="status" aria-live="polite" aria-atomic="true">
+    <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+      <path class="opacity-75" fill="currentColor" d="M12 2a10 10 0 00-10 10h4a6 6 0 016-6V2z"></path>
+    </svg>
+    <span>Loading...</span>
+  </div>
+
   <!-- Urgent Weather / Field Closure Banner -->
   <div id="urgent-weather-banner" class="hidden bg-red-600 text-white border-b border-red-700">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm font-semibold">

@@ -1148,6 +1148,7 @@
       }
 
       privateNotesLoadingForUser = userId;
+      const finishLoading = beginAppLoading();
       const requestId = ++privateNotesLoadRequest;
       try {
         const [rosterResult, attendanceResult] = await Promise.all([
@@ -1182,6 +1183,7 @@
         }
       } finally {
         if (privateNotesLoadingForUser === userId) privateNotesLoadingForUser = null;
+        finishLoading();
       }
     }
 

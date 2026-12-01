@@ -702,8 +702,9 @@
     }
 
     // Call after any successful sign-in (RLS hides chat from anonymous visitors, so load it now)
-    async function initChatSession() {
+    async function initChatSession(showLoading = true) {
       if (!currentSession || !supabaseClient) return;
+      const finishLoading = showLoading ? beginAppLoading() : () => {};
       try {
         const [staffDirectory, channelRows, excusalRows] = await Promise.all([
           supabaseClient.rpc("get_csw_staff_directory"),
@@ -747,6 +748,8 @@
       } catch (error) {
         console.error("Could not initialize private user data:", error);
         showToast(error.message || "Could not load private user data.", "error");
+      } finally {
+        finishLoading();
       }
     }
 

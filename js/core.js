@@ -37,6 +37,32 @@
     let practiceOperationsLoadPromise = null;
     let practiceOperationsLoadRequest = 0;
     let gameScheduleLoadRequest = 0;
+    let appLoadingTaskCount = 0;
+    let appLoadingTimer = null;
+
+    function beginAppLoading() {
+      let finished = false;
+      appLoadingTaskCount += 1;
+      if (appLoadingTaskCount === 1) {
+        appLoadingTimer = setTimeout(() => {
+          if (appLoadingTaskCount > 0) {
+            document.getElementById("app-loading-indicator")?.classList.remove("hidden");
+          }
+        }, 400);
+      }
+
+      return () => {
+        if (finished) return;
+        finished = true;
+        appLoadingTaskCount -= 1;
+        if (appLoadingTaskCount > 0) return;
+
+        appLoadingTaskCount = 0;
+        clearTimeout(appLoadingTimer);
+        appLoadingTimer = null;
+        document.getElementById("app-loading-indicator")?.classList.add("hidden");
+      };
+    }
 
     async function loadGameSchedule(isAuthenticated = Boolean(currentSession)) {
       if (!supabaseClient) return false;
@@ -88,6 +114,7 @@
       if (practiceOperationsLoadingKey === userKey) return practiceOperationsLoadPromise;
 
       practiceOperationsLoadingKey = userKey;
+      const finishLoading = beginAppLoading();
       const requestId = ++practiceOperationsLoadRequest;
       practiceOperationsLoadPromise = (async () => {
         const { data, error } = await supabaseClient
@@ -146,6 +173,7 @@
           practiceOperationsLoadingKey = null;
           practiceOperationsLoadPromise = null;
         }
+        finishLoading();
       });
       return practiceOperationsLoadPromise;
     }
@@ -715,6 +743,7 @@
     }
 
     async function initSupabaseCloudSync() {
+      const finishLoading = gamesDataLoaded ? () => {} : beginAppLoading();
       try {
         const cfg = state.supabaseConfig || SUPABASE_DEFAULT;
         if (!window.supabase || !cfg.url || !cfg.anonKey) {
@@ -808,6 +837,8 @@
           gamesDataLoaded = true;
           renderPublicPortal();
         }
+      } finally {
+        finishLoading();
       }
     }
 
@@ -1545,7 +1576,7 @@
         await initSupabaseCloudSync();
         closeModal("login-modal");
         resetStaffLoginModal();
-        await initChatSession();
+        await initChatSession(false);
         if (isStudent && currentSession.mustChangePassword) {
           openMandatoryStudentPasswordModal();
           showToast("Email verified. Set a new password before using the student portal.", "info");
