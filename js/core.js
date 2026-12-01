@@ -535,6 +535,9 @@
           case "archiveStudentAccount": result = archiveStudentAccount(id); break;
           case "openEditStaffModal": result = openEditStaffModal(id); break;
           case "resetStaffTwoFactor": result = resetStaffTwoFactor(id); break;
+          case "resetHealthAccountPassword":
+            result = resetHealthAccountPassword(id, target.dataset.accountEmail);
+            break;
           case "deleteStaffUser": result = deleteStaffUser(id); break;
           default: return;
         }
@@ -623,8 +626,6 @@
             : existingResources.participationFees || ""
         };
       }
-      if (Array.isArray(payload.alertSubscribers)) state.alertSubscribers = payload.alertSubscribers;
-      else if (isScopedPayload) state.alertSubscribers = [];
       if (Array.isArray(payload.teacherMailingList)) state.teacherMailingList = payload.teacherMailingList;
       else if (isScopedPayload) state.teacherMailingList = [];
       if (payload.urgentAlert && typeof payload.urgentAlert === "object") state.urgentAlert = payload.urgentAlert;
@@ -676,7 +677,6 @@
           .filter(form => form.audience !== "SIGNED_IN")
           .map(form => withoutFields(form, ["responses"]))
       }));
-      state.alertSubscribers = [];
       state.teacherMailingList = [];
       state.teamChatPermissions = {};
       state.studentTeamIds = [];
@@ -863,7 +863,6 @@
           }),
           announcements: state.announcements,
           familyResources: state.familyResources,
-          alertSubscribers: state.alertSubscribers,
           teacherMailingList: state.teacherMailingList,
           urgentAlert: state.urgentAlert,
           teamChatPermissions: state.teamChatPermissions,
@@ -894,6 +893,48 @@
         }
       }
       return saved;
+    }
+
+    async function getSupabaseFunctionErrorMessage(error, fallback) {
+      let message = error?.message || fallback;
+      if (error?.context && typeof error.context.clone === "function") {
+        try {
+          const details = await error.context.clone().json();
+          if (details?.error) message = details.error;
+        } catch (parseError) {
+          console.warn("Could not read Supabase Edge Function error details:", parseError);
+        }
+      }
+      return message;
+    }
+
+    async function callScheduleAlertService(payload) {
+      if (!supabaseClient) {
+        showToast("Schedule alert service is not ready. Please try again later.", "error");
+        return { ok: false };
+      }
+
+      try {
+        const { data, error } = await supabaseClient.functions.invoke("schedule-alerts", {
+          body: payload
+        });
+        if (error) {
+          console.error("Schedule alert service error:", error);
+          const message = await getSupabaseFunctionErrorMessage(error, "Email service request failed.");
+          showToast("Schedule alert service unavailable: " + message, "error");
+          return { ok: false, error: message };
+        }
+        if (data?.error) {
+          showToast(data.error, "error");
+          return { ok: false, error: data.error };
+        }
+        if (data?.message) showToast(data.message, data.failed ? "error" : "info");
+        return { ok: true, data };
+      } catch (error) {
+        console.error("Schedule alert service request failed:", error);
+        showToast("Could not contact the schedule alert service. Please try again later.", "error");
+        return { ok: false, error: error?.message || "Request failed" };
+      }
     }
 
     async function callAppsScriptBridge(action, dataObj) {
@@ -1421,7 +1462,7 @@
           showToast("Could not request a password reset: " + error.message, "error");
           return;
         }
-        showToast("If a portal account exists for this email, a password reset link has been sent.", "success");
+        showToast("If a portal account exists for this email, Supabase accepted the reset request. Check inbox and spam; delivery is not confirmed.", "info");
       } catch (err) {
         console.error("Staff password reset request error:", err);
         showToast("Could not request a password reset: " + (err.message || err), "error");
@@ -1514,7 +1555,7 @@
         document.getElementById("twofa-target-desc").textContent =
           `We sent a 6-digit verification code to ${found.email}. Enter it below to complete sign-in:`;
         document.getElementById("twofa-code-input").focus();
-        showToast("6-digit verification code sent to " + found.email, "success");
+        showToast("Email verification code requested for " + found.email + ". Check inbox and spam; delivery is not confirmed.", "info");
       } catch (err) {
         console.error("Staff sign-in error:", err);
         showToast("Sign-in error: " + (err.message || err), "error");
@@ -1536,7 +1577,7 @@
         if (error) {
           showToast("Resend failed: " + error.message, "error");
         } else {
-          showToast("A new 6-digit code was sent to " + pending2faUser.email, "success");
+          showToast("A new verification code was requested for " + pending2faUser.email + ". Check inbox and spam; delivery is not confirmed.", "info");
         }
       } finally {
         setTimeout(() => { if (btn) btn.disabled = false; }, 4000);
@@ -1704,7 +1745,7 @@
         closeModal("student-login-modal");
         document.getElementById("login-modal").classList.remove("hidden");
         document.getElementById("twofa-code-input").focus();
-        showToast("Student verification code sent to " + stu.email, "success");
+        showToast("Student verification code requested for " + stu.email + ". Check inbox and spam; delivery is not confirmed.", "info");
       } finally {
         studentLoginBusy = false;
         restoreSubmitButton();

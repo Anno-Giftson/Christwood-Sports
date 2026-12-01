@@ -1,0 +1,197 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const supabaseUrl = Deno.env.get("SUPABASE_URL");
+const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const serviceClient = supabaseUrl && serviceRoleKey
+  ? createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false }
+  })
+  : null;
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+
+type AccountRole = "AD" | "COACH" | "STUDENT";
+
+function jsonResponse(body: unknown, status = 200) {
+  return Response.json(body, { status, headers: corsHeaders });
+}
+
+function randomPassword() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function validEmail(value: unknown): value is string {
+  return typeof value === "string" &&
+    value.length <= 320 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function requiredText(value: unknown, maxLength: number) {
+  if (typeof value !== "string") return "";
+  const result = value.trim();
+  return result.length > 0 && result.length <= maxLength ? result : "";
+}
+
+function isAccountRole(value: unknown): value is AccountRole {
+  return value === "AD" || value === "COACH" || value === "STUDENT";
+}
+
+async function provisionAccount(request: Request, body: Record<string, unknown>) {
+  const authorization = request.headers.get("authorization") || "";
+  const accessToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!accessToken) return jsonResponse({ error: "Sign in as an Athletic Director to provision accounts." }, 401);
+
+  const userClient = createClient(supabaseUrl!, anonKey!, {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } }
+  });
+  const { data: userData, error: userError } = await userClient.auth.getUser(accessToken);
+  if (userError || !userData.user) return jsonResponse({ error: "Your staff session could not be verified." }, 401);
+
+  const { data: callerProfile, error: callerProfileError } = await serviceClient!
+    .from("csw_profiles")
+    .select("role")
+    .eq("id", userData.user.id)
+    .maybeSingle();
+  if (callerProfileError || callerProfile?.role !== "AD") {
+    return jsonResponse({ error: "Only an Athletic Director can provision accounts." }, 403);
+  }
+
+  const role = body.role;
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const fullName = requiredText(body.fullName, 200);
+  const phone = typeof body.phone === "string" ? body.phone.trim().slice(0, 100) : "";
+  if (!validEmail(email) || !fullName || !isAccountRole(role)) {
+    return jsonResponse({ error: "Enter a valid email, name, and account role." }, 400);
+  }
+
+  const rawTeamIds = body.teamIds ?? [];
+  if (!Array.isArray(rawTeamIds) || rawTeamIds.some(teamId =>
+    typeof teamId !== "string" || !teamId.trim() || teamId.trim().length > 120
+  )) {
+    return jsonResponse({ error: "Choose valid assigned sports." }, 400);
+  }
+  const teamIds = [...new Set(rawTeamIds.map(teamId => teamId.trim()))];
+  if (role === "COACH" && teamIds.length === 0) {
+    return jsonResponse({ error: "Assign a coach to at least one sport." }, 400);
+  }
+  if (role !== "COACH" && teamIds.length > 0) {
+    return jsonResponse({ error: "Only coaches can be assigned sports." }, 400);
+  }
+  const grade = String(body.grade ?? "");
+  if (role === "STUDENT" && !["9", "10", "11", "12"].includes(grade)) {
+    return jsonResponse({ error: "Choose a valid student grade." }, 400);
+  }
+  if (role !== "STUDENT" && grade) {
+    return jsonResponse({ error: "Only student accounts can be assigned a grade." }, 400);
+  }
+  if ((role === "AD" || role === "COACH") && !phone) {
+    return jsonResponse({ error: "Enter a staff contact phone number." }, 400);
+  }
+
+  const { data: created, error: createError } = await serviceClient!.auth.admin.createUser({
+    email,
+    password: randomPassword(),
+    email_confirm: true,
+    user_metadata: role === "STUDENT" ? { must_change_password: true } : {}
+  });
+
+  let accountId = created?.user?.id;
+  if (createError) {
+    if (!/already registered|already exists/i.test(createError.message)) {
+      return jsonResponse({ error: "Could not create the Auth account: " + createError.message }, 400);
+    }
+
+    const { data: relinkedId, error: relinkError } = role === "STUDENT"
+      ? await userClient.rpc("admin_relink_student", {
+        target_email: email,
+        full_name: fullName,
+        stu_grade: grade
+      })
+      : await userClient.rpc("admin_relink_staff", {
+        target_email: email,
+        full_name: fullName,
+        staff_role: role,
+        staff_phone: phone,
+        staff_team_ids: teamIds
+      });
+    if (relinkError || !relinkedId) {
+      return jsonResponse({
+        error: "The email is already registered but could not be safely linked to this role: " +
+          (relinkError?.message || "No matching Auth account was found.")
+      }, 409);
+    }
+    accountId = relinkedId;
+  } else if (!accountId) {
+    return jsonResponse({ error: "Supabase did not return the new Auth account." }, 500);
+  } else {
+    const profile = {
+      id: accountId,
+      email,
+      full_name: fullName,
+      role,
+      phone: phone || null,
+      team_id: role === "COACH" ? teamIds[0] : null,
+      assigned_team_ids: role === "COACH" ? teamIds : [],
+      grade: role === "STUDENT" ? grade : null
+    };
+    const { error: profileError } = await serviceClient!.from("csw_profiles").insert(profile);
+    if (profileError) {
+      const { error: deleteError } = await serviceClient!.auth.admin.deleteUser(accountId);
+      if (deleteError) {
+        console.error("Could not clean up an Auth account after profile creation failed.");
+        return jsonResponse({
+          error: "Profile creation failed and the new Auth account could not be removed. Review Account Health before retrying."
+        }, 500);
+      }
+      return jsonResponse({ error: "Could not create the portal profile: " + profileError.message }, 400);
+    }
+  }
+
+  const resetClient = createClient(supabaseUrl!, anonKey!, {
+    auth: { autoRefreshToken: false, persistSession: false }
+  });
+  const { error: resetError } = await resetClient.auth.resetPasswordForEmail(email);
+  return jsonResponse({
+    accountId,
+    profileCreated: true,
+    passwordSetupRequested: !resetError,
+    message: resetError
+      ? "The account was created, but the password setup email request failed. Use Account Health to retry."
+      : "The account was created and Supabase accepted a private password setup email request. Verify delivery in Supabase Auth logs."
+  });
+}
+
+Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
+  if (!serviceClient || !supabaseUrl || !anonKey) {
+    return jsonResponse({ error: "Account provisioning is not configured." }, 503);
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    const rawBody = await request.text();
+    if (rawBody.length > 16_000) return jsonResponse({ error: "Request is too large." }, 413);
+    const parsed: unknown = JSON.parse(rawBody);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return jsonResponse({ error: "Invalid request." }, 400);
+    }
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ error: "Invalid request." }, 400);
+  }
+
+  try {
+    return await provisionAccount(request, body);
+  } catch {
+    console.error("Account provisioning request failed.");
+    return jsonResponse({ error: "Could not complete account provisioning. Review Account Health before retrying." }, 500);
+  }
+});

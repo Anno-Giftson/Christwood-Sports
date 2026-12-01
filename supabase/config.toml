@@ -1,0 +1,5 @@
+[functions.schedule-alerts]
+verify_jwt = false
+
+[functions.admin-provision-account]
+verify_jwt = true

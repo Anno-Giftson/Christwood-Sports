@@ -71,6 +71,7 @@
         }
       });
       if (tab === "media") renderAdminMediaManager();
+      if (tab === "staff") refreshAccountHealth();
     }
 
     function getArchivedTeamSnapshot(team) {
@@ -604,14 +605,20 @@
       e.target.reset();
       showToast("Contest added to schedule!", "success");
 
-      if (state.alertSubscribers.length > 0) {
-        const team = state.teams.find(t => t.id === teamId);
-        callAppsScriptBridge("schedule_alert", {
-          recipients: state.alertSubscribers,
-          subject: `CSW Schedule Update: ${team?.name || "Forces"} vs ${opponent}`,
-          message: `New contest scheduled for ${team?.name || "Forces"} ${homeAway === "Away" ? "@" : "vs"} ${opponent} on ${date} at ${time} (${location}).`
-        });
-      }
+      const team = state.teams.find(t => t.id === teamId);
+      callScheduleAlertService({
+        action: "send",
+        type: "game_added",
+        game: {
+          teamId,
+          teamName: team?.name || "Forces",
+          opponent,
+          date,
+          time,
+          homeAway,
+          location
+        }
+      });
     }
 
     function downloadScheduleCsvTemplate() {
@@ -886,16 +893,20 @@
       renderAdminGamesTable();
       renderPublicPortal();
       fileInput.value = "";
-      if (state.alertSubscribers.length > 0) {
-        const summary = importedGames.slice(0, 15).map(game => {
-          const team = state.teams.find(item => item.id === game.teamId);
-          return `${team?.name || "Forces"} ${game.homeAway === "Away" ? "@" : "vs"} ${game.opponent} — ${game.date} at ${game.time}`;
-        }).join("\n");
-        const more = importedGames.length > 15 ? `\n…and ${importedGames.length - 15} more contest(s).` : "";
-        callAppsScriptBridge("schedule_alert", {
-          recipients: state.alertSubscribers,
-          subject: `CSW Schedule Update: ${importedGames.length} contest(s) added`,
-          message: `The Forces schedule has been updated:\n${summary}${more}`
+      if (importedGames.length > 0) {
+        callScheduleAlertService({
+          action: "send",
+          type: "games_imported",
+          totalCount: importedGames.length,
+          teamIds: [...new Set(importedGames.map(game => game.teamId))],
+          games: importedGames.slice(0, 15).map(game => ({
+            teamId: game.teamId,
+            teamName: state.teams.find(team => team.id === game.teamId)?.name || "Forces",
+            opponent: game.opponent,
+            date: game.date,
+            time: game.time,
+            homeAway: game.homeAway
+          }))
         });
       }
       showToast(`Imported ${data.length} contest(s) into the schedule.`, "success");
@@ -969,12 +980,18 @@
       showToast("Contest updated!", "success");
       await maybeAutoArchiveEndedSports();
 
-      if ((newStatus === "Postponed" || newStatus === "Cancelled") && prevStatus !== newStatus && state.alertSubscribers.length > 0) {
+      if ((newStatus === "Postponed" || newStatus === "Cancelled") && prevStatus !== newStatus) {
         const team = state.teams.find(t => t.id === game.teamId);
-        callAppsScriptBridge("schedule_alert", {
-          recipients: state.alertSubscribers,
-          subject: `ALERT: ${team?.name || "Forces"} vs ${game.opponent} ${newStatus}`,
-          message: `The ${team?.name || "Forces"} contest against ${game.opponent} on ${game.date} has been marked as ${newStatus}.`
+        callScheduleAlertService({
+          action: "send",
+          type: "game_status",
+          game: {
+            teamId: game.teamId,
+            teamName: team?.name || "Forces",
+            opponent: game.opponent,
+            date: game.date,
+            status: newStatus
+          }
         });
       }
     }
@@ -1648,7 +1665,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
       closeModal("roster-blast-modal");
       e.target.reset();
-      showToast(`Email sent to ${team.name} roster!`, "success");
+      showToast(`Roster email request accepted by the messaging service for ${team.name}; verify inbox delivery in its logs.`, "info");
     }
 
     function populateExcusalRosterCheckboxes() {
@@ -1856,7 +1873,6 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const name = document.getElementById("new-stu-name").value.trim();
       const email = document.getElementById("new-stu-email").value.trim().toLowerCase();
       const grade = document.getElementById("new-stu-grade").value;
-      const password = document.getElementById("new-stu-pass").value;
 
       if (state.studentDirectory.some(s => s.email.toLowerCase() === email)) {
         showToast("A student with this email is already in the directory.", "error");
@@ -1866,65 +1882,46 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("This email belongs to a staff account. Student accounts must use a different email.", "error");
         return;
       }
-
-      const tempAuthClient = createIsolatedAuthClient();
-      const { data, error } = await tempAuthClient.auth.signUp({
-        email,
-        password,
-        options: { data: { must_change_password: true } }
-      });
-
-      const alreadyInAuth =
-        (error && /already registered|already exists/i.test(error.message)) ||
-        (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0);
-
-      if (alreadyInAuth) {
-        const { data: relinkedId, error: rpcErr } = await supabaseClient.rpc("admin_relink_student", {
-          target_email: email,
-          full_name: name,
-          stu_grade: grade
-        });
-        if (!rpcErr && relinkedId) {
-          state.studentDirectory.push({ id: relinkedId, name, email, grade });
-          persistState();
-          renderStudentDirectoryTable();
-          loadAdminTeamEditor();
-          e.target.reset();
-          await supabaseClient.auth.resetPasswordForEmail(email, {
-            redirectTo: window.location.origin + window.location.pathname
-          });
-          showToast(`${name} restored to directory & password reset email sent!`, "success");
-          return;
-        }
-        showToast("Run the admin_relink_student SQL snippet in Supabase once to re-link previously deleted student emails.", "error");
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; the student account was not created.", "error");
         return;
       }
 
-      if (error) {
-        showToast("Supabase Auth error: " + error.message, "error");
-        return;
-      }
-
-      if (data?.user) {
-        const { error: profErr } = await supabaseClient.from("csw_profiles").upsert({
-          id: data.user.id,
-          email,
-          full_name: name,
-          role: "STUDENT",
-          grade
+      const restoreButton = setButtonLoading(
+        e.submitter || e.target.querySelector('button[type="submit"]'),
+        "Creating student account..."
+      );
+      try {
+        const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+          body: { role: "STUDENT", email, fullName: name, grade }
         });
-        if (profErr) {
-          showToast("Account created, but saving profile failed: " + profErr.message, "error");
+        if (error) {
+          showToast("Could not create the student account: " +
+            await getSupabaseFunctionErrorMessage(error, "Account provisioning failed."), "error");
           return;
         }
-        state.studentDirectory.push({ id: data.user.id, name, email, grade });
-      }
+        if (!data?.accountId || !data.profileCreated) {
+          showToast(data?.error || "The student profile was not confirmed as created.", "error");
+          return;
+        }
 
-      persistState();
-      renderStudentDirectoryTable();
-      loadAdminTeamEditor();
-      e.target.reset();
-      showToast(`${name} registered in CSW Student Directory!`, "success");
+        state.studentDirectory.push({ id: data.accountId, name, email, grade });
+        persistState();
+        renderStudentDirectoryTable();
+        loadAdminTeamEditor();
+        e.target.reset();
+        if (!data.passwordSetupRequested) {
+          showToast(data.message || "Student account created, but the password setup email request failed. Retry from Account Health.", "error");
+        } else {
+          showToast(data.message, "info");
+        }
+        refreshAccountHealth();
+      } catch (error) {
+        console.error("Student account provisioning failed:", error);
+        showToast("Could not create the student account: " + (error?.message || "Request failed."), "error");
+      } finally {
+        restoreButton();
+      }
     }
 
 
@@ -2005,15 +2002,14 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
 
       const fileInput = document.getElementById("bulk-stu-csv-input");
-      const defaultPass = document.getElementById("bulk-stu-default-pass").value.trim();
       const file = fileInput.files && fileInput.files[0];
 
       if (!file) {
         showToast("Please choose a CSV file first.", "error");
         return;
       }
-      if (defaultPass.length < 6) {
-        showToast("Default password must be at least 6 characters.", "error");
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; no students were imported.", "error");
         return;
       }
 
@@ -2078,41 +2074,48 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
       let importedCount = 0;
       let failedCount = 0;
-      const tempAuthClient = createIsolatedAuthClient();
+      let setupEmailFailedCount = 0;
 
       for (let i = 0; i < candidates.length; i++) {
         const stu = candidates[i];
         progressText.textContent = `Provisioning ${stu.name}...`;
         progressCount.textContent = `${i + 1} / ${candidates.length}`;
 
-        const { data, error } = await tempAuthClient.auth.signUp({
-          email: stu.email,
-          password: defaultPass,
-          options: { data: { must_change_password: true } }
-        });
+        try {
+          const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+            body: {
+              role: "STUDENT",
+              email: stu.email,
+              fullName: stu.name,
+              grade: stu.grade
+            }
+          });
+          if (error) {
+            failedCount++;
+            console.warn("Could not provision an imported student:", await getSupabaseFunctionErrorMessage(error, "Request failed."));
+            continue;
+          }
+          if (!data?.accountId || !data.profileCreated) {
+            failedCount++;
+            console.warn("Could not verify an imported student profile was created.");
+            continue;
+          }
 
-if (!error && data?.user) {
-  await supabaseClient.from("csw_profiles").insert({
-    id: data.user.id,
-    email: stu.email,
-    full_name: stu.name,
-    role: "STUDENT",
-    grade: stu.grade || "9"
-  });
-}
-
-        if (error && !error.message.toLowerCase().includes("already registered")) {
+          state.studentDirectory.push({
+            id: data.accountId,
+            name: stu.name,
+            email: stu.email,
+            grade: stu.grade
+          });
+          importedCount++;
+          if (!data.passwordSetupRequested) {
+            setupEmailFailedCount++;
+            console.warn("The student was provisioned, but the password setup email request failed.");
+          }
+        } catch (error) {
           failedCount++;
-          continue;
+          console.error("Student import failed:", error);
         }
-
-        state.studentDirectory.push({
-          id: data?.user?.id || `stu-${Date.now()}-${i}`,
-          name: stu.name,
-          email: stu.email,
-          grade: stu.grade
-        });
-        importedCount++;
       }
 
       persistState();
@@ -2122,8 +2125,13 @@ if (!error && data?.user) {
       btn.disabled = false;
       btn.classList.remove("opacity-60", "cursor-not-allowed");
       fileInput.value = "";
-      progressText.textContent = `Import finished: ${importedCount} added${failedCount ? `, ${failedCount} skipped` : ""}.`;
-      showToast(`Imported ${importedCount} student(s) into directory!`, "success");
+      progressText.textContent =
+        `Import finished: ${importedCount} added${failedCount ? `, ${failedCount} failed` : ""}${setupEmailFailedCount ? `, ${setupEmailFailedCount} setup email request(s) failed` : ""}.`;
+      if (failedCount || setupEmailFailedCount) {
+        showToast(`Imported ${importedCount} student(s); ${failedCount} account(s) failed and ${setupEmailFailedCount} setup email request(s) failed. Retry reset emails from the directory and review Supabase logs.`, "error");
+      } else {
+        showToast(`Imported ${importedCount} student(s). Password setup email requests were accepted; verify inbox delivery in Supabase Auth logs.`, "info");
+      }
     }
 
     function renderAdPasswordResetAlerts() {
@@ -2345,6 +2353,83 @@ if (!error && data?.user) {
       }).join("");
     }
 
+    async function refreshAccountHealth() {
+      const status = document.getElementById("account-health-status");
+      const tbody = document.getElementById("admin-account-health-tbody");
+      if (!currentSession || currentSession.role !== "AD" || !supabaseClient) {
+        status.textContent = "Only a signed-in Athletic Director can check account health.";
+        tbody.innerHTML = "";
+        return;
+      }
+
+      const restoreButton = setButtonLoading(
+        document.getElementById("btn-refresh-account-health"),
+        "Checking accounts..."
+      );
+      status.textContent = "Checking account records...";
+      try {
+        const { data, error } = await supabaseClient.rpc("admin_get_account_health");
+        if (error) {
+          console.error("Could not load account health:", error);
+          tbody.innerHTML = "";
+          status.textContent = "Could not load account health: " + error.message;
+          return;
+        }
+
+        const accounts = Array.isArray(data) ? data : [];
+        tbody.innerHTML = accounts.map(account => {
+          const canReset = account.profile_status === "LINKED" ||
+            account.profile_status === "EMAIL_MISMATCH";
+          const roleLabel = account.role === "LEGACY" ? "Legacy profile" : account.role;
+          const profileLabel = account.profile_status.replaceAll("_", " ").toLowerCase();
+          return `
+            <tr>
+              <td class="py-3 px-4">
+                <div class="font-semibold text-slate-900">${escapeHtml(account.full_name || "Name not set")}</div>
+                <div class="text-xs text-slate-500">${escapeHtml(account.email || "No email")}</div>
+                <div class="text-[11px] text-slate-400">Created ${escapeHtml(new Date(account.auth_created_at).toLocaleDateString())}</div>
+              </td>
+              <td class="py-3 px-4 text-xs font-semibold">${escapeHtml(roleLabel)}</td>
+              <td class="py-3 px-4 text-xs ${account.email_confirmed ? "text-emerald-700" : "text-amber-700"}">
+                ${account.email_confirmed ? "Confirmed" : "Not confirmed"}
+              </td>
+              <td class="py-3 px-4 text-xs">${escapeHtml(profileLabel)}</td>
+              <td class="py-3 px-4 text-right">
+                ${canReset ? `<button type="button" data-ui-action="resetHealthAccountPassword" data-user-id="${escapeHtml(account.account_id)}" data-account-email="${escapeHtml(account.email)}" class="text-xs font-bold text-forces-royal hover:underline">Request reset link</button>` : `<span class="text-xs text-slate-400">Profile needs review</span>`}
+              </td>
+            </tr>`;
+        }).join("");
+        status.textContent = accounts.length
+          ? `${accounts.length} Supabase Auth account(s) checked. This report does not verify inbox delivery.`
+          : "No Supabase Auth accounts were found.";
+      } catch (error) {
+        console.error("Account health request failed:", error);
+        tbody.innerHTML = "";
+        status.textContent = "Could not check account health. Please try again.";
+      } finally {
+        restoreButton();
+      }
+    }
+
+    async function resetHealthAccountPassword(userId, email) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can request a password reset.", "error");
+        return;
+      }
+      if (!userId || !email || !supabaseClient) {
+        showToast("The account details are incomplete. Refresh account health and try again.", "error");
+        return;
+      }
+      const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin + window.location.pathname
+      });
+      if (error) {
+        showToast("Could not request a reset for this account: " + error.message, "error");
+        return;
+      }
+      showToast(`If ${email} is eligible for recovery, a reset link will be sent. Check delivery logs if it does not arrive.`, "info");
+    }
+
     function toggleStaffSportField() {
       const role = document.getElementById("staff-new-role").value;
       document.getElementById("staff-sport-assign-wrapper").classList.toggle("hidden", role === "AD");
@@ -2365,7 +2450,6 @@ if (!error && data?.user) {
       const name = document.getElementById("staff-new-name").value.trim();
       const email = document.getElementById("staff-new-email").value.trim().toLowerCase();
       const phone = document.getElementById("staff-new-phone").value.trim();
-      const password = document.getElementById("staff-new-password").value;
       const assignedTeamIds = role === "COACH"
         ? [...document.querySelectorAll('input[name="staff-new-sport"]:checked')].map(b => b.value)
         : [];
@@ -2379,36 +2463,32 @@ if (!error && data?.user) {
         showToast("Please select at least one sport for this Head Coach.", "error");
         return;
       }
+      if (!supabaseClient) {
+        showToast("The cloud connection is unavailable; the staff account was not created.", "error");
+        return;
+      }
 
-      const tempAuthClient = createIsolatedAuthClient();
-      const { data, error } = await tempAuthClient.auth.signUp({
-        email: email,
-        password: password
-      });
-
-      const alreadyInAuth =
-        (error && /already registered|already exists/i.test(error.message)) ||
-        (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0);
-
-      if (alreadyInAuth) {
-        const { data: relinkedId, error: rpcErr } = await supabaseClient.rpc("admin_relink_staff", {
-          target_email: email,
-          full_name: name,
-          staff_role: role,
-          staff_phone: phone,
-          staff_team_ids: assignedTeamIds
+      const restoreButton = setButtonLoading(
+        e.submitter || e.target.querySelector('button[type="submit"]'),
+        "Provisioning account..."
+      );
+      try {
+        const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+          body: { role, fullName: name, email, phone, teamIds: assignedTeamIds }
         });
-        if (rpcErr) {
-          showToast("Could not restore the existing staff profile: " + rpcErr.message, "error");
+        if (error) {
+          showToast("Could not provision the staff account: " +
+            await getSupabaseFunctionErrorMessage(error, "Account provisioning failed."), "error");
           return;
         }
-        if (!relinkedId) {
-          showToast("This email is still registered in Supabase Auth, but its account could not be found.", "error");
+        if (!data?.accountId || !data.profileCreated) {
+          showToast(data?.error || "The staff profile was not confirmed as created.", "error");
           return;
         }
 
+        state.staffUsers = state.staffUsers.filter(user => user.id !== data.accountId);
         state.staffUsers.push({
-          id: relinkedId,
+          id: data.accountId,
           role,
           name,
           email,
@@ -2416,75 +2496,28 @@ if (!error && data?.user) {
           assignedTeamIds
         });
         if (role === "COACH") {
-          assignedTeamIds.forEach(tid => {
-            syncStaffCoachToTeam(tid, name, email, "Head Coach");
+          assignedTeamIds.forEach(teamId => {
+            syncStaffCoachToTeam(teamId, name, email, "Head Coach");
           });
         }
+
         persistState();
         renderStaffDirectory();
         renderPublicPortal();
         e.target.reset();
         toggleStaffSportField();
-
-        const { error: resetErr } = await supabaseClient.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin + window.location.pathname
-        });
-        if (resetErr) {
-          showToast("Staff profile restored, but the password reset email could not be sent: " + resetErr.message, "error");
+        if (!data.passwordSetupRequested) {
+          showToast(data.message || "Account created, but the password setup email request failed. Retry from Account Health.", "error");
         } else {
-          showToast(`${name} account restored. A password reset link was sent to ${email}.`, "success");
+          showToast(data.message, "info");
         }
-        return;
+        refreshAccountHealth();
+      } catch (error) {
+        console.error("Staff account provisioning failed:", error);
+        showToast("Could not provision the staff account: " + (error?.message || "Request failed."), "error");
+      } finally {
+        restoreButton();
       }
-
-      if (error) {
-        showToast("Supabase Auth error: " + error.message, "error");
-        return;
-      }
-
-      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        showToast("An account with this email already exists.", "error");
-        return;
-      }
-
-      // Save the coach/AD profile into csw_profiles
-      if (data?.user) {
-        const { error: profErr } = await supabaseClient.from("csw_profiles").insert({
-          id: data.user.id,
-          email: email,
-          full_name: name,
-          role: role,
-          phone: phone,
-          team_id: assignedTeamIds[0] || null,
-          assigned_team_ids: assignedTeamIds
-        });
-        if (profErr) {
-          showToast("Account created, but saving the staff profile failed: " + profErr.message, "error");
-          return;
-        }
-      }
-
-      state.staffUsers.push({
-        id: data.user.id,
-        role,
-        name,
-        email,
-        phone,
-        assignedTeamIds
-      });
-
-      if (role === "COACH") {
-      assignedTeamIds.forEach(tid => {
-        syncStaffCoachToTeam(tid, name, email, "Head Coach");
-      });
-    }
-
-      persistState();
-      renderStaffDirectory();
-      renderPublicPortal();
-      e.target.reset();
-      toggleStaffSportField();
-      showToast(`${name} account provisioned!`, "success");
     }
 
     function openEditStaffModal(userId) {
@@ -2740,7 +2773,7 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
   if (error) {
     showToast("Could not send reset email: " + error.message, "error");
   } else {
-    showToast(`Password reset link sent to ${user.email}!`, "success");
+    showToast(`If ${user.email} is eligible for recovery, Supabase accepted the reset request. Check delivery logs if it does not arrive.`, "info");
   }
 }
 
@@ -2827,25 +2860,18 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
         return;
       }
       const email = emailInput.value.trim().toLowerCase();
-      const previousSubscribers = state.alertSubscribers;
-      const previousLastUpdated = state.lastUpdated;
-      if (!previousSubscribers.includes(email)) {
-        state.alertSubscribers = [...previousSubscribers, email];
+      const restoreButton = setButtonLoading(
+        e.submitter || e.target.querySelector('button[type="submit"]'),
+        "Requesting confirmation..."
+      );
+      try {
+        const result = await callScheduleAlertService({ action: "subscribe", email });
+        if (!result.ok) return;
+        closeModal("alert-signup-modal");
+        e.target.reset();
+      } finally {
+        restoreButton();
       }
-      state.lastUpdated = Date.now();
-      if (!saveLocalCache()) {
-        state.alertSubscribers = previousSubscribers;
-        state.lastUpdated = previousLastUpdated;
-        showToast("Could not save your alert preference in this browser.", "error");
-        return;
-      }
-      clearTimeout(pushSyncTimer);
-      const cloudSaved = await pushStateToSupabase();
-      closeModal("alert-signup-modal");
-      e.target.reset();
-      showToast(cloudSaved
-        ? "Alert preference synced to the cloud. Email delivery isn't active yet."
-        : "Saved only in this browser. Email delivery isn't active or synced yet.", "info");
     }
 
     function openAlertSignupModal() {

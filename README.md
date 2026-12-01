@@ -6,7 +6,7 @@ The repository is not a self-contained database bootstrap: migrations expect exi
 
 ## Local development
 
-Requirements: a current browser and Node.js 20 or later for the automated tests.
+Requirements: a current browser and Node.js 20 or later for the automated tests. Deno 2 is required to type-check Edge Functions.
 
 Serve the repository root over HTTP rather than opening `index.html` directly:
 
@@ -21,6 +21,7 @@ Run the available automated checks:
 ```sh
 node --test tests/*.test.js
 find js tests -name '*.js' -print0 | xargs -0 -n1 node --check
+deno check supabase/functions/admin-provision-account/index.ts supabase/functions/schedule-alerts/index.ts
 git diff --check
 ```
 
@@ -31,16 +32,47 @@ These checks cover selected browser-independent helpers and JavaScript syntax. T
 1. Review every migration and its prerequisites; migrations are ordered by timestamp.
 2. Back up the staging database and verify restoration to a separate disposable project.
 3. Apply migrations to staging only, in order, and inspect the SQL output.
-4. Run `supabase/tests/public_roster_and_program_settings.sql` against that staging database using an administrator connection. This test assumes the complete pre-existing CSW schema and all prior migrations are present; it is not a clean-database bootstrap.
+4. Run `supabase/tests/public_roster_and_program_settings.sql` and `supabase/tests/account_health_and_alerts.sql` against that staging database using an administrator connection. These tests assume the complete pre-existing CSW schema and migrations are present; they are not a clean-database bootstrap.
 5. Test public access, AD access, coach access for assigned and unassigned teams, student access, denied access, and concurrent edits using separate test accounts and fictional data.
 6. Obtain explicit school approval before scheduling any production migration. No migration should be applied directly to production from this repository without a reviewed backup and rollback decision.
 
 The new schedule privacy and practice/attendance migrations are additive and are not applied by the app. A migration failure caused by duplicate or invalid legacy practice data must be investigated and reconciled in staging; do not bypass the precondition checks.
 
+## First Athletic Director account and recovery
+
+- This application has no public first-run administrator setup. Do not add an open registration or client-side "first admin" switch.
+- For the first account, create and confirm an Auth user in the Supabase dashboard, then run `supabase/bootstrap_first_ad.sql` in the SQL Editor after replacing its email and name placeholders. It refuses to run if an AD already exists.
+- If the only AD is locked out, use Supabase's dashboard password recovery first. If that is not possible, the Supabase project owner must verify the replacement person's identity, create and confirm a replacement Auth user in the dashboard, then run `supabase/recover_ad_access.sql` with that user's email and name. This adds an AD profile without deleting the existing account; sign in and review the staff directory before removing any obsolete account.
+- ADs provision staff and student accounts through a server-side Edge Function. It creates a high-entropy password that is never shown or stored by the portal, then requests a private password setup email. Configure Supabase Auth SMTP, its Site URL, and allowed redirect URLs before provisioning real users; check Auth logs because an accepted request does not prove delivery.
+- Never send a password, service-role key, reset token, or recovery link through chat or commit it to the repository. Account-health reporting is AD-only and never exposes passwords.
+
+## Schedule email alerts
+
+- Public schedule-alert signup uses the `schedule-alerts` Supabase Edge Function. Subscribers receive nothing until they confirm their email; each alert includes an unsubscribe link.
+- Deploy migrations to a school-approved staging project first, then deploy both functions:
+
+  ```sh
+  supabase functions deploy admin-provision-account
+  supabase functions deploy schedule-alerts
+  ```
+
+- Configure schedule-alert provider secrets in the Supabase project, never in browser code:
+
+  ```sh
+  supabase secrets set RESEND_API_KEY=<provider-key> EMAIL_FROM=<verified-sender> SCHEDULE_ALERT_RATE_LIMIT_SECRET=<random-secret>
+  ```
+
+- `EMAIL_FROM` must be a sender verified by the email provider. Generate the rate-limit secret using a secure password manager or secret generator; do not reuse an account password.
+- Test confirmation, alert delivery to controlled test inboxes, cancellation/postponement notices, and unsubscribe. Check the email provider's event log for acceptance, bounce, and delivery results. The portal can confirm a subscriber and report provider acceptance, but cannot guarantee inbox delivery. Do not rely on email alerts for emergencies.
+- Alerts are rate-limited and sent only to confirmed subscribers. Coaches may notify subscribers only for their assigned teams; ADs can notify across teams.
+
 ## Backups, restore, and rollback
 
-- The school’s Supabase project owner must configure and verify a backup schedule appropriate to the service plan and retention requirements. Backup availability and successful recovery are deployment settings, not established by this repository.
-- Before a production migration, capture a database backup/export and record its timestamp and destination. Restore it to a separate project and verify the site against that restored copy before relying on it.
+- The school’s Supabase project owner must check which managed backups and point-in-time recovery options the current plan supports, configure the required schedule and retention, and record the recovery owner. Availability and successful recovery are deployment settings, not established by this repository.
+- At least monthly, verify that a recent backup is listed in the Supabase dashboard and record its timestamp, retention, and project. Alert the owner if the expected backup is missing or stale.
+- At least quarterly, restore a recent backup into a separate, access-restricted staging project. Verify staff/student sign-in, schedules, roles, assigned-team access, roster privacy, and private attendance/notes with fictional test accounts. Confirm public and unauthorized users cannot access private records.
+- Keep a dated restore-test record containing the source backup timestamp, target project, checks performed, failures, and corrective actions. Do not copy production data into an unapproved environment; securely remove temporary restored projects and credentials when the rehearsal is complete.
+- Before a production migration or recovery, capture and verify a backup and record its timestamp and destination. Restore it to a separate project and validate it before relying on it.
 - The new migrations do not include destructive down-migrations. If a deployment fails, pause further changes, preserve logs, and restore the pre-migration backup to a separate project for validation. Production restoration or replacement requires the school database owner’s approval.
 - Prefer a forward corrective migration after diagnosis when the migrated data is valid. Never drop the new attendance/audit tables as a routine rollback; they may contain new records.
 
