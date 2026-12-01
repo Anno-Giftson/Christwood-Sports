@@ -81,6 +81,7 @@
       },
       staffUsers: [],
       studentDirectory: [],
+      studentTeamIds: [],
       passwordResetLogs: [],
       alertSubscribers: [],
       teacherMailingList: ["faculty@charterschool.org"],

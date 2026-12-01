@@ -132,6 +132,9 @@
     }
 
     function getStudentTeamIds(email) {
+      if (currentSession?.role === "STUDENT" && Array.isArray(state.studentTeamIds)) {
+        return state.studentTeamIds;
+      }
       const lower = (email || "").toLowerCase();
       return state.teams
         .filter(t => (t.roster || []).some(r => (r.email || "").toLowerCase() === lower))
@@ -340,8 +343,9 @@
 
     function applyLoadedPayload(payload, isRemoteMerge = false) {
       if (!payload || typeof payload !== "object") return;
+      const isScopedPayload = payload.accessScope === "coach" || payload.accessScope === "student";
       if (payload.lastUpdated) state.lastUpdated = payload.lastUpdated;
-      if (Array.isArray(payload.teams) && payload.teams.length > 0) {
+      if (Array.isArray(payload.teams) && (payload.teams.length > 0 || isScopedPayload)) {
         state.teams = payload.teams.map(t => {
           const def = DEFAULT_TEAMS.find(d => d.id === t.id);
           return {
@@ -353,7 +357,7 @@
       }
       if (Array.isArray(payload.games)) state.games = payload.games;
       if (Array.isArray(payload.practices)) {
-        state.practices = isRemoteMerge ? mergeById(state.practices, payload.practices) : payload.practices;
+        state.practices = isRemoteMerge && !isScopedPayload ? mergeById(state.practices, payload.practices) : payload.practices;
       }
       if (Array.isArray(payload.announcements)) {
         state.announcements = payload.announcements
@@ -383,24 +387,98 @@
         };
       }
       if (Array.isArray(payload.alertSubscribers)) state.alertSubscribers = payload.alertSubscribers;
+      else if (isScopedPayload) state.alertSubscribers = [];
       if (Array.isArray(payload.teacherMailingList)) state.teacherMailingList = payload.teacherMailingList;
+      else if (isScopedPayload) state.teacherMailingList = [];
       if (payload.urgentAlert && typeof payload.urgentAlert === "object") state.urgentAlert = payload.urgentAlert;
       if (payload.teamChatPermissions && typeof payload.teamChatPermissions === "object") {
         state.teamChatPermissions = { ...state.teamChatPermissions, ...payload.teamChatPermissions };
-      }
+      } else if (isScopedPayload) state.teamChatPermissions = {};
+      if (Array.isArray(payload.studentTeamIds)) state.studentTeamIds = payload.studentTeamIds;
+      else if (isScopedPayload) state.studentTeamIds = [];
       if (Array.isArray(payload.chatMessages)) {
         const mergedMsgs = isRemoteMerge ? mergeById(state.chatMessages, payload.chatMessages) : payload.chatMessages;
         mergedMsgs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
         state.chatMessages = mergedMsgs.slice(-500);
       }
       if (Array.isArray(payload.teamPhotos)) state.teamPhotos = payload.teamPhotos;
+      else if (isScopedPayload) state.teamPhotos = [];
       if (Array.isArray(payload.teamForms)) state.teamForms = payload.teamForms;
+      else if (isScopedPayload) state.teamForms = [];
       if (Array.isArray(payload.archivedSports)) state.archivedSports = sanitizeArchivedSports(payload.archivedSports);
+      else if (isScopedPayload) state.archivedSports = [];
       if (payload.webhookConfig && payload.webhookConfig.url) {
         state.webhookConfig = payload.webhookConfig;
+      } else if (isScopedPayload) {
+        state.webhookConfig = { ...GAS_DEFAULT };
       } else if (!state.webhookConfig || !state.webhookConfig.url) {
         state.webhookConfig = { ...GAS_DEFAULT };
       }
+    }
+
+    function mergeScopedCloudPayload(payload) {
+      if (!payload || typeof payload !== "object" || payload.accessScope !== "coach") return payload;
+      const teamOverrides = new Map((payload.privateTeams || []).map(team => [team.teamId, team]));
+      const practiceOverrides = new Map((payload.privatePractices || []).map(practice => [practice.id, practice]));
+      const formOverrides = new Map((payload.privateTeamForms || []).map(form => [form.id, form]));
+      const teamForms = (payload.teamForms || []).map(form => {
+        const privateForm = formOverrides.get(form.id);
+        if (!privateForm) return form;
+        formOverrides.delete(form.id);
+        return privateForm;
+      });
+
+      return {
+        ...payload,
+        teams: (payload.teams || []).map(team => {
+          const privateTeam = teamOverrides.get(team.id);
+          return privateTeam ? { ...team, roster: privateTeam.roster || [] } : team;
+        }),
+        practices: (payload.practices || []).map(practice => {
+          const privatePractice = practiceOverrides.get(practice.id);
+          return privatePractice ? { ...practice, attendance: privatePractice.attendance || {} } : practice;
+        }),
+        teamForms: [...teamForms, ...formOverrides.values()]
+      };
+    }
+
+    function clearPrivateSharedState() {
+      const withoutFields = (item, fields) => Object.fromEntries(
+        Object.entries(item || {}).filter(([key]) => !fields.includes(key))
+      );
+      state.teams = state.teams.map(team => ({
+        ...team,
+        roster: (team.roster || []).map(player => withoutFields(player, ["email"]))
+      }));
+      state.practices = state.practices.map(practice => withoutFields(practice, ["attendance"]));
+      state.teamForms = state.teamForms
+        .filter(form => form.audience !== "SIGNED_IN")
+        .map(form => withoutFields(form, ["responses"]));
+      state.archivedSports = (state.archivedSports || []).map(archive => ({
+        ...archive,
+        teams: (archive.teams || []).map(team => ({
+          ...team,
+          roster: (team.roster || []).map(player => withoutFields(player, ["email"]))
+        })),
+        practices: (archive.practices || []).map(practice => withoutFields(practice, ["attendance"])),
+        teamForms: (archive.teamForms || [])
+          .filter(form => form.audience !== "SIGNED_IN")
+          .map(form => withoutFields(form, ["responses"]))
+      }));
+      state.alertSubscribers = [];
+      state.teacherMailingList = [];
+      state.teamChatPermissions = {};
+      state.studentTeamIds = [];
+      state.webhookConfig = { ...GAS_DEFAULT };
+    }
+
+    function stopStateRealtime() {
+      if (!stateChannel || !supabaseClient) return;
+      const channel = stateChannel;
+      stateChannel = null;
+      supabaseClient.removeChannel(channel).catch(error => {
+        console.warn("Could not stop shared-state Realtime subscription:", error);
+      });
     }
 
     function saveLocalCache() {
@@ -458,20 +536,16 @@
         if (!supabaseClient) supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey);
         attachAuthListener();
 
-        // 1. Fetch shared settings & non-normalized state. Public visitors receive
-        // a sanitized server payload; signed-in staff receive the protected row.
+        // 1. Public visitors receive the public projection; authenticated users
+        // receive a role-scoped projection from the database.
         const { data: sessionData } = await supabaseClient.auth.getSession();
         let cloudPayload = null;
         let stateLoadError = null;
 
         if (sessionData?.session) {
-          const { data, error } = await supabaseClient
-            .from(cfg.tableName || "csw_forces_state")
-            .select("payload")
-            .eq("id", "primary")
-            .maybeSingle();
+          const { data, error } = await supabaseClient.rpc("get_csw_forces_state");
           stateLoadError = error;
-          cloudPayload = data?.payload || null;
+          cloudPayload = mergeScopedCloudPayload(data);
         } else {
           const { data, error } = await supabaseClient.rpc("get_public_forces_state");
           stateLoadError = error;
@@ -482,8 +556,9 @@
           const localUpdated = state.lastUpdated || 0;
           const remoteUpdated = cloudPayload.lastUpdated || 0;
           const hasLegacyExcusals = Object.hasOwn(cloudPayload, "excusals");
+          const canPushLocalState = !cloudPayload.accessScope || cloudPayload.accessScope === "admin";
 
-          if (localUpdated > remoteUpdated) {
+          if (localUpdated > remoteUpdated && canPushLocalState) {
             console.warn("Local state is newer than cloud. Pushing local to cloud instead of overriding.");
             await pushStateToSupabase();
           } else {
@@ -533,27 +608,30 @@
         renderAll();
         await maybeAutoArchiveEndedSports();
 
-        // 3. Subscribe to Realtime updates
-        try {
-          if (!stateChannel) stateChannel = supabaseClient
-            .channel("csw-forces-realtime")
-            .on("postgres_changes", { event: "*", schema: "public", table: cfg.tableName || "csw_forces_state" }, (change) => {
-              if (change.new && change.new.payload) {
-                const localUpdated = state.lastUpdated || 0;
-                const remoteUpdated = change.new.payload.lastUpdated || 0;
-                if (remoteUpdated > localUpdated) {
-                  applyLoadedPayload(change.new.payload, true);
-                  saveLocalCache();
-                  renderAll();
-                  setTimeout(() => maybeAutoArchiveEndedSports(), 0);
+        // Raw state updates are only available to ADs; scoped users must not
+        // subscribe to events containing the complete shared payload.
+        if (cloudPayload?.accessScope === "admin") {
+          try {
+            if (!stateChannel) stateChannel = supabaseClient
+              .channel("csw-forces-realtime")
+              .on("postgres_changes", { event: "*", schema: "public", table: cfg.tableName || "csw_forces_state" }, (change) => {
+                if (change.new && change.new.payload) {
+                  const localUpdated = state.lastUpdated || 0;
+                  const remoteUpdated = change.new.payload.lastUpdated || 0;
+                  if (remoteUpdated > localUpdated) {
+                    applyLoadedPayload(change.new.payload, true);
+                    saveLocalCache();
+                    renderAll();
+                    setTimeout(() => maybeAutoArchiveEndedSports(), 0);
+                  }
                 }
-              }
-            })
-            .subscribe((status, err) => {
-              if (err) console.info("Realtime connection limited by environment:", err.message || err);
-            });
-        } catch (wsErr) {
-          console.info("Could not subscribe to Realtime:", wsErr.message);
+              })
+              .subscribe((status, err) => {
+                if (err) console.info("Realtime connection limited by environment:", err.message || err);
+              });
+          } catch (wsErr) {
+            console.info("Could not subscribe to Realtime:", wsErr.message);
+          }
         }
       } catch (e) {
         setCloudStatus("Cloud Sync Ready", true);
@@ -713,6 +791,9 @@
     }
 
     function saveSession(sessionObj, persistDevice = true) {
+      if (currentSession && (currentSession.id !== sessionObj.id || currentSession.role !== sessionObj.role)) {
+        stopStateRealtime();
+      }
       if (currentSession && currentSession.id !== sessionObj.id) {
         if (typeof clearPrivateCoachNotes === "function") clearPrivateCoachNotes();
         chatMediaSignedUrlCache.clear();
@@ -723,6 +804,7 @@
         state.staffUsers = [];
         state.studentDirectory = [];
       }
+      if (sessionObj.role !== "AD") clearPrivateSharedState();
       currentSession = sessionObj;
       try {
         if (persistDevice) {
@@ -751,11 +833,13 @@
           currentSession = JSON.parse(raw);
         }
       } catch (e) {}
+      if (currentSession?.role !== "AD") clearPrivateSharedState();
       updateAuthUI();
     }
 
     function logoutUser(message = "Signed out safely.") {
       currentSession = null;
+      stopStateRealtime();
       if (typeof clearPrivateCoachNotes === "function") clearPrivateCoachNotes();
       pending2faUser = null;
       pendingStudentLogin = false;
@@ -769,6 +853,7 @@
       state.excusals = [];
       state.staffUsers = [];
       state.studentDirectory = [];
+      clearPrivateSharedState();
       chatMediaSignedUrlCache.clear();
       activeChatChannelId = null;
       activeSportPageId = null;
@@ -1255,6 +1340,7 @@
           session.mustChangePassword = verifiedUser.mustChangePassword;
         }
         saveSession(session, staySignedIn);
+        await initSupabaseCloudSync();
         closeModal("login-modal");
         resetStaffLoginModal();
         await initChatSession();
