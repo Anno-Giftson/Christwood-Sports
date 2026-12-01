@@ -1161,6 +1161,11 @@
         showToast("The note details are invalid.", "error");
         return;
       }
+      if (noteKind === "attendance" &&
+          !getCurrentSeasonData().practices.some(practice => practice.id === practiceId && practice.teamId === teamId)) {
+        showToast("That practice does not belong to the selected sport.", "error");
+        return;
+      }
       const email = String(studentEmail || "").trim().toLowerCase();
       const value = String(note || "").trim();
       if (!email || value.length > 2000) {
