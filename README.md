@@ -49,13 +49,14 @@ The new schedule privacy and practice/attendance migrations are additive and are
 ## Schedule email alerts
 
 - Public schedule-alert signup uses the `schedule-alerts` Supabase Edge Function. Subscribers receive nothing until they confirm their email; each alert includes an unsubscribe link.
-- Deploy migrations to a school-approved staging project first, then deploy both functions:
+- In the connected project, the client-privilege and account-health migrations are applied, and `admin-provision-account` is deployed with JWT verification. The schedule-alert schema migration and `schedule-alerts` function are intentionally pending until an email provider and verified sender are chosen.
+- For a future staging deployment, apply the schedule-alert migration after review, then deploy the relevant function:
 
   ```sh
-  supabase functions deploy admin-provision-account
   supabase functions deploy schedule-alerts
   ```
 
+- `admin-provision-account` is separate from schedule notifications. It uses Supabase Auth to request password-setup emails; accepted requests do not guarantee delivery. Configure and test Supabase Auth SMTP, Site URL, and allowed redirects before provisioning real users.
 - Configure schedule-alert provider secrets in the Supabase project, never in browser code:
 
   ```sh
