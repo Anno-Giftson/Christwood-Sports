@@ -154,9 +154,11 @@
       }
 
       const activeData = getPublicSeasonData();
+      document.getElementById("stat-total-programs").textContent = activeData.teams.length;
       document.getElementById("stat-total-games").textContent = activeData.games.length;
       const wins = activeData.games.filter(g => g.status === "Final" && Number(g.cswScore) > Number(g.oppScore)).length;
       document.getElementById("stat-total-wins").textContent = wins;
+      document.getElementById("footer-current-year").textContent = new Date().getFullYear();
 
       const heroList = document.getElementById("hero-scoreboard-list");
       const featured = activeData.games.slice(0, 4);
@@ -194,18 +196,21 @@
     renderPublicSchedule();
       renderTeamsGrid();
       renderAnnouncementsGrid();
+    renderFamilyResources();
       checkUrgentAnnouncementPopup();
     }
 
     let activeUrgentAnnId = null;
 
     function checkUrgentAnnouncementPopup() {
-      const urgentAnn = (state.announcements || []).find(a => a.urgent === true);
+    const urgentAnn = (state.announcements || []).find(a =>
+      a.urgent === true &&
+      !isAnnouncementExpired(a) &&
+      sessionStorage.getItem("dismissed_urgent_ann_id") !== String(a.id)
+    );
       if (!urgentAnn) return;
 
       const annId = String(urgentAnn.id);
-      if (sessionStorage.getItem("dismissed_urgent_ann_id") === annId) return;
-
       activeUrgentAnnId = annId;
       document.getElementById("urgent-ann-modal-tag").textContent = urgentAnn.tag || "Urgent";
       document.getElementById("urgent-ann-modal-date").textContent = urgentAnn.date || "";
@@ -1187,11 +1192,20 @@
     }
 
     function renderAnnouncementsGrid() {
-      const { announcements } = getPublicSeasonData();
+      const announcements = getPublicSeasonData().announcements.filter(announcement =>
+        selectedAcademicYear !== "CURRENT" || !isAnnouncementExpired(announcement)
+      );
+      if (announcements.length === 0) {
+        document.getElementById("announcements-grid").innerHTML =
+          `<p class="md:col-span-3 text-sm text-slate-500">No current announcements. Check back for the latest Athletics updates.</p>`;
+        checkUrgentAnnouncementPopup();
+        return;
+      }
       document.getElementById("announcements-grid").innerHTML = announcements.map(a => {
         const isHiring = (a.tag || "").includes("Hiring");
         const isUrgent = a.urgent === true;
         const spanClass = getAnnouncementSpanClass(a.cardSize || "standard");
+        const linkUrl = safeExternalUrl(a.linkUrl);
         const badgeColors = isUrgent
           ? "bg-red-100 text-red-800 border-red-200"
           : isHiring
@@ -1216,6 +1230,7 @@
             <h3 class="font-display text-xl font-bold text-forces-blue uppercase leading-snug break-words">${escapeHtml(a.title)}</h3>
             <p class="text-sm text-slate-700 mt-2 leading-relaxed whitespace-pre-line break-words">${escapeHtml(a.body)}</p>
             ${renderAnnouncementMediaHtml(a)}
+            ${linkUrl ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex mt-4 px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">${escapeHtml(a.linkText || "Learn more")} <span aria-hidden="true" class="ml-1">↗</span></a>` : ""}
           </div>
         </article>
       `;
@@ -1223,19 +1238,50 @@
       checkUrgentAnnouncementPopup();
     }
 
+    function renderFamilyResources() {
+      const resources = state.familyResources || {};
+      const registrationUrl = safeExternalUrl(resources.registrationUrl);
+
+      document.getElementById("family-resources-grid").innerHTML = `
+        <article class="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col">
+          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">For student-athletes &amp; families</span>
+          <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">Registration &amp; Eligibility</h3>
+          <p class="text-sm text-slate-600 mt-2 leading-relaxed">${escapeHtml(resources.registrationDescription || "Start or manage athletics registration and review current requirements.")}</p>
+          ${registrationUrl
+            ? `<a href="${escapeHtml(registrationUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex self-start mt-5 px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-sm font-bold transition">Open Athletics Registration <span aria-hidden="true" class="ml-1">↗</span></a>`
+            : `<p class="mt-4 text-sm font-semibold text-amber-800">Registration link is temporarily unavailable. Contact the Athletics Office for assistance.</p>`}
+          <p class="text-xs text-slate-500 mt-3">Check Arbiter for current registration steps, eligibility, deadlines, and approval status.</p>
+          <p class="text-xs text-slate-500 mt-3">Manage medical information through Arbiter; this app does not collect or store it.</p>
+          <p class="text-sm text-slate-600 mt-4">${escapeHtml(resources.participationFees || "Contact the Athletics Office for current participation fees and sibling discounts.")}</p>
+        </article>
+      `;
+    }
+
     async function publishAnnouncement(e) {
       e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can publish department announcements.", "error");
+        return;
+      }
       const editId = document.getElementById("news-edit-id")?.value || "";
       const title = document.getElementById("news-title").value.trim();
       const tag = document.getElementById("news-tag").value;
       const cardSize = document.getElementById("news-card-size")?.value || "standard";
       const body = document.getElementById("news-body").value.trim();
+      const linkUrlInput = document.getElementById("news-link-url").value.trim();
+      const linkUrl = safeExternalUrl(linkUrlInput);
+      const linkText = document.getElementById("news-link-text").value.trim();
+      const expiresAt = document.getElementById("news-expires-at").value;
       const urgent = document.getElementById("news-urgent")?.checked || false;
       const fileInput = document.getElementById("news-media-file");
       const file = fileInput && fileInput.files && fileInput.files[0];
       const date = new Date().toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" });
 
       const existing = editId ? state.announcements.find(a => a.id === editId) : null;
+      if (linkUrlInput && !linkUrl) {
+        showToast("Announcement links must use a valid HTTPS URL.", "error");
+        return;
+      }
       let mediaUrl = existing ? (existing.mediaUrl || "") : "";
       let mediaType = existing ? (existing.mediaType || "") : "";
 
@@ -1257,11 +1303,27 @@
         existing.tag = tag;
         existing.cardSize = cardSize;
         existing.body = body;
+        existing.linkUrl = linkUrl;
+        existing.linkText = linkText;
+        existing.expiresAt = expiresAt;
         existing.urgent = urgent;
         existing.mediaUrl = mediaUrl;
         existing.mediaType = mediaType;
       } else {
-        state.announcements.unshift({ id: `n-${Date.now()}`, title, tag, cardSize, date, body, urgent, mediaUrl, mediaType });
+        state.announcements.unshift({
+          id: `n-${Date.now()}`,
+          title,
+          tag,
+          cardSize,
+          date,
+          body,
+          linkUrl,
+          linkText,
+          expiresAt,
+          urgent,
+          mediaUrl,
+          mediaType
+        });
       }
 
       persistState();
@@ -1279,6 +1341,9 @@
       document.getElementById("news-tag").value = ann.tag || "Forces Athletics";
       document.getElementById("news-card-size").value = ann.cardSize || "standard";
       document.getElementById("news-body").value = ann.body || "";
+      document.getElementById("news-link-url").value = ann.linkUrl || "";
+      document.getElementById("news-link-text").value = ann.linkText || "";
+      document.getElementById("news-expires-at").value = ann.expiresAt || "";
       document.getElementById("news-urgent").checked = ann.urgent === true;
       document.getElementById("news-form-heading").textContent = "Edit Department Announcement";
       document.getElementById("btn-submit-news").textContent = "Save Announcement Changes";
@@ -1290,6 +1355,9 @@
       if (document.getElementById("news-edit-id")) document.getElementById("news-edit-id").value = "";
       document.getElementById("news-title").value = "";
       document.getElementById("news-body").value = "";
+      document.getElementById("news-link-url").value = "";
+      document.getElementById("news-link-text").value = "";
+      document.getElementById("news-expires-at").value = "";
       if (document.getElementById("news-card-size")) document.getElementById("news-card-size").value = "standard";
       if (document.getElementById("news-urgent")) document.getElementById("news-urgent").checked = false;
       if (document.getElementById("news-media-file")) document.getElementById("news-media-file").value = "";
@@ -1308,15 +1376,23 @@
     }
 
     function renderAdminNews() {
-      document.getElementById("admin-news-list").innerHTML = state.announcements.map(a => `
+      const list = document.getElementById("admin-news-list");
+      if (!state.announcements.length) {
+        list.innerHTML = `<p class="text-sm text-slate-500">No bulletins yet. Publish an update above to share information with families.</p>`;
+        return;
+      }
+      list.innerHTML = state.announcements.map(a => `
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div class="flex-1 min-w-0">
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs font-bold text-forces-royal uppercase">${escapeHtml(a.tag)} • ${escapeHtml(a.date)}</span>
               ${a.urgent ? `<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 text-[10px] font-extrabold uppercase">Urgent Pop-Up</span>` : ""}
+              ${isAnnouncementExpired(a) ? `<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-extrabold uppercase">Expired</span>` : ""}
             </div>
             <h4 class="font-bold text-sm text-slate-900 mt-0.5 break-words">${escapeHtml(a.title)}</h4>
             <p class="text-xs text-slate-600 mt-1 whitespace-pre-line break-words">${escapeHtml(a.body)}</p>
+            ${a.linkUrl ? `<p class="text-xs text-slate-500 mt-1 break-all">Link: ${escapeHtml(a.linkUrl)}</p>` : ""}
+            ${a.expiresAt ? `<p class="text-xs text-slate-500 mt-1">Public through ${escapeHtml(a.expiresAt)}</p>` : ""}
             ${a.mediaUrl ? `<div class="max-w-xs">${renderAnnouncementMediaHtml(a)}</div>` : ""}
           </div>
           <div class="flex items-center gap-2 shrink-0">

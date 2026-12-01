@@ -18,6 +18,7 @@
         if (btn) btn.classList.toggle("hidden", !isAd);
       });
       document.getElementById("admin-season-archive-card")?.classList.toggle("hidden", !isAd);
+      document.getElementById("schedule-csv-import-panel")?.classList.toggle("hidden", !isAd);
       document.getElementById("add-sport-details")?.classList.toggle("hidden", !isAd);
       document.getElementById("archive-selected-sport-btn")?.classList.toggle("hidden", !isAd);
       const archiveYearInput = document.getElementById("archive-academic-year");
@@ -36,6 +37,7 @@
         renderOperationsTab();
         renderStudentDirectoryTable();
         renderAdminNews();
+        renderFamilyResourcesEditor();
         renderStaffDirectory();
         setTimeout(() => maybeAutoArchiveEndedSports(), 0);
       }
@@ -602,6 +604,281 @@
           message: `New contest scheduled for ${team?.name || "Forces"} ${homeAway === "Away" ? "@" : "vs"} ${opponent} on ${date} at ${time} (${location}).`
         });
       }
+    }
+
+    function downloadScheduleCsvTemplate() {
+      const csv = [
+        "Team ID,Opponent,Date,Time,Home/Away,Location,Status,Forces Score,Opponent Score,Bus Time,Bus Number"
+      ].join("\r\n");
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "CSW_Schedule_Import_Template.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function parseCsvDocument(text) {
+      const rows = [];
+      let row = [];
+      let value = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if (inQuotes) {
+          if (char === '"' && text[i + 1] === '"') {
+            value += '"';
+            i++;
+          } else if (char === '"') {
+            inQuotes = false;
+          } else {
+            value += char;
+          }
+        } else if (char === '"' && value.length === 0) {
+          inQuotes = true;
+        } else if (char === ",") {
+          row.push(value.trim());
+          value = "";
+        } else if (char === "\n" || char === "\r") {
+          if (char === "\r" && text[i + 1] === "\n") i++;
+          row.push(value.trim());
+          if (row.some(cell => cell !== "")) rows.push(row);
+          row = [];
+          value = "";
+        } else {
+          value += char;
+        }
+      }
+
+      if (inQuotes) throw new Error("A quoted CSV field was not closed.");
+      row.push(value.trim());
+      if (row.some(cell => cell !== "")) rows.push(row);
+      return rows;
+    }
+
+    function normalizeScheduleImportDate(value) {
+      const text = String(value || "").trim();
+      let year;
+      let month;
+      let day;
+      let match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+      if (match) {
+        [, year, month, day] = match;
+      } else {
+        match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+        if (!match) return "";
+        [, month, day, year] = match;
+      }
+
+      const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+      if (date.getUTCFullYear() !== Number(year) ||
+          date.getUTCMonth() !== Number(month) - 1 ||
+          date.getUTCDate() !== Number(day)) return "";
+      return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    }
+
+    async function importScheduleCsv() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can import the department schedule.", "error");
+        return;
+      }
+      if (!navigator.onLine || !supabaseClient) {
+        showToast("Reconnect to the cloud before importing the schedule.", "error");
+        return;
+      }
+
+      const fileInput = document.getElementById("schedule-csv-input");
+      const file = fileInput.files?.[0];
+      if (!file) {
+        showToast("Choose a schedule CSV file first.", "error");
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        showToast("Schedule CSV files must be 5 MB or smaller.", "error");
+        return;
+      }
+
+      let rows;
+      try {
+        rows = parseCsvDocument((await file.text()).replace(/^\uFEFF/, ""));
+      } catch (error) {
+        showToast("Could not read the schedule CSV: " + error.message, "error");
+        return;
+      }
+      if (rows.length < 2) {
+        showToast("The schedule CSV needs a header row and at least one contest.", "error");
+        return;
+      }
+      if (rows.length > 501) {
+        showToast("Import up to 500 contests at a time.", "error");
+        return;
+      }
+
+      const headers = rows[0].map(header => header.toLowerCase().replace(/[^a-z0-9]/g, ""));
+      const findColumn = (...aliases) => headers.findIndex(header => aliases.includes(header));
+      const columns = {
+        team: findColumn("team", "teamid", "teamname", "forcesteam", "sport", "sportname"),
+        opponent: findColumn("opponent", "opponentname", "opponentschool", "school"),
+        date: findColumn("date", "gamedate", "contestdate"),
+        time: findColumn("time", "gametime", "contesttime"),
+        homeAway: findColumn("homeaway", "homeoraway", "site", "ha"),
+        location: findColumn("location", "venue", "siteaddress"),
+        status: findColumn("status", "gamestatus"),
+        forcesScore: findColumn("forcesscore", "cswscore", "homescore"),
+        opponentScore: findColumn("opponentscore", "awayscore"),
+        busTime: findColumn("bustime", "busdeparture"),
+        busNum: findColumn("busnumber", "busnum", "busnotes")
+      };
+      const requiredColumns = ["team", "opponent", "date", "time", "homeAway", "location"];
+      const missingColumns = requiredColumns.filter(key => columns[key] === -1);
+      if (missingColumns.length) {
+        showToast("CSV is missing required columns: " + missingColumns.join(", ") + ". Download the template for the supported format.", "error");
+        return;
+      }
+
+      const readCell = (row, key) => (row[columns[key]] || "").trim();
+      const errors = [];
+      const duplicateKeys = new Set(state.games.map(game => [
+        game.teamId,
+        game.date,
+        (game.opponent || "").trim().toLowerCase().replace(/\s+/g, " "),
+        (game.time || "").trim().toLowerCase().replace(/\s+/g, " ")
+      ].join("|")));
+      const imports = [];
+      const statusMap = {
+        upcoming: "Upcoming",
+        final: "Final",
+        postponed: "Postponed",
+        cancelled: "Cancelled",
+        canceled: "Cancelled"
+      };
+
+      for (let index = 1; index < rows.length; index++) {
+        const row = rows[index];
+        const rowNumber = index + 1;
+        const teamValue = readCell(row, "team");
+        const team = state.teams.find(item =>
+          item.id.toLowerCase() === teamValue.toLowerCase() ||
+          item.name.trim().toLowerCase() === teamValue.toLowerCase()
+        );
+        const opponent = readCell(row, "opponent");
+        const date = normalizeScheduleImportDate(readCell(row, "date"));
+        const time = readCell(row, "time");
+        const homeAwayInput = readCell(row, "homeAway").toLowerCase();
+        const homeAway = ["home", "h"].includes(homeAwayInput)
+          ? "Home"
+          : ["away", "a"].includes(homeAwayInput)
+            ? "Away"
+            : ["neutral", "neutral site", "n"].includes(homeAwayInput)
+              ? "Neutral"
+              : "";
+        const location = readCell(row, "location");
+        const statusInput = (columns.status === -1 ? "" : readCell(row, "status")).toLowerCase() || "upcoming";
+        const status = statusMap[statusInput];
+        const forcesScoreText = columns.forcesScore === -1 ? "" : readCell(row, "forcesScore");
+        const opponentScoreText = columns.opponentScore === -1 ? "" : readCell(row, "opponentScore");
+        const forcesScore = forcesScoreText === "" ? null : Number(forcesScoreText);
+        const opponentScore = opponentScoreText === "" ? null : Number(opponentScoreText);
+        const rowErrors = [];
+
+        if (!team) rowErrors.push(`unknown team "${teamValue}"`);
+        if (!opponent) rowErrors.push("opponent is required");
+        if (!date) rowErrors.push("date must be YYYY-MM-DD or M/D/YYYY");
+        if (!time) rowErrors.push("time is required");
+        if (!homeAway) rowErrors.push("Home/Away must be Home, Away, or Neutral");
+        if (!location) rowErrors.push("location is required");
+        if (!status) rowErrors.push(`unknown status "${statusInput}"`);
+        if ((forcesScoreText === "") !== (opponentScoreText === "")) rowErrors.push("enter both scores or leave both blank");
+        if (forcesScore !== null && (!Number.isInteger(forcesScore) || forcesScore < 0)) rowErrors.push("Forces Score must be a non-negative whole number");
+        if (opponentScore !== null && (!Number.isInteger(opponentScore) || opponentScore < 0)) rowErrors.push("Opponent Score must be a non-negative whole number");
+        if (status === "Final" && (forcesScore === null || opponentScore === null)) rowErrors.push("final games require both scores");
+        if (rowErrors.length) {
+          errors.push(`Row ${rowNumber}: ${rowErrors.join(", ")}`);
+          continue;
+        }
+
+        const duplicateKey = [
+          team.id,
+          date,
+          opponent.toLowerCase().replace(/\s+/g, " "),
+          time.toLowerCase().replace(/\s+/g, " ")
+        ].join("|");
+        if (duplicateKeys.has(duplicateKey)) {
+          errors.push(`Row ${rowNumber}: ${team.name} vs ${opponent} on ${date} already exists`);
+          continue;
+        }
+        duplicateKeys.add(duplicateKey);
+        imports.push({
+          team_id: team.id,
+          opponent,
+          game_date: `${date}T12:00:00Z`,
+          game_time: time,
+          home_away: homeAway,
+          location,
+          status,
+          score_us: forcesScore,
+          score_them: opponentScore,
+          bus_time: columns.busTime === -1 ? "" : readCell(row, "busTime"),
+          bus_num: columns.busNum === -1 ? "" : readCell(row, "busNum")
+        });
+      }
+
+      if (errors.length) {
+        const shownErrors = errors.slice(0, 3).join("; ");
+        const remaining = errors.length > 3 ? ` (${errors.length - 3} more error(s))` : "";
+        showToast(`Schedule import stopped: ${shownErrors}${remaining}`, "error");
+        return;
+      }
+      if (!imports.length) {
+        showToast("No contests were found to import.", "error");
+        return;
+      }
+      if (!confirm(`Import ${imports.length} contest(s)? Existing schedule entries will not be changed.`)) return;
+
+      const { data, error } = await supabaseClient.from("csw_games").insert(imports).select();
+      if (error) {
+        showToast("Schedule import failed: " + error.message, "error");
+        return;
+      }
+      if (!Array.isArray(data) || data.length !== imports.length) {
+        showToast("The import response was incomplete. Refresh the schedule before trying again.", "error");
+        return;
+      }
+
+      const importedGames = data.map(game => ({
+        id: game.id,
+        teamId: game.team_id,
+        opponent: game.opponent,
+        date: game.game_date ? game.game_date.split("T")[0] : "",
+        time: game.game_time || "",
+        homeAway: game.home_away || "Home",
+        location: game.location || "",
+        status: game.status || "Upcoming",
+        cswScore: game.score_us,
+        oppScore: game.score_them,
+        busTime: game.bus_time || "",
+        busNum: game.bus_num || ""
+      }));
+      state.games = [...state.games, ...importedGames]
+        .sort((left, right) => left.date.localeCompare(right.date) || left.time.localeCompare(right.time));
+      saveLocalCache();
+      renderAdminGamesTable();
+      renderPublicPortal();
+      fileInput.value = "";
+      if (state.alertSubscribers.length > 0) {
+        const summary = importedGames.slice(0, 15).map(game => {
+          const team = state.teams.find(item => item.id === game.teamId);
+          return `${team?.name || "Forces"} ${game.homeAway === "Away" ? "@" : "vs"} ${game.opponent} — ${game.date} at ${game.time}`;
+        }).join("\n");
+        const more = importedGames.length > 15 ? `\n…and ${importedGames.length - 15} more contest(s).` : "";
+        callAppsScriptBridge("schedule_alert", {
+          recipients: state.alertSubscribers,
+          subject: `CSW Schedule Update: ${importedGames.length} contest(s) added`,
+          message: `The Forces schedule has been updated:\n${summary}${more}`
+        });
+      }
+      showToast(`Imported ${data.length} contest(s) into the schedule.`, "success");
     }
 
     function renderAdminGamesTable() {
@@ -1729,11 +2006,11 @@ if (!error && data?.user) {
             </td>
             <td class="py-3 px-4 text-xs text-slate-700 max-w-xs">${escapeHtml(sportNames)}</td>
             <td class="py-3 px-4 text-right whitespace-nowrap space-x-2">
-           ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(u.id)}" data-account-type="STAFF" class="text-xs font-bold text-amber-700 hover:underline">Send Password Reset</button>` : ""}
-           <button type="button" data-ui-action="openEditStaffModal" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-forces-royal hover:underline">Edit Info</button>
-           ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="resetStaffTwoFactor" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-sky-700 hover:underline">Reset 2FA</button>` : ""}
-           ${u.id !== currentSession.id ? `<button type="button" data-ui-action="deleteStaffUser" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>` : ""}
-         </td>
+              ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(u.id)}" data-account-type="STAFF" class="text-xs font-bold text-amber-700 hover:underline">Send Password Reset</button>` : ""}
+              <button type="button" data-ui-action="openEditStaffModal" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-forces-royal hover:underline">Edit Info</button>
+              ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="resetStaffTwoFactor" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-sky-700 hover:underline">Reset 2FA</button>` : ""}
+              ${currentSession.role === "AD" ? `<button type="button" data-ui-action="deleteStaffUser" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-rose-600 hover:underline">${u.id === currentSession.id ? "Delete my account" : "Remove"}</button>` : ""}
+            </td>
           </tr>
         `;
       }).join("");
@@ -1779,6 +2056,57 @@ if (!error && data?.user) {
         email: email,
         password: password
       });
+
+      const alreadyInAuth =
+        (error && /already registered|already exists/i.test(error.message)) ||
+        (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0);
+
+      if (alreadyInAuth) {
+        const { data: relinkedId, error: rpcErr } = await supabaseClient.rpc("admin_relink_staff", {
+          target_email: email,
+          full_name: name,
+          staff_role: role,
+          staff_phone: phone,
+          staff_team_ids: assignedTeamIds
+        });
+        if (rpcErr) {
+          showToast("Could not restore the existing staff profile: " + rpcErr.message, "error");
+          return;
+        }
+        if (!relinkedId) {
+          showToast("This email is still registered in Supabase Auth, but its account could not be found.", "error");
+          return;
+        }
+
+        state.staffUsers.push({
+          id: relinkedId,
+          role,
+          name,
+          email,
+          phone,
+          assignedTeamIds
+        });
+        if (role === "COACH") {
+          assignedTeamIds.forEach(tid => {
+            syncStaffCoachToTeam(tid, name, email, "Head Coach");
+          });
+        }
+        persistState();
+        renderStaffDirectory();
+        renderPublicPortal();
+        e.target.reset();
+        toggleStaffSportField();
+
+        const { error: resetErr } = await supabaseClient.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin + window.location.pathname
+        });
+        if (resetErr) {
+          showToast("Staff profile restored, but the password reset email could not be sent: " + resetErr.message, "error");
+        } else {
+          showToast(`${name} account restored. A password reset link was sent to ${email}.`, "success");
+        }
+        return;
+      }
 
       if (error) {
         showToast("Supabase Auth error: " + error.message, "error");
@@ -2092,13 +2420,17 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
         showToast("Only the Athletic Director can remove staff accounts.", "error");
         return;
       }
-      if (userId === currentSession.id) {
-        showToast("You can't remove your own account.", "error");
-        return;
-      }
       const target = state.staffUsers.find(u => u.id === userId);
       if (!target) return;
-      if (!confirm(`Remove ${target.name} (${target.email})? They will lose portal access.`)) return;
+      const isSelf = userId === currentSession.id;
+      if (isSelf && !state.staffUsers.some(user => user.role === "AD" && user.id !== userId)) {
+        showToast("Add another Athletic Director before deleting your account.", "error");
+        return;
+      }
+      const confirmationMessage = isSelf
+        ? "Delete your Athletic Director account? You will be signed out immediately. This cannot be undone."
+        : `Remove ${target.name} (${target.email})? They will lose portal access.`;
+      if (!confirm(confirmationMessage)) return;
 
       if (!supabaseClient) {
         showToast("The cloud connection is unavailable; the staff account was not deleted.", "error");
@@ -2109,10 +2441,45 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
         showToast("Could not delete the staff account: " + error.message, "error");
         return;
       }
+      if (isSelf) {
+        logoutUser("Your Athletic Director account was deleted. You have been signed out.");
+        return;
+      }
       state.staffUsers = state.staffUsers.filter(u => u.id !== userId);
       persistState();
       renderStaffDirectory();
       showToast("Staff account removed.", "info");
+    }
+
+    function renderFamilyResourcesEditor() {
+      const resources = state.familyResources || {};
+      document.getElementById("family-registration-url").value = resources.registrationUrl || "";
+      document.getElementById("family-registration-description").value = resources.registrationDescription || "";
+      document.getElementById("family-fees-note").value = resources.participationFees || "";
+    }
+
+    function saveFamilyResources(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can update family resources.", "error");
+        return;
+      }
+
+      const registrationUrlInput = document.getElementById("family-registration-url").value.trim();
+      const registrationUrl = safeExternalUrl(registrationUrlInput);
+      if (!registrationUrl) {
+        showToast("The registration portal must be a valid HTTPS URL.", "error");
+        return;
+      }
+
+      state.familyResources = {
+        registrationUrl,
+        registrationDescription: document.getElementById("family-registration-description").value.trim(),
+        participationFees: document.getElementById("family-fees-note").value.trim()
+      };
+      persistState();
+      renderFamilyResources();
+      showToast("Family resources updated.", "success");
     }
 
     function saveTeacherMailingList(e) {

@@ -71,10 +71,30 @@
           tag: item.tag || "",
           date: item.date || "",
           body: item.body || "",
+          linkUrl: safeExternalUrl(item.linkUrl),
+          linkText: item.linkText || "",
+          expiresAt: item.expiresAt || "",
           mediaUrl: safePublicMediaUrl(item.mediaUrl),
           mediaType: item.mediaType || ""
         }))
       }));
+    }
+
+    function safeExternalUrl(value) {
+      try {
+        const url = new URL(String(value || ""));
+        if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return "";
+        return url.href;
+      } catch {
+        return "";
+      }
+    }
+
+    function isAnnouncementExpired(announcement, now = new Date()) {
+      const expiry = String(announcement?.expiresAt || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return false;
+      const endOfExpiryDate = new Date(`${expiry}T23:59:59`);
+      return !Number.isNaN(endOfExpiryDate.getTime()) && endOfExpiryDate < now;
     }
 
     function getUploadMediaType(file) {
@@ -323,7 +343,33 @@
       if (Array.isArray(payload.practices)) {
         state.practices = isRemoteMerge ? mergeById(state.practices, payload.practices) : payload.practices;
       }
-      if (Array.isArray(payload.announcements)) state.announcements = payload.announcements;
+      if (Array.isArray(payload.announcements)) {
+        state.announcements = payload.announcements
+          .filter(Boolean)
+          .map(announcement => announcement.id === "n-3"
+            ? {
+              ...announcement,
+              title: "2026–27 Athletics Registration",
+              tag: "Registration / Eligibility",
+              body: "Use the official ArbiterSports portal to register and review current deadlines and approval status."
+            }
+            : announcement)
+          .filter(announcement => announcement.tag !== "Physicals / Medical");
+      }
+      if (payload.familyResources && typeof payload.familyResources === "object") {
+        const existingResources = state.familyResources || {};
+        state.familyResources = {
+          registrationUrl: typeof payload.familyResources.registrationUrl === "string"
+            ? payload.familyResources.registrationUrl
+            : existingResources.registrationUrl || "",
+          registrationDescription: typeof payload.familyResources.registrationDescription === "string"
+            ? payload.familyResources.registrationDescription
+            : existingResources.registrationDescription || "",
+          participationFees: typeof payload.familyResources.participationFees === "string"
+            ? payload.familyResources.participationFees
+            : existingResources.participationFees || ""
+        };
+      }
       if (Array.isArray(payload.alertSubscribers)) state.alertSubscribers = payload.alertSubscribers;
       if (Array.isArray(payload.teacherMailingList)) state.teacherMailingList = payload.teacherMailingList;
       if (payload.urgentAlert && typeof payload.urgentAlert === "object") state.urgentAlert = payload.urgentAlert;
@@ -520,6 +566,7 @@
           teams: state.teams,
           practices: state.practices,
           announcements: state.announcements,
+          familyResources: state.familyResources,
           alertSubscribers: state.alertSubscribers,
           teacherMailingList: state.teacherMailingList,
           urgentAlert: state.urgentAlert,

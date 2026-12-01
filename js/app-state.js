@@ -59,19 +59,26 @@
       announcements: [
         {
           id: "n-1",
-          title: "Coaching Vacancies: Spring Programs",
+          title: "Coaching Vacancies: Winter & Spring Programs",
           tag: "Hiring / Vacancies",
-          date: "Nov 17, 2026",
-          body: "The Athletics Department is currently seeking applicants for Head Coach positions in Boys Lacrosse and Varsity Golf. Interested candidates should contact the Athletic Director immediately."
+          date: "Nov 30, 2026",
+          body: "The Athletics Department is seeking a Girls Lacrosse Varsity Assistant / JV Coach and a Girls Softball Varsity Head Coach. Please contact the Athletic Director for details."
         },
         {
           id: "n-3",
-          title: "Forces Booster & Spirit Wear Store Open",
-          tag: "Forces Athletics",
-          date: "Nov 10, 2026",
-          body: "Official Charter School of Wilmington Forces sideline apparel is now available for student-athletes, families, and faculty."
+          title: "2026–27 Athletics Registration",
+          tag: "Registration / Eligibility",
+          date: "Nov 30, 2026",
+          body: "Use the official ArbiterSports portal to register and review current deadlines and approval status.",
+          linkUrl: "https://students.arbitersports.com/the-charter-school-of-wilmington/draft-athletics-registration-2026-2027",
+          linkText: "Open Athletics Registration"
         }
       ],
+      familyResources: {
+        registrationUrl: "https://students.arbitersports.com/the-charter-school-of-wilmington/draft-athletics-registration-2026-2027",
+        registrationDescription: "Start or manage your athletics registration and check current eligibility and deadlines.",
+        participationFees: "Contact the Athletics Office for current participation fees and sibling discounts."
+      },
       staffUsers: [],
       studentDirectory: [],
       passwordResetLogs: [],
