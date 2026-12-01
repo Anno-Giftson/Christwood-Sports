@@ -23,15 +23,21 @@
       { id: "fall-vb-g", name: "Girls Volleyball", season: "Fall", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "fall-cheer", name: "Fall Varsity Cheerleading", season: "Fall", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "fall-uff", name: "Unified Flag Football", season: "Fall", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
+      { id: "fall-flag-g", name: "Girls Flag Football", season: "Fall", coach: "Coach TBD", record: "0-0", email: "", roster: [] },
+      { id: "fall-band", name: "Marching Band", season: "Fall", coach: "Coach TBD", record: "0-0", email: "", roster: [] },
+      { id: "fall-crew", name: "Fall Crew", season: "Fall", coach: "Coach TBD", record: "0-0", email: "", roster: [] },
       { id: "win-bball-b", name: "Boys Basketball", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "win-bball-g", name: "Girls Basketball", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
+      { id: "win-dance", name: "Dance Team", season: "Winter", coach: "Coach TBD", record: "0-0", email: "", roster: [] },
       { id: "win-itf-b", name: "Boys Indoor Track & Field", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "win-itf-g", name: "Girls Indoor Track & Field", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "win-swim-b", name: "Boys Swimming & Diving", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "win-swim-g", name: "Girls Swimming & Diving", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "win-wrest", name: "Wrestling", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
+      { id: "win-wrest-g", name: "Girls Wrestling", season: "Winter", coach: "Coach TBD", record: "0-0", email: "", roster: [] },
       { id: "win-cheer", name: "Winter Varsity Cheerleading", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "spr-base", name: "Baseball", season: "Spring", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
+      { id: "spr-crew", name: "Spring Crew", season: "Spring", coach: "Coach TBD", record: "0-0", email: "", roster: [] },
       { id: "spr-golf", name: "Varsity Golf", season: "Spring", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "spr-lax-b", name: "Boys Lacrosse", season: "Spring", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "spr-lax-g", name: "Girls Lacrosse", season: "Spring", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
@@ -112,6 +118,7 @@
     let activeCloudSaves = 0;
     let cloudSaveHealthy = true;
     let gamesDataLoaded = false;
+    let teamProgramSettings = new Map();
     let pushSyncTimer = null;
     let stateChannel = null;
     let authListenerAttached = false;

@@ -1,6 +1,18 @@
     function renderAll() {
       updateAuthUI();
       renderPublicPortal();
+      if (activeSportPageId && !document.getElementById("sport-detail-view").classList.contains("hidden")) {
+        const activeTeam = state.teams.find(team => team.id === activeSportPageId);
+        if (activeTeam) {
+          const canManageTeam = currentSession &&
+            (currentSession.role === "AD" || canStaffManageTeam(currentSession, activeTeam.id));
+          document.getElementById("sport-subtab-roster").classList.toggle("hidden", !canManageTeam);
+          document.getElementById("sport-page-manage-btn").classList.toggle("hidden", !canManageTeam);
+          document.getElementById("sport-photo-upload-card").classList.toggle("hidden", !canManageTeam);
+          document.getElementById("btn-sport-create-form").classList.toggle("hidden", !canManageTeam);
+          renderSportPageContent(activeTeam);
+        }
+      }
       if (currentSession) {
         if (!document.getElementById("team-chat-view").classList.contains("hidden")) renderTeamChatHub();
         if (!document.getElementById("student-portal-view").classList.contains("hidden")) renderStudentPortal();

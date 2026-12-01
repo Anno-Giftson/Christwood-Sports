@@ -299,7 +299,10 @@
     function renderTeamsGrid() {
       const { teams: availableTeams, games, practices, teamPhotos, teamForms } = getPublicSeasonData();
       const teams = availableTeams.filter(t => t.season === currentTeamSeasonTab);
-      document.getElementById("teams-grid").innerHTML = teams.map(t => `
+      document.getElementById("teams-grid").innerHTML = teams.map(t => {
+        const canViewRoster = currentSession?.role === "AD" ||
+          (currentSession?.role === "COACH" && canStaffManageTeam(currentSession, t.id));
+        return `
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between gap-2">
@@ -307,18 +310,18 @@
               <span class="text-xs font-bold text-forces-royal">Record: ${escapeHtml(t.record)}</span>
             </div>
             <h3 class="font-display text-2xl font-bold text-forces-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
-            <p class="text-xs text-slate-600 mt-1">Head Coach: <span class="font-semibold text-slate-800">${escapeHtml(t.coach)}</span></p>
-            <p class="text-xs text-slate-500 mt-0.5">Rostered Athletes: ${(t.roster || []).length}</p>
+            <p class="text-xs text-slate-600 mt-1">Program Contact: <span class="font-semibold text-slate-800">${escapeHtml(t.coach || "To be announced")}</span></p>
+            <p class="text-xs text-slate-500 mt-0.5">${canViewRoster ? `Roster: ${(t.roster || []).length} athletes` : "Roster details are private to authorized team members."}</p>
           </div>
           <div class="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
-            <a href="mailto:${escapeHtml(t.email)}" class="text-xs font-semibold text-slate-500 hover:text-forces-blue">Contact Coach</a>
+            ${t.email ? `<a href="mailto:${escapeHtml(t.email)}" class="text-xs font-semibold text-slate-500 hover:text-forces-blue">Contact Coach</a>` : `<span class="text-xs text-slate-500">Contact not published</span>`}
             ${selectedAcademicYear === "CURRENT" ? `<button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">Open Team Page →</button>` : ""}
             ${selectedAcademicYear === "CURRENT" && currentSession?.role === "AD" ? `<button type="button" data-ui-action="archiveSingleSport" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-violet-100 hover:bg-violet-200 text-violet-900 text-xs font-bold transition">Archive This Sport</button>` : ""}
           </div>
           ${selectedAcademicYear !== "CURRENT" ? `<details class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600">
             <summary class="cursor-pointer font-bold text-forces-royal">View archived season details</summary>
             <p class="mt-2 font-bold">Roster</p>
-            <p>${(t.roster || []).map(student => `${escapeHtml(student.name)}${student.grade ? ` (Grade ${escapeHtml(student.grade)})` : ""}${student.number ? ` #${escapeHtml(student.number)}` : ""}${student.position ? ` - ${escapeHtml(student.position)}` : ""}`).join(", ") || "No roster recorded."}</p>
+            <p>${canViewRoster ? ((t.roster || []).map(student => `${escapeHtml(student.name)}${student.grade ? ` (Grade ${escapeHtml(student.grade)})` : ""}${student.number ? ` #${escapeHtml(student.number)}` : ""}${student.position ? ` - ${escapeHtml(student.position)}` : ""}`).join(", ") || "No roster recorded.") : "Roster details are private to authorized team members."}</p>
             <p class="mt-2 font-bold">Games</p>
             <ul>${games.filter(game => game.teamId === t.id).map(game => `<li>${escapeHtml(game.date)} - ${escapeHtml(game.opponent)}: ${escapeHtml(game.status)}${game.status === "Final" ? ` (${escapeHtml(game.cswScore)}-${escapeHtml(game.oppScore)})` : ""}</li>`).join("") || "<li>No games recorded.</li>"}</ul>
             <p class="mt-2 font-bold">Practices</p>
@@ -329,7 +332,8 @@
             <ul>${teamForms.filter(form => form.teamId === t.id).map(form => `<li>${escapeHtml(form.title || "Team form")}${form.description ? ` - ${escapeHtml(form.description)}` : ""}${form.questions?.length ? `<ul class="list-disc ml-5">${form.questions.map(question => `<li>${escapeHtml(typeof question === "string" ? question : question.label || "")}</li>`).join("")}</ul>` : ""}</li>`).join("") || "<li>No public forms recorded.</li>"}</ul>
           </details>` : ""}
         </div>
-      `).join("");
+      `;
+      }).join("");
     }
 
     let activeSportPageId = null;
@@ -391,13 +395,18 @@
       });
       document.getElementById("sport-detail-view").classList.remove("hidden");
 
-      document.getElementById("sport-page-season").textContent = `${team.season} Varsity Program`;
       document.getElementById("sport-page-record").textContent = `Record: ${team.record}`;
       document.getElementById("sport-page-title").textContent = team.name;
-      document.getElementById("sport-page-coach").textContent = `Head Coach: ${team.coach} • ${team.email}`;
-      document.getElementById("sport-page-email-btn").href = `mailto:${team.email}`;
-
       const canManage = currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, team.id));
+      const programSettings = getTeamProgramSettings(team.id);
+      document.getElementById("sport-page-season").textContent =
+        `${team.season}${programSettings.teamLevel ? ` • ${programSettings.teamLevel}` : ""} Program`;
+      document.getElementById("sport-page-coach").textContent =
+        `Program Contact: ${team.coach || "To be announced"}`;
+      const emailButton = document.getElementById("sport-page-email-btn");
+      emailButton.classList.toggle("hidden", !team.email);
+      if (team.email) emailButton.href = `mailto:${team.email}`;
+      document.getElementById("sport-subtab-roster").classList.toggle("hidden", !canManage);
       document.getElementById("sport-page-manage-btn").classList.toggle("hidden", !canManage);
       document.getElementById("sport-photo-upload-card").classList.toggle("hidden", !canManage);
       document.getElementById("btn-sport-create-form").classList.toggle("hidden", !canManage);
@@ -444,9 +453,29 @@
       // Overview Bio & Quick Facts
       document.getElementById("sport-overview-bio").textContent =
         team.bio || `Welcome to the official Charter School of Wilmington ${team.name} page. Check here for updated game schedules, official rosters, team photos, and program forms.`;
+      const programSettings = getTeamProgramSettings(team.id);
       document.getElementById("sport-fact-season").textContent = team.season;
-      document.getElementById("sport-fact-roster").textContent = `${roster.length} Student-Athletes`;
+      document.getElementById("sport-fact-classification").textContent = programSettings.classification || "Not specified";
+      document.getElementById("sport-fact-level").textContent = programSettings.teamLevel || "Not specified";
+      document.getElementById("sport-fact-roster").textContent =
+        canManage ? `${roster.length} Student-Athletes` : "Private";
       document.getElementById("sport-fact-forms").textContent = `${forms.length} Available`;
+      const parsedResources = ProgramSettingsTools.parseResourceLinks(programSettings.resourceLinks || "");
+      const programDetails = [];
+      if (programSettings.practiceLocations) {
+        programDetails.push(`<div><h4 class="font-bold text-slate-900">Practice locations</h4><p class="mt-1 whitespace-pre-line">${escapeHtml(programSettings.practiceLocations)}</p></div>`);
+      }
+      if (programSettings.tryoutDetails) {
+        programDetails.push(`<div><h4 class="font-bold text-slate-900">Tryout information</h4><p class="mt-1 whitespace-pre-line">${escapeHtml(programSettings.tryoutDetails)}</p></div>`);
+      }
+      if (!parsedResources.valid) {
+        console.error("Invalid public resource links for program:", team.id);
+        programDetails.push(`<p class="text-xs text-rose-700">Some public resource links are unavailable. Please contact Athletics.</p>`);
+      } else if (parsedResources.links.length > 0) {
+        programDetails.push(`<div><h4 class="font-bold text-slate-900">Program resources</h4><ul class="mt-1 list-disc pl-5 space-y-1">${parsedResources.links.map(link => `<li><a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="text-forces-royal underline">${escapeHtml(link.label)}</a></li>`).join("")}</ul></div>`);
+      }
+      document.getElementById("sport-overview-program-details").innerHTML =
+        programDetails.join("") || `<p class="text-xs text-slate-500">No public program details have been added.</p>`;
       const formsTabBtn = document.getElementById("sport-subtab-forms");
       if (formsTabBtn) {
         formsTabBtn.textContent = forms.length > 0 ? `Team Forms (${forms.length})` : "Team Forms";
@@ -499,7 +528,9 @@
           `).join("");
 
       // Roster Tab
-      document.getElementById("sport-roster-grid").innerHTML = roster.length === 0
+      document.getElementById("sport-roster-grid").innerHTML = !canManage
+        ? `<p class="text-xs text-slate-500 col-span-3">Roster details are private to authorized team staff.</p>`
+        : roster.length === 0
         ? `<p class="text-xs text-slate-500 col-span-3">Official roster will be posted following tryouts.</p>`
         : roster.map(r => `
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">

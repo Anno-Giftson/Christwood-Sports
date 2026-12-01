@@ -1308,6 +1308,12 @@
       document.getElementById("edit-team-record").value = team.record;
       document.getElementById("edit-team-email").value = team.email;
       document.getElementById("edit-team-bio").value = team.bio || "";
+      const programSettings = getTeamProgramSettings(team.id);
+      document.getElementById("edit-program-classification").value = programSettings.classification || "";
+      document.getElementById("edit-program-level").value = programSettings.teamLevel || "";
+      document.getElementById("edit-program-practice-locations").value = programSettings.practiceLocations || "";
+      document.getElementById("edit-program-tryout-details").value = programSettings.tryoutDetails || "";
+      document.getElementById("edit-program-resources").value = programSettings.resourceLinks || "";
 
 const coachesListEl = document.getElementById("admin-program-coaches-list");
     const progCoaches = getProgramCoachesList(team);
@@ -1372,6 +1378,68 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       persistState();
       renderPublicPortal();
       showToast("Program info saved!", "success");
+    }
+
+    async function saveTeamProgramSettings(e) {
+      e.preventDefault();
+      const teamId = document.getElementById("admin-team-selector").value;
+      if (!currentSession || !["AD", "COACH"].includes(currentSession.role) ||
+          (currentSession.role === "COACH" && !canStaffManageTeam(currentSession, teamId))) {
+        showToast("You are not authorized to update this program.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("Cloud connection is unavailable; public program details were not saved.", "error");
+        return;
+      }
+
+      const team = state.teams.find(item => item.id === teamId);
+      if (!team) {
+        showToast("Select a valid program before saving.", "error");
+        return;
+      }
+
+      const classification = document.getElementById("edit-program-classification").value;
+      const allowedClassifications = ["", "Boys", "Girls", "Co-ed", "Unified", "Open", "Other"];
+      const teamLevel = document.getElementById("edit-program-level").value.trim();
+      const practiceLocations = document.getElementById("edit-program-practice-locations").value.trim();
+      const tryoutDetails = document.getElementById("edit-program-tryout-details").value.trim();
+      const resourceLinksText = document.getElementById("edit-program-resources").value.trim();
+      const parsedResources = ProgramSettingsTools.parseResourceLinks(resourceLinksText);
+      if (!allowedClassifications.includes(classification) || teamLevel.length > 80 ||
+          practiceLocations.length > 2000 || tryoutDetails.length > 4000 ||
+          resourceLinksText.length > 4000 || !parsedResources.valid) {
+        showToast(parsedResources.error || "Check the program details and keep within the field limits.", "error");
+        return;
+      }
+
+      const settings = {
+        classification,
+        team_level: teamLevel,
+        practice_locations: practiceLocations,
+        tryout_details: tryoutDetails,
+        resource_links: parsedResources.links.map(link => `${link.label} | ${link.url}`).join("\n"),
+        updated_at: new Date().toISOString()
+      };
+      const { error } = await supabaseClient
+        .from("csw_team_program_settings")
+        .upsert({ team_id: teamId, ...settings }, { onConflict: "team_id" });
+      if (error) {
+        console.error("Could not save public program settings:", error.message);
+        showToast("Could not save public program details: " + error.message, "error");
+        return;
+      }
+
+      teamProgramSettings.set(teamId, {
+        classification,
+        teamLevel,
+        practiceLocations,
+        tryoutDetails,
+        resourceLinks: settings.resource_links
+      });
+      renderPublicPortal();
+      if (activeSportPageId === teamId) renderSportPageContent(team);
+      showToast("Public program details saved.", "success");
     }
 
     function addNewSport(e) {

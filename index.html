@@ -410,8 +410,14 @@
       <div id="sport-panel-overview" class="grid lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 space-y-6">
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-3">Program Overview &amp; Coach Notes</h2>
+            <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-3">Program Overview</h2>
             <p id="sport-overview-bio" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line"></p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+            <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-3">Program-Specific Information</h3>
+            <div id="sport-overview-program-details" class="space-y-4 text-sm text-slate-700">
+              <p class="text-xs text-slate-500">No public program details have been added.</p>
+            </div>
           </div>
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <div class="flex items-center justify-between mb-4">
@@ -433,8 +439,9 @@
             <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-3">Quick Facts</h3>
             <dl class="space-y-2.5 text-sm">
               <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Season</dt><dd id="sport-fact-season" class="font-bold text-slate-900"></dd></div>
-              <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Conference</dt><dd class="font-bold text-slate-900">Blue Hen (Flight A)</dd></div>
-              <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Roster Size</dt><dd id="sport-fact-roster" class="font-bold text-slate-900"></dd></div>
+              <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Classification</dt><dd id="sport-fact-classification" class="font-bold text-slate-900"></dd></div>
+              <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Team Level</dt><dd id="sport-fact-level" class="font-bold text-slate-900"></dd></div>
+              <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Roster Access</dt><dd id="sport-fact-roster" class="font-bold text-slate-900">Private</dd></div>
               <div class="flex justify-between py-1.5"><dt class="text-slate-500">Active Forms</dt><dd id="sport-fact-forms" class="font-bold text-forces-royal"></dd></div>
             </dl>
           </div>
@@ -1008,7 +1015,7 @@
           </div>
           
           <div class="sm:col-span-3">
-         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Program Overview / Welcome Message (Shown on Sport Page)</label>
+         <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Public Program Overview / Welcome Message</label>
          <textarea id="edit-team-bio" rows="2" placeholder="Welcome to Charter School of Wilmington Athletics..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
        </div>
           
@@ -1020,6 +1027,39 @@
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
               Save Program Info
             </button>
+          </div>
+        </form>
+
+        <form onsubmit="saveTeamProgramSettings(event)" class="grid sm:grid-cols-2 gap-4 mt-6 pb-6 border-b border-slate-200">
+          <div class="sm:col-span-2">
+            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Public Program Setup</h3>
+            <p class="text-xs text-slate-500 mt-1">Only enter information intended for public release. Do not include private tryout selections, student/family details, medical information, or eligibility decisions.</p>
+          </div>
+          <label class="block text-xs font-bold uppercase text-slate-600">Classification
+            <select id="edit-program-classification" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+              <option value="">Not specified</option>
+              <option value="Boys">Boys</option>
+              <option value="Girls">Girls</option>
+              <option value="Co-ed">Co-ed</option>
+              <option value="Unified">Unified</option>
+              <option value="Open">Open</option>
+              <option value="Other">Other / confirm</option>
+            </select>
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Team level
+            <input id="edit-program-level" type="text" maxlength="80" placeholder="e.g., Varsity, JV, Freshman" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </label>
+          <label class="sm:col-span-2 block text-xs font-bold uppercase text-slate-600">Public practice locations
+            <textarea id="edit-program-practice-locations" rows="2" maxlength="2000" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
+          </label>
+          <label class="sm:col-span-2 block text-xs font-bold uppercase text-slate-600">Public tryout dates, locations, and instructions
+            <textarea id="edit-program-tryout-details" rows="3" maxlength="4000" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
+          </label>
+          <label class="sm:col-span-2 block text-xs font-bold uppercase text-slate-600">Public resource links (one per line: label | https://...)
+            <textarea id="edit-program-resources" rows="3" maxlength="4000" placeholder="Team handbook | https://school-approved.example/handbook" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
+          </label>
+          <div class="sm:col-span-2 flex justify-end">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm">Save Public Program Details</button>
           </div>
         </form>
 
@@ -1955,6 +1995,7 @@
   <!-- ========================================================= -->
   <!-- Application scripts are classic scripts; keep this dependency order. -->
   <script src="./js/app-state.js"></script>
+  <script src="./js/program-settings.js"></script>
   <script src="./js/core.js"></script>
   <script src="./js/public-portal.js"></script>
   <script src="./js/chat.js"></script>

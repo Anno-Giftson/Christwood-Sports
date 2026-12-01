@@ -22,6 +22,40 @@
       }
     }
 
+    function getTeamProgramSettings(teamId) {
+      return teamProgramSettings.get(teamId) || {
+        classification: "",
+        teamLevel: "",
+        practiceLocations: "",
+        tryoutDetails: "",
+        resourceLinks: ""
+      };
+    }
+
+    async function loadTeamProgramSettings() {
+      if (!supabaseClient) return false;
+      const { data, error } = await supabaseClient
+        .from("csw_team_program_settings")
+        .select("team_id, classification, team_level, practice_locations, tryout_details, resource_links");
+      if (error) {
+        console.error("Could not load public program settings:", error.message);
+        if (currentSession && ["AD", "COACH"].includes(currentSession.role)) {
+          showToast("Public program details could not load. Check the program-settings migration and staff access.", "error");
+        }
+        teamProgramSettings = new Map();
+        return false;
+      }
+
+      teamProgramSettings = new Map((data || []).map(row => [row.team_id, {
+        classification: row.classification || "",
+        teamLevel: row.team_level || "",
+        practiceLocations: row.practice_locations || "",
+        tryoutDetails: row.tryout_details || "",
+        resourceLinks: row.resource_links || ""
+      }]));
+      return true;
+    }
+
     function sanitizeArchivedSports(archives) {
       return archives.map(archive => ({
         id: archive.id,
@@ -603,6 +637,7 @@
           }));
         }
 
+        await loadTeamProgramSettings();
         gamesDataLoaded = true;
         saveLocalCache();
         renderAll();
@@ -648,6 +683,9 @@
       activeCloudSaves += 1;
       setCloudStatus("Saving...", true);
       let saved = false;
+      const failureMessage = currentSession?.role === "COACH"
+        ? "This coach change was not saved to the shared portal; it remains local to this browser."
+        : "Could not save this change to the shared portal. It remains local to this browser.";
       try {
         const cfg = state.supabaseConfig || SUPABASE_DEFAULT;
         state.lastUpdated = state.lastUpdated || Date.now();
@@ -673,12 +711,14 @@
         if (error) {
           console.warn("Cloud Save Rejected (Check Supabase RLS/Permissions):", error.message);
           cloudSaveHealthy = false;
+          showToast(failureMessage, "error");
         } else {
           saved = true;
         }
       } catch (e) {
         console.error("Cloud Save Exception:", e);
         cloudSaveHealthy = false;
+        showToast(failureMessage, "error");
       } finally {
         activeCloudSaves -= 1;
         if (activeCloudSaves === 0) {
