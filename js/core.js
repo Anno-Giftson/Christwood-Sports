@@ -1200,7 +1200,7 @@
           <form onsubmit="handlePasswordRecovery(event)" class="space-y-4">
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">New Password</label>
-              <input type="password" id="recovery-new-pass" required minlength="6" autocomplete="new-password" placeholder="Minimum 6 characters" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              <input type="password" id="recovery-new-pass" required minlength="8" autocomplete="new-password" placeholder="Minimum 8 characters" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
             </div>
             <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-md">Save New Password</button>
             <button type="button" onclick="cancelPasswordRecovery()" class="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-800">Cancel</button>
@@ -1231,7 +1231,7 @@
     async function handlePasswordRecovery(e) {
       e.preventDefault();
       const pw = document.getElementById("recovery-new-pass").value;
-      if (pw.length < 6) { showToast("Password must be at least 6 characters.", "error"); return; }
+      if (pw.length < 8) { showToast("Password must be at least 8 characters.", "error"); return; }
       try {
         const { data: userData } = await supabaseClient.auth.getUser();
         const recoveryEmail = (userData?.user?.email || "").toLowerCase();
@@ -1785,7 +1785,7 @@
           <p class="text-sm text-slate-600 mt-2 mb-5">Your temporary password must be changed before you can access the student portal.</p>
           <form onsubmit="handleFirstLoginStudentPasswordChange(event)" class="space-y-3">
             <input type="password" id="first-login-current-pass" required autocomplete="current-password" placeholder="Current temporary password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-            <input type="password" id="first-login-new-pass" required minlength="6" autocomplete="new-password" placeholder="New password (min 6 characters)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="password" id="first-login-new-pass" required minlength="8" autocomplete="new-password" placeholder="New password (min 8 characters)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
             <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm">Save New Password</button>
           </form>
         </div>`;
@@ -1800,8 +1800,8 @@
       }
       const oldPassword = document.getElementById("first-login-current-pass").value;
       const newPassword = document.getElementById("first-login-new-pass").value;
-      if (newPassword.length < 6) {
-        showToast("New password must be at least 6 characters.", "error");
+      if (newPassword.length < 8) {
+        showToast("New password must be at least 8 characters.", "error");
         return;
       }
       const passwordError = await verifyCurrentPassword(currentSession.email, oldPassword);
