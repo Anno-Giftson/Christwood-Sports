@@ -1486,9 +1486,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       document.getElementById("roster-group-rename").value = activeGroup ? activeGroup.name : "";
 
       const groupSelect = document.getElementById("roster-player-group");
-      groupSelect.innerHTML = `<option value="">No tab</option>` +
-        groups.map(group => `<option value="${escapeHtml(group.id)}">${escapeHtml(group.name)}</option>`).join("");
-      groupSelect.value = activeGroup ? activeGroup.id : "";
+      groupSelect.innerHTML = `<option value="" ${activeGroup ? "" : "selected"}>No tab</option>` +
+        groups.map(group => `<option value="${escapeHtml(group.id)}" ${group === activeGroup ? "selected" : ""}>${escapeHtml(group.name)}</option>`).join("");
 
       const rosterList = document.getElementById("admin-roster-list");
       const entries = TeamOperationsTools.getRosterGroupEntries(team.roster, groups, activeGroupId);
