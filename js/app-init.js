@@ -32,13 +32,30 @@
         initSupabaseCloudSync(); // Re-sync when connection returns
       });
 
+      const recoveryLink = prepareRecoveryLanding();
+      if (recoveryLink) {
+        if (recoveryLink.hasError) {
+          openPasswordRecoveryError(recoveryLink.message || "The link is invalid or has expired.");
+        } else {
+          showRecoveryGate();
+        }
+      }
       loadLocalCache();
       restoreSession();
       initializePrivacyStorageNotice();
       renderAll();
       syncSportPageWithLocation();
-      initSupabaseCloudSync();
+      initSupabaseCloudSync().finally(() => finalizeRecoveryLanding()).catch(() => {});
       validateRestoredSession();
+      if (recoveryLink && !recoveryLink.hasError) {
+        window.setTimeout(() => {
+          if (!document.getElementById("recovery-modal") &&
+              !document.getElementById("recovery-error-modal") &&
+              document.getElementById("recovery-gate")) {
+            openPasswordRecoveryError("We could not verify the reset link. Check your connection and try again.");
+          }
+        }, 15000);
+      }
 
       document.addEventListener("visibilitychange", () => {
         if (document.hidden || !currentSession) return;
@@ -76,37 +93,47 @@
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
         "PRODID:-//CSW Forces Athletics//Schedule Export//EN",
-        "CALSCALE:GREGORIAN"
+        "CALSCALE:GREGORIAN",
+        "BEGIN:VTIMEZONE",
+        "TZID:America/New_York",
+        "X-LIC-LOCATION:America/New_York",
+        "BEGIN:DAYLIGHT",
+        "TZOFFSETFROM:-0500",
+        "TZOFFSETTO:-0400",
+        "TZNAME:EDT",
+        "DTSTART:19700308T020000",
+        "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU",
+        "END:DAYLIGHT",
+        "BEGIN:STANDARD",
+        "TZOFFSETFROM:-0400",
+        "TZOFFSETTO:-0500",
+        "TZNAME:EST",
+        "DTSTART:19701101T020000",
+        "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU",
+        "END:STANDARD",
+        "END:VTIMEZONE"
       ];
+
+      const stampLocal = (date) =>
+        `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}` +
+        `T${String(date.getHours()).padStart(2, "0")}${String(date.getMinutes()).padStart(2, "0")}00`;
 
       filtered.forEach(g => {
         const team = teams.find(t => t.id === g.teamId);
-        const dateClean = (g.date || "").replace(/-/g, "");
-        if (!dateClean) return;
-
-        // Parse 12-hour time like "4:00 PM" into HHMMSS (defaults to 153000 if unparseable)
-        let hhmm = "1530";
-        const match = (g.time || "").match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-        if (match) {
-          let hr = parseInt(match[1], 10);
-          const min = match[2];
-          const mer = match[3].toUpperCase();
-          if (mer === "PM" && hr < 12) hr += 12;
-          if (mer === "AM" && hr === 12) hr = 0;
-          hhmm = String(hr).padStart(2, "0") + min;
+        const start = PortalTools.parseGameStart(g.date, g.time);
+        if (!start) return;
+        if (!/(\d{1,2}):(\d{2})\s*(AM|PM)/i.test(String(g.time || ""))) {
+          start.setHours(15, 30, 0, 0);
         }
-
-        const startStamp = `${dateClean}T${hhmm}00`;
-        const endHr = String(Math.min(23, parseInt(hhmm.slice(0, 2), 10) + 2)).padStart(2, "0");
-        const endStamp = `${dateClean}T${endHr}${hhmm.slice(2)}00`;
+        const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
         const summary = `${team?.name || "Forces"} ${g.homeAway === "Away" ? "@" : "vs"} ${g.opponent}`;
 
         lines.push(
           "BEGIN:VEVENT",
           `UID:${g.id}@cswforces.org`,
-          `DTSTAMP:${dateClean}T120000Z`,
-          `DTSTART:${startStamp}`,
-          `DTEND:${endStamp}`,
+          `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z")}`,
+          `DTSTART;TZID=America/New_York:${stampLocal(start)}`,
+          `DTEND;TZID=America/New_York:${stampLocal(end)}`,
           `SUMMARY:${summary}`,
           `LOCATION:${(g.location || "").replace(/,/g, "\\,")}`,
           `DESCRIPTION:Status: ${g.status}${canViewGameTravelDetails(g) && g.busTime ? ` | Bus Departure: ${g.busTime}` : ""}`,

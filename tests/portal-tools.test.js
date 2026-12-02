@@ -1,0 +1,102 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+require("../js/portal-tools.js");
+
+const {
+  OFFICIAL_SPORTS,
+  parseGameStart,
+  getGoogleCalendarUrl,
+  getGoogleMapsSearchUrl,
+  computeSeasonRecords,
+  buildMonthMatrix,
+  getMissingOfficialSports
+} = globalThis.PortalTools;
+
+function loadDefaultTeams() {
+  const source = fs.readFileSync(path.join(__dirname, "../js/app-state.js"), "utf8");
+  const context = vm.createContext({ document: { title: "" } });
+  vm.runInContext(`${source}\n;globalThis.__defaultTeams = DEFAULT_TEAMS;`, context);
+  return context.__defaultTeams;
+}
+
+const defaultTeams = loadDefaultTeams();
+
+test("the default catalog covers every sport listed on forcessports.com", () => {
+  assert.equal(OFFICIAL_SPORTS.length, 27);
+  assert.deepEqual(getMissingOfficialSports(defaultTeams), []);
+});
+
+test("default team IDs are unique and use a valid season", () => {
+  const ids = defaultTeams.map(team => team.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const team of defaultTeams) {
+    assert.ok(["Fall", "Winter", "Spring"].includes(team.season), team.id);
+  }
+});
+
+test("maps links use the keyless Google Maps search URL", () => {
+  const url = getGoogleMapsSearchUrl("CSW Main Gymnasium, 100 N. DuPont Road, Wilmington, DE 19807");
+  assert.match(url, /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/);
+  assert.match(url, /CSW%20Main%20Gymnasium/);
+  assert.equal(/[?&]key=/.test(url), false);
+  assert.equal(getGoogleMapsSearchUrl("   "), "");
+});
+
+test("calendar links use the keyless Google Calendar template URL", () => {
+  const game = {
+    date: "2026-12-08",
+    time: "6:15 PM",
+    homeAway: "Home",
+    opponent: "Newark Charter",
+    location: "CSW Main Gymnasium",
+    status: "Upcoming"
+  };
+  const url = getGoogleCalendarUrl(game, { name: "Boys Basketball" });
+  assert.match(url, /^https:\/\/calendar\.google\.com\/calendar\/render\?/);
+  assert.match(url, /dates=20261208T181500%2F20261208T201500/);
+  assert.match(url, /Boys\+Basketball\+vs\+Newark\+Charter/);
+  assert.match(url, /ctz=America%2FNew_York/);
+  assert.equal(/[?&]key=/.test(url), false);
+});
+
+test("game start parsing handles AM and PM", () => {
+  assert.equal(parseGameStart("2026-12-08", "6:15 PM").getHours(), 18);
+  assert.equal(parseGameStart("2026-12-08", "12:05 AM").getHours(), 0);
+  assert.equal(parseGameStart("2026-12-08", "12:05 PM").getHours(), 12);
+  assert.equal(parseGameStart("not-a-date", "6:15 PM"), null);
+});
+
+test("season records count wins, losses and ties from final games only", () => {
+  const teams = [
+    { id: "a", name: "Alpha", season: "Fall" },
+    { id: "b", name: "Bravo", season: "Fall" },
+    { id: "c", name: "Charlie", season: "Fall" }
+  ];
+  const games = [
+    { teamId: "a", status: "Final", cswScore: 3, oppScore: 1 },
+    { teamId: "a", status: "Final", cswScore: 2, oppScore: 2 },
+    { teamId: "b", status: "Final", cswScore: 0, oppScore: 4 },
+    { teamId: "c", status: "Upcoming", cswScore: null, oppScore: null },
+    { teamId: "c", status: "Final", cswScore: null, oppScore: null }
+  ];
+  const records = computeSeasonRecords(teams, games);
+  assert.deepEqual(records.map(record => record.teamId), ["a", "b"]);
+  assert.equal(records[0].recordLabel, "1-0-1");
+  assert.equal(records[0].winPct, 0.75);
+  assert.equal(records[1].recordLabel, "0-1");
+});
+
+test("month matrix starts on Sunday and includes every day of the month", () => {
+  const matrix = buildMonthMatrix(2026, 11, { "2026-12-08": [{ id: "g1" }] });
+  assert.equal(matrix.label, "December 2026");
+  for (const week of matrix.weeks) assert.equal(week.length, 7);
+  const days = matrix.weeks.flat().filter(cell => cell.inMonth).map(cell => cell.day);
+  assert.equal(days.length, 31);
+  assert.equal(days[0], 1);
+  assert.equal(days[30], 31);
+  const gameDay = matrix.weeks.flat().find(cell => cell.date === "2026-12-08");
+  assert.equal(gameDay.games.length, 1);
+});

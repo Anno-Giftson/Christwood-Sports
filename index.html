@@ -92,6 +92,7 @@
         <!-- Desktop Nav Links -->
         <nav class="hidden md:flex items-center gap-1 lg:gap-2">
           <button onclick="switchMainView('public'); scrollToSection('schedules-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Schedules &amp; Scores</button>
+          <button onclick="switchMainView('public'); scrollToSection('calendar-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Calendar</button>
           <button onclick="switchMainView('public'); scrollToSection('teams-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Teams &amp; Rosters</button>
           <button onclick="switchMainView('public'); scrollToSection('announcements-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">News</button>
           <button onclick="switchMainView('public'); scrollToSection('family-resources-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Families</button>
@@ -139,6 +140,7 @@
     <!-- Mobile Dropdown Menu -->
     <div id="mobile-menu" class="hidden md:hidden bg-white border-t border-slate-200 px-4 py-3 space-y-1">
       <button onclick="switchMainView('public'); scrollToSection('schedules-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Schedules &amp; Scores</button>
+      <button onclick="switchMainView('public'); scrollToSection('calendar-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Calendar</button>
       <button onclick="switchMainView('public'); scrollToSection('teams-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Teams &amp; Rosters</button>
       <button onclick="switchMainView('public'); scrollToSection('announcements-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">News &amp; Updates</button>
       <button onclick="switchMainView('public'); scrollToSection('family-resources-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Resources</button>
@@ -287,6 +289,17 @@
         </div>
       </div>
 
+      <!-- Today's Games -->
+      <div class="mb-6 rounded-2xl border border-sky-200 bg-sky-50/60 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="font-display text-lg font-bold uppercase text-forces-blue">Today's Forces Games</h3>
+          <span id="todays-games-date" class="text-xs font-semibold text-slate-500"></span>
+        </div>
+        <div id="todays-games-list" class="grid sm:grid-cols-2 gap-3">
+          <p class="text-sm text-slate-600">Loading today's schedule...</p>
+        </div>
+      </div>
+
       <!-- Schedule Table / Cards -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
@@ -305,6 +318,66 @@
         </div>
         <div id="empty-schedule-msg" class="hidden py-12 text-center text-slate-500">
           No contests match the selected filters.
+        </div>
+      </div>
+    </section>
+
+    <!-- Composite Game Calendar -->
+    <section id="calendar-section" class="scroll-mt-24 py-12 sm:py-16 bg-white border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Month View</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Game Calendar</h2>
+            <p class="text-sm text-slate-600 mt-2">The calendar follows the season and team filters above. Each game also has a plain Google Calendar link; no API key is required.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="shiftGameCalendarMonth(-1)" aria-label="Previous month" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-100 transition">←</button>
+            <span id="game-calendar-label" class="min-w-[150px] text-center text-sm font-bold text-forces-blue"></span>
+            <button type="button" onclick="shiftGameCalendarMonth(1)" aria-label="Next month" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-100 transition">→</button>
+            <button type="button" onclick="goToCurrentCalendarMonth()" class="px-3 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold hover:bg-forces-royal transition">Today</button>
+          </div>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+          <div class="grid grid-cols-7 bg-slate-100 border-b border-slate-200">
+            <div class="px-2 py-2 text-[11px] font-bold uppercase text-slate-500 text-center">Sun</div>
+            <div class="px-2 py-2 text-[11px] font-bold uppercase text-slate-500 text-center">Mon</div>
+            <div class="px-2 py-2 text-[11px] font-bold uppercase text-slate-500 text-center">Tue</div>
+            <div class="px-2 py-2 text-[11px] font-bold uppercase text-slate-500 text-center">Wed</div>
+            <div class="px-2 py-2 text-[11px] font-bold uppercase text-slate-500 text-center">Thu</div>
+            <div class="px-2 py-2 text-[11px] font-bold uppercase text-slate-500 text-center">Fri</div>
+            <div class="px-2 py-2 text-[11px] font-bold uppercase text-slate-500 text-center">Sat</div>
+          </div>
+          <div id="game-calendar-grid" class="grid grid-cols-7"></div>
+        </div>
+        <p class="text-xs text-slate-500 mt-3">Game dates and times are subject to change. Use the schedule table or the .ics export for the complete list.</p>
+      </div>
+    </section>
+
+    <!-- Season Records -->
+    <section id="records-section" class="py-12 sm:py-16 bg-slate-50 border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-3xl mb-6">
+          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Posted Results</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Season Records</h2>
+          <p class="text-sm text-slate-600 mt-2">Records are calculated from final scores posted in this portal. Conference standings are maintained by the Blue Hen Conference.</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100/80 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-600">
+                  <th class="py-3.5 px-4 sm:px-6">Program</th>
+                  <th class="py-3.5 px-4">Season</th>
+                  <th class="py-3.5 px-4">Record</th>
+                  <th class="py-3.5 px-4">Win %</th>
+                  <th class="py-3.5 px-4 sm:px-6 text-right">Games Played</th>
+                </tr>
+              </thead>
+              <tbody id="season-records-tbody" class="divide-y divide-slate-200 text-sm"></tbody>
+            </table>
+          </div>
+          <div id="season-records-empty" class="hidden py-10 text-center text-sm text-slate-500">No final results have been posted yet.</div>
         </div>
       </div>
     </section>
@@ -354,14 +427,17 @@
               <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
                 <div class="font-bold text-white">Forces Stadium Turf &amp; Track</div>
                 <div class="text-slate-300 text-xs mt-0.5">100 N. DuPont Road, Wilmington, DE 19807 • Football, Soccer, Field Hockey, Lacrosse, Track</div>
+                <a href="https://www.google.com/maps/search/?api=1&amp;query=Forces%20Stadium%20Turf%20%26%20Track%2C%20100%20N.%20DuPont%20Road%2C%20Wilmington%2C%20DE%2019807" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 text-xs font-bold text-sky-300 hover:text-white underline">Open directions ↗</a>
               </div>
               <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
                 <div class="font-bold text-white">CSW Main Gymnasium</div>
                 <div class="text-slate-300 text-xs mt-0.5">Enter via Athletic Wing Entrance • Basketball, Volleyball, Wrestling</div>
+                <a href="https://www.google.com/maps/search/?api=1&amp;query=CSW%20Main%20Gymnasium%2C%20100%20N.%20DuPont%20Road%2C%20Wilmington%2C%20DE%2019807" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 text-xs font-bold text-sky-300 hover:text-white underline">Open directions ↗</a>
               </div>
               <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
                 <div class="font-bold text-white">CSW Natatorium &amp; Tennis Courts</div>
                 <div class="text-slate-300 text-xs mt-0.5">On-Campus Aquatic Center &amp; North Courts • Swimming &amp; Diving, Tennis</div>
+                <a href="https://www.google.com/maps/search/?api=1&amp;query=CSW%20Natatorium%20%26%20Tennis%20Courts%2C%20100%20N.%20DuPont%20Road%2C%20Wilmington%2C%20DE%2019807" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 text-xs font-bold text-sky-300 hover:text-white underline">Open directions ↗</a>
               </div>
             </div>
           </div>
@@ -2124,6 +2200,8 @@
   <!-- ========================================================= -->
   <!-- Application scripts are classic scripts; keep this dependency order. -->
   <script src="./js/app-state.js"></script>
+  <script src="./js/recovery-link.js"></script>
+  <script src="./js/portal-tools.js"></script>
   <script src="./js/program-settings.js"></script>
   <script src="./js/scoped-data.js"></script>
   <script src="./js/team-operations.js"></script>

@@ -634,6 +634,9 @@
             ? payload.familyResources.participationFees
             : existingResources.participationFees || ""
         };
+        if (state.familyResources.participationFees === LEGACY_PARTICIPATION_FEES_PLACEHOLDER) {
+          state.familyResources.participationFees = DEFAULT_PARTICIPATION_FEES;
+        }
       }
       if (Array.isArray(payload.teacherMailingList)) state.teacherMailingList = payload.teacherMailingList;
       else if (isScopedPayload) state.teacherMailingList = [];
@@ -766,10 +769,14 @@
         // 1. Public visitors receive the public projection; authenticated users
         // receive a role-scoped projection from the database.
         const { data: sessionData } = await supabaseClient.auth.getSession();
+        // A recovery link creates an authenticated session, but the person
+        // holding it has not signed in yet. Keep this landing on the public
+        // projection so no staff-only data enters the page.
+        const recoveryMode = !!recoveryLanding;
         let cloudPayload = null;
         let stateLoadError = null;
 
-        if (sessionData?.session) {
+        if (sessionData?.session && !recoveryMode) {
           const { data, error } = await supabaseClient.rpc("get_csw_forces_state");
           stateLoadError = error;
           cloudPayload = mergeScopedCloudPayload(data);
@@ -783,14 +790,15 @@
           const localUpdated = state.lastUpdated || 0;
           const remoteUpdated = cloudPayload.lastUpdated || 0;
           const hasLegacyExcusals = Object.hasOwn(cloudPayload, "excusals");
-          const canPushLocalState = !cloudPayload.accessScope || cloudPayload.accessScope === "admin";
+          const canPushLocalState = Boolean(sessionData?.session) && !recoveryMode &&
+            (!cloudPayload.accessScope || cloudPayload.accessScope === "admin");
 
           if (localUpdated > remoteUpdated && canPushLocalState) {
             console.warn("Local state is newer than cloud. Pushing local to cloud instead of overriding.");
             await pushStateToSupabase();
           } else {
             applyLoadedPayload(cloudPayload, true);
-            if (hasLegacyExcusals) {
+            if (hasLegacyExcusals && !recoveryMode) {
               const sanitized = await pushStateToSupabase();
               if (!sanitized) {
                 console.error("Could not remove legacy excusal data from the shared cloud payload. Verify row permissions and remove it manually.");
@@ -807,17 +815,17 @@
         }
 
         // 2. Public schedule data is filtered by the RPC; travel fields require team authorization.
-        await loadGameSchedule(Boolean(sessionData?.session));
+        await loadGameSchedule(Boolean(sessionData?.session) && !recoveryMode);
         await loadTeamProgramSettings();
         await loadPracticeOperations();
         gamesDataLoaded = true;
         saveLocalCache();
         renderAll();
-        await maybeAutoArchiveEndedSports();
+        if (!recoveryMode) await maybeAutoArchiveEndedSports();
 
         // Raw state updates are only available to ADs; scoped users must not
         // subscribe to events containing the complete shared payload.
-        if (cloudPayload?.accessScope === "admin") {
+        if (cloudPayload?.accessScope === "admin" && !recoveryMode) {
           try {
             if (!stateChannel) stateChannel = supabaseClient
               .channel("csw-forces-realtime")
@@ -1084,6 +1092,119 @@
       }
     }
 
+    // Supabase puts recovery tokens in the URL hash (implicit flow) or a
+    // ?code parameter (PKCE). A reset link must never restore the previous
+    // user's signed-in UI on a shared device, so these landings clear the
+    // cached portal session before anything is rendered.
+    let recoveryLanding = null;
+
+    function readRecoveryLinkState() {
+      return RecoveryLinkTools.parseRecoveryLinkState(window.location.hash, window.location.search);
+    }
+
+    function prepareRecoveryLanding() {
+      const link = readRecoveryLinkState();
+      if (!link.isRecovery) return null;
+      recoveryLanding = link;
+      currentSession = null;
+      pending2faUser = null;
+      pendingStudentLogin = false;
+      try {
+        localStorage.removeItem(SESSION_KEY);
+        sessionStorage.removeItem(SESSION_KEY);
+        localStorage.removeItem(LOCAL_CACHE_KEY);
+      } catch (e) {}
+      document.title = "Account Recovery | Forces Sports";
+      return link;
+    }
+
+    function restoreDocumentTitle() {
+      document.title = ORIGINAL_PAGE_TITLE;
+    }
+
+    function showRecoveryGate() {
+      if (document.getElementById("recovery-gate")) return;
+      const wrap = document.createElement("div");
+      wrap.id = "recovery-gate";
+      wrap.className = "fixed inset-0 z-[60] bg-forces-navy text-white flex items-center justify-center p-6";
+      wrap.innerHTML = `
+        <div class="max-w-sm w-full text-center space-y-4" role="status" aria-live="polite">
+          <svg class="w-9 h-9 mx-auto animate-spin text-sky-300" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M12 2a10 10 0 00-10 10h4a6 6 0 016-6V2z"></path>
+          </svg>
+          <h2 class="font-display text-2xl font-bold uppercase">Checking your reset link</h2>
+          <p class="text-sm text-slate-300">Please wait while we verify the link and prepare your password form.</p>
+        </div>`;
+      document.body.appendChild(wrap);
+    }
+
+    function hideRecoveryGate() {
+      document.getElementById("recovery-gate")?.remove();
+    }
+
+    function openPasswordRecoveryError(message) {
+      hideRecoveryGate();
+      if (document.getElementById("recovery-error-modal")) return;
+      const wrap = document.createElement("div");
+      wrap.id = "recovery-error-modal";
+      wrap.className = "fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4";
+      wrap.innerHTML = `
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200">
+          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Account Recovery</span>
+          <h3 class="font-display text-2xl font-bold text-forces-blue uppercase mb-3">This reset link cannot be used</h3>
+          <p class="text-sm text-slate-600 mb-4">${escapeHtml(message || "The link is invalid or has expired.")}</p>
+          <p class="text-xs text-slate-500 mb-5">Ask your Athletic Director to send a new password reset email. Reset links expire and can only be used once.</p>
+          <button type="button" onclick="closeRecoveryError()" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-md">Back to the public site</button>
+        </div>`;
+      document.body.appendChild(wrap);
+    }
+
+    function closeRecoveryError() {
+      document.getElementById("recovery-error-modal")?.remove();
+      recoveryLanding = null;
+      restoreDocumentTitle();
+      if (supabaseClient) supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+      try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {}
+    }
+
+    async function finalizeRecoveryLanding() {
+      if (!recoveryLanding) return;
+      if (recoveryLanding.hasError) {
+        openPasswordRecoveryError(recoveryLanding.message || "The link is invalid or has expired.");
+        return;
+      }
+      if (document.getElementById("recovery-modal")) {
+        hideRecoveryGate();
+        return;
+      }
+      if (!supabaseClient) {
+        openPasswordRecoveryError("Could not verify the reset link. Check your connection and try again.");
+        return;
+      }
+      try {
+        if (recoveryLanding.tokenHash) {
+          const { error } = await supabaseClient.auth.verifyOtp({
+            token_hash: recoveryLanding.tokenHash,
+            type: "recovery"
+          });
+          if (error) {
+            openPasswordRecoveryError(error.message || "The link is invalid or has expired.");
+            return;
+          }
+        }
+        const { data } = await supabaseClient.auth.getSession();
+        if (data?.session) {
+          hideRecoveryGate();
+          openPasswordRecoveryModal();
+        } else {
+          openPasswordRecoveryError("The link is invalid or has expired.");
+        }
+      } catch (e) {
+        openPasswordRecoveryError("Could not verify the reset link. Check your connection and try again.");
+      }
+    }
+
     function restoreSession() {
       try {
         const raw = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
@@ -1180,14 +1301,18 @@
         if (event === "SIGNED_OUT" && currentSession) {
           setTimeout(() => logoutUser("Your session ended. Please sign in again."), 0);
         }
-        if (event === "PASSWORD_RECOVERY") {
-          setTimeout(openPasswordRecoveryModal, 0);
+        if (event === "PASSWORD_RECOVERY" || (event === "SIGNED_IN" && recoveryLanding)) {
+          setTimeout(() => {
+            hideRecoveryGate();
+            openPasswordRecoveryModal();
+          }, 0);
         }
       });
     }
 
     // Opened when a user lands here from a "reset password" email link.
     function openPasswordRecoveryModal() {
+      hideRecoveryGate();
       if (document.getElementById("recovery-modal")) return;
       const wrap = document.createElement("div");
       wrap.id = "recovery-modal";
@@ -1210,9 +1335,12 @@
     }
 
     function cancelPasswordRecovery() {
-      const el = document.getElementById("recovery-modal");
-      if (el) el.remove();
-      if (!currentSession && supabaseClient) supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+      document.getElementById("recovery-modal")?.remove();
+      hideRecoveryGate();
+      recoveryLanding = null;
+      restoreDocumentTitle();
+      if (supabaseClient) supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+      try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {}
     }
 
     async function verifyCurrentPassword(email, password) {
@@ -1244,11 +1372,23 @@
           data: { must_change_password: false }
         });
         if (error) { showToast("Could not update password: " + error.message, "error"); return; }
-        const stu = state.studentDirectory.find(s => (s.email || "").toLowerCase() === recoveryEmail);
-        if (stu) {
-          notifyAdOfStudentPasswordChange(stu.name, stu.email, "Email Recovery Link");
-        }
+        // The recovery landing uses the public projection, so the student
+        // directory is intentionally empty here. Read only this user's own
+        // profile to decide whether an AD notification is appropriate.
+        try {
+          const { data: profile } = await supabaseClient
+            .from("csw_profiles")
+            .select("full_name, role")
+            .eq("id", userData.user.id)
+            .maybeSingle();
+          if (profile?.role === "STUDENT") {
+            notifyAdOfStudentPasswordChange(profile.full_name || recoveryEmail, recoveryEmail, "Email Recovery Link");
+          }
+        } catch (e) {}
         document.getElementById("recovery-modal")?.remove();
+        hideRecoveryGate();
+        recoveryLanding = null;
+        restoreDocumentTitle();
         await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
         try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (err) {}
         showToast("Password updated! Please sign in with your new password.", "success");
