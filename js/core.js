@@ -1120,6 +1120,8 @@
       document.getElementById("sport-page-manage-btn")?.classList.add("hidden");
       document.getElementById("sport-photo-upload-card")?.classList.add("hidden");
       document.getElementById("btn-sport-create-form")?.classList.add("hidden");
+      // The signed-out cache has private data stripped, so it must never look newer than the cloud copy.
+      state.lastUpdated = 0;
       saveLocalCache();
       try {
         localStorage.removeItem(SESSION_KEY);
