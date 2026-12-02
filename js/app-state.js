@@ -13,6 +13,8 @@
     const CHAT_READ_KEY = "csw_forces_chat_read_v1";
     const CHAT_PREFS_KEY = "csw_forces_chat_prefs_v1";
     const ORIGINAL_PAGE_TITLE = document.title;
+    const DEFAULT_PARTICIPATION_FEES = "$125 per sport, per season (Football is $175). $25 discount for each additional sibling playing in the same season. Fees apply regardless of level (varsity, JV, or freshman).";
+    const LEGACY_PARTICIPATION_FEES_PLACEHOLDER = "Contact the Athletics Office for current participation fees and sibling discounts.";
 
     const DEFAULT_TEAMS = [
       { id: "fall-xc-b", name: "Boys Cross Country", season: "Fall", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
@@ -52,38 +54,16 @@
 
     let state = {
       teams: JSON.parse(JSON.stringify(DEFAULT_TEAMS)),
-      games: [
-        { id: "g-101", teamId: "fall-soc-b", opponent: "Salesianum School", date: "2026-10-14", time: "3:45 PM", homeAway: "Home", location: "Forces Stadium Turf", status: "Final", cswScore: 2, oppScore: 1, busTime: "", busNum: "" },
-        { id: "g-102", teamId: "fall-vb-g", opponent: "Padua Academy", date: "2026-10-16", time: "5:15 PM", homeAway: "Away", location: "Padua Gymnasium", status: "Final", cswScore: 3, oppScore: 1, busTime: "3:45 PM", busNum: "Bus #12" },
-        { id: "g-103", teamId: "win-bball-b", opponent: "Newark Charter", date: "2026-12-08", time: "6:15 PM", homeAway: "Home", location: "CSW Main Gymnasium", status: "Upcoming", cswScore: null, oppScore: null, busTime: "", busNum: "" },
-        { id: "g-104", teamId: "win-swim-g", opponent: "Conrad Schools of Science", date: "2026-12-11", time: "4:00 PM", homeAway: "Home", location: "CSW Natatorium", status: "Upcoming", cswScore: null, oppScore: null, busTime: "", busNum: "" }
-      ],
-      practices: [
-        { id: "p-101", teamId: "win-bball-b", date: "2026-11-18", time: "3:15 PM - 5:15 PM", location: "CSW Main Gymnasium", attendance: {} }
-      ],
+      // The live portal starts empty. Do not seed demo games, practices, or
+      // announcements here: they would reappear whenever the cloud read fails.
+      games: [],
+      practices: [],
       excusals: [],
-      announcements: [
-        {
-          id: "n-1",
-          title: "Coaching Vacancies: Winter & Spring Programs",
-          tag: "Hiring / Vacancies",
-          date: "Nov 30, 2026",
-          body: "The Athletics Department is seeking a Girls Lacrosse Varsity Assistant / JV Coach and a Girls Softball Varsity Head Coach. Please contact the Athletic Director for details."
-        },
-        {
-          id: "n-3",
-          title: "2026–27 Athletics Registration",
-          tag: "Registration / Eligibility",
-          date: "Nov 30, 2026",
-          body: "Use the official ArbiterSports portal to register and review current deadlines and approval status.",
-          linkUrl: "https://students.arbitersports.com/the-charter-school-of-wilmington/draft-athletics-registration-2026-2027",
-          linkText: "Open Athletics Registration"
-        }
-      ],
+      announcements: [],
       familyResources: {
         registrationUrl: "https://students.arbitersports.com/the-charter-school-of-wilmington/draft-athletics-registration-2026-2027",
         registrationDescription: "Start or manage your athletics registration and check current eligibility and deadlines.",
-        participationFees: "Contact the Athletics Office for current participation fees and sibling discounts."
+        participationFees: DEFAULT_PARTICIPATION_FEES
       },
       staffUsers: [],
       studentDirectory: [],

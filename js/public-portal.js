@@ -1,3 +1,137 @@
+    let calendarCursor = null;
+
+    function getPortalFilteredGames(includeStatusFilter = true) {
+      const { teams, games } = getPublicSeasonData();
+      const seasonEl = document.getElementById("filter-season");
+      const teamEl = document.getElementById("filter-team");
+      const statusEl = document.getElementById("filter-status");
+      const seasonVal = seasonEl ? seasonEl.value : "ALL";
+      const teamVal = teamEl ? teamEl.value : "ALL";
+      const statusVal = includeStatusFilter && statusEl ? statusEl.value : "ALL";
+      return games
+        .filter(game => {
+          const team = teams.find(item => item.id === game.teamId);
+          if (seasonVal !== "ALL" && team?.season !== seasonVal) return false;
+          if (teamVal !== "ALL" && game.teamId !== teamVal) return false;
+          if (statusVal !== "ALL" && game.status !== statusVal) return false;
+          return true;
+        })
+        .map(game => ({ game, team: teams.find(item => item.id === game.teamId) }));
+    }
+
+    function renderTodayGames() {
+      const listEl = document.getElementById("todays-games-list");
+      const dateEl = document.getElementById("todays-games-date");
+      if (!listEl) return;
+      const todayKey = PortalTools.toDateKey(new Date());
+      const { teams, games } = getPublicSeasonData();
+      const todaysGames = PortalTools.getGamesForDate(games, todayKey);
+      if (dateEl) {
+        dateEl.textContent = new Date().toLocaleDateString("en-US", {
+          weekday: "long", month: "short", day: "numeric"
+        });
+      }
+      if (todaysGames.length === 0) {
+        listEl.innerHTML = `<p class="text-sm text-slate-600">No Forces contests are scheduled for today. Check the calendar below for upcoming games.</p>`;
+        return;
+      }
+      listEl.innerHTML = todaysGames.map(game => {
+        const team = teams.find(item => item.id === game.teamId);
+        const mapUrl = PortalTools.getGoogleMapsSearchUrl(game.location);
+        const calendarUrl = PortalTools.getGoogleCalendarUrl(game, team);
+        return `
+          <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase text-forces-royal">${escapeHtml(team?.name || "Forces")}</span>
+              <span class="text-xs font-bold ${game.status === "Final" ? "text-slate-600" : "text-forces-blue"}">${game.status === "Final" ? `${escapeHtml(game.cswScore)}-${escapeHtml(game.oppScore)} Final` : escapeHtml(game.status || "Scheduled")}</span>
+            </div>
+            <div class="font-bold text-sm text-slate-900 mt-1">${game.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(game.opponent || "TBD")}</div>
+            <div class="text-xs text-slate-600 mt-0.5">${escapeHtml(game.time || "Time TBD")} • ${escapeHtml(game.location || "Location TBD")}</div>
+            <div class="flex flex-wrap items-center gap-3 mt-2">
+              ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
+              ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Add to Google Calendar ↗</a>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderGameCalendar() {
+      const gridEl = document.getElementById("game-calendar-grid");
+      const labelEl = document.getElementById("game-calendar-label");
+      if (!gridEl) return;
+      if (!calendarCursor) calendarCursor = new Date();
+      const year = calendarCursor.getFullYear();
+      const month = calendarCursor.getMonth();
+      const gamesByDate = {};
+      getPortalFilteredGames(false).forEach(({ game, team }) => {
+        if (!game.date) return;
+        if (!gamesByDate[game.date]) gamesByDate[game.date] = [];
+        gamesByDate[game.date].push({ ...game, team });
+      });
+      const matrix = PortalTools.buildMonthMatrix(year, month, gamesByDate);
+      if (labelEl) labelEl.textContent = matrix.label;
+      const todayKey = PortalTools.toDateKey(new Date());
+      gridEl.innerHTML = matrix.weeks.flat().map(cell => {
+        if (!cell.inMonth) {
+          return `<div class="min-h-[104px] bg-slate-50/60 border border-slate-100"></div>`;
+        }
+        const isToday = cell.date === todayKey;
+        return `
+          <div class="min-h-[104px] border border-slate-100 p-1.5 ${isToday ? "bg-sky-50 ring-1 ring-inset ring-sky-300" : "bg-white"}">
+            <div class="text-[11px] font-bold ${isToday ? "text-forces-royal" : "text-slate-500"} mb-1">${cell.day}</div>
+            <div class="space-y-1">
+              ${cell.games.map(game => `
+                <div title="${escapeHtml(PortalTools.getGameSummary(game, game.team))} • ${escapeHtml(game.time || "")} • ${escapeHtml(game.location || "")}" class="rounded-md border border-forces-blue/15 bg-forces-blue/5 px-1.5 py-1">
+                  <span class="block text-[10px] font-bold text-forces-blue truncate">${escapeHtml(game.team?.name || "Forces")}</span>
+                  <span class="block text-[10px] text-slate-600 truncate">${escapeHtml(game.time || "")} ${game.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(game.opponent || "")}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function shiftGameCalendarMonth(delta) {
+      if (!calendarCursor) calendarCursor = new Date();
+      calendarCursor = new Date(calendarCursor.getFullYear(), calendarCursor.getMonth() + delta, 1, 12, 0, 0, 0);
+      renderGameCalendar();
+    }
+
+    function goToCurrentCalendarMonth() {
+      calendarCursor = new Date();
+      renderGameCalendar();
+    }
+
+    function renderSeasonRecords() {
+      const tbody = document.getElementById("season-records-tbody");
+      const emptyEl = document.getElementById("season-records-empty");
+      if (!tbody) return;
+      const { teams, games } = getPublicSeasonData();
+      const seasonOrder = { Fall: 0, Winter: 1, Spring: 2 };
+      const records = PortalTools.computeSeasonRecords(teams, games)
+        .sort((a, b) =>
+          (seasonOrder[a.season] ?? 9) - (seasonOrder[b.season] ?? 9) ||
+          b.winPct - a.winPct ||
+          a.name.localeCompare(b.name));
+      if (records.length === 0) {
+        tbody.innerHTML = "";
+        emptyEl?.classList.remove("hidden");
+        return;
+      }
+      emptyEl?.classList.add("hidden");
+      tbody.innerHTML = records.map(record => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-3.5 px-4 sm:px-6 font-bold text-slate-900">${escapeHtml(record.name)}</td>
+          <td class="py-3.5 px-4 text-xs font-semibold text-slate-600">${escapeHtml(record.season)}</td>
+          <td class="py-3.5 px-4 font-bold text-forces-blue">${escapeHtml(record.recordLabel)}</td>
+          <td class="py-3.5 px-4 text-slate-700">${(record.winPct * 100).toFixed(1)}%</td>
+          <td class="py-3.5 px-4 sm:px-6 text-right text-slate-600">${record.played}</td>
+        </tr>
+      `).join("");
+    }
+
     function renderStudentPortal() {
       if (!currentSession || currentSession.role !== "STUDENT") return;
 
@@ -43,12 +177,14 @@
         ? `<p class="text-xs text-slate-500">No upcoming practices posted yet.</p>`
         : myPractices.map(p => {
             const team = state.teams.find(t => t.id === p.teamId);
+            const mapUrl = PortalTools.getGoogleMapsSearchUrl(p.location);
             return `
               <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
                 <div>
                   <div class="text-xs font-bold text-forces-royal uppercase">${escapeHtml(team?.name || "")}</div>
                   <div class="font-bold text-sm text-slate-900">${escapeHtml(p.date)} • ${escapeHtml(p.time)}</div>
                   <div class="text-xs text-slate-500">${escapeHtml(p.location)}</div>
+                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[11px] font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
                 </div>
               </div>
             `;
@@ -59,6 +195,8 @@
         ? `<p class="text-xs text-slate-500">No games scheduled yet.</p>`
         : myGames.map(g => {
             const team = state.teams.find(t => t.id === g.teamId);
+            const mapUrl = PortalTools.getGoogleMapsSearchUrl(g.location);
+            const calendarUrl = PortalTools.getGoogleCalendarUrl(g, team);
             return `
               <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
                 <div>
@@ -66,6 +204,10 @@
                   <div class="font-bold text-sm text-slate-900">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
                   <div class="text-xs text-slate-500">${escapeHtml(g.date)} • ${escapeHtml(g.time)} • ${escapeHtml(g.location)}</div>
                   ${canViewGameTravelDetails(g) && g.busTime ? `<div class="text-[11px] font-semibold text-amber-700 mt-0.5">Bus Departure: ${escapeHtml(g.busTime)} (${escapeHtml(g.busNum || "TBD")})</div>` : ""}
+                  <div class="flex flex-wrap items-center gap-2 mt-1">
+                    ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
+                    ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Calendar ↗</a>` : ""}
+                  </div>
                 </div>
                 <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${g.status === "Final" ? "bg-slate-200 text-slate-800" : "bg-sky-100 text-forces-blue"}">
                   ${g.status === "Final" ? `${g.cswScore}-${g.oppScore}` : escapeHtml(g.status)}
@@ -227,60 +369,56 @@
     }
 
     function renderPublicSchedule() {
-      const { teams, games } = getPublicSeasonData();
-      const seasonVal = document.getElementById("filter-season").value;
-      const teamVal = document.getElementById("filter-team").value;
-      const statusVal = document.getElementById("filter-status").value;
-
-      const filtered = games.filter(g => {
-        const team = teams.find(t => t.id === g.teamId);
-        if (seasonVal !== "ALL" && team?.season !== seasonVal) return false;
-        if (teamVal !== "ALL" && g.teamId !== teamVal) return false;
-        if (statusVal !== "ALL" && g.status !== statusVal) return false;
-        return true;
-      });
-
+      const filtered = getPortalFilteredGames(true);
       const tbody = document.getElementById("public-schedule-tbody");
       const emptyMsg = document.getElementById("empty-schedule-msg");
 
       if (filtered.length === 0) {
         tbody.innerHTML = "";
         emptyMsg.classList.remove("hidden");
-        return;
+      } else {
+        emptyMsg.classList.add("hidden");
+        tbody.innerHTML = filtered.map(({ game: g, team }) => {
+          const isFinal = g.status === "Final";
+          const cswWon = isFinal && Number(g.cswScore) > Number(g.oppScore);
+          const mapUrl = PortalTools.getGoogleMapsSearchUrl(g.location);
+          const calendarUrl = PortalTools.getGoogleCalendarUrl(g, team);
+          return `
+            <tr class="hover:bg-slate-50 transition">
+              <td class="py-3.5 px-4 sm:px-6 whitespace-nowrap">
+                <div class="font-bold text-slate-900">${escapeHtml(g.date)}</div>
+                <div class="text-xs text-slate-500">${escapeHtml(g.time)}</div>
+              </td>
+              <td class="py-3.5 px-4">
+                <span class="inline-block px-2 py-0.5 rounded bg-sky-50 text-forces-blue text-xs font-bold">${escapeHtml(team?.name || "Forces")}</span>
+              </td>
+              <td class="py-3.5 px-4 font-semibold text-slate-800">
+                ${g.homeAway === "Away" ? "@ " : "vs "}${escapeHtml(g.opponent)}
+              </td>
+              <td class="py-3.5 px-4 text-xs text-slate-600">
+                <div>${escapeHtml(g.location)} (${escapeHtml(g.homeAway)})</div>
+                ${canViewGameTravelDetails(g) && g.busTime ? `<div class="text-amber-700 font-semibold mt-0.5">Bus: ${escapeHtml(g.busTime)} ${g.busNum ? `• ${escapeHtml(g.busNum)}` : ""}</div>` : ""}
+                <div class="flex flex-wrap items-center gap-2 mt-1">
+                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
+                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-forces-royal hover:underline">Calendar ↗</a>` : ""}
+                </div>
+              </td>
+              <td class="py-3.5 px-4 sm:px-6 text-right whitespace-nowrap">
+                ${isFinal
+                  ? `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${cswWon ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-800"}">
+                      ${cswWon ? "W" : "Final"} ${g.cswScore} - ${g.oppScore}
+                     </span>`
+                  : `<span class="inline-block px-2.5 py-1 rounded-full text-xs font-bold ${g.status === "Postponed" || g.status === "Cancelled" ? "bg-rose-100 text-rose-700" : "bg-sky-100 text-forces-blue"}">${escapeHtml(g.status)}</span>`
+                }
+              </td>
+            </tr>
+          `;
+        }).join("");
       }
-      emptyMsg.classList.add("hidden");
 
-      tbody.innerHTML = filtered.map(g => {
-        const team = teams.find(t => t.id === g.teamId);
-        const isFinal = g.status === "Final";
-        const cswWon = isFinal && Number(g.cswScore) > Number(g.oppScore);
-        return `
-          <tr class="hover:bg-slate-50 transition">
-            <td class="py-3.5 px-4 sm:px-6 whitespace-nowrap">
-              <div class="font-bold text-slate-900">${escapeHtml(g.date)}</div>
-              <div class="text-xs text-slate-500">${escapeHtml(g.time)}</div>
-            </td>
-            <td class="py-3.5 px-4">
-              <span class="inline-block px-2 py-0.5 rounded bg-sky-50 text-forces-blue text-xs font-bold">${escapeHtml(team?.name || "Forces")}</span>
-            </td>
-            <td class="py-3.5 px-4 font-semibold text-slate-800">
-              ${g.homeAway === "Away" ? "@ " : "vs "}${escapeHtml(g.opponent)}
-            </td>
-            <td class="py-3.5 px-4 text-xs text-slate-600">
-              <div>${escapeHtml(g.location)} (${escapeHtml(g.homeAway)})</div>
-              ${canViewGameTravelDetails(g) && g.busTime ? `<div class="text-amber-700 font-semibold mt-0.5">Bus: ${escapeHtml(g.busTime)} ${g.busNum ? `• ${escapeHtml(g.busNum)}` : ""}</div>` : ""}
-            </td>
-            <td class="py-3.5 px-4 sm:px-6 text-right whitespace-nowrap">
-              ${isFinal
-                ? `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${cswWon ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-800"}">
-                    ${cswWon ? "W" : "Final"} ${g.cswScore} - ${g.oppScore}
-                   </span>`
-                : `<span class="inline-block px-2.5 py-1 rounded-full text-xs font-bold ${g.status === "Postponed" || g.status === "Cancelled" ? "bg-rose-100 text-rose-700" : "bg-sky-100 text-forces-blue"}">${escapeHtml(g.status)}</span>`
-              }
-            </td>
-          </tr>
-        `;
-      }).join("");
+      renderTodayGames();
+      renderGameCalendar();
+      renderSeasonRecords();
     }
 
     function setTeamSeasonTab(season) {
@@ -559,14 +697,24 @@
       // Schedule Tab
       document.getElementById("sport-schedule-tbody").innerHTML = teamGames.length === 0
         ? `<tr><td colspan="4" class="py-6 px-6 text-xs text-slate-500 text-center">No games scheduled yet.</td></tr>`
-        : teamGames.map(g => `
+        : teamGames.map(g => {
+            const mapUrl = PortalTools.getGoogleMapsSearchUrl(g.location);
+            const calendarUrl = PortalTools.getGoogleCalendarUrl(g, team);
+            return `
             <tr>
               <td class="py-3.5 px-6 font-bold text-slate-900">${escapeHtml(g.date)} <span class="text-xs font-normal text-slate-500 block">${escapeHtml(g.time)}</span></td>
               <td class="py-3.5 px-4 font-semibold">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</td>
-              <td class="py-3.5 px-4 text-xs text-slate-600">${escapeHtml(g.location)}</td>
+              <td class="py-3.5 px-4 text-xs text-slate-600">
+                <div>${escapeHtml(g.location)}</div>
+                <div class="flex flex-wrap items-center gap-2 mt-1">
+                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
+                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-forces-royal hover:underline">Calendar ↗</a>` : ""}
+                </div>
+              </td>
               <td class="py-3.5 px-6 text-right font-bold text-forces-blue">${g.status === "Final" ? `${g.cswScore} - ${g.oppScore}` : escapeHtml(g.status)}</td>
             </tr>
-          `).join("");
+          `;
+          }).join("");
 
       // Roster Tab
       renderSportRoster(team, canManage);
@@ -1302,6 +1450,13 @@
     function renderFamilyResources() {
       const resources = state.familyResources || {};
       const registrationUrl = safeExternalUrl(resources.registrationUrl);
+      const quickLinks = [
+        { label: "Spirit Wear & Team Store", url: "https://bsnteamsports.com/shop/Y1LNNyupzX" },
+        { label: "Blue & White Club", url: "https://www.facebook.com/CSWBlueWhiteClub/timeline/" },
+        { label: "Letter Jackets (Jostens)", url: "https://www.jostens.com/apps/store/productBrowse/1032704/CHARTER-SCHOOL-OF-WILMINGTON/Letter-Jackets/1304768299/CATALOG_REPOSITORY" },
+        { label: "NFHS Learn", url: "https://www.nfhslearn.com/" },
+        { label: "Charter School of Wilmington", url: "https://www.charterschool.org/" }
+      ].map(link => ({ ...link, url: safeExternalUrl(link.url) })).filter(link => link.url);
 
       document.getElementById("family-resources-grid").innerHTML = `
         <article class="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col">
@@ -1313,7 +1468,34 @@
             : `<p class="mt-4 text-sm font-semibold text-amber-800">Registration link is temporarily unavailable. Contact the Athletics Office for assistance.</p>`}
           <p class="text-xs text-slate-500 mt-3">Check Arbiter for current registration steps, eligibility, deadlines, and approval status.</p>
           <p class="text-xs text-slate-500 mt-3">Manage medical information through Arbiter; this app does not collect or store it.</p>
-          <p class="text-sm text-slate-600 mt-4">${escapeHtml(resources.participationFees || "Contact the Athletics Office for current participation fees and sibling discounts.")}</p>
+        </article>
+
+        <article class="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col">
+          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Participation fees</span>
+          <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">Athletic Fees</h3>
+          ${resources.participationFees
+            ? `<p class="text-sm text-slate-700 mt-3 whitespace-pre-line leading-relaxed">${escapeHtml(resources.participationFees)}</p>`
+            : `<ul class="text-sm text-slate-700 mt-3 space-y-2 list-disc pl-5">
+                <li>$125 per sport, per season (Football is $175).</li>
+                <li>$25 discount for each additional sibling playing in the same season.</li>
+                <li>Fees apply regardless of level (varsity, JV, or freshman).</li>
+              </ul>`}
+          <p class="text-xs text-slate-500 mt-4">Contact the Athletics Office to confirm current fees, payment options, and discounts before the season starts.</p>
+          <a href="tel:+13026512100" class="inline-flex self-start mt-4 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition">Call Athletics: (302) 651-2100</a>
+        </article>
+
+        <article class="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col md:col-span-2">
+          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Official links</span>
+          <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">Athletics Quick Links</h3>
+          <div class="grid sm:grid-cols-2 gap-2.5 mt-4">
+            ${quickLinks.map(link => `
+              <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 hover:border-forces-royal hover:bg-sky-50 transition">
+                <span>${escapeHtml(link.label)}</span>
+                <span aria-hidden="true" class="text-forces-royal">↗</span>
+              </a>
+            `).join("")}
+          </div>
+          <p class="text-xs text-slate-500 mt-4">Registration, eligibility, physicals, and medical clearance stay in the school-approved Arbiter process. This portal does not collect medical records or payment-card data.</p>
         </article>
       `;
     }

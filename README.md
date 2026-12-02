@@ -2,6 +2,8 @@
 
 Forces Sports is a static athletics portal backed by Supabase. It includes public program pages, schedules and results, announcements, family resources, authenticated staff/student areas, team messaging, roster tools, forms, media, archives, and exports.
 
+The public site also includes a keyless Google Maps directions link for each venue and schedule row, a month-view game calendar, per-game "Add to Google Calendar" links, a Today's Games panel, season records computed from posted final scores, participation-fee guidance, and a short list of official athletics links. These links use plain Google URLs, so they do not need an API key or a paid maps/calendar service. The calendar and map features are convenience links, not live integrations; a school network that blocks Google will still show the schedule and venue text.
+
 The repository is not a self-contained database bootstrap: migrations expect existing CSW tables and helper functions. Do not treat a successful static-site build or the presence of a migration file as proof that a database has been migrated or that a workflow is production-ready.
 
 ## Local development
@@ -27,6 +29,24 @@ git diff --check
 
 These checks cover selected browser-independent helpers and JavaScript syntax. They do not exercise Supabase RLS, authentication, browser accessibility, or full AD/coach/student workflows.
 
+## Sports coverage
+
+`tests/portal-tools.test.js` compares the app's default program catalog with the sports in the forcessports.com navigation (captured 2026-12-02). The current catalog covers all 27 site entries. Several site entries map to more than one app program (for example, Swimming covers the boys and girls teams), and the app keeps those teams separate so schedules and rosters stay distinct.
+
+When the school adds a sport to the official navigation, add the program to `DEFAULT_TEAMS` in `js/app-state.js` and update `OFFICIAL_SPORTS` in `js/portal-tools.js`. The coverage test will fail until both sides are covered.
+
+## Schedule and records data
+
+The repository ships with no official games, scores, practices, or season records. `js/app-state.js` starts `games` and `practices` empty, and the public Today's Games, game calendar, and Season Records sections show empty states until an AD posts data. Do not seed the repository with forcessports.com schedules or results.
+
+## Participation fees
+
+The public family resources card shows the fee guidance published on forcessports.com: $125 per sport, per season (football is $175), a $25 discount for each additional sibling playing in the same season, and fees apply at every level (varsity, JV, or freshman). These are display text, not billing logic. An AD can replace the text in the portal. The app upgrades the old generic "Contact the Athletics Office..." placeholder to the published example only when the stored value still matches that placeholder.
+
+## Supabase credentials
+
+The browser uses the publishable (anon) key in `js/app-state.js`. A Supabase personal access token is only needed for the Supabase CLI, the Management API, SQL migrations, or Edge Function deployment. Do not put a personal access token or a `service_role` key in browser code or in the repository.
+
 ## Database changes
 
 1. Review every migration and its prerequisites; migrations are ordered by timestamp.
@@ -40,6 +60,14 @@ The new schedule privacy and practice/attendance migrations are additive and are
 
 Roster tabs (named groups such as Varsity or JV within a sport) are stored in the shared state payload as `teams[].rosterGroups` and `teams[].roster[].groupId`. Until `20261203110000_private_roster_groups.sql` is applied, ADs see tabs but coaches' scoped state will not include them; the migration also keeps tab names out of the public projection. Coaches cannot write the shared state row directly, so roster and tab edits by coaches are saved through `save_csw_team_roster` (`20261203113000_save_team_roster.sql`), which only accepts the coach's assigned teams and rejects saves based on an outdated `teams[].rosterVersion` (a trigger bumps it whenever a team's roster or tabs change).
 
+`20261202100500_private_public_rosters.sql` is idempotent. It drops and recreates its `roster_players` policy and conditionally renames the base state functions, so it is safe to re-run after a partial failure. If the SQL editor reports that the policy already exists, run the current version of the file rather than the older one.
+
+### Legacy games, practices, and announcements
+
+`supabase/migrations/20261205120000_archive_and_clear_legacy_sports_tables.sql` copies the unused legacy `games`, `practices`, and `announcements` tables into `legacy_archive_<table>_20261205`, deletes the legacy rows, and revokes anonymous access to the leftover legacy tables. It does not touch `csw_forces_state`, `csw_games`, `csw_practices`, or any current table. The archive tables are owned by the database owner and are not exposed to the API roles.
+
+Run it in staging first. To roll back, copy rows from `legacy_archive_games_20261205` (and the matching practice/announcement archives) back into the legacy tables. Keep the archive tables until the school confirms it no longer needs the old rows. The migration is idempotent: if an archive already exists, it leaves that legacy table unchanged. Authenticated access to `roster_players` is intentionally left in place because the current roster/attendance policies and tests still use it.
+
 ## First Athletic Director account and recovery
 
 - This application has no public first-run administrator setup. Do not add an open registration or client-side "first admin" switch.
@@ -47,6 +75,12 @@ Roster tabs (named groups such as Varsity or JV within a sport) are stored in th
 - If the only AD is locked out, use Supabase's dashboard password recovery first. If that is not possible, the Supabase project owner must verify the replacement person's identity, create and confirm a replacement Auth user in the dashboard, then run `supabase/recover_ad_access.sql` with that user's email and name. This adds an AD profile without deleting the existing account; sign in and review the staff directory before removing any obsolete account.
 - ADs provision staff and student accounts through a server-side Edge Function. It creates a high-entropy password that is never shown or stored by the portal, then requests a private password setup email. Configure Supabase Auth SMTP, its Site URL, and allowed redirect URLs before provisioning real users; check Auth logs because an accepted request does not prove delivery.
 - Never send a password, service-role key, reset token, or recovery link through chat or commit it to the repository. Account-health reporting is AD-only and never exposes passwords.
+
+### Password recovery landing
+
+A Supabase recovery link creates an authenticated session before the person has signed in. The app detects the recovery parameters in the URL, clears the cached portal session and local state cache, and keeps the landing on the public projection. The person sees only the "Set a New Password" form, or an expired-link message, never the previous user's staff or student UI.
+
+If a recovery link is opened in a browser where an AD is already signed in, the app does not reuse the AD session for the landing and does not load the staff payload. The reset form still updates the recovering account, then signs that recovery session out.
 
 ## Schedule email alerts
 
@@ -79,14 +113,30 @@ Roster tabs (named groups such as Varsity or JV within a sport) are stored in th
 - The new migrations do not include destructive down-migrations. If a deployment fails, pause further changes, preserve logs, and restore the pre-migration backup to a separate project for validation. Production restoration or replacement requires the school database owner’s approval.
 - Prefer a forward corrective migration after diagnosis when the migrated data is valid. Never drop the new attendance/audit tables as a routine rollback; they may contain new records.
 
+## Supabase Free Plan limits
+
+The Free Plan does not limit the number of rows. Its practical limits are:
+
+- 500 MB of database space per project.
+- 1 GB of file storage for team photos, chat media, and other uploads.
+- 5 GB of data transfer (egress) per month.
+- 50,000 monthly active users.
+- Two free projects per organization.
+- A free project is paused after seven days without activity. A paused project is unavailable until it is restored from the dashboard.
+- Free projects have no downloadable backups. Use the migration archive tables and your own exports for recovery.
+
+Text rows such as games, practices, rosters, and announcements are small. A 500 MB database holds far more of those rows than the school is likely to create. The 1 GB file-storage allowance for team photos and chat media will run out first. Plan to compress images, remove old media, or move media to a school-approved storage service before the bucket fills. Data transfer can also become the first limit if the site serves large images to many visitors.
+
+The app does not require a paid plan for the features in this repository. Paid plans add larger limits, longer backup retention, and point-in-time recovery. Confirm the current limits in the Supabase dashboard because the plan terms can change.
+
 ## Deployment and operations
 
 - Host the static site on an HTTPS-only origin and restrict production database credentials to the browser-safe publishable key. Database policies and RPCs—not hidden controls—must enforce access.
 - Maintain distinct staging and production Supabase projects, auth settings, redirect URLs, storage buckets, and test accounts. Do not test imports or destructive account workflows against production.
-- Enable Supabase leaked-password protection and review the project’s database security advisor before production use.
+- Leaked-password protection is intentionally off for this deployment (owner decision). Do not describe password screening as enabled. Revisit the decision if the school’s policy changes, and review the project’s database security advisor before production use.
 - Configure and test authentication email delivery, monitoring/error reporting, backups, support ownership, outage communication, and rollback procedures in the deployment environment. This repository does not verify these services.
 - Registration, eligibility, deadlines, and medical information remain in the school-approved Arbiter process. This app must not collect medical records or payment-card data.
-- Email/SMS notifications, calendar subscriptions, external media delivery, and vendor integrations must not be represented as operational until school IT has configured and verified them end-to-end.
+- Email/SMS notifications, calendar subscriptions, external media delivery, and vendor integrations must not be represented as operational until school IT has configured and verified them end-to-end. The Google Maps and Google Calendar links are outbound convenience links, not subscriptions, and they work without an API key.
 
 ## Pilot gate
 
