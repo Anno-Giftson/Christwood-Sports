@@ -38,7 +38,7 @@ These checks cover selected browser-independent helpers and JavaScript syntax. T
 
 The new schedule privacy and practice/attendance migrations are additive and are not applied by the app. A migration failure caused by duplicate or invalid legacy practice data must be investigated and reconciled in staging; do not bypass the precondition checks.
 
-Roster tabs (named groups such as Varsity or JV within a sport) are stored in the shared state payload as `teams[].rosterGroups` and `teams[].roster[].groupId`. Until `20261203110000_private_roster_groups.sql` is applied, ADs see tabs but coaches' scoped state will not include them; the migration also keeps tab names out of the public projection.
+Roster tabs (named groups such as Varsity or JV within a sport) are stored in the shared state payload as `teams[].rosterGroups` and `teams[].roster[].groupId`. Until `20261203110000_private_roster_groups.sql` is applied, ADs see tabs but coaches' scoped state will not include them; the migration also keeps tab names out of the public projection. Coaches cannot write the shared state row directly, so roster and tab edits by coaches are saved through `save_csw_team_roster` (`20261203113000_save_team_roster.sql`), which only accepts the coach's assigned teams.
 
 ## First Athletic Director account and recovery
 

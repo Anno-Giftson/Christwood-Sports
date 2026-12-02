@@ -78,3 +78,23 @@ test("roster tab entries keep original roster indexes and treat unknown tabs as 
   assert.deepEqual(getRosterGroupEntries(roster, groups, "unassigned").map(entry => entry.index), [1, 3]);
   assert.equal(getRosterGroupEntries(roster, groups, "all").length, 4);
 });
+
+test("roster save payload sends only projected athlete fields and valid tab assignments", () => {
+  const payload = TeamOperationsTools.toRosterSavePayload({
+    id: "team-a",
+    rosterGroups: [{ id: "g1", name: "  Varsity  ", extra: true }, { id: "", name: "Bad" }],
+    roster: [
+      { name: "Alex", email: "alex@example.test", number: "7", groupId: "g1", studentId: "s1" },
+      { name: "Sam", email: "sam@example.test", groupId: "missing" },
+      { name: "No email" }
+    ]
+  });
+  assert.deepEqual(payload, {
+    p_team_id: "team-a",
+    p_roster_groups: [{ id: "g1", name: "Varsity" }],
+    p_roster: [
+      { name: "Alex", grade: undefined, number: "7", position: undefined, email: "alex@example.test", groupId: "g1" },
+      { name: "Sam", grade: undefined, number: undefined, position: undefined, email: "sam@example.test" }
+    ]
+  });
+});

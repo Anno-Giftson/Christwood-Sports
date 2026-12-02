@@ -1551,8 +1551,37 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       return team;
     }
 
+    let coachRosterSaveQueue = Promise.resolve();
+
+    async function saveCoachRosterToCloud(teamId) {
+      const team = state.teams.find(t => t.id === teamId);
+      if (!team) return false;
+      if (!supabaseClient) {
+        showToast("Cloud connection is unavailable; this roster change was not saved.", "error");
+        return false;
+      }
+      setCloudStatus("Saving...", true);
+      const { error } = await supabaseClient.rpc("save_csw_team_roster", TeamOperationsTools.toRosterSavePayload(team));
+      if (error) {
+        console.warn("Roster save rejected:", error.message);
+        setCloudStatus("Local Save Only", false);
+        showToast("This roster change was not saved to the shared portal: " + error.message, "error");
+        return false;
+      }
+      setCloudStatus("Cloud Synced", true);
+      return true;
+    }
+
+    function persistRosterChange(team) {
+      if (currentSession?.role !== "COACH") {
+        persistState();
+        return;
+      }
+      coachRosterSaveQueue = coachRosterSaveQueue.then(() => saveCoachRosterToCloud(team.id));
+    }
+
     function refreshRosterViews(team) {
-      persistState();
+      persistRosterChange(team);
       if (document.getElementById("admin-team-selector")?.value === team.id) renderAdminRoster(team);
       renderPublicPortal();
       if (activeSportPageId === team.id) renderSportPageContent(team);
@@ -1784,7 +1813,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         ...(group ? { groupId: group.id } : {})
       });
 
-      persistState();
+      persistRosterChange(team);
       loadAdminTeamEditor();
       renderPublicPortal();
       e.target.reset();
@@ -1795,7 +1824,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const team = state.teams.find(t => t.id === teamId);
       if (!team) return;
       team.roster.splice(idx, 1);
-      persistState();
+      persistRosterChange(team);
       loadAdminTeamEditor();
       renderPublicPortal();
     }

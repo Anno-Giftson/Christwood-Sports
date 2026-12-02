@@ -68,6 +68,18 @@
     return { valid: true, name: normalized };
   }
 
+  function toRosterSavePayload(team) {
+    const groups = getRosterGroups(team).map(({ id, name }) => ({ id, name: normalizeRosterGroupName(name) }));
+    const groupIds = new Set(groups.map(group => group.id));
+    const roster = (Array.isArray(team?.roster) ? team.roster : [])
+      .filter(player => player && typeof player.email === "string" && player.email.trim())
+      .map(({ name, grade, number, position, email, groupId }) => ({
+        name, grade, number, position, email,
+        ...(groupId && groupIds.has(groupId) ? { groupId } : {})
+      }));
+    return { p_team_id: team?.id, p_roster: roster, p_roster_groups: groups };
+  }
+
   function getRosterGroupEntries(roster, groups, groupId = ALL_ROSTER_GROUPS) {
     const groupIds = new Set((groups || []).map(group => group.id));
     return (Array.isArray(roster) ? roster : [])
@@ -89,6 +101,7 @@
     normalizeRosterGroupName,
     getRosterGroups,
     validateRosterGroupName,
-    getRosterGroupEntries
+    getRosterGroupEntries,
+    toRosterSavePayload
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);
