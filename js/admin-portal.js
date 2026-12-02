@@ -1,4 +1,5 @@
     const privateRosterNotes = new Map();
+    const rosterNoteDrafts = new Map();
     const privateAttendanceNotes = new Map();
     let privateNotesLoadedForUser = null;
     let privateNotesLoadingForUser = null;
@@ -1121,6 +1122,11 @@
 
     function clearPrivateCoachNotes() {
       privateRosterNotes.clear();
+      rosterNoteDrafts.clear();
+      document.querySelectorAll("#admin-roster-list textarea[data-user-edited]").forEach(textarea => {
+        delete textarea.dataset.userEdited;
+        textarea.value = "";
+      });
       privateAttendanceNotes.clear();
       privateNotesLoadedForUser = null;
       privateNotesLoadingForUser = null;
@@ -1474,8 +1480,6 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return `<button type="button" role="tab" aria-selected="${isActive}" data-ui-action="${action}" data-team-id="${escapeHtml(team.id)}" data-group-id="${escapeHtml(tab.id)}" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${isActive ? "bg-forces-blue text-white border-forces-blue" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"}">${escapeHtml(tab.name)} <span class="${isActive ? "text-sky-200" : "text-slate-400"}">${tab.count}</span></button>`;
       }).join("");
     }
-
-    const rosterNoteDrafts = new Map();
 
     function captureRosterNoteDrafts() {
       document.querySelectorAll('#admin-roster-list [data-ui-action="savePrivateStudentNote"][data-note-kind="roster"]').forEach(button => {
