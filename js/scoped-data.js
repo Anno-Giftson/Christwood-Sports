@@ -4,7 +4,8 @@
     const stripFields = (item, fields) => Object.fromEntries(
       Object.entries(item || {}).filter(([key]) => !fields.includes(key))
     );
-    const stripTeams = teams => (Array.isArray(teams) ? teams : []).map(team => ({ ...team, roster: [] }));
+    const stripTeams = teams => (Array.isArray(teams) ? teams : [])
+      .map(team => ({ ...stripFields(team, ["rosterGroups"]), roster: [] }));
     const stripPractices = practices => (Array.isArray(practices) ? practices : [])
       .map(practice => stripFields(practice, ["attendance"]));
     const stripGames = games => (Array.isArray(games) ? games : [])
@@ -67,7 +68,9 @@
       ...merged,
       teams: (payload.teams || []).map(team => {
         const privateTeam = teamOverrides.get(team.id);
-        return privateTeam ? { ...team, roster: privateTeam.roster || [] } : team;
+        return privateTeam
+          ? { ...team, roster: privateTeam.roster || [], rosterGroups: Array.isArray(privateTeam.rosterGroups) ? privateTeam.rosterGroups : [], rosterVersion: Number(privateTeam.rosterVersion) || 0 }
+          : team;
       }),
       practices: (payload.practices || []).map(practice => {
         const privatePractice = practiceOverrides.get(practice.id);
