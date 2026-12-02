@@ -1,7 +1,11 @@
+-- Roster privacy migration.
+-- Safe to re-run: every object is dropped/replaced or renamed conditionally.
+
 ALTER TABLE public.roster_players ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Anyone can view rosters" ON public.roster_players;
 DROP POLICY IF EXISTS "Public read rosters" ON public.roster_players;
+DROP POLICY IF EXISTS "Assigned staff or student reads own roster row" ON public.roster_players;
 
 REVOKE SELECT ON TABLE public.roster_players FROM PUBLIC, anon;
 GRANT SELECT ON TABLE public.roster_players TO authenticated;
@@ -15,19 +19,43 @@ USING (
   OR student_user_id = (SELECT auth.uid())
 );
 
-ALTER FUNCTION public.get_public_forces_state()
-RENAME TO get_public_forces_state_with_rosters;
+-- Rename the original functions only once. If a previous run already renamed
+-- them, or if the wrapper already exists, leave the names alone.
+DO $migration$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname = 'get_public_forces_state' AND p.pronargs = 0
+  ) AND NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname = 'get_public_forces_state_with_rosters' AND p.pronargs = 0
+  ) THEN
+    EXECUTE 'ALTER FUNCTION public.get_public_forces_state() RENAME TO get_public_forces_state_with_rosters';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname = 'get_csw_forces_state' AND p.pronargs = 0
+  ) AND NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname = 'get_csw_forces_state_with_rosters' AND p.pronargs = 0
+  ) THEN
+    EXECUTE 'ALTER FUNCTION public.get_csw_forces_state() RENAME TO get_csw_forces_state_with_rosters';
+  END IF;
+END
+$migration$;
 
 REVOKE ALL ON FUNCTION public.get_public_forces_state_with_rosters()
 FROM PUBLIC, anon, authenticated;
 
-ALTER FUNCTION public.get_csw_forces_state()
-RENAME TO get_csw_forces_state_with_rosters;
-
 REVOKE ALL ON FUNCTION public.get_csw_forces_state_with_rosters()
 FROM PUBLIC, anon, authenticated;
 
-CREATE FUNCTION public.csw_strip_roster_list(p_teams jsonb)
+CREATE OR REPLACE FUNCTION public.csw_strip_roster_list(p_teams jsonb)
 RETURNS jsonb
 LANGUAGE sql
 IMMUTABLE
@@ -45,7 +73,7 @@ AS $function$
   ) AS team(value);
 $function$;
 
-CREATE FUNCTION public.csw_strip_rosters_from_public_state(p_payload jsonb)
+CREATE OR REPLACE FUNCTION public.csw_strip_rosters_from_public_state(p_payload jsonb)
 RETURNS jsonb
 LANGUAGE sql
 IMMUTABLE
@@ -78,7 +106,7 @@ FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.csw_strip_rosters_from_public_state(jsonb)
 FROM PUBLIC, anon, authenticated;
 
-CREATE FUNCTION public.get_public_forces_state()
+CREATE OR REPLACE FUNCTION public.get_public_forces_state()
 RETURNS jsonb
 LANGUAGE sql
 STABLE
@@ -94,7 +122,7 @@ REVOKE ALL ON FUNCTION public.get_public_forces_state()
 FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_public_forces_state() TO anon;
 
-CREATE FUNCTION public.get_csw_forces_state()
+CREATE OR REPLACE FUNCTION public.get_csw_forces_state()
 RETURNS jsonb
 LANGUAGE plpgsql
 STABLE

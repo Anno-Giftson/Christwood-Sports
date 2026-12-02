@@ -60,6 +60,8 @@ The new schedule privacy and practice/attendance migrations are additive and are
 
 Roster tabs (named groups such as Varsity or JV within a sport) are stored in the shared state payload as `teams[].rosterGroups` and `teams[].roster[].groupId`. Until `20261203110000_private_roster_groups.sql` is applied, ADs see tabs but coaches' scoped state will not include them; the migration also keeps tab names out of the public projection. Coaches cannot write the shared state row directly, so roster and tab edits by coaches are saved through `save_csw_team_roster` (`20261203113000_save_team_roster.sql`), which only accepts the coach's assigned teams and rejects saves based on an outdated `teams[].rosterVersion` (a trigger bumps it whenever a team's roster or tabs change).
 
+`20261202100500_private_public_rosters.sql` is idempotent. It drops and recreates its `roster_players` policy and conditionally renames the base state functions, so it is safe to re-run after a partial failure. If the SQL editor reports that the policy already exists, run the current version of the file rather than the older one.
+
 ### Legacy games, practices, and announcements
 
 `supabase/migrations/20261205120000_archive_and_clear_legacy_sports_tables.sql` copies the unused legacy `games`, `practices`, and `announcements` tables into `legacy_archive_<table>_20261205`, deletes the legacy rows, and revokes anonymous access to the leftover legacy tables. It does not touch `csw_forces_state`, `csw_games`, `csw_practices`, or any current table. The archive tables are owned by the database owner and are not exposed to the API roles.
