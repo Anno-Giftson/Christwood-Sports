@@ -1264,6 +1264,7 @@
       const noteMap = noteKind === "roster" ? privateRosterNotes : privateAttendanceNotes;
       if (value) noteMap.set(key, value);
       else noteMap.delete(key);
+      if (noteKind === "roster") rosterNoteDrafts.delete(key);
       showToast(value ? "Private note saved." : "Private note removed.", "success");
     }
 
@@ -1474,7 +1475,18 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }).join("");
     }
 
+    const rosterNoteDrafts = new Map();
+
+    function captureRosterNoteDrafts() {
+      document.querySelectorAll('#admin-roster-list [data-ui-action="savePrivateStudentNote"][data-note-kind="roster"]').forEach(button => {
+        const textarea = button.closest("[data-private-note-editor]")?.querySelector("textarea");
+        if (textarea?.dataset.userEdited !== "true") return;
+        rosterNoteDrafts.set(JSON.stringify([button.dataset.teamId, (button.dataset.studentEmail || "").toLowerCase()]), textarea.value);
+      });
+    }
+
     function renderAdminRoster(team) {
+      captureRosterNoteDrafts();
       const groups = TeamOperationsTools.getRosterGroups(team);
       const activeGroupId = getActiveRosterGroupId(team, activeAdminRosterGroups);
       const activeGroup = groups.find(group => group.id === activeGroupId);
@@ -1494,7 +1506,9 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       rosterList.innerHTML = entries.length === 0
         ? `<p class="text-xs text-slate-500 col-span-3">${activeGroup ? `No athletes in ${escapeHtml(activeGroup.name)} yet.` : "No athletes rostered yet."}</p>`
         : entries.map(({ player: r, index: idx }) => {
-          const note = privateRosterNotes.get(JSON.stringify([team.id, (r.email || "").toLowerCase()])) || "";
+          const noteKey = JSON.stringify([team.id, (r.email || "").toLowerCase()]);
+          const hasDraft = rosterNoteDrafts.has(noteKey);
+          const note = hasDraft ? rosterNoteDrafts.get(noteKey) : privateRosterNotes.get(noteKey) || "";
           const assignedGroupId = groupNames.has(r.groupId) ? r.groupId : "";
           return `
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
@@ -1514,7 +1528,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
               </label>` : ""}
               <div data-private-note-editor class="space-y-1">
                 <label class="block text-[10px] font-bold uppercase text-slate-500">Private coach note</label>
-                <textarea data-ui-event="input" data-ui-action="markPrivateNoteEdited" rows="2" maxlength="2000" placeholder="Staff only" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml(note)}</textarea>
+                <textarea data-ui-event="input" data-ui-action="markPrivateNoteEdited" ${hasDraft ? `data-user-edited="true"` : ""} rows="2" maxlength="2000" placeholder="Staff only" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml(note)}</textarea>
                 <div class="flex justify-end">
                   <button type="button" data-ui-action="savePrivateStudentNote" data-note-kind="roster" data-team-id="${escapeHtml(team.id)}" data-student-email="${escapeHtml(r.email)}" class="text-[10px] font-bold text-forces-royal hover:underline">Save note</button>
                 </div>
