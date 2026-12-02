@@ -77,7 +77,7 @@
         name, grade, number, position, email,
         ...(groupId && groupIds.has(groupId) ? { groupId } : {})
       }));
-    return { p_team_id: team?.id, p_roster: roster, p_roster_groups: groups };
+    return { p_team_id: team?.id, p_roster: roster, p_roster_groups: groups, p_expected_version: Number(team?.rosterVersion) || 0 };
   }
 
   function getRosterGroupEntries(roster, groups, groupId = ALL_ROSTER_GROUPS) {

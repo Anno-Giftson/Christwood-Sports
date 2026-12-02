@@ -1561,13 +1561,16 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return false;
       }
       setCloudStatus("Saving...", true);
-      const { error } = await supabaseClient.rpc("save_csw_team_roster", TeamOperationsTools.toRosterSavePayload(team));
+      const { data, error } = await supabaseClient.rpc("save_csw_team_roster", TeamOperationsTools.toRosterSavePayload(team));
       if (error) {
         console.warn("Roster save rejected:", error.message);
         setCloudStatus("Local Save Only", false);
-        showToast("This roster change was not saved to the shared portal: " + error.message, "error");
+        showToast(error.code === "40001"
+          ? "Someone else changed this roster. Reload the page to see the latest roster, then make your change again."
+          : "This roster change was not saved to the shared portal: " + error.message, "error");
         return false;
       }
+      team.rosterVersion = Number(data) || 0;
       setCloudStatus("Cloud Synced", true);
       return true;
     }

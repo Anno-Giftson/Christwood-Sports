@@ -262,14 +262,20 @@ $test$;
 
 DO $test$
 DECLARE
-  v_def text := pg_catalog.pg_get_functiondef('public.save_csw_team_roster(text,jsonb,jsonb)'::regprocedure);
+  v_def text := pg_catalog.pg_get_functiondef('public.save_csw_team_roster(text,jsonb,jsonb,bigint)'::regprocedure);
 BEGIN
-  IF has_function_privilege('anon', 'public.save_csw_team_roster(text,jsonb,jsonb)', 'EXECUTE')
-     OR NOT has_function_privilege('authenticated', 'public.save_csw_team_roster(text,jsonb,jsonb)', 'EXECUTE') THEN
+  IF has_function_privilege('anon', 'public.save_csw_team_roster(text,jsonb,jsonb,bigint)', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'public.save_csw_team_roster(text,jsonb,jsonb,bigint)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Team roster save function has unexpected privileges';
   END IF;
   IF pg_catalog.strpos(v_def, 'can_manage_staff_student_notes(p_team_id)') = 0 THEN
     RAISE EXCEPTION 'Team roster save function does not check team authorization';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_trigger
+    WHERE tgrelid = 'public.csw_forces_state'::regclass AND tgname = 'bump_csw_roster_versions'
+  ) THEN
+    RAISE EXCEPTION 'Roster version trigger is missing';
   END IF;
 END;
 $test$;

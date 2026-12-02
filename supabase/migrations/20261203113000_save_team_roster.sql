@@ -2,10 +2,68 @@
 -- upserts are rejected). This function lets ADs and the coaches assigned to a
 -- team save that team's roster and roster tabs, and nothing else.
 
+-- teams[].rosterVersion is maintained by the database: it increases whenever a
+-- team's roster or tabs change, and client-supplied values are ignored. Coach
+-- saves must name the version they edited so stale rosters are rejected.
+CREATE OR REPLACE FUNCTION public.csw_bump_roster_versions()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $function$
+BEGIN
+  IF pg_catalog.jsonb_typeof(NEW.payload -> 'teams') <> 'array' THEN
+    RETURN NEW;
+  END IF;
+
+  NEW.payload := NEW.payload || pg_catalog.jsonb_build_object('teams', COALESCE((
+    SELECT pg_catalog.jsonb_agg(
+      CASE
+        WHEN pg_catalog.jsonb_typeof(new_team.value) <> 'object' THEN new_team.value
+        ELSE new_team.value || pg_catalog.jsonb_build_object('rosterVersion',
+          CASE
+            WHEN old_team.value IS NULL THEN 0
+            ELSE COALESCE(
+              CASE WHEN pg_catalog.jsonb_typeof(old_team.value -> 'rosterVersion') = 'number'
+                THEN (old_team.value ->> 'rosterVersion')::bigint END,
+              0
+            ) + CASE
+              WHEN (old_team.value -> 'roster') IS DISTINCT FROM (new_team.value -> 'roster')
+                OR COALESCE(old_team.value -> 'rosterGroups', '[]'::jsonb)
+                   IS DISTINCT FROM COALESCE(new_team.value -> 'rosterGroups', '[]'::jsonb)
+                THEN 1 ELSE 0
+            END
+          END)
+      END
+      ORDER BY new_team.ordinality
+    )
+    FROM pg_catalog.jsonb_array_elements(NEW.payload -> 'teams') WITH ORDINALITY AS new_team(value, ordinality)
+    LEFT JOIN LATERAL (
+      SELECT candidate.value
+      FROM pg_catalog.jsonb_array_elements(
+        CASE WHEN pg_catalog.jsonb_typeof(OLD.payload -> 'teams') = 'array' THEN OLD.payload -> 'teams' ELSE '[]'::jsonb END
+      ) AS candidate(value)
+      WHERE pg_catalog.jsonb_typeof(candidate.value) = 'object'
+        AND candidate.value ->> 'id' = new_team.value ->> 'id'
+      LIMIT 1
+    ) AS old_team ON true
+  ), '[]'::jsonb));
+  RETURN NEW;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.csw_bump_roster_versions()
+FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS bump_csw_roster_versions ON public.csw_forces_state;
+CREATE TRIGGER bump_csw_roster_versions
+BEFORE UPDATE OF payload ON public.csw_forces_state
+FOR EACH ROW EXECUTE FUNCTION public.csw_bump_roster_versions();
+
 CREATE OR REPLACE FUNCTION public.save_csw_team_roster(
   p_team_id text,
   p_roster jsonb,
-  p_roster_groups jsonb
+  p_roster_groups jsonb,
+  p_expected_version bigint
 )
 RETURNS bigint
 LANGUAGE plpgsql
@@ -30,6 +88,7 @@ DECLARE
   v_entry jsonb;
   v_existing jsonb;
   v_updated bigint;
+  v_version bigint;
 BEGIN
   IF NULLIF(p_team_id, '') IS NULL OR NOT public.can_manage_staff_student_notes(p_team_id) THEN
     RAISE EXCEPTION 'You are not authorized to update this roster' USING ERRCODE = '42501';
@@ -68,8 +127,10 @@ BEGIN
   WHERE id = 'primary'
   FOR UPDATE;
 
-  SELECT team.ordinality - 1, team.value -> 'roster'
-  INTO v_team_index, v_existing_roster
+  SELECT team.ordinality - 1, team.value -> 'roster',
+    CASE WHEN pg_catalog.jsonb_typeof(team.value -> 'rosterVersion') = 'number'
+      THEN (team.value ->> 'rosterVersion')::bigint ELSE 0 END
+  INTO v_team_index, v_existing_roster, v_version
   FROM pg_catalog.jsonb_array_elements(
     CASE WHEN pg_catalog.jsonb_typeof(v_payload -> 'teams') = 'array' THEN v_payload -> 'teams' ELSE '[]'::jsonb END
   ) WITH ORDINALITY AS team(value, ordinality)
@@ -78,6 +139,9 @@ BEGIN
 
   IF v_team_index IS NULL THEN
     RAISE EXCEPTION 'Team not found' USING ERRCODE = 'P0002';
+  END IF;
+  IF p_expected_version IS DISTINCT FROM v_version THEN
+    RAISE EXCEPTION 'This roster was changed by someone else; reload and try again' USING ERRCODE = '40001';
   END IF;
 
   FOR v_item IN SELECT value FROM pg_catalog.jsonb_array_elements(p_roster) LOOP
@@ -132,14 +196,17 @@ BEGIN
 
   UPDATE public.csw_forces_state
   SET payload = v_payload, updated_at = pg_catalog.now()
-  WHERE id = 'primary';
+  WHERE id = 'primary'
+  RETURNING CASE WHEN pg_catalog.jsonb_typeof(payload -> 'teams' -> v_team_index -> 'rosterVersion') = 'number'
+    THEN (payload -> 'teams' -> v_team_index ->> 'rosterVersion')::bigint ELSE 0 END
+  INTO v_version;
 
-  RETURN v_updated;
+  RETURN v_version;
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.save_csw_team_roster(text, jsonb, jsonb)
+REVOKE ALL ON FUNCTION public.save_csw_team_roster(text, jsonb, jsonb, bigint)
 FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.save_csw_team_roster(text, jsonb, jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.save_csw_team_roster(text, jsonb, jsonb, bigint) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';

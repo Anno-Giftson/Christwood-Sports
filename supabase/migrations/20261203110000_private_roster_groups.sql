@@ -129,6 +129,7 @@ BEGIN
   SELECT COALESCE(jsonb_agg(
     jsonb_build_object(
       'teamId', team.value -> 'id',
+      'rosterVersion', COALESCE(team.value -> 'rosterVersion', '0'::jsonb),
       'rosterGroups', COALESCE((
         SELECT jsonb_agg(
           jsonb_build_object(

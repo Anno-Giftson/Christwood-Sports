@@ -69,7 +69,7 @@
       teams: (payload.teams || []).map(team => {
         const privateTeam = teamOverrides.get(team.id);
         return privateTeam
-          ? { ...team, roster: privateTeam.roster || [], rosterGroups: Array.isArray(privateTeam.rosterGroups) ? privateTeam.rosterGroups : [] }
+          ? { ...team, roster: privateTeam.roster || [], rosterGroups: Array.isArray(privateTeam.rosterGroups) ? privateTeam.rosterGroups : [], rosterVersion: Number(privateTeam.rosterVersion) || 0 }
           : team;
       }),
       practices: (payload.practices || []).map(practice => {

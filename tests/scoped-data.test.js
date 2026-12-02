@@ -89,7 +89,7 @@ test("coach payload merges private roster tabs for assigned teams only", () => {
   const groups = [{ id: "g-varsity", name: "Varsity" }];
   const result = mergeScopedCloudPayload({
     accessScope: "coach",
-    privateTeams: [{ teamId: "team-a", rosterGroups: groups, roster: [{ email: "student@example.test", groupId: "g-varsity" }] }],
+    privateTeams: [{ teamId: "team-a", rosterVersion: 4, rosterGroups: groups, roster: [{ email: "student@example.test", groupId: "g-varsity" }] }],
     teams: [{ id: "team-a", roster: [] }, { id: "team-b", roster: [] }],
     games: [],
     practices: [],
@@ -98,5 +98,6 @@ test("coach payload merges private roster tabs for assigned teams only", () => {
 
   assert.deepEqual(result.teams[0].rosterGroups, groups);
   assert.equal(result.teams[0].roster[0].groupId, "g-varsity");
+  assert.equal(result.teams[0].rosterVersion, 4);
   assert.equal(result.teams[1].rosterGroups, undefined);
 });
