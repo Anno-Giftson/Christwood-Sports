@@ -54,7 +54,7 @@ test("coach payload merges existing private team data and assigned travel detail
 
 test("local cache removes roster, attendance, travel, form response, and contact data", () => {
   const cached = sanitizeLocalCachePayload({
-    teams: [{ id: "team-a", roster: [{ email: "student@example.test" }] }],
+    teams: [{ id: "team-a", rosterGroups: [{ id: "g1", name: "Varsity" }], roster: [{ email: "student@example.test", groupId: "g1" }] }],
     games: [{ id: "g1", busTime: "3:00 PM", busNum: "Bus 1" }],
     practices: [{ id: "p1", attendance: { "student@example.test": "Present" } }],
     teamForms: [
@@ -72,6 +72,7 @@ test("local cache removes roster, attendance, travel, form response, and contact
   });
 
   assert.deepEqual(cached.teams[0].roster, []);
+  assert.equal(cached.teams[0].rosterGroups, undefined);
   assert.equal(cached.games[0].busTime, undefined);
   assert.equal(cached.practices[0].attendance, undefined);
   assert.equal(cached.teamForms.length, 1);
@@ -82,4 +83,20 @@ test("local cache removes roster, attendance, travel, form response, and contact
   assert.deepEqual(cached.archivedSports[0].teams[0].roster, []);
   assert.equal(cached.archivedSports[0].games[0].busTime, undefined);
   assert.equal(cached.archivedSports[0].practices[0].attendance, undefined);
+});
+
+test("coach payload merges private roster tabs for assigned teams only", () => {
+  const groups = [{ id: "g-varsity", name: "Varsity" }];
+  const result = mergeScopedCloudPayload({
+    accessScope: "coach",
+    privateTeams: [{ teamId: "team-a", rosterGroups: groups, roster: [{ email: "student@example.test", groupId: "g-varsity" }] }],
+    teams: [{ id: "team-a", roster: [] }, { id: "team-b", roster: [] }],
+    games: [],
+    practices: [],
+    teamForms: []
+  });
+
+  assert.deepEqual(result.teams[0].rosterGroups, groups);
+  assert.equal(result.teams[0].roster[0].groupId, "g-varsity");
+  assert.equal(result.teams[1].rosterGroups, undefined);
 });

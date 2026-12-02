@@ -234,3 +234,28 @@ BEGIN
   END IF;
 END;
 $test$;
+
+DO $test$
+BEGIN
+  IF public.csw_strip_roster_list(
+    '[{"id":"team-a","rosterGroups":[{"id":"g1","name":"Varsity"}],"roster":[{"email":"student@example.test","groupId":"g1"}]}]'::jsonb
+  ) <> '[{"id":"team-a","roster":[]}]'::jsonb THEN
+    RAISE EXCEPTION 'Public roster stripping does not remove private roster tabs';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.jsonb_array_elements(COALESCE(public.get_public_forces_state() -> 'teams', '[]'::jsonb)) AS team(value)
+    WHERE team.value ? 'rosterGroups'
+  ) THEN
+    RAISE EXCEPTION 'Public state still includes roster tabs';
+  END IF;
+
+  IF pg_catalog.strpos(
+    pg_catalog.pg_get_functiondef('public.get_csw_forces_state_with_rosters()'::regprocedure),
+    'rosterGroups'
+  ) = 0 THEN
+    RAISE EXCEPTION 'Coach state projection does not include roster tabs';
+  END IF;
+END;
+$test$;

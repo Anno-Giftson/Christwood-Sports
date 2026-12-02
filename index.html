@@ -486,6 +486,7 @@
       <!-- Sub-Tab 3: Team Roster -->
       <div id="sport-panel-roster" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-4">Official Program Roster</h2>
+        <div id="sport-roster-group-tabs" role="tablist" aria-label="Roster tabs" class="flex flex-wrap items-center gap-2 mb-4"></div>
         <div id="sport-roster-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
       </div>
 
@@ -1117,8 +1118,26 @@
         <div class="pt-6 space-y-5">
           <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Team Roster</h3>
 
+          <div class="space-y-3">
+            <p class="text-xs text-slate-500">Add named tabs (e.g., Varsity, Junior Varsity) to organize athletes into groups within this sport.</p>
+            <div id="admin-roster-group-tabs" role="tablist" aria-label="Roster tabs" class="flex flex-wrap items-center gap-2"></div>
+            <div class="grid sm:grid-cols-2 gap-3">
+              <form onsubmit="addRosterGroup(event)" class="flex gap-2">
+                <label for="roster-group-name" class="sr-only">New tab name</label>
+                <input type="text" id="roster-group-name" required maxlength="40" placeholder="New tab name, e.g., Varsity" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-xs whitespace-nowrap transition">+ Add Tab</button>
+              </form>
+              <form id="roster-group-edit-form" onsubmit="renameRosterGroup(event)" class="hidden flex gap-2">
+                <label for="roster-group-rename" class="sr-only">Rename selected tab</label>
+                <input type="text" id="roster-group-rename" required maxlength="40" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+                <button type="submit" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-forces-blue border border-slate-300 font-bold text-xs whitespace-nowrap transition">Rename</button>
+                <button type="button" onclick="deleteActiveRosterGroup()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs whitespace-nowrap transition">Delete Tab</button>
+              </form>
+            </div>
+          </div>
+
           <form onsubmit="addStudentFromDirectoryToRoster(event)" class="grid sm:grid-cols-12 gap-3 bg-sky-50/70 p-4 rounded-xl border border-sky-200">
-            <div class="sm:col-span-5">
+            <div class="sm:col-span-4">
               <label class="block text-[11px] font-bold uppercase text-forces-blue mb-1">Select Student from Directory</label>
               <select id="roster-directory-select" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-medium"></select>
             </div>
@@ -1126,9 +1145,13 @@
               <label class="block text-[11px] font-bold uppercase text-forces-blue mb-1">Jersey #</label>
               <input type="text" id="roster-player-num" required placeholder="#" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
             </div>
-            <div class="sm:col-span-3">
+            <div class="sm:col-span-2">
               <label class="block text-[11px] font-bold uppercase text-forces-blue mb-1">Position / Event</label>
               <input type="text" id="roster-player-pos" required placeholder="e.g., Midfield / Distance" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+            </div>
+            <div class="sm:col-span-2">
+              <label for="roster-player-group" class="block text-[11px] font-bold uppercase text-forces-blue mb-1">Tab</label>
+              <select id="roster-player-group" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-medium"></select>
             </div>
             <div class="sm:col-span-2 flex items-end">
               <button type="submit" class="w-full px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">

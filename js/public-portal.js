@@ -442,6 +442,47 @@
       });
     }
 
+    const activeSportRosterGroups = new Map();
+
+    function selectSportRosterGroup(teamId, groupId) {
+      const team = state.teams.find(t => t.id === teamId);
+      if (!team) return;
+      activeSportRosterGroups.set(teamId, groupId);
+      renderSportRoster(team, Boolean(currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, team.id))));
+    }
+
+    function renderSportRoster(team, canManage) {
+      const tabsEl = document.getElementById("sport-roster-group-tabs");
+      const gridEl = document.getElementById("sport-roster-grid");
+      if (!canManage) {
+        tabsEl.innerHTML = "";
+        gridEl.innerHTML = `<p class="text-xs text-slate-500 col-span-3">Roster details are private to authorized team staff.</p>`;
+        return;
+      }
+      const roster = team.roster || [];
+      const groups = TeamOperationsTools.getRosterGroups(team);
+      const groupNames = new Map(groups.map(group => [group.id, group.name]));
+      const activeGroupId = getActiveRosterGroupId(team, activeSportRosterGroups);
+      const activeGroup = groups.find(group => group.id === activeGroupId);
+      const entries = TeamOperationsTools.getRosterGroupEntries(roster, groups, activeGroupId);
+      tabsEl.innerHTML = renderRosterGroupTabs(team, activeGroupId, "selectSportRosterGroup");
+      gridEl.innerHTML = roster.length === 0
+        ? `<p class="text-xs text-slate-500 col-span-3">Official roster will be posted following tryouts.</p>`
+        : entries.length === 0
+        ? `<p class="text-xs text-slate-500 col-span-3">No athletes in ${escapeHtml(activeGroup ? activeGroup.name : "this tab")} yet.</p>`
+        : entries.map(({ player: r }) => `
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+              <div>
+                <div class="font-bold text-sm text-slate-900">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</div>
+                <div class="text-xs text-slate-500">Grade ${escapeHtml(r.grade)} • ${escapeHtml(r.position)}</div>
+              </div>
+              ${activeGroupId === TeamOperationsTools.ALL_ROSTER_GROUPS && groupNames.has(r.groupId)
+                ? `<span class="text-[10px] font-bold px-2 py-1 rounded-lg bg-sky-100 text-forces-blue whitespace-nowrap">${escapeHtml(groupNames.get(r.groupId))}</span>`
+                : ""}
+            </div>
+          `).join("");
+    }
+
     function renderSportPageContent(team) {
       const currentData = getCurrentSeasonData();
       const teamGames = currentData.games.filter(g => g.teamId === team.id);
@@ -528,18 +569,7 @@
           `).join("");
 
       // Roster Tab
-      document.getElementById("sport-roster-grid").innerHTML = !canManage
-        ? `<p class="text-xs text-slate-500 col-span-3">Roster details are private to authorized team staff.</p>`
-        : roster.length === 0
-        ? `<p class="text-xs text-slate-500 col-span-3">Official roster will be posted following tryouts.</p>`
-        : roster.map(r => `
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-              <div>
-                <div class="font-bold text-sm text-slate-900">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</div>
-                <div class="text-xs text-slate-500">Grade ${escapeHtml(r.grade)} • ${escapeHtml(r.position)}</div>
-              </div>
-            </div>
-          `).join("");
+      renderSportRoster(team, canManage);
 
       // Photos & Videos Sub-Tabs (Uncropped Full Image + Staff Custom Size)
       const photoItems = photos.filter(p => !isVideoMediaItem(p));

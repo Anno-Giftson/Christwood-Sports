@@ -38,6 +38,8 @@ These checks cover selected browser-independent helpers and JavaScript syntax. T
 
 The new schedule privacy and practice/attendance migrations are additive and are not applied by the app. A migration failure caused by duplicate or invalid legacy practice data must be investigated and reconciled in staging; do not bypass the precondition checks.
 
+Roster tabs (named groups such as Varsity or JV within a sport) are stored in the shared state payload as `teams[].rosterGroups` and `teams[].roster[].groupId`. Until `20261203110000_private_roster_groups.sql` is applied, ADs see tabs but coaches' scoped state will not include them; the migration also keeps tab names out of the public projection.
+
 ## First Athletic Director account and recovery
 
 - This application has no public first-run administrator setup. Do not add an open registration or client-side "first admin" switch.

@@ -519,6 +519,15 @@
           case "removeRosterPlayer":
             result = removeRosterPlayer(target.dataset.teamId, Number(target.dataset.entryIndex));
             break;
+          case "selectAdminRosterGroup":
+            result = selectAdminRosterGroup(target.dataset.teamId, target.dataset.groupId);
+            break;
+          case "selectSportRosterGroup":
+            result = selectSportRosterGroup(target.dataset.teamId, target.dataset.groupId);
+            break;
+          case "setRosterPlayerGroup":
+            result = setRosterPlayerGroup(target.dataset.teamId, Number(target.dataset.entryIndex), target.value);
+            break;
           case "openPrintableExcusal": result = openPrintableExcusal(target.dataset.excusalId); break;
           case "deleteExcusal": result = deleteExcusal(target.dataset.excusalId); break;
           case "dismissPasswordResetAlert": result = dismissPasswordResetAlert(target.dataset.alertId); break;

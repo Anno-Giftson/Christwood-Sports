@@ -1433,12 +1433,70 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         ? `<option value="">No registered students in directory yet</option>`
         : state.studentDirectory.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (Grade ${escapeHtml(s.grade)})</option>`).join("");
 
-      const rosterList = document.getElementById("admin-roster-list");
+      renderAdminRoster(team);
+
+      renderAdminTeamForms();
+    }
+
+    const activeAdminRosterGroups = new Map();
+
+    function canManageRosterForTeam(teamId) {
+      return Boolean(currentSession && (currentSession.role === "AD" ||
+        (currentSession.role === "COACH" && canStaffManageTeam(currentSession, teamId))));
+    }
+
+    function getActiveRosterGroupId(team, activeGroups) {
+      const groups = TeamOperationsTools.getRosterGroups(team);
+      const groupId = activeGroups.get(team.id) || TeamOperationsTools.ALL_ROSTER_GROUPS;
+      if (groupId === TeamOperationsTools.ALL_ROSTER_GROUPS) return groupId;
+      if (groupId === TeamOperationsTools.UNASSIGNED_ROSTER_GROUP &&
+          TeamOperationsTools.getRosterGroupEntries(team.roster, groups, groupId).length > 0) return groupId;
+      return groups.some(group => group.id === groupId) ? groupId : TeamOperationsTools.ALL_ROSTER_GROUPS;
+    }
+
+    function renderRosterGroupTabs(team, activeGroupId, action) {
+      const groups = TeamOperationsTools.getRosterGroups(team);
+      if (groups.length === 0) return "";
       const roster = team.roster || [];
-      rosterList.innerHTML = roster.length === 0
-        ? `<p class="text-xs text-slate-500 col-span-3">No athletes rostered yet.</p>`
-        : roster.map((r, idx) => {
+      const unassignedCount = TeamOperationsTools.getRosterGroupEntries(roster, groups, TeamOperationsTools.UNASSIGNED_ROSTER_GROUP).length;
+      const tabs = [
+        { id: TeamOperationsTools.ALL_ROSTER_GROUPS, name: "All", count: roster.length },
+        ...groups.map(group => ({
+          id: group.id,
+          name: group.name,
+          count: TeamOperationsTools.getRosterGroupEntries(roster, groups, group.id).length
+        })),
+        ...(unassignedCount > 0 ? [{ id: TeamOperationsTools.UNASSIGNED_ROSTER_GROUP, name: "No tab", count: unassignedCount }] : [])
+      ];
+      return tabs.map(tab => {
+        const isActive = tab.id === activeGroupId;
+        return `<button type="button" role="tab" aria-selected="${isActive}" data-ui-action="${action}" data-team-id="${escapeHtml(team.id)}" data-group-id="${escapeHtml(tab.id)}" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${isActive ? "bg-forces-blue text-white border-forces-blue" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"}">${escapeHtml(tab.name)} <span class="${isActive ? "text-sky-200" : "text-slate-400"}">${tab.count}</span></button>`;
+      }).join("");
+    }
+
+    function renderAdminRoster(team) {
+      const groups = TeamOperationsTools.getRosterGroups(team);
+      const activeGroupId = getActiveRosterGroupId(team, activeAdminRosterGroups);
+      const activeGroup = groups.find(group => group.id === activeGroupId);
+      const groupNames = new Map(groups.map(group => [group.id, group.name]));
+
+      document.getElementById("admin-roster-group-tabs").innerHTML = renderRosterGroupTabs(team, activeGroupId, "selectAdminRosterGroup");
+      const editForm = document.getElementById("roster-group-edit-form");
+      editForm.classList.toggle("hidden", !activeGroup);
+      document.getElementById("roster-group-rename").value = activeGroup ? activeGroup.name : "";
+
+      const groupSelect = document.getElementById("roster-player-group");
+      groupSelect.innerHTML = `<option value="">No tab</option>` +
+        groups.map(group => `<option value="${escapeHtml(group.id)}">${escapeHtml(group.name)}</option>`).join("");
+      groupSelect.value = activeGroup ? activeGroup.id : "";
+
+      const rosterList = document.getElementById("admin-roster-list");
+      const entries = TeamOperationsTools.getRosterGroupEntries(team.roster, groups, activeGroupId);
+      rosterList.innerHTML = entries.length === 0
+        ? `<p class="text-xs text-slate-500 col-span-3">${activeGroup ? `No athletes in ${escapeHtml(activeGroup.name)} yet.` : "No athletes rostered yet."}</p>`
+        : entries.map(({ player: r, index: idx }) => {
           const note = privateRosterNotes.get(JSON.stringify([team.id, (r.email || "").toLowerCase()])) || "";
+          const assignedGroupId = groupNames.has(r.groupId) ? r.groupId : "";
           return `
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <div class="flex items-center justify-between gap-2">
@@ -1448,6 +1506,13 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
                 </div>
                 <button type="button" data-ui-action="removeRosterPlayer" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
               </div>
+              ${groups.length > 0 ? `
+              <label class="flex items-center gap-2 text-[10px] font-bold uppercase text-slate-500">Tab
+                <select data-ui-event="change" data-ui-action="setRosterPlayerGroup" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="flex-1 px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold normal-case text-slate-700">
+                  <option value="">No tab</option>
+                  ${groups.map(group => `<option value="${escapeHtml(group.id)}" ${group.id === assignedGroupId ? "selected" : ""}>${escapeHtml(group.name)}</option>`).join("")}
+                </select>
+              </label>` : ""}
               <div data-private-note-editor class="space-y-1">
                 <label class="block text-[10px] font-bold uppercase text-slate-500">Private coach note</label>
                 <textarea data-ui-event="input" data-ui-action="markPrivateNoteEdited" rows="2" maxlength="2000" placeholder="Staff only" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml(note)}</textarea>
@@ -1458,8 +1523,92 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             </div>
           `;
         }).join("");
+    }
 
-      renderAdminTeamForms();
+    function getRosterTeamForEdit(teamId) {
+      const team = state.teams.find(t => t.id === teamId);
+      if (!team || !canManageRosterForTeam(teamId)) {
+        showToast("You are not authorized to update this roster.", "error");
+        return null;
+      }
+      return team;
+    }
+
+    function refreshRosterViews(team) {
+      persistState();
+      if (document.getElementById("admin-team-selector")?.value === team.id) renderAdminRoster(team);
+      renderPublicPortal();
+      if (activeSportPageId === team.id) renderSportPageContent(team);
+    }
+
+    function selectAdminRosterGroup(teamId, groupId) {
+      const team = state.teams.find(t => t.id === teamId);
+      if (!team) return;
+      activeAdminRosterGroups.set(teamId, groupId);
+      renderAdminRoster(team);
+    }
+
+    function addRosterGroup(e) {
+      e.preventDefault();
+      const team = getRosterTeamForEdit(document.getElementById("admin-team-selector").value);
+      if (!team) return;
+      const groups = TeamOperationsTools.getRosterGroups(team);
+      const result = TeamOperationsTools.validateRosterGroupName(groups, document.getElementById("roster-group-name").value);
+      if (!result.valid) {
+        showToast(result.error, "error");
+        return;
+      }
+      const group = { id: `grp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, name: result.name };
+      team.rosterGroups = [...groups, group];
+      activeAdminRosterGroups.set(team.id, group.id);
+      e.target.reset();
+      refreshRosterViews(team);
+      showToast(`"${group.name}" tab added to ${team.name}.`, "success");
+    }
+
+    function renameRosterGroup(e) {
+      e.preventDefault();
+      const team = getRosterTeamForEdit(document.getElementById("admin-team-selector").value);
+      if (!team) return;
+      const groups = TeamOperationsTools.getRosterGroups(team);
+      const group = groups.find(item => item.id === getActiveRosterGroupId(team, activeAdminRosterGroups));
+      if (!group) return;
+      const result = TeamOperationsTools.validateRosterGroupName(groups, document.getElementById("roster-group-rename").value, group.id);
+      if (!result.valid) {
+        showToast(result.error, "error");
+        return;
+      }
+      team.rosterGroups = groups.map(item => item.id === group.id ? { ...item, name: result.name } : item);
+      refreshRosterViews(team);
+      showToast(`Tab renamed to "${result.name}".`, "success");
+    }
+
+    function deleteActiveRosterGroup() {
+      const team = getRosterTeamForEdit(document.getElementById("admin-team-selector").value);
+      if (!team) return;
+      const groups = TeamOperationsTools.getRosterGroups(team);
+      const group = groups.find(item => item.id === getActiveRosterGroupId(team, activeAdminRosterGroups));
+      if (!group) return;
+      if (!confirm(`Delete the "${group.name}" tab? Athletes in it stay on the ${team.name} roster without a tab.`)) return;
+      team.rosterGroups = groups.filter(item => item.id !== group.id);
+      (team.roster || []).forEach(player => {
+        if (player.groupId === group.id) delete player.groupId;
+      });
+      activeAdminRosterGroups.set(team.id, TeamOperationsTools.ALL_ROSTER_GROUPS);
+      refreshRosterViews(team);
+      showToast(`"${group.name}" tab deleted.`, "success");
+    }
+
+    function setRosterPlayerGroup(teamId, idx, groupId) {
+      const team = getRosterTeamForEdit(teamId);
+      const player = team?.roster?.[idx];
+      if (!player) return;
+      if (groupId && TeamOperationsTools.getRosterGroups(team).some(group => group.id === groupId)) {
+        player.groupId = groupId;
+      } else {
+        delete player.groupId;
+      }
+      refreshRosterViews(team);
     }
 
     function saveTeamDetails(e) {
@@ -1606,19 +1755,23 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const number = document.getElementById("roster-player-num").value.trim();
       const position = document.getElementById("roster-player-pos").value.trim();
 
+      const groupId = document.getElementById("roster-player-group").value;
+      const group = TeamOperationsTools.getRosterGroups(team).find(item => item.id === groupId);
+
       team.roster.push({
         name: stu.name,
         email: stu.email,
         grade: stu.grade,
         number,
-        position
+        position,
+        ...(group ? { groupId: group.id } : {})
       });
 
       persistState();
       loadAdminTeamEditor();
       renderPublicPortal();
       e.target.reset();
-      showToast(`${stu.name} added to ${team.name}!`, "success");
+      showToast(`${stu.name} added to ${team.name}${group ? ` (${group.name})` : ""}!`, "success");
     }
 
     function removeRosterPlayer(teamId, idx) {
