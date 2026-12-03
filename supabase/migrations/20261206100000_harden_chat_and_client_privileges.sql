@@ -135,8 +135,9 @@ BEGIN
     SELECT 1 FROM pg_catalog.pg_policies
     WHERE schemaname = 'storage' AND tablename = 'objects'
       AND cmd = 'DELETE' AND qual ILIKE '%chat-media%'
+      AND qual ILIKE '%can_access_csw_chat_media_channel%'
   ) THEN
-    RAISE EXCEPTION 'The private chat-media delete policy is missing';
+    RAISE EXCEPTION 'The membership-scoped private chat-media delete policy is missing';
   END IF;
 END;
 $verify_chat_rls$;
