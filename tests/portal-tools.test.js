@@ -13,7 +13,10 @@ const {
   getGoogleMapsSearchUrl,
   computeSeasonRecords,
   buildMonthMatrix,
-  getMissingOfficialSports
+  getMissingOfficialSports,
+  extractChatMediaPaths,
+  extractTeamPhotoPaths,
+  formatStorageBytes
 } = globalThis.PortalTools;
 
 function loadDefaultTeams() {
@@ -107,4 +110,45 @@ test("month matrix starts on Sunday and includes every day of the month", () => 
   assert.equal(days[30], 31);
   const gameDay = matrix.weeks.flat().find(cell => cell.date === "2026-12-08");
   assert.equal(gameDay.games.length, 1);
+});
+
+test("chat media path extraction handles tags and public URLs", () => {
+  assert.deepEqual(
+    extractChatMediaPaths("[MEDIA:image:chat-media/abc/def/photo.jpg]"),
+    ["abc/def/photo.jpg"]
+  );
+  assert.deepEqual(
+    extractChatMediaPaths("https://example.supabase.co/storage/v1/object/public/chat-media/abc/def/photo.jpg?token=1"),
+    ["abc/def/photo.jpg"]
+  );
+  assert.deepEqual(
+    extractChatMediaPaths("[MEDIA:video:chat-media/abc/def/clip.mp4] [MEDIA:video:chat-media/abc/def/clip.mp4]"),
+    ["abc/def/clip.mp4"]
+  );
+  assert.deepEqual(extractChatMediaPaths("chat-media/../secret.txt"), []);
+  assert.deepEqual(extractChatMediaPaths("no media here"), []);
+});
+
+test("storage byte formatting stays readable", () => {
+  assert.equal(formatStorageBytes(0), "0 B");
+  assert.equal(formatStorageBytes(1024), "1.0 KB");
+  assert.equal(formatStorageBytes(1536), "1.5 KB");
+  assert.equal(formatStorageBytes(1048576), "1.0 MB");
+  assert.equal(formatStorageBytes(10 * 1024 * 1024), "10 MB");
+});
+
+test("team photo path extraction keeps stored and public URL paths", () => {
+  assert.deepEqual(extractTeamPhotoPaths({ storagePath: "team-a/1_photo.jpg" }), ["team-a/1_photo.jpg"]);
+  assert.deepEqual(
+    extractTeamPhotoPaths({ url: "https://example.supabase.co/storage/v1/object/public/team-photos/team-a/2_photo.jpg?token=1" }),
+    ["team-a/2_photo.jpg"]
+  );
+  assert.deepEqual(
+    extractTeamPhotoPaths({
+      storagePath: "team-a/old.jpg",
+      url: "https://example.supabase.co/storage/v1/object/public/team-photos/team-a/new.jpg"
+    }),
+    ["team-a/old.jpg", "team-a/new.jpg"]
+  );
+  assert.deepEqual(extractTeamPhotoPaths({ url: "not-a-team-photo" }), []);
 });
