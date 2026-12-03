@@ -198,6 +198,16 @@
     return [...paths];
   }
 
+  function filterOwnedChatMediaPaths(paths, userId, isAdmin = false) {
+    const id = String(userId || "");
+    return (paths || []).filter(path => {
+      if (typeof path !== "string" || !path) return false;
+      const parts = path.split("/");
+      if (parts.some(part => part === "." || part === "..")) return false;
+      return isAdmin || Boolean(id && parts[1] === id);
+    });
+  }
+
   function extractTeamPhotoPaths(photo) {
     const paths = new Set();
     const stored = String(photo?.storagePath || "").trim().replace(/^\/+/, "");
@@ -207,7 +217,7 @@
     const index = url.indexOf(marker);
     if (index >= 0) {
       try {
-        const urlPath = decodeURIComponent(url.slice(index + marker.length).split("?")[0]).replace(/^\/+/, "");
+        const urlPath = decodeURIComponent(url.slice(index + marker.length).split(/[?#]/)[0]).replace(/^\/+/, "");
         if (urlPath) paths.add(urlPath);
       } catch {
         // Ignore public URLs that cannot be decoded.
@@ -250,6 +260,7 @@
     buildMonthMatrix,
     getMissingOfficialSports,
     extractChatMediaPaths,
+    filterOwnedChatMediaPaths,
     extractTeamPhotoPaths,
     formatStorageBytes
   };

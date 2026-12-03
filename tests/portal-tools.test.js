@@ -15,6 +15,7 @@ const {
   buildMonthMatrix,
   getMissingOfficialSports,
   extractChatMediaPaths,
+  filterOwnedChatMediaPaths,
   extractTeamPhotoPaths,
   formatStorageBytes
 } = globalThis.PortalTools;
@@ -129,6 +130,21 @@ test("chat media path extraction handles tags and public URLs", () => {
   assert.deepEqual(extractChatMediaPaths("no media here"), []);
 });
 
+test("owned chat media filtering keeps only the sender's files", () => {
+  const paths = [
+    "channel/user-a/photo.jpg",
+    "channel/user-b/photo.jpg",
+    "channel/user-a/../secret.txt",
+    "channel/user-a/sub/clip.mp4"
+  ];
+  assert.deepEqual(filterOwnedChatMediaPaths(paths, "user-a"), [
+    "channel/user-a/photo.jpg",
+    "channel/user-a/sub/clip.mp4"
+  ]);
+  assert.deepEqual(filterOwnedChatMediaPaths(paths, "user-a", true), paths.filter(path => !path.includes("..")));
+  assert.deepEqual(filterOwnedChatMediaPaths(paths, ""), []);
+});
+
 test("storage byte formatting stays readable", () => {
   assert.equal(formatStorageBytes(0), "0 B");
   assert.equal(formatStorageBytes(1024), "1.0 KB");
@@ -151,4 +167,12 @@ test("team photo path extraction keeps stored and public URL paths", () => {
     ["team-a/old.jpg", "team-a/new.jpg"]
   );
   assert.deepEqual(extractTeamPhotoPaths({ url: "not-a-team-photo" }), []);
+  assert.deepEqual(
+    extractTeamPhotoPaths({ url: "https://example.supabase.co/storage/v1/object/public/team-photos/team-a/clip.mp4#t=10" }),
+    ["team-a/clip.mp4"]
+  );
+  assert.deepEqual(
+    extractTeamPhotoPaths({ url: "https://example.supabase.co/storage/v1/object/public/team-photos/team-a/photo%20one.jpg?token=1#x" }),
+    ["team-a/photo one.jpg"]
+  );
 });

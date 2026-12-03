@@ -23,28 +23,39 @@ BEGIN
 
   v_cutoff := now() - make_interval(days => p_days);
 
+  -- Chat text is user-controlled. Return only paths owned by the message's
+  -- channel and sender so a crafted message cannot make the AD delete another
+  -- user's file through the AD's broader storage permissions.
   SELECT COALESCE(array_agg(DISTINCT media_path), ARRAY[]::text[])
   INTO v_paths
   FROM (
-    SELECT (regexp_matches(
-      message,
-      '\[MEDIA:(?:image|video):chat-media/([A-Za-z0-9._/-]+)\]',
-      'g'
-    ))[1] AS media_path
+    SELECT
+      (regexp_matches(
+        message,
+        '\[MEDIA:(?:image|video):chat-media/([A-Za-z0-9._/-]+)\]',
+        'g'
+      ))[1] AS media_path,
+      'c_' || translate(encode(convert_to(channel_id, 'UTF8'), 'base64'), '+/=', '-_') AS channel_key,
+      sender_id::text AS sender_id
     FROM public.csw_chat_messages
     WHERE created_at < v_cutoff
       AND message ~ '\[MEDIA:(?:image|video):chat-media/'
     UNION ALL
-    SELECT (regexp_matches(
-      COALESCE(media_url, ''),
-      'chat-media/([A-Za-z0-9._/-]+)',
-      'g'
-    ))[1]
+    SELECT
+      (regexp_matches(
+        COALESCE(media_url, ''),
+        'chat-media/([A-Za-z0-9._/-]+)',
+        'g'
+      ))[1],
+      'c_' || translate(encode(convert_to(channel_id, 'UTF8'), 'base64'), '+/=', '-_'),
+      sender_id::text
     FROM public.csw_chat_messages
     WHERE created_at < v_cutoff
       AND COALESCE(media_url, '') LIKE '%chat-media/%'
   ) AS matches
-  WHERE media_path IS NOT NULL;
+  WHERE media_path IS NOT NULL
+    AND split_part(media_path, '/', 1) = channel_key
+    AND split_part(media_path, '/', 2) = sender_id;
 
   UPDATE public.csw_chat_messages
   SET message = regexp_replace(

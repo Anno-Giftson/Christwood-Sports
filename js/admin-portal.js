@@ -557,12 +557,28 @@
       updateStorageCleanupButtons();
     }
 
+    function getStorageCleanupAgeDays() {
+      const value = Number(document.getElementById("storage-cleanup-age")?.value || 90);
+      return Math.max(1, Math.min(3650, Number.isFinite(value) ? value : 90));
+    }
+
+    function handleStorageCleanupAgeChange() {
+      updateStorageCleanupButtons();
+      if (!storageCleanupScan) return;
+      if (Number(storageCleanupScan.ageDays) !== getStorageCleanupAgeDays()) {
+        setStorageCleanupStatus("Age changed. Scan storage again before removing old chat media.", "info");
+      } else {
+        setStorageCleanupStatus(`Scan is current for ${storageCleanupScan.ageDays} days.`, "success");
+      }
+    }
+
     function updateStorageCleanupButtons() {
       const scan = storageCleanupScan;
+      const selectedAge = getStorageCleanupAgeDays();
       const enabled = {
         "btn-cleanup-orphan-chat": Boolean(scan && scan.chatOrphans.length),
         "btn-cleanup-orphan-photos": Boolean(scan && scan.teamOrphans.length),
-        "btn-cleanup-old-chat": Boolean(scan && scan.oldMessages.length)
+        "btn-cleanup-old-chat": Boolean(scan && scan.oldMessages.length && Number(scan.ageDays) === selectedAge)
       };
       Object.entries(enabled).forEach(([id, canRun]) => {
         const button = document.getElementById(id);
@@ -596,7 +612,10 @@
       const collect = photos => (photos || []).forEach(photo => {
         PortalTools.extractTeamPhotoPaths(photo).forEach(path => paths.add(path));
       });
-      const collectAnnouncements = items => (items || []).forEach(item => addTeamPhotoUrlPath(paths, item?.mediaUrl));
+      const collectAnnouncements = items => (items || []).forEach(item => {
+        addTeamPhotoUrlPath(paths, item?.mediaUrl);
+        addTeamPhotoUrlPath(paths, item?.linkUrl);
+      });
       collect(source.teamPhotos);
       collectAnnouncements(source.announcements);
       (source.archivedSports || []).forEach(archive => {
@@ -689,14 +708,29 @@
       updateStorageCleanupButtons();
     }
 
-    async function fetchStorageReferenceState() {
+    async function fetchStorageReferenceState({ allowFallback = true } = {}) {
       try {
         const { data, error } = await supabaseClient.rpc("get_csw_forces_state");
         if (!error && data && typeof data === "object" && !Array.isArray(data)) return data;
       } catch {
-        // Fall back to the locally loaded state if the refresh fails.
+        // Fall back to the locally loaded state only for previews.
       }
-      return state;
+      return allowFallback ? state : null;
+    }
+
+    async function fetchChatMediaReferencePaths() {
+      try {
+        const rows = await fetchChatMediaMessages();
+        const paths = new Set();
+        for (const row of rows) {
+          for (const path of PortalTools.extractChatMediaPaths(`${row.message || ""} ${row.media_url || ""}`)) {
+            paths.add(path);
+          }
+        }
+        return paths;
+      } catch {
+        return null;
+      }
     }
 
     async function scanStorageCleanup() {
@@ -708,7 +742,7 @@
       setStorageCleanupBusy(true);
       setStorageCleanupStatus("Scanning storage objects and chat references...");
       try {
-        const ageDays = Number(document.getElementById("storage-cleanup-age")?.value || 90);
+        const ageDays = getStorageCleanupAgeDays();
         const [chatObjects, teamObjects, mediaMessages, referenceState] = await Promise.all([
           listAllStorageObjects("chat-media"),
           listAllStorageObjects("team-photos"),
@@ -785,15 +819,28 @@
         showToast("Scan storage first.", "error");
         return;
       }
-      const paths = storageCleanupScan.chatOrphans.map(object => object.path);
-      if (!paths.length) {
+      const candidates = storageCleanupScan.chatOrphans.map(object => object.path).filter(Boolean);
+      if (!candidates.length) {
         showToast("No orphaned chat media found.", "info");
         return;
       }
-      if (!confirm(`Delete ${paths.length} orphaned chat media file(s)? This cannot be undone.`)) return;
       setStorageCleanupBusy(true);
       let shouldRescan = false;
       try {
+        const referenced = await fetchChatMediaReferencePaths();
+        if (!referenced) {
+          setStorageCleanupStatus("Could not verify current chat references. Scan storage again.", "error");
+          return;
+        }
+        const paths = candidates.filter(path => !referenced.has(path));
+        if (!paths.length) {
+          setStorageCleanupStatus("Those chat files are now referenced. Scan storage again.", "info");
+          return;
+        }
+        if (paths.length !== candidates.length) {
+          showToast(`${candidates.length - paths.length} chat file(s) are now referenced and were skipped.`, "info");
+        }
+        if (!confirm(`Delete ${paths.length} orphaned chat media file(s)? This cannot be undone.`)) return;
         const result = await deleteStorageObjects("chat-media", paths, "orphaned chat media");
         setStorageCleanupStatus(
           result.errors.length
@@ -819,15 +866,29 @@
         showToast("Scan storage first.", "error");
         return;
       }
-      const paths = storageCleanupScan.teamOrphans.map(object => object.path);
-      if (!paths.length) {
+      const candidates = storageCleanupScan.teamOrphans.map(object => object.path).filter(Boolean);
+      if (!candidates.length) {
         showToast("No unused team photos found.", "info");
         return;
       }
-      if (!confirm(`Delete ${paths.length} unused team photo(s) or video(s)? This cannot be undone.`)) return;
       setStorageCleanupBusy(true);
       let shouldRescan = false;
       try {
+        const referenceState = await fetchStorageReferenceState({ allowFallback: false });
+        if (!referenceState) {
+          setStorageCleanupStatus("Could not verify current photo references. Scan storage again.", "error");
+          return;
+        }
+        const referenced = getReferencedTeamPhotoPaths(referenceState);
+        const paths = candidates.filter(path => !referenced.has(path));
+        if (!paths.length) {
+          setStorageCleanupStatus("Those photos are now referenced. Scan storage again.", "info");
+          return;
+        }
+        if (paths.length !== candidates.length) {
+          showToast(`${candidates.length - paths.length} photo(s) are now referenced and were skipped.`, "info");
+        }
+        if (!confirm(`Delete ${paths.length} unused team photo(s) or video(s)? This cannot be undone.`)) return;
         const result = await deleteStorageObjects("team-photos", paths, "unused team photos");
         setStorageCleanupStatus(
           result.errors.length
@@ -853,17 +914,30 @@
         showToast("Scan storage first.", "error");
         return;
       }
-      const ageDays = storageCleanupScan.ageDays;
-      const messageCount = storageCleanupScan.oldMessages.length;
-      if (!messageCount) {
-        showToast("No old chat media found for that age.", "info");
+      const ageDays = getStorageCleanupAgeDays();
+      if (Number(storageCleanupScan.ageDays) !== ageDays) {
+        setStorageCleanupStatus("Scan storage again with the selected age before removing old chat media.", "error");
         return;
       }
-      if (!confirm(`Remove photos/videos from ${messageCount} chat message(s) older than ${ageDays} days? The message text stays, but the media files are deleted. This cannot be undone.`)) return;
       setStorageCleanupBusy(true);
-      setStorageCleanupStatus("Removing old chat media...");
+      setStorageCleanupStatus("Checking old chat media...");
       let shouldRescan = false;
       try {
+        const mediaMessages = await fetchChatMediaMessages();
+        const cutoff = Date.now() - ageDays * 24 * 60 * 60 * 1000;
+        const messageCount = mediaMessages.filter(row => {
+          const createdAt = new Date(row.created_at || 0).getTime();
+          return createdAt && createdAt < cutoff;
+        }).length;
+        if (!messageCount) {
+          setStorageCleanupStatus("No old chat media found for that age.", "info");
+          return;
+        }
+        if (!confirm(`Remove photos/videos from ${messageCount} chat message(s) older than ${ageDays} days? The message text stays, but the media files are deleted. This cannot be undone.`)) {
+          setStorageCleanupStatus("Old chat media removal cancelled.", "info");
+          return;
+        }
+        setStorageCleanupStatus("Removing old chat media...");
         const { data, error } = await supabaseClient.rpc("admin_cleanup_old_chat_media", { p_days: ageDays });
         if (error) throw new Error(error.message);
         const result = data && typeof data === "object" ? data : {};
@@ -1775,14 +1849,14 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     const progCoaches = getProgramCoachesList(team);
     coachesListEl.innerHTML = progCoaches.length === 0
       ? `<p class="text-xs text-slate-500 col-span-3">No coaches assigned yet.</p>`
-      : progCoaches.map((c, idx) => `
+      : progCoaches.map(c => `
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
             <div>
               <div class="font-bold text-sm text-slate-900">${escapeHtml(c.name)}</div>
               <div class="text-xs text-forces-royal font-semibold">${escapeHtml(c.title)}</div>
               <div class="text-[11px] text-slate-500">${escapeHtml(c.email)}</div>
             </div>
-            ${(team.coaches || []).length > idx ? `<button type="button" data-ui-action="removeProgramCoachEntry" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>` : `<span class="text-[10px] font-bold text-slate-400">AD Synced</span>`}
+            ${c.source === "team" ? `<button type="button" data-ui-action="removeProgramCoachEntry" data-team-id="${escapeHtml(team.id)}" data-entry-index="${c.sourceIndex}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>` : `<span class="text-[10px] font-bold text-slate-400">${c.source === "staff" ? "AD Synced" : "Team Contact"}</span>`}
           </div>
         `).join("");
 
@@ -3166,31 +3240,28 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
   function getProgramCoachesList(team) {
     const list = [];
     const seen = new Set();
-    // 1. Any explicit coaches saved on the team
-    (team.coaches || []).forEach(c => {
+    (team.coaches || []).forEach((c, sourceIndex) => {
       const name = String(c?.name || "").trim();
       const email = safeEmailAddress(c?.email);
       if (!name || !email) return;
       const key = `${name.toLowerCase()}|${email.toLowerCase()}`;
       if (!seen.has(key)) {
         seen.add(key);
-        list.push({ ...c, name, email });
+        list.push({ ...c, name, email, sourceIndex, source: "team" });
       }
     });
-    // 2. Any staff accounts assigned to this sport by the AD
     (state.staffUsers || []).forEach(u => {
       const email = safeEmailAddress(u?.email);
       if (u?.role === "COACH" && email && getCoachTeamIds(u).includes(team.id)) {
         const alreadyByEmail = list.some(c => c.email.toLowerCase() === email.toLowerCase());
         if (!alreadyByEmail) {
-          list.push({ name: String(u.name || "").trim() || email, title: "Head Coach", email });
+          list.push({ name: String(u.name || "").trim() || email, title: "Head Coach", email, source: "staff" });
         }
       }
     });
-    // 3. Fallback to team.coach if set manually and not yet in list
     if (list.length === 0 && team.coach && team.coach !== "Coach TBD") {
       const fallbackEmail = safeEmailAddress(team.email) || "athletics@charterschool.org";
-      list.push({ name: String(team.coach).trim(), title: "Head Coach", email: fallbackEmail });
+      list.push({ name: String(team.coach).trim(), title: "Head Coach", email: fallbackEmail, source: "fallback" });
     }
     return list;
   }
@@ -3228,7 +3299,9 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
   function removeProgramCoachEntry(teamId, idx) {
     const team = state.teams.find(t => t.id === teamId);
     if (!team || !Array.isArray(team.coaches)) return;
-    team.coaches.splice(idx, 1);
+    const index = Number(idx);
+    if (!Number.isInteger(index) || index < 0 || index >= team.coaches.length) return;
+    team.coaches.splice(index, 1);
     persistState();
     loadAdminTeamEditor();
     renderPublicPortal();

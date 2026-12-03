@@ -1549,7 +1549,7 @@
         </div>
         <div class="flex flex-wrap items-end gap-3 border-t border-slate-200 pt-4">
           <label class="text-xs font-bold uppercase text-slate-600">Old chat media age
-            <select id="storage-cleanup-age" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-normal normal-case">
+            <select id="storage-cleanup-age" onchange="handleStorageCleanupAgeChange()" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-normal normal-case">
               <option value="30">30 days</option>
               <option value="60">60 days</option>
               <option value="90" selected>90 days</option>
