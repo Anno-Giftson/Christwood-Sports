@@ -176,7 +176,7 @@
 
     async function saveArchiveChanges(message) {
       if (!supabaseClient) {
-        showToast("The cloud connection is unavailable; archive changes were not published.", "error");
+        showToast("The portal cannot be reached right now; archive changes were not saved online.", "error");
         return false;
       }
       state.archivedSports = sanitizeArchivedSports(state.archivedSports || []);
@@ -185,7 +185,7 @@
       const saved = await pushStateToSupabase();
       renderArchiveEditorOptions();
       renderPublicPortal();
-      showToast(saved ? message : "Changes are saved on this device but could not be published to the cloud.", saved ? "success" : "error");
+      showToast(saved ? message : "Changes are saved on this device but could not be saved online.", saved ? "success" : "error");
       return saved;
     }
 
@@ -195,7 +195,7 @@
         return false;
       }
       if (!supabaseClient) {
-        showToast("The cloud connection is unavailable; the archive was not published.", "error");
+        showToast("The portal cannot be reached right now; the archive was not saved online.", "error");
         return false;
       }
       if (!teams.length) {
@@ -345,7 +345,7 @@
         ? photos.map(photo => `
           <div class="grid sm:grid-cols-2 gap-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-photo="${escapeHtml(photo.id)}">
             <label class="text-[11px] font-bold text-slate-600">Caption<input data-field="caption" value="${escapeHtml(photo.caption || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
-            <label class="text-[11px] font-bold text-slate-600">Public media URL<input data-field="url" type="url" value="${escapeHtml(photo.url || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Public file link<input data-field="url" type="url" value="${escapeHtml(photo.url || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
           </div>`).join("")
         : `<p class="text-xs text-slate-500">No photos or videos were included in this archive.</p>`;
       const forms = (archive.teamForms || []).filter(formItem => formItem.teamId === team.id);
@@ -397,7 +397,7 @@
         return { photo, row, url: row?.querySelector('[data-field="url"]').value.trim() || "" };
       });
       if (photoEdits.some(edit => !safePublicMediaUrl(edit.url))) {
-        showToast("Archived media URLs must point to a public Forces team-photos file.", "error");
+        showToast("Archived file links must point to a public Forces team-photos file.", "error");
         return;
       }
       team.name = document.getElementById("archive-edit-name").value.trim();
@@ -1226,7 +1226,7 @@
         return;
       }
       if (!supabaseClient || !navigator.onLine) {
-        showToast("Connect to the cloud before adding a contest.", "error");
+        showToast("Connect to the internet before adding a contest.", "error");
         return;
       }
       if (typeof getFacilityConflicts === "function") {
@@ -1349,7 +1349,7 @@
         }
       }
 
-      if (inQuotes) throw new Error("A quoted CSV field was not closed.");
+      if (inQuotes) throw new Error("A quoted field was not closed.");
       row.push(value.trim());
       if (row.some(cell => cell !== "")) rows.push(row);
       return rows;
@@ -1382,18 +1382,18 @@
         return;
       }
       if (!navigator.onLine || !supabaseClient) {
-        showToast("Reconnect to the cloud before importing the schedule.", "error");
+        showToast("Reconnect to the internet before importing the schedule.", "error");
         return;
       }
 
       const fileInput = document.getElementById("schedule-csv-input");
       const file = fileInput.files?.[0];
       if (!file) {
-        showToast("Choose a schedule CSV file first.", "error");
+        showToast("Choose a schedule spreadsheet first.", "error");
         return;
       }
       if (file.size > 5 * 1024 * 1024) {
-        showToast("Schedule CSV files must be 5 MB or smaller.", "error");
+        showToast("Schedule spreadsheet files must be 5 MB or smaller.", "error");
         return;
       }
 
@@ -1401,11 +1401,11 @@
       try {
         rows = parseCsvDocument((await file.text()).replace(/^\uFEFF/, ""));
       } catch (error) {
-        showToast("Could not read the schedule CSV: " + error.message, "error");
+        showToast("Could not read the schedule spreadsheet: " + error.message, "error");
         return;
       }
       if (rows.length < 2) {
-        showToast("The schedule CSV needs a header row and at least one contest.", "error");
+        showToast("The schedule spreadsheet needs a header row and at least one contest.", "error");
         return;
       }
       if (rows.length > 501) {
@@ -1431,7 +1431,7 @@
       const requiredColumns = ["team", "opponent", "date", "time", "homeAway", "location"];
       const missingColumns = requiredColumns.filter(key => columns[key] === -1);
       if (missingColumns.length) {
-        showToast("CSV is missing required columns: " + missingColumns.join(", ") + ". Download the template for the supported format.", "error");
+        showToast("The spreadsheet is missing required columns: " + missingColumns.join(", ") + ". Download the template for the supported format.", "error");
         return;
       }
 
@@ -1846,7 +1846,7 @@
       }
 
       if (!supabaseClient) {
-        showToast("Private student notes require a cloud connection.", "error");
+        showToast("Private student notes require an internet connection.", "error");
         return;
       }
 
@@ -1972,7 +1972,7 @@
         return;
       }
       if (!supabaseClient || !navigator.onLine) {
-        showToast("Attendance was not saved. Reconnect to the cloud and try again.", "error");
+        showToast("Attendance was not saved. Reconnect to the internet and try again.", "error");
         renderAdminPractices();
         return;
       }
@@ -2018,7 +2018,7 @@
       }
       if (!confirm(`Delete the practice scheduled for ${practice?.date || "this date"}?`)) return;
       if (!supabaseClient || !navigator.onLine) {
-        showToast("Practice was not deleted. Reconnect to the cloud and try again.", "error");
+        showToast("Practice was not deleted. Reconnect to the internet and try again.", "error");
         return;
       }
       const { error } = await supabaseClient.from("csw_practices").delete().eq("id", practiceId);
@@ -2085,7 +2085,7 @@
       a.download = `${team.name.replace(/\s+/g, "_")}_Attendance.csv`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast("Attendance CSV downloaded!", "success");
+      showToast("Attendance spreadsheet downloaded!", "success");
     }
 
     function loadAdminTeamEditor() {
@@ -2250,14 +2250,14 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const { data, error } = await supabaseClient.rpc("save_csw_team_roster", TeamOperationsTools.toRosterSavePayload(team));
       if (error) {
         console.warn("Roster save rejected:", error.message);
-        setCloudStatus("Local Save Only", false);
+        setCloudStatus("Saved on This Device", false);
         showToast(error.code === "40001"
           ? "Someone else changed this roster. Reload the page to see the latest roster, then make your change again."
           : "This roster change was not saved to the shared portal: " + error.message, "error");
         return false;
       }
       team.rosterVersion = Number(data) || 0;
-      setCloudStatus("Cloud Synced", true);
+      setCloudStatus("Live Updates", true);
       return true;
     }
 
@@ -2771,7 +2771,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return;
       }
       if (!supabaseClient) {
-        showToast("The cloud connection is unavailable; the student account was not created.", "error");
+        showToast("The portal cannot be reached right now; the student account was not created.", "error");
         return;
       }
 
@@ -2822,7 +2822,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       if (!stu) return;
       if (!confirm(`Remove ${stu.name} from the student directory and all rosters?`)) return;
       if (!supabaseClient) {
-        showToast("The cloud connection is unavailable; the student account was not deleted.", "error");
+        showToast("The portal cannot be reached right now; the student account was not deleted.", "error");
         return;
       }
       const { error } = await supabaseClient.rpc("admin_delete_user", { target_id: studentId });
@@ -2893,18 +2893,18 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const file = fileInput.files && fileInput.files[0];
 
       if (!file) {
-        showToast("Please choose a CSV file first.", "error");
+        showToast("Please choose a spreadsheet file first.", "error");
         return;
       }
       if (!supabaseClient) {
-        showToast("The cloud connection is unavailable; no students were imported.", "error");
+        showToast("The portal cannot be reached right now; no students were imported.", "error");
         return;
       }
 
       const rawText = await file.text();
       const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       if (lines.length < 2) {
-        showToast("CSV file appears to be empty.", "error");
+        showToast("The spreadsheet appears to be empty.", "error");
         return;
       }
 
@@ -2917,7 +2917,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const gradeIdx = headers.findIndex(h => h.includes("grade") || h === "gr");
 
       if (emailIdx === -1 || (fullNameIdx === -1 && (firstIdx === -1 || lastIdx === -1))) {
-        showToast("CSV must include an Email column and Name (or First Name & Last Name) columns.", "error");
+        showToast("The spreadsheet must include an Email column and Name (or First Name & Last Name) columns.", "error");
         return;
       }
 
@@ -3016,9 +3016,9 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       progressText.textContent =
         `Import finished: ${importedCount} added${failedCount ? `, ${failedCount} failed` : ""}${setupEmailFailedCount ? `, ${setupEmailFailedCount} setup email request(s) failed` : ""}.`;
       if (failedCount || setupEmailFailedCount) {
-        showToast(`Imported ${importedCount} student(s); ${failedCount} account(s) failed and ${setupEmailFailedCount} setup email request(s) failed. Retry reset emails from the directory and review Supabase logs.`, "error");
+        showToast(`Imported ${importedCount} student(s); ${failedCount} account(s) failed and ${setupEmailFailedCount} setup email request(s) failed. Retry reset emails from the directory and review the account email logs.`, "error");
       } else {
-        showToast(`Imported ${importedCount} student(s). Password setup email requests were accepted; verify inbox delivery in Supabase Auth logs.`, "info");
+        showToast(`Imported ${importedCount} student(s). Password setup email requests were accepted; verify inbox delivery in the account email logs.`, "info");
       }
     }
 
@@ -3130,7 +3130,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
       if (!confirm(`Promote ${eligible.length} students? Grades 9–11 will move up one grade and grade 12 students will be marked Graduated.`)) return;
       if (!supabaseClient) {
-        showToast("The cloud connection is unavailable; no student grades were changed.", "error");
+        showToast("The portal cannot be reached right now; no student grades were changed.", "error");
         return;
       }
 
@@ -3164,7 +3164,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       if (failures.length) {
         showToast(`Promoted ${updated} students. Could not update: ${failures.join(", ")}.`, "error");
       } else if (!stateSynced) {
-        showToast(`Student profiles were promoted, but the updated roster data could not be saved to the cloud.`, "error");
+        showToast(`Student profiles were promoted, but the updated roster data could not be saved online.`, "error");
       } else {
         showToast(`Promoted ${updated} students; grade 12 students are now Graduated.`, "success");
       }
@@ -3178,7 +3178,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const student = state.studentDirectory.find(item => item.id === studentId);
       if (!student || String(student.grade) !== "Graduated") return;
       if (!supabaseClient) {
-        showToast("The cloud connection is unavailable; the account was not archived.", "error");
+        showToast("The portal cannot be reached right now; the account was not archived.", "error");
         return;
       }
       if (!confirm(`Archive ${student.name}'s account? Their profile and history will be retained, but they will no longer be able to sign in.`)) return;
@@ -3292,8 +3292,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             </tr>`;
         }).join("");
         status.textContent = accounts.length
-          ? `${accounts.length} Supabase Auth account(s) checked. This report does not verify inbox delivery.`
-          : "No Supabase Auth accounts were found.";
+          ? `${accounts.length} account(s) checked. This report does not verify inbox delivery.`
+          : "No accounts were found.";
       } catch (error) {
         console.error("Account health request failed:", error);
         tbody.innerHTML = "";
@@ -3356,7 +3356,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return;
       }
       if (!supabaseClient) {
-        showToast("The cloud connection is unavailable; the staff account was not created.", "error");
+        showToast("The portal cannot be reached right now; the staff account was not created.", "error");
         return;
       }
 
@@ -3476,7 +3476,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           assigned_team_ids: ids
         }).eq("id", user.id);
         if (updErr) {
-          showToast("Updated here, but the database rejected the change: " + updErr.message, "error");
+          showToast("Updated here, but the portal rejected the change: " + updErr.message, "error");
           return;
         }
       }
@@ -3676,7 +3676,7 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
   if (error) {
     showToast("Could not send reset email: " + error.message, "error");
   } else {
-    showToast(`If ${user.email} is eligible for recovery, Supabase accepted the reset request. Check delivery logs if it does not arrive.`, "info");
+    showToast(`If ${user.email} is eligible for recovery, the reset request was accepted. Check the email logs if it does not arrive.`, "info");
   }
 }
 
@@ -3698,7 +3698,7 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       if (!confirm(confirmationMessage)) return;
 
       if (!supabaseClient) {
-        showToast("The cloud connection is unavailable; the staff account was not deleted.", "error");
+        showToast("The portal cannot be reached right now; the staff account was not deleted.", "error");
         return;
       }
       const { error } = await supabaseClient.rpc("admin_delete_user", { target_id: userId });
@@ -3736,7 +3736,7 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       const registrationUrlInput = document.getElementById("family-registration-url").value.trim();
       const registrationUrl = safeExternalUrl(registrationUrlInput);
       if (!registrationUrl) {
-        showToast("The registration portal must be a valid HTTPS URL.", "error");
+        showToast("The registration website must be a valid secure web address.", "error");
         return;
       }
 

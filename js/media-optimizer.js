@@ -170,7 +170,7 @@ async function compressVideoFile(file, storagePath) {
   video.muted = true;
   // The URL is created from a local File object, not from user-authored HTML.
   const safeObjectUrl = new URL(objectUrl);
-  if (safeObjectUrl.protocol !== "blob:") throw new Error("Unexpected media URL.");
+  if (safeObjectUrl.protocol !== "blob:") throw new Error("Unexpected file link.");
   video.src = safeObjectUrl.href;
 
   let frameId = 0;

@@ -11,7 +11,7 @@
           if (!line) continue;
           const divider = line.indexOf("|");
           if (divider <= 0) {
-            return { valid: false, error: `Resource line ${index + 1} must use “label | URL” format.`, links: [] };
+            return { valid: false, error: `Resource line ${index + 1} must use “label | web address” format.`, links: [] };
           }
 
           const label = line.slice(0, divider).trim();
@@ -24,10 +24,10 @@
           try {
             url = new URL(rawUrl);
           } catch {
-            return { valid: false, error: `Resource line ${index + 1} needs a valid https URL.`, links: [] };
+            return { valid: false, error: `Resource line ${index + 1} needs a valid secure web address.`, links: [] };
           }
           if (url.protocol !== "https:" || url.username || url.password) {
-            return { valid: false, error: `Resource line ${index + 1} needs an https URL without embedded credentials.`, links: [] };
+            return { valid: false, error: `Resource line ${index + 1} needs a secure web address without embedded credentials.`, links: [] };
           }
           links.push({ label, url: url.href });
         }

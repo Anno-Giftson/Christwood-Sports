@@ -912,7 +912,7 @@
     function openMediaLightbox(url, type, caption) {
       const safeUrl = safePublicMediaUrl(url);
       if (!safeUrl) {
-        showToast("This media URL is not trusted.", "error");
+        showToast("This file link is not trusted.", "error");
         return;
       }
       const modal = document.getElementById("media-lightbox-modal");
@@ -1011,7 +1011,7 @@
         uploaded = true;
 
         const { data } = supabaseClient.storage.from("team-photos").getPublicUrl(actualPath);
-        if (!data?.publicUrl) throw new Error("Supabase did not return a public media URL.");
+        if (!data?.publicUrl) throw new Error("The portal did not return a public file link.");
         return {
           ok: true,
           publicUrl: data.publicUrl,
@@ -1347,7 +1347,7 @@
             <div class="flex flex-wrap items-center gap-2">
               <button type="button" data-ui-action="openFormResultsModal" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-forces-blue text-white text-xs font-bold hover:bg-forces-royal">View Results</button>
               <button type="button" data-ui-action="startEditTeamForm" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-sky-100 text-forces-blue text-xs font-bold hover:bg-sky-200">Edit Form</button>
-              <button type="button" data-ui-action="exportFormResponsesCsv" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Export CSV</button>
+              <button type="button" data-ui-action="exportFormResponsesCsv" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Download Spreadsheet</button>
               <button type="button" data-ui-action="deleteTeamForm" data-form-id="${escapeHtml(f.id)}" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
             </div>
           </div>
@@ -1583,7 +1583,7 @@
 
       const existing = editId ? state.announcements.find(a => a.id === editId) : null;
       if (linkUrlInput && !linkUrl) {
-        showToast("Announcement links must use a valid HTTPS URL.", "error");
+        showToast("Announcement links must use a valid secure web address.", "error");
         return;
       }
       let mediaUrl = existing ? (existing.mediaUrl || "") : "";

@@ -834,14 +834,14 @@
                 console.error("Could not remove legacy excusal data from the shared cloud payload. Verify row permissions and remove it manually.");
               }
             } else {
-              setCloudStatus("Cloud Synced", true);
+              setCloudStatus("Live Updates", true);
             }
           }
         } else if (!stateLoadError && !cloudPayload) {
           await pushStateToSupabase();
         } else if (stateLoadError) {
           console.error("Supabase Fetch Error:", stateLoadError.message);
-          setCloudStatus("Local Save Only", false);
+          setCloudStatus("Saved on This Device", false);
         }
 
         // 2. Public schedule data is filtered by the RPC; travel fields require team authorization.
@@ -937,7 +937,7 @@
       } finally {
         activeCloudSaves -= 1;
         if (activeCloudSaves === 0) {
-          setCloudStatus(cloudSaveHealthy ? "Cloud Synced" : "Local Save Only", cloudSaveHealthy);
+          setCloudStatus(cloudSaveHealthy ? "Live Updates" : "Saved on This Device", cloudSaveHealthy);
         }
       }
       return saved;
@@ -1046,7 +1046,7 @@
         class_excusal: { recipients: "emails", teamName: "text", date: "text", time: "text", reason: "text", students: "text_list", issuedBy: "text" }
       };
       const schema = schemas[action];
-      if (!cfg || !cfg.url) return fail("No Apps Script URL is configured.");
+      if (!cfg || !cfg.url) return fail("The school messaging service is not configured.");
       if (!schema) return fail("Unsupported notification action.");
       if (!dataObj || typeof dataObj !== "object" || Array.isArray(dataObj)) return fail("Invalid notification payload.");
 
@@ -1081,12 +1081,12 @@
       try {
         endpoint = new URL(cfg.url);
       } catch {
-        return fail("The Apps Script URL is invalid.");
+        return fail("The school messaging service address is invalid.");
       }
       if (endpoint.protocol !== "https:" || endpoint.hostname !== "script.google.com") {
-        return fail("The Apps Script URL must use the trusted Google Apps Script host.");
+        return fail("The school messaging service address is not recognized.");
       }
-      if (!supabaseClient) return fail("Supabase authentication is unavailable.");
+      if (!supabaseClient) return fail("Sign-in is unavailable right now.");
 
       let session;
       try {
@@ -1595,7 +1595,7 @@
         return;
       }
       if (!navigator.onLine) {
-        showToast("You are currently offline. Displaying cached data.", "error");
+        showToast("You are offline. Showing saved information.", "error");
       }
 
       if (activeSportPageId) {
@@ -1731,7 +1731,7 @@
           showToast("Could not request a password reset: " + error.message, "error");
           return;
         }
-        showToast("If a portal account exists for this email, Supabase accepted the reset request. Check inbox and spam; delivery is not confirmed.", "info");
+        showToast("If an account exists for this email, a reset request was accepted. Check your inbox and spam; delivery is not confirmed.", "info");
       } catch (err) {
         console.error("Staff password reset request error:", err);
         showToast("Could not request a password reset: " + (err.message || err), "error");

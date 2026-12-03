@@ -46,7 +46,7 @@ function exportGamesCsv() {
     ].map(csvCell).join(","));
   });
   downloadTextFile(`csw-forces-games-${PortalTools.toDateKey(new Date())}.csv`, lines.join("\r\n"), "text/csv;charset=utf-8");
-  showToast("Games CSV downloaded.", "success");
+  showToast("Games spreadsheet downloaded.", "success");
 }
 
 function exportRosterCsv() {
@@ -63,7 +63,7 @@ function exportRosterCsv() {
     });
   });
   downloadTextFile(`csw-forces-rosters-${PortalTools.toDateKey(new Date())}.csv`, lines.join("\r\n"), "text/csv;charset=utf-8");
-  showToast("Roster CSV downloaded.", "success");
+  showToast("Roster spreadsheet downloaded.", "success");
 }
 
 function downloadRosterCsvTemplate() {
@@ -78,7 +78,7 @@ async function loadRosterCsvFile(input) {
   const file = input?.files?.[0];
   if (!file) return;
   if (file.size > 2 * 1024 * 1024) {
-    showToast("Choose a CSV file smaller than 2 MB.", "error");
+    showToast("Choose a spreadsheet file smaller than 2 MB.", "error");
     input.value = "";
     return;
   }
@@ -86,7 +86,7 @@ async function loadRosterCsvFile(input) {
     const text = await file.text();
     const textarea = document.getElementById("roster-csv-input");
     if (textarea) textarea.value = text;
-    showToast(`${file.name} loaded. Review the rows, then choose Import CSV.`, "info");
+    showToast(`${file.name} loaded. Review the rows, then choose Import Spreadsheet.`, "info");
   } catch {
     showToast("Could not read that file. Try a plain .csv export.", "error");
   } finally {
@@ -102,18 +102,18 @@ function importRosterCsv(event) {
   const input = document.getElementById("roster-csv-input");
   const text = String(input?.value || "").trim();
   if (!text) {
-    showToast("Paste CSV rows or choose a CSV file first.", "error");
+    showToast("Paste spreadsheet rows or choose a file first.", "error");
     return;
   }
   let rows;
   try {
     rows = parseCsvDocument(text);
   } catch (error) {
-    showToast("Could not read that CSV: " + error.message, "error");
+    showToast("Could not read that spreadsheet: " + error.message, "error");
     return;
   }
   if (rows.length === 0) {
-    showToast("The CSV did not contain any rows.", "error");
+    showToast("The spreadsheet did not contain any rows.", "error");
     return;
   }
   const header = rows[0].map(cell => cell.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""));

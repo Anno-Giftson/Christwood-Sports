@@ -1221,7 +1221,7 @@
           );
           return;
         }
-        if (!data?.id) throw new Error("Supabase did not return the saved chat message.");
+        if (!data?.id) throw new Error("The portal did not return the saved message.");
         uploadedMediaPath = null;
         if (typeof sendPushNotification === "function") {
           void sendPushNotification({ type: "chat", messageId: data.id });
