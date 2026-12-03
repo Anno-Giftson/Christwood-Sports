@@ -156,8 +156,25 @@ BEGIN
     SELECT 1 FROM pg_catalog.pg_policies
     WHERE schemaname = 'storage' AND tablename = 'objects'
       AND cmd = 'DELETE' AND qual ILIKE '%chat-media%'
+      AND qual ILIKE '%can_access_csw_chat_media_channel%'
   ) THEN
-    RAISE EXCEPTION 'The private chat-media delete policy is missing';
+    RAISE EXCEPTION 'The membership-scoped private chat-media delete policy is missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_policies
+    WHERE schemaname = 'storage' AND tablename = 'objects'
+      AND cmd = 'DELETE' AND qual ILIKE '%chat-media%'
+      AND qual ILIKE '%is_csw_ad_user%'
+  ) THEN
+    RAISE EXCEPTION 'The AD chat-media cleanup delete policy is missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_policies
+    WHERE schemaname = 'storage' AND tablename = 'objects'
+      AND cmd = 'SELECT' AND qual ILIKE '%chat-media%'
+      AND qual ILIKE '%is_csw_ad_user%'
+  ) THEN
+    RAISE EXCEPTION 'The AD chat-media cleanup read policy is missing';
   END IF;
 
   IF to_regprocedure('public.admin_cleanup_old_chat_media(integer)') IS NOT NULL
