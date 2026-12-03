@@ -1,3 +1,14 @@
+    function normalizeChatSettings(source = {}) {
+      return {
+        description: typeof source.description === "string" ? source.description.slice(0, 200) : "",
+        allowReactions: source.allowReactions !== false,
+        allowAttachments: source.allowAttachments !== false,
+        deletePermission: ["AUTHOR_OR_AD", "STAFF", "AD"].includes(source.deletePermission)
+          ? source.deletePermission
+          : "AUTHOR_OR_AD"
+      };
+    }
+
     function getAccessibleChatChannels() {
       if (!currentSession) return [];
       const channels = [];
@@ -18,13 +29,15 @@
         if (!team) return;
         const channelId = `team:${team.id}`;
         const perm = state.teamChatPermissions[channelId] || "ALL";
+        const settings = normalizeChatSettings(state.teamChatSettings?.[channelId] || {});
         channels.push({
           id: channelId,
           type: "TEAM",
           teamId: team.id,
           name: `${team.name} (Official Team)`,
           subtitle: `${team.season} • ${(team.roster || []).length} Athletes`,
-          permission: perm
+          permission: perm,
+          ...settings
         });
       });
 
@@ -39,7 +52,8 @@
               name: grp.name,
               subtitle: "Direct Conversation",
               permission: "ALL",
-              memberEmails: grp.memberEmails || []
+              memberEmails: grp.memberEmails || [],
+              ...normalizeChatSettings({})
             });
           }
           return;
@@ -58,7 +72,8 @@
             name: grp.name,
             subtitle: `${team ? team.name : "Custom Group"} • ${(grp.memberEmails || []).length} Members`,
             permission: grp.permission || "ALL",
-            memberEmails: grp.memberEmails || []
+            memberEmails: grp.memberEmails || [],
+            ...normalizeChatSettings(grp)
           });
         }
       });
@@ -472,6 +487,12 @@
     function handleChatAttachmentSelect(e) {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+      const active = getAccessibleChatChannels().find(c => c.id === activeChatChannelId);
+      if (active && active.allowAttachments === false) {
+        clearChatAttachment();
+        showToast("Photos and videos are turned off for this group.", "error");
+        return;
+      }
       pendingChatMediaFile = file;
       const preview = document.getElementById("chat-attachment-preview");
       const label = document.getElementById("chat-attachment-label");
@@ -685,6 +706,28 @@
       state.chatReactions = (data || []).map(mapReactionRow);
     }
 
+    async function fetchChatChannelSettings() {
+      if (!supabaseClient || !currentSession) return;
+      const { data, error } = await supabaseClient
+        .from("csw_chat_channel_settings")
+        .select("*");
+      if (error) {
+        console.warn("Could not load group settings:", error.message);
+        return;
+      }
+      state.teamChatSettings = state.teamChatSettings || {};
+      (data || []).forEach(row => {
+        if (!row.channel_id || !row.channel_id.startsWith("team:")) return;
+        state.teamChatPermissions[row.channel_id] = row.permission || "ALL";
+        state.teamChatSettings[row.channel_id] = {
+          description: row.description || "",
+          allowReactions: row.allow_reactions !== false,
+          allowAttachments: row.allow_attachments !== false,
+          deletePermission: row.delete_permission || "AUTHOR_OR_AD"
+        };
+      });
+    }
+
     async function fetchChatData() {
       if (!supabaseClient || !currentSession) return;
       const { data, error } = await supabaseClient
@@ -696,6 +739,7 @@
         state.chatMessages = data.slice().reverse().map(mapChatRow);
         saveLocalCache();
       }
+      await fetchChatChannelSettings();
       await fetchChatReactions();
       seedReadMapIfFirstVisit();
       updateUnreadChatBadges();
@@ -824,6 +868,10 @@
         isDirect: row.is_direct,
         permission: row.permission || "ALL",
         memberEmails: row.member_emails || [],
+        description: row.description || "",
+        allowReactions: row.allow_reactions !== false,
+        allowAttachments: row.allow_attachments !== false,
+        deletePermission: row.delete_permission || "AUTHOR_OR_AD",
         createdByEmail: row.created_by_email || ""
       };
     }
@@ -869,6 +917,11 @@
 
     async function toggleReaction(msgId, emoji) {
       if (!currentSession) return;
+      const active = getAccessibleChatChannels().find(c => c.id === activeChatChannelId);
+      if (active && active.allowReactions === false) {
+        showToast("Reactions are turned off for this group.", "error");
+        return;
+      }
       if (!REACTION_EMOJIS.includes(emoji)) {
         showToast("That reaction is not supported.", "error");
         return;
@@ -955,20 +1008,26 @@
 
       const titleEl = document.getElementById("chat-active-title");
       const subEl = document.getElementById("chat-active-subtitle");
+      const descriptionEl = document.getElementById("chat-active-description");
       const modeBadge = document.getElementById("chat-active-mode-badge");
       const manageBtn = document.getElementById("btn-manage-active-group");
       const streamEl = document.getElementById("chat-messages-stream");
       const composerForm = document.getElementById("chat-composer-form");
       const readonlyNotice = document.getElementById("chat-readonly-notice");
+      const attachBtn = document.getElementById("chat-attach-btn");
+      const mediaInput = document.getElementById("chat-media-input");
 
       if (!active) {
         titleEl.textContent = "No Channel Selected";
         subEl.textContent = "You are not assigned to any team chats yet.";
+        if (descriptionEl) { descriptionEl.textContent = ""; descriptionEl.classList.add("hidden"); }
         modeBadge.classList.add("hidden");
         manageBtn.classList.add("hidden");
         streamEl.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400">No messages to display.</div>`;
         composerForm.classList.add("hidden");
         readonlyNotice.classList.add("hidden");
+        if (attachBtn) attachBtn.classList.remove("hidden");
+        if (mediaInput) mediaInput.disabled = false;
         lastRenderedChannelId = null;
         updateChatNotifyButtons();
         return;
@@ -977,10 +1036,17 @@
       if (!document.hidden) markChannelAsRead(active.id);
       titleEl.textContent = active.name;
       subEl.textContent = active.subtitle;
+      if (descriptionEl) {
+        descriptionEl.textContent = active.description || "";
+        descriptionEl.classList.toggle("hidden", !active.description);
+      }
       updateChatNotifyButtons();
 
       modeBadge.classList.remove("hidden");
-      if (active.permission === "STAFF_ONLY") {
+      if (active.permission === "AD_ONLY") {
+        modeBadge.textContent = "Athletic Directors Only";
+        modeBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800";
+      } else if (active.permission === "STAFF_ONLY") {
         modeBadge.textContent = "Coaches & ADs Only";
         modeBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800";
       } else {
@@ -998,15 +1064,23 @@
         manageBtn.classList.remove("inline-flex");
       }
 
-      const isStaff = currentSession.role === "AD" || currentSession.role === "COACH";
-      const canSend = isStaff || active.permission === "ALL";
+      const canSend = currentSession.role === "AD" ||
+        (currentSession.role === "COACH" && active.permission !== "AD_ONLY") ||
+        active.permission === "ALL";
       if (canSend) {
         composerForm.classList.remove("hidden");
         readonlyNotice.classList.add("hidden");
       } else {
         composerForm.classList.add("hidden");
         readonlyNotice.classList.remove("hidden");
+        readonlyNotice.textContent = active.permission === "AD_ONLY"
+          ? "Athletic Director Channel: Only Athletic Directors can send messages in this group."
+          : "Announcement-Only Channel: Only Coaches and Athletic Directors can send messages in this group.";
       }
+
+      if (attachBtn) attachBtn.classList.toggle("hidden", !active.allowAttachments);
+      if (mediaInput) mediaInput.disabled = !active.allowAttachments;
+      if (!active.allowAttachments) clearChatAttachment();
 
       // Keep the reader's place when a reaction/new message re-renders the list
       const wasNearBottom = streamEl.scrollHeight - streamEl.scrollTop - streamEl.clientHeight < 80;
@@ -1022,10 +1096,13 @@
 
       const myEmail = (currentSession.email || "").toLowerCase();
       const reactionGroups = new Map();
+      const canReact = active.allowReactions !== false;
       streamEl.innerHTML = msgs.map(m => {
         const mid = escapeHtml(String(m.id));
         const isMine = (m.senderEmail || "").toLowerCase() === myEmail;
-        const canDelete = currentSession.role === "AD" || isMine;
+        const canDelete = currentSession.role === "AD" ||
+          (active.deletePermission === "STAFF" && (currentSession.role === "COACH" || isMine)) ||
+          (active.deletePermission === "AUTHOR_OR_AD" && isMine);
         const roleChip = m.senderRole === "AD"
           ? `<span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">AD</span>`
           : m.senderRole === "COACH"
@@ -1055,11 +1132,11 @@
             }">
               ${formatChatText(m.text)}
             </div>
-            <div class="flex flex-wrap items-center gap-1 mt-1 px-1 ${isMine ? "justify-end" : "justify-start"}">
+            ${canReact ? `<div class="flex flex-wrap items-center gap-1 mt-1 px-1 ${isMine ? "justify-end" : "justify-start"}">
               <div data-chat-reaction-list="${escapeHtml(mid)}" class="flex flex-wrap items-center gap-1"></div>
               <button type="button" data-chat-reaction-action="picker" data-chat-message-id="${escapeHtml(mid)}" aria-label="Add reaction" title="Add reaction" class="px-2 py-0.5 rounded-full border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-500 transition">☺ +</button>
             </div>
-            <div data-chat-reaction-picker="${escapeHtml(mid)}"></div>
+            <div data-chat-reaction-picker="${escapeHtml(mid)}"></div>` : ""}
           </div>
         `;
       }).join("");
@@ -1161,6 +1238,23 @@
         return;
       }
 
+      const active = getAccessibleChatChannels().find(c => c.id === activeChatChannelId);
+      if (!active) {
+        showToast("This conversation is no longer available.", "error");
+        return;
+      }
+      const canSend = currentSession.role === "AD" ||
+        (currentSession.role === "COACH" && active.permission !== "AD_ONLY") ||
+        active.permission === "ALL";
+      if (!canSend) {
+        showToast("Only staff can send messages in this group.", "error");
+        return;
+      }
+      if (file && active.allowAttachments === false) {
+        showToast("Photos and videos are turned off for this group.", "error");
+        return;
+      }
+
       sendingChat = true;
       const submitBtn = e.target.querySelector('button[type="submit"]');
       if (submitBtn) submitBtn.disabled = true;
@@ -1257,8 +1351,17 @@
     }
 
     async function deleteChatMessage(msgId) {
-      if (!confirm("Delete this message?")) return;
       const message = state.chatMessages.find(item => String(item.id) === String(msgId));
+      const active = getAccessibleChatChannels().find(c => c.id === activeChatChannelId);
+      const isMine = (message?.senderEmail || "").toLowerCase() === (currentSession?.email || "").toLowerCase();
+      const canDelete = currentSession?.role === "AD" ||
+        (active?.deletePermission === "STAFF" && (currentSession?.role === "COACH" || isMine)) ||
+        (active?.deletePermission === "AUTHOR_OR_AD" && isMine);
+      if (!canDelete) {
+        showToast("You do not have permission to delete this message.", "error");
+        return;
+      }
+      if (!confirm("Delete this message?")) return;
       const { error } = await supabaseClient.from("csw_chat_messages").delete().eq("id", msgId);
       if (error) {
         showToast("Could not delete message: " + error.message, "error");
@@ -1343,8 +1446,8 @@
       const teamId = document.getElementById("new-group-team").value;
       const permission = document.getElementById("new-group-permission").value;
       const memberEmails = [...document.querySelectorAll('input[name="new-group-member"]:checked')].map(b => b.value);
-      if (!name || !teamId || !["ALL", "STAFF_ONLY"].includes(permission)) {
-        showToast("Enter a group name, team, and valid permission.", "error");
+      if (!name || !teamId || !["ALL", "STAFF_ONLY", "AD_ONLY"].includes(permission)) {
+        showToast("Enter a group name, team, and choose who can send messages.", "error");
         return;
       }
 
@@ -1382,12 +1485,19 @@
       if (!active) return;
 
       document.getElementById("manage-group-title").textContent = active.name;
+      document.getElementById("manage-group-name").value = active.name;
+      document.getElementById("manage-group-description").value = active.description || "";
       document.getElementById("manage-group-permission").value = active.permission || "ALL";
+      document.getElementById("manage-group-allow-reactions").checked = active.allowReactions !== false;
+      document.getElementById("manage-group-allow-attachments").checked = active.allowAttachments !== false;
+      document.getElementById("manage-group-delete-permission").value = active.deletePermission || "AUTHOR_OR_AD";
 
+      const nameWrap = document.getElementById("manage-group-name-wrapper");
       const membersWrap = document.getElementById("manage-custom-members-wrapper");
       const deleteBtn = document.getElementById("btn-delete-custom-group");
 
       if (active.type === "GROUP") {
+        nameWrap.classList.remove("hidden");
         membersWrap.classList.remove("hidden");
         deleteBtn.classList.remove("hidden");
         const team = state.teams.find(t => t.id === active.teamId);
@@ -1406,6 +1516,7 @@
               `;
             }).join("");
       } else {
+        nameWrap.classList.add("hidden");
         membersWrap.classList.add("hidden");
         deleteBtn.classList.add("hidden");
       }
@@ -1416,20 +1527,78 @@
     async function saveGroupSettings(e) {
       e.preventDefault();
       const perm = document.getElementById("manage-group-permission").value;
-      if (!["ALL", "STAFF_ONLY"].includes(perm)) {
-        showToast("Choose a valid chat permission.", "error");
+      const deletePermission = document.getElementById("manage-group-delete-permission").value;
+      const description = document.getElementById("manage-group-description").value.trim().slice(0, 200);
+      const allowReactions = document.getElementById("manage-group-allow-reactions").checked;
+      const allowAttachments = document.getElementById("manage-group-allow-attachments").checked;
+      if (!["ALL", "STAFF_ONLY", "AD_ONLY"].includes(perm)) {
+        showToast("Choose who can send messages in this group.", "error");
+        return;
+      }
+      if (!["AUTHOR_OR_AD", "STAFF", "AD"].includes(deletePermission)) {
+        showToast("Choose who can delete messages in this group.", "error");
         return;
       }
       if (activeChatChannelId.startsWith("team:")) {
-        state.teamChatPermissions[activeChatChannelId] = perm;
-        persistState();
+        const channelId = activeChatChannelId;
+        const teamId = channelId.slice("team:".length);
+        const settingsRow = {
+          channel_id: channelId,
+          team_id: teamId,
+          permission: perm,
+          description,
+          allow_reactions: allowReactions,
+          allow_attachments: allowAttachments,
+          delete_permission: deletePermission,
+          updated_by: currentSession.id,
+          updated_at: new Date().toISOString()
+        };
+        const { data: existing, error: lookupError } = await supabaseClient
+          .from("csw_chat_channel_settings")
+          .select("channel_id")
+          .eq("channel_id", channelId)
+          .maybeSingle();
+        if (lookupError) {
+          showToast("Could not update group settings: " + lookupError.message, "error");
+          return;
+        }
+        const { error } = existing
+          ? await supabaseClient.from("csw_chat_channel_settings").update(settingsRow).eq("channel_id", channelId)
+          : await supabaseClient.from("csw_chat_channel_settings").insert(settingsRow);
+        if (error) {
+          showToast("Could not update group settings: " + error.message, "error");
+          return;
+        }
+        state.teamChatPermissions[channelId] = perm;
+        state.teamChatSettings = state.teamChatSettings || {};
+        state.teamChatSettings[channelId] = {
+          description,
+          allowReactions,
+          allowAttachments,
+          deletePermission
+        };
+        if (currentSession.role === "AD") persistState();
+        else saveLocalCache();
       } else {
         const grp = state.chatGroups.find(g => g.id === activeChatChannelId);
         if (grp) {
+          const name = document.getElementById("manage-group-name").value.trim().slice(0, 80);
+          if (!name) {
+            showToast("Enter a group name.", "error");
+            return;
+          }
           const checkedMembers = [...document.querySelectorAll('input[name="manage-group-member"]:checked')].map(b => b.value);
           if (!checkedMembers.includes(currentSession.email)) checkedMembers.push(currentSession.email);
           const { data: row, error } = await supabaseClient.from("csw_chat_channels")
-            .update({ permission: perm, member_emails: checkedMembers })
+            .update({
+              name,
+              permission: perm,
+              member_emails: checkedMembers,
+              description,
+              allow_reactions: allowReactions,
+              allow_attachments: allowAttachments,
+              delete_permission: deletePermission
+            })
             .eq("id", grp.id)
             .select("*")
             .single();
@@ -1442,7 +1611,7 @@
       }
       closeModal("manage-group-modal");
       renderTeamChatHub();
-      showToast("Group permissions updated.", "success");
+      showToast("Group settings updated.", "success");
     }
 
     async function deleteActiveCustomGroup() {

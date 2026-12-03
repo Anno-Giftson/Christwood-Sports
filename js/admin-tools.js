@@ -25,6 +25,7 @@ function exportPortalBackup() {
     familyResources: state.familyResources,
     urgentAlert: state.urgentAlert,
     teamChatPermissions: state.teamChatPermissions,
+    teamChatSettings: state.teamChatSettings,
     teamPhotos: state.teamPhotos,
     teamForms: state.teamForms,
     archivedSports: state.archivedSports,

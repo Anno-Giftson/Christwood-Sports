@@ -674,6 +674,9 @@
       if (payload.teamChatPermissions && typeof payload.teamChatPermissions === "object") {
         state.teamChatPermissions = { ...state.teamChatPermissions, ...payload.teamChatPermissions };
       } else if (isScopedPayload) state.teamChatPermissions = {};
+      if (payload.teamChatSettings && typeof payload.teamChatSettings === "object") {
+        state.teamChatSettings = { ...state.teamChatSettings, ...payload.teamChatSettings };
+      } else if (isScopedPayload) state.teamChatSettings = {};
       if (Array.isArray(payload.studentTeamIds)) state.studentTeamIds = payload.studentTeamIds;
       else if (isScopedPayload) state.studentTeamIds = [];
       if (Array.isArray(payload.chatMessages)) {
@@ -721,6 +724,7 @@
       }));
       state.teacherMailingList = [];
       state.teamChatPermissions = {};
+      state.teamChatSettings = {};
       state.studentTeamIds = [];
       state.webhookConfig = { ...GAS_DEFAULT };
       practiceOperationsLoadedKey = null;
@@ -913,6 +917,7 @@
           teacherMailingList: state.teacherMailingList,
           urgentAlert: state.urgentAlert,
           teamChatPermissions: state.teamChatPermissions,
+          teamChatSettings: state.teamChatSettings,
           teamPhotos: state.teamPhotos,
           teamForms: state.teamForms,
           archivedSports: state.archivedSports,

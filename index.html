@@ -758,6 +758,7 @@
               <span id="chat-active-mode-badge" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-bold"></span>
             </div>
             <p id="chat-active-subtitle" class="text-xs text-slate-500 mt-0.5">Choose a conversation on the left to view or send messages.</p>
+            <p id="chat-active-description" class="hidden text-xs font-medium text-slate-600 mt-1"></p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" onclick="openChatSearchModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition" title="Search messages">🔍 Search Messages</button>
@@ -785,7 +786,7 @@
           </div>
           <form id="chat-composer-form" onsubmit="sendChatMessage(event)" class="flex items-center gap-2">
             <input type="file" id="chat-media-input" accept="image/*,video/*" onchange="handleChatAttachmentSelect(event)" class="hidden" />
-            <button type="button" onclick="document.getElementById('chat-media-input').click()" title="Attach Photo or Video" aria-label="Attach Photo or Video" class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition shrink-0 flex items-center gap-1.5">
+            <button type="button" id="chat-attach-btn" onclick="document.getElementById('chat-media-input').click()" title="Attach Photo or Video" aria-label="Attach Photo or Video" class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition shrink-0 flex items-center gap-1.5">
               <span>📎</span>
               <span class="hidden sm:inline">Photo / Video</span>
             </button>
@@ -2242,6 +2243,7 @@
           <select id="new-group-permission" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white font-semibold">
             <option value="ALL">Everyone in Group (Two-Way Team Texting)</option>
             <option value="STAFF_ONLY">Coaches &amp; ADs Only (Announcement Mode)</option>
+            <option value="AD_ONLY">Athletic Directors Only</option>
           </select>
         </div>
         <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
@@ -2270,11 +2272,49 @@
       </div>
 
       <form data-ui-submit="saveGroupSettings" class="space-y-4">
+        <div id="manage-group-name-wrapper" class="hidden">
+          <label for="manage-group-name" class="block text-xs font-bold uppercase text-slate-600 mb-1">Group Name</label>
+          <input id="manage-group-name" type="text" maxlength="80" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+        </div>
+
         <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Messaging Permission</label>
+          <label for="manage-group-description" class="block text-xs font-bold uppercase text-slate-600 mb-1">Group Purpose</label>
+          <textarea id="manage-group-description" rows="2" maxlength="200" placeholder="Example: Travel plans and reminders for the varsity team." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
+          <p class="mt-1 text-[11px] text-slate-500">Shown under the group name so members know what the group is for.</p>
+        </div>
+
+        <div>
+          <label for="manage-group-permission" class="block text-xs font-bold uppercase text-slate-600 mb-1">Who Can Send Messages?</label>
           <select id="manage-group-permission" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
             <option value="ALL">Everyone in Group (Athletes, Coaches &amp; ADs can text)</option>
             <option value="STAFF_ONLY">Coaches &amp; ADs Only (Read-Only Announcements for Athletes)</option>
+            <option value="AD_ONLY">Athletic Directors Only</option>
+          </select>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 cursor-pointer">
+            <input id="manage-group-allow-reactions" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-forces-blue" />
+            <span>
+              <span class="block text-xs font-bold text-slate-700">Allow reactions</span>
+              <span class="block text-[11px] text-slate-500 mt-0.5">Members can react to messages with emojis.</span>
+            </span>
+          </label>
+          <label class="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 cursor-pointer">
+            <input id="manage-group-allow-attachments" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-forces-blue" />
+            <span>
+              <span class="block text-xs font-bold text-slate-700">Allow photos and videos</span>
+              <span class="block text-[11px] text-slate-500 mt-0.5">Members can attach media to messages.</span>
+            </span>
+          </label>
+        </div>
+
+        <div>
+          <label for="manage-group-delete-permission" class="block text-xs font-bold uppercase text-slate-600 mb-1">Who Can Delete Messages?</label>
+          <select id="manage-group-delete-permission" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
+            <option value="AUTHOR_OR_AD">Authors and Athletic Directors</option>
+            <option value="STAFF">Coaches, ADs, and Authors</option>
+            <option value="AD">Athletic Directors Only</option>
           </select>
         </div>
 
@@ -2288,7 +2328,7 @@
             Delete Group
           </button>
           <button type="submit" class="ml-auto px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
-            Save Permissions
+            Save Settings
           </button>
         </div>
       </form>

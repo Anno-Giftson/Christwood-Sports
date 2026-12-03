@@ -82,6 +82,7 @@
       teacherMailingList: ["faculty@charterschool.org"],
       urgentAlert: { active: false, message: "", updatedAt: "" },
       teamChatPermissions: {},
+      teamChatSettings: {},
       chatGroups: [],
       chatMessages: [],
       chatReactions: [],

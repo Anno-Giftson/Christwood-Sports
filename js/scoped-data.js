@@ -29,7 +29,8 @@
       teamForms: stripForms(payload.teamForms),
       alertSubscribers: [],
       teacherMailingList: [],
-      teamChatPermissions: {}
+      teamChatPermissions: {},
+      teamChatSettings: {}
     };
   }
 
