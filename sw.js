@@ -1,4 +1,4 @@
-const CACHE_NAME = "csw-forces-shell-v6";
+const CACHE_NAME = "csw-forces-shell-v7";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -29,7 +29,7 @@ const SHELL_ASSETS = [
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(SHELL_ASSETS))
+      .then(cache => Promise.allSettled(SHELL_ASSETS.map(asset => cache.add(asset))))
       .then(() => self.skipWaiting())
   );
 });
@@ -51,13 +51,31 @@ self.addEventListener("fetch", event => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-store" })
         .then(response => {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
           return response;
         })
         .catch(() => caches.match("./index.html"))
+    );
+    return;
+  }
+
+  const isCode = request.destination === "script" ||
+    request.destination === "style" ||
+    request.destination === "worker";
+  if (isCode) {
+    event.respondWith(
+      fetch(request, { cache: "no-store" })
+        .then(response => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
     );
     return;
   }
