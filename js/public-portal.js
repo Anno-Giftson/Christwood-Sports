@@ -1,22 +1,88 @@
     let calendarCursor = null;
 
+    function filterPortalGames(games, teams, filters = {}) {
+      const seasonVal = filters.season || "ALL";
+      const teamIds = Array.isArray(filters.teamIds) ? filters.teamIds : [];
+      const statusVal = filters.status || "ALL";
+      return games.filter(game => {
+        const team = teams.find(item => item.id === game.teamId);
+        if (seasonVal !== "ALL" && team?.season !== seasonVal) return false;
+        if (teamIds.length && !teamIds.includes(game.teamId)) return false;
+        if (statusVal !== "ALL" && game.status !== statusVal) return false;
+        return true;
+      });
+    }
+
+    function getSelectedSportIds() {
+      return [...document.querySelectorAll("#filter-team-options input[type='checkbox']:checked")]
+        .map(input => input.value);
+    }
+
+    function updateSportFilterLabel() {
+      const label = document.getElementById("filter-team-label");
+      if (!label) return;
+      const selected = getSelectedSportIds();
+      if (!selected.length) {
+        label.textContent = "All Sports";
+        label.title = "All sports";
+        return;
+      }
+      if (selected.length === 1) {
+        const team = getPublicSeasonData().teams.find(item => item.id === selected[0]);
+        label.textContent = team?.name || "1 sport selected";
+      } else {
+        label.textContent = `${selected.length} sports selected`;
+      }
+      label.title = label.textContent;
+    }
+
+    function renderSportFilterOptions() {
+      const container = document.getElementById("filter-team-options");
+      if (!container) return;
+      const previous = new Set(getSelectedSportIds());
+      const teams = getPublicSeasonData().teams;
+      const validIds = new Set(teams.map(team => team.id));
+      const selected = new Set([...previous].filter(id => validIds.has(id)));
+      const seasonOrder = ["Fall", "Winter", "Spring"];
+      container.innerHTML = seasonOrder.map(season => {
+        const seasonTeams = teams.filter(team => team.season === season);
+        if (!seasonTeams.length) return "";
+        return `<div class="pt-2 first:pt-0">
+          <div class="px-2 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-400">${escapeHtml(season)}</div>
+          ${seasonTeams.map(team => `
+            <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" value="${escapeHtml(team.id)}" ${selected.has(team.id) ? "checked" : ""} onchange="handleSportFilterChange()" class="rounded border-slate-300 text-forces-blue focus:ring-forces-royal" />
+              <span class="text-sm font-medium text-slate-700">${escapeHtml(team.name)}</span>
+            </label>
+          `).join("")}
+        </div>`;
+      }).join("");
+      updateSportFilterLabel();
+    }
+
+    function handleSportFilterChange() {
+      updateSportFilterLabel();
+      renderPublicSchedule();
+    }
+
+    function clearSportFilter() {
+      document.querySelectorAll("#filter-team-options input[type='checkbox']").forEach(input => {
+        input.checked = false;
+      });
+      handleSportFilterChange();
+    }
+
     function getPortalFilteredGames(includeStatusFilter = true) {
       const { teams, games } = getPublicSeasonData();
       const seasonEl = document.getElementById("filter-season");
-      const teamEl = document.getElementById("filter-team");
       const statusEl = document.getElementById("filter-status");
       const seasonVal = seasonEl ? seasonEl.value : "ALL";
-      const teamVal = teamEl ? teamEl.value : "ALL";
       const statusVal = includeStatusFilter && statusEl ? statusEl.value : "ALL";
-      return games
-        .filter(game => {
-          const team = teams.find(item => item.id === game.teamId);
-          if (seasonVal !== "ALL" && team?.season !== seasonVal) return false;
-          if (teamVal !== "ALL" && game.teamId !== teamVal) return false;
-          if (statusVal !== "ALL" && game.status !== statusVal) return false;
-          return true;
-        })
-        .map(game => ({ game, team: teams.find(item => item.id === game.teamId) }));
+      return filterPortalGames(games, teams, {
+        season: seasonVal,
+        teamIds: getSelectedSportIds(),
+        status: statusVal
+      }).map(game => ({ game, team: teams.find(item => item.id === game.teamId) }));
     }
 
     function renderTodayGames() {
@@ -274,12 +340,7 @@
 
     function handleAcademicYearChange() {
       selectedAcademicYear = document.getElementById("filter-academic-year").value;
-      const teamSelect = document.getElementById("filter-team");
-      const previousTeam = teamSelect.value;
-      const { teams } = getPublicSeasonData();
-      teamSelect.innerHTML = `<option value="ALL">All Forces Teams</option>` +
-        teams.map(team => `<option value="${escapeHtml(team.id)}">${escapeHtml(team.name)} (${escapeHtml(team.season)})</option>`).join("");
-      teamSelect.value = [...teamSelect.options].some(option => option.value === previousTeam) ? previousTeam : "ALL";
+      renderSportFilterOptions();
       renderPublicSchedule();
       renderTeamsGrid();
       renderAnnouncementsGrid();
@@ -328,12 +389,7 @@
       }).join("");
 
       renderAcademicYearFilter();
-      const { teams: visibleTeams } = getPublicSeasonData();
-      const teamFilter = document.getElementById("filter-team");
-      const prevTeamVal = teamFilter.value;
-      teamFilter.innerHTML = `<option value="ALL">All Forces Teams</option>` +
-        visibleTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(t.season)})</option>`).join("");
-      if ([...teamFilter.options].some(o => o.value === prevTeamVal)) teamFilter.value = prevTeamVal;
+      renderSportFilterOptions();
 
     renderPublicSchedule();
       renderTeamsGrid();

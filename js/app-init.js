@@ -78,6 +78,10 @@
       ["click", "change", "input", "submit", "keydown"].forEach(eventName => {
         document.addEventListener(eventName, handleDynamicUiAction);
       });
+      document.addEventListener("click", event => {
+        const dropdown = document.getElementById("filter-team-dropdown");
+        if (dropdown?.open && !dropdown.contains(event.target)) dropdown.open = false;
+      });
       window.addEventListener('offline', () => showToast("You lost your internet connection.", "error"));
       window.addEventListener('online', () => {
         showToast("Back online! Connection restored.", "success");
@@ -109,6 +113,8 @@
         if (event.key === "Escape") {
           closeGlobalSearch();
           if (typeof closeChatSearchModal === "function") closeChatSearchModal();
+          const sportFilter = document.getElementById("filter-team-dropdown");
+          if (sportFilter?.open) sportFilter.open = false;
         }
       });
       initSupabaseCloudSync().finally(() => {
@@ -141,16 +147,14 @@
 
     function exportFilteredScheduleIcs(options = {}) {
       const seasonVal = options.season ?? document.getElementById("filter-season").value;
-      const teamVal = options.teamId ?? document.getElementById("filter-team").value;
+      const teamIds = options.teamIds ?? (options.teamId ? [options.teamId] : getSelectedSportIds());
       const statusVal = options.status ?? document.getElementById("filter-status").value;
 
       const { teams, games } = getPublicSeasonData();
-      const filtered = games.filter(g => {
-        const team = teams.find(t => t.id === g.teamId);
-        if (seasonVal !== "ALL" && team?.season !== seasonVal) return false;
-        if (teamVal !== "ALL" && g.teamId !== teamVal) return false;
-        if (statusVal !== "ALL" && g.status !== statusVal) return false;
-        return true;
+      const filtered = filterPortalGames(games, teams, {
+        season: seasonVal,
+        teamIds,
+        status: statusVal
       });
 
       if (filtered.length === 0) {

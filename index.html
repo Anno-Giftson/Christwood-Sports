@@ -323,9 +323,19 @@
             <option value="Spring">Spring Season</option>
           </select>
 
-          <select id="filter-team" onchange="renderPublicSchedule()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-forces-royal max-w-[220px]">
-            <option value="ALL">All Forces Teams</option>
-          </select>
+          <details id="filter-team-dropdown" class="relative w-full sm:w-auto">
+            <summary id="filter-team-summary" class="list-none cursor-pointer px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-forces-royal flex items-center justify-between gap-2 min-w-[190px] max-w-[240px] [&amp;::-webkit-details-marker]:hidden" style="list-style: none;">
+              <span id="filter-team-label" class="truncate">All Sports</span>
+              <svg class="w-4 h-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </summary>
+            <div class="absolute left-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white shadow-xl p-3 min-[1000px]:left-auto min-[1000px]:right-0">
+              <div class="flex items-center justify-between gap-3 pb-2 border-b border-slate-100">
+                <span class="text-[11px] font-extrabold uppercase tracking-widest text-slate-500">Filter by sport</span>
+                <button type="button" onclick="clearSportFilter()" class="text-xs font-bold text-forces-royal hover:underline">Show all</button>
+              </div>
+              <div id="filter-team-options" class="mt-2 max-h-72 overflow-y-auto pr-1"></div>
+            </div>
+          </details>
 
           <select id="filter-status" onchange="renderPublicSchedule()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-forces-royal">
             <option value="ALL">Upcoming &amp; Final</option>
