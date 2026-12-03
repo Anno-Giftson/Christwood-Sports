@@ -55,7 +55,7 @@
       <div class="flex items-center gap-4">
         <span class="font-semibold text-white tracking-wide uppercase">Charter School of Wilmington</span>
         <span class="hidden sm:inline text-slate-500">|</span>
-        <span class="hidden sm:inline">Blue Hen Conference (Flight A)</span>
+        <span id="school-conference-label" class="hidden sm:inline">Diamond State Conference</span>
         <span class="hidden md:inline text-slate-500">|</span>
         <span id="cloud-sync-pill" class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -110,6 +110,7 @@
           <button onclick="switchMainView('public'); scrollToSection('announcements-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">News</button>
           <button onclick="switchMainView('public'); scrollToSection('family-resources-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Families</button>
           <button onclick="switchMainView('public'); scrollToSection('facilities-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Facilities</button>
+          <button id="nav-pages-btn" onclick="switchMainView('public'); scrollToSection('custom-pages-section')" class="hidden px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Pages</button>
           <button onclick="openGlobalSearch()" aria-label="Search the portal" title="Search (Ctrl+K)" class="p-2 rounded-lg text-slate-600 hover:text-forces-blue hover:bg-slate-100 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m2.35-5.15a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z"/></svg>
           </button>
@@ -162,6 +163,7 @@
       <button onclick="switchMainView('public'); scrollToSection('announcements-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">News &amp; Updates</button>
       <button onclick="switchMainView('public'); scrollToSection('family-resources-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Resources</button>
       <button onclick="switchMainView('public'); scrollToSection('facilities-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities &amp; Directions</button>
+      <button id="mobile-nav-pages-btn" onclick="switchMainView('public'); scrollToSection('custom-pages-section'); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Pages</button>
     </div>
   </header>
 
@@ -186,7 +188,7 @@
               Excellence in Academics <span class="text-sky-300">&amp;</span> Varsity Athletics
             </h1>
             <p class="text-slate-300 text-base sm:text-lg max-w-2xl leading-relaxed">
-              Official schedules, real-time game results, varsity and junior varsity rosters, and Blue Hen Conference updates for Charter School of Wilmington.
+              Official schedules, real-time game results, varsity and junior varsity rosters, and <span id="school-conference-hero-label">Diamond State Conference</span> updates for Charter School of Wilmington.
             </p>
             <div class="flex flex-wrap items-center gap-3 pt-2">
               <button onclick="scrollToSection('schedules-section')" class="px-5 py-3 rounded-xl bg-white text-forces-blue font-bold text-sm hover:bg-sky-50 transition shadow-md">
@@ -246,8 +248,8 @@
             <div class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">Forces Victories</div>
           </div>
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
-            <div class="font-display text-2xl sm:text-3xl font-bold text-forces-blue">Flight A</div>
-            <div class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">Blue Hen Conference</div>
+            <div id="school-division-label" class="font-display text-2xl sm:text-3xl font-bold text-forces-blue">Division I</div>
+            <div id="school-conference-stat-label" class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">Diamond State Conference</div>
           </div>
         </div>
       </div>
@@ -410,7 +412,7 @@
         <div class="max-w-3xl mb-6">
           <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Posted Results</span>
           <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Season Records</h2>
-          <p class="text-sm text-slate-600 mt-2">Records are calculated from final scores posted in this portal. Conference standings are maintained by the Blue Hen Conference.</p>
+          <p class="text-sm text-slate-600 mt-2">Records are calculated from final scores posted in this portal. Conference standings are maintained by the <span id="school-conference-records-label">Diamond State Conference</span>.</p>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="overflow-x-auto">
@@ -504,6 +506,18 @@
             </div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Custom Pages -->
+    <section id="custom-pages-section" class="hidden py-12 sm:py-16 bg-slate-50 border-t border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-3xl mb-6">
+          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">More From Athletics</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Department Pages</h2>
+          <p class="text-sm text-slate-600 mt-2">Additional information published by the CSW Athletics Department.</p>
+        </div>
+        <div id="custom-pages-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
       </div>
     </section>
   </main>
@@ -705,7 +719,25 @@
       </div>
     </div>
   </section>
-  
+
+  <!-- ========================================================= -->
+  <!-- VIEW 1C: CUSTOM DEPARTMENT PAGE                           -->
+  <!-- ========================================================= -->
+  <section id="custom-page-view" class="hidden min-h-screen bg-slate-50">
+    <div class="hero-pattern text-white py-10 sm:py-14 border-b border-slate-800">
+      <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <button onclick="closeCustomPage()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300 hover:text-white mb-4 transition">
+          ← Back to Portal
+        </button>
+        <h1 id="custom-page-title" class="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight">Page Title</h1>
+        <p id="custom-page-summary" class="text-sm sm:text-base text-slate-300 mt-2 max-w-3xl"></p>
+      </div>
+    </div>
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      <div id="custom-page-content" class="space-y-6"></div>
+    </div>
+  </section>
+
   <!-- ========================================================= -->
   <!-- VIEW 2: INTERNAL TEAM CHAT & GROUP MESSAGING              -->
   <!-- (Accessible ONLY when logged in as AD, Coach, or Athlete) -->
@@ -908,6 +940,7 @@
       <button onclick="switchAdminTab('games')" id="admintab-games" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-forces-blue text-white shadow-sm transition">Manage Schedules &amp; Scores</button>
       <button onclick="switchAdminTab('practices')" id="admintab-practices" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Practices &amp; Attendance</button>
       <button onclick="switchAdminTab('teams')" id="admintab-teams" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Program Info &amp; Rosters</button>
+      <button onclick="switchAdminTab('pages')" id="admintab-pages" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Pages</button>
       <button onclick="switchAdminTab('excusals')" id="admintab-excusals" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Release Class Excusals</button>
       <button onclick="switchAdminTab('operations')" id="admintab-operations" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Bus &amp; Weather Alerts</button>
       <button onclick="switchAdminTab('students')" id="admintab-students" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Student Directory</button>
@@ -1202,6 +1235,22 @@
         </form>
       </details>
 
+      <div id="school-settings-card" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h2 class="font-display text-xl font-bold text-forces-blue uppercase">School Athletics Identity</h2>
+        <p class="text-xs text-slate-500 mt-1">These labels appear across the public portal. Only Athletic Directors can change them.</p>
+        <form onsubmit="saveSchoolSettings(event)" class="grid sm:grid-cols-2 gap-4 mt-4">
+          <label class="block text-xs font-bold uppercase text-slate-600">Conference name
+            <input id="edit-school-conference" type="text" required maxlength="120" placeholder="Diamond State Conference" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">DIAA division
+            <input id="edit-school-division" type="text" required maxlength="80" placeholder="Division I" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </label>
+          <div class="sm:col-span-2 flex justify-end">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm">Save School Identity</button>
+          </div>
+        </form>
+      </div>
+
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
@@ -1416,6 +1465,20 @@
        <div id="admin-team-forms-list" class="space-y-3"></div>
      </div>
         
+      </div>
+    </div>
+
+    <!-- TAB C2: Custom Pages -->
+    <div id="admin-panel-pages" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="font-display text-xl font-bold text-forces-blue uppercase">Custom Pages</h2>
+            <p class="text-xs text-slate-500 mt-1">Create public department pages with text, images, buttons, callouts, and forms. Drag blocks to reorder them. No code required.</p>
+          </div>
+          <button type="button" onclick="openPageBuilder()" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shrink-0">+ New Page</button>
+        </div>
+        <div id="admin-pages-list" class="grid sm:grid-cols-2 gap-4 mt-5"></div>
       </div>
     </div>
 
@@ -1917,7 +1980,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
       <div class="text-center sm:text-left">
         <div class="font-display text-base font-bold text-white uppercase tracking-wide">Forces Sports — Charter School of Wilmington</div>
-        <div class="mt-1">100 N. DuPont Road, Wilmington, DE 19807 • Blue Hen Conference Member</div>
+        <div class="mt-1">100 N. DuPont Road, Wilmington, DE 19807 • <span id="school-conference-footer-label">Diamond State Conference</span> Member</div>
       </div>
       <div class="text-center sm:text-right">
         <div>CSW Athletics Department Portal</div>
@@ -2424,6 +2487,70 @@
     </div>
   </div>
 
+  <!-- 17. Custom Page Builder Modal (ADs) -->
+  <div id="page-builder-modal" class="hidden fixed inset-0 z-[80] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-2xl max-w-6xl w-full shadow-2xl border border-slate-200 max-h-[94vh] flex flex-col overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-200 flex items-start justify-between gap-3">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Page Builder</span>
+          <h3 id="page-builder-title" class="font-display text-2xl font-bold text-forces-blue uppercase">Edit Page</h3>
+          <p class="text-xs text-slate-500 mt-1">Drag blocks to reorder. Changes stay in draft until you publish the page.</p>
+        </div>
+        <button type="button" onclick="closeModal('page-builder-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100" aria-label="Close page builder">✕</button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-5">
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <label class="block text-xs font-bold uppercase text-slate-600">Page title
+            <input id="page-builder-title-input" type="text" required maxlength="120" placeholder="e.g., Summer Camps" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Web address slug
+            <input id="page-builder-slug-input" type="text" required maxlength="80" placeholder="summer-camps" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Nav label (optional)
+            <input id="page-builder-nav-input" type="text" maxlength="40" placeholder="Camps" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Status
+            <select id="page-builder-status-input" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+              <option value="draft">Draft — hidden from public</option>
+              <option value="published">Published — visible to everyone</option>
+            </select>
+          </label>
+          <label class="sm:col-span-2 lg:col-span-4 block text-xs font-bold uppercase text-slate-600">Short summary (shown at the top of the page and on the page card)
+            <textarea id="page-builder-summary-input" rows="2" maxlength="300" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
+          </label>
+        </div>
+
+        <div class="grid lg:grid-cols-[220px_1fr] gap-4 items-start">
+          <aside class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 lg:sticky lg:top-0">
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Add a block</p>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="heading" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Heading</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="text" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Text</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="image" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Image</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="button" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Button / Link</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="callout" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Callout Box</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="divider" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Divider</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="spacer" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Spacer</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="form" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Form</button>
+            <p class="text-[11px] text-slate-500 pt-2">Forms save responses in the admin portal. Do not ask for medical or sensitive information.</p>
+          </aside>
+
+          <div>
+            <div id="page-builder-blocks" class="space-y-3"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-4 sm:p-5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <button id="page-builder-delete-btn" type="button" onclick="deletePageFromBuilder()" class="hidden px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold hover:bg-rose-100">Delete Page</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('page-builder-modal')" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="button" onclick="savePageBuilder()" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-sm font-bold">Save Page</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ========================================================= -->
   <!-- APPLICATION LOGIC & SUPABASE / APPS SCRIPT SYNC           -->
   <!-- ========================================================= -->
@@ -2445,6 +2572,7 @@
   <script src="./js/engagement.js"></script>
   <script src="./js/chat.js"></script>
   <script src="./js/admin-portal.js"></script>
+  <script src="./js/page-builder.js"></script>
   <script src="./js/admin-tools.js"></script>
   <script src="./js/push-notifications.js"></script>
   <script src="./js/app-init.js"></script>

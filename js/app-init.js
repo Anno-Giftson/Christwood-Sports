@@ -1,5 +1,6 @@
     function renderAll() {
       updateAuthUI();
+      renderSchoolIdentity();
       renderPublicPortal();
       if (activeSportPageId && !document.getElementById("sport-detail-view").classList.contains("hidden")) {
         const activeTeam = state.teams.find(team => team.id === activeSportPageId);
@@ -72,6 +73,8 @@
     window.addEventListener("DOMContentLoaded", () => {
       window.addEventListener("popstate", syncSportPageWithLocation);
       window.addEventListener("hashchange", syncSportPageWithLocation);
+      window.addEventListener("popstate", syncCustomPageWithLocation);
+      window.addEventListener("hashchange", syncCustomPageWithLocation);
       ["click", "change", "input", "submit", "keydown"].forEach(eventName => {
         document.addEventListener(eventName, handleDynamicUiAction);
       });
@@ -94,6 +97,7 @@
       initializePrivacyStorageNotice();
       renderAll();
       syncSportPageWithLocation();
+      syncCustomPageWithLocation();
       registerPortalServiceWorker();
       startPublicScheduleRefresh();
       startSessionIdleTimer();

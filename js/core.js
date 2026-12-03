@@ -32,6 +32,46 @@
       };
     }
 
+    function renderSchoolIdentity() {
+      const conference = schoolSettings.conferenceName || "Diamond State Conference";
+      const division = schoolSettings.divisionName || "Division I";
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      ["school-conference-label", "school-conference-hero-label", "school-conference-stat-label",
+        "school-conference-records-label", "school-conference-footer-label"].forEach(id => setText(id, conference));
+      setText("school-division-label", division);
+
+      const card = document.getElementById("school-settings-card");
+      if (card) card.classList.toggle("hidden", currentSession?.role !== "AD");
+      const conferenceInput = document.getElementById("edit-school-conference");
+      const divisionInput = document.getElementById("edit-school-division");
+      if (conferenceInput && document.activeElement !== conferenceInput) conferenceInput.value = conference;
+      if (divisionInput && document.activeElement !== divisionInput) divisionInput.value = division;
+    }
+
+    async function loadSchoolSettings() {
+      if (!supabaseClient) return false;
+      const { data, error } = await supabaseClient
+        .from("csw_school_settings")
+        .select("conference_name, division_name")
+        .eq("id", "primary")
+        .maybeSingle();
+      if (error) {
+        console.error("Could not load school settings:", error.message);
+        return false;
+      }
+      if (data) {
+        schoolSettings = {
+          conferenceName: data.conference_name || "Diamond State Conference",
+          divisionName: data.division_name || "Division I"
+        };
+      }
+      renderSchoolIdentity();
+      return true;
+    }
+
     let practiceOperationsLoadedKey = null;
     let practiceOperationsLoadingKey = null;
     let practiceOperationsLoadPromise = null;
@@ -468,6 +508,14 @@
         switch (action) {
           case "openTeamChatDirect": result = openTeamChatDirect(target.dataset.teamId); break;
           case "openSportPage": result = openSportPage(target.dataset.teamId); break;
+          case "openCustomPage": result = openCustomPage(target.dataset.pageSlug); break;
+          case "editCustomPage": result = openPageBuilder(target.dataset.pageId); break;
+          case "previewCustomPage": result = previewCustomPage(target.dataset.pageId); break;
+          case "toggleCustomPageStatus": result = toggleCustomPageStatus(target.dataset.pageId); break;
+          case "deleteCustomPage": result = deleteCustomPage(target.dataset.pageId); break;
+          case "openPageSubmissions": result = openPageSubmissions(target.dataset.pageId); break;
+          case "pageBuilderAction": result = handlePageBuilderAction(target, event); break;
+          case "submitCustomPageForm": result = submitCustomPageForm(event, target); break;
           case "toggleFavoriteTeam": result = toggleFavoriteTeam(target.dataset.teamId); break;
           case "selectGlobalSearchResult":
             result = selectGlobalSearchResult(target.dataset.resultType, target.dataset.resultId, target.dataset.teamId);
@@ -851,6 +899,8 @@
         // 2. Public schedule data is filtered by the RPC; travel fields require team authorization.
         await loadGameSchedule(Boolean(sessionData?.session) && !recoveryMode);
         await loadTeamProgramSettings();
+        await loadSchoolSettings();
+        await loadCustomPages();
         await loadPracticeOperations();
         gamesDataLoaded = true;
         saveLocalCache();
@@ -1612,12 +1662,21 @@
 
       const pub = document.getElementById("public-view");
       const sportView = document.getElementById("sport-detail-view");
+      const customView = document.getElementById("custom-page-view");
       const chat = document.getElementById("team-chat-view");
       const stu = document.getElementById("student-portal-view");
       const adm = document.getElementById("admin-view");
 
+      if (activeCustomPageSlug) {
+        activeCustomPageSlug = null;
+        if (typeof getCustomPageRouteSlug === "function" && getCustomPageRouteSlug()) {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+      }
+
       pub.classList.add("hidden");
       sportView.classList.add("hidden");
+      customView?.classList.add("hidden");
       chat.classList.add("hidden");
       stu.classList.add("hidden");
       adm.classList.add("hidden");

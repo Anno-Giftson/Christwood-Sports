@@ -109,6 +109,11 @@
     let cloudSaveHealthy = true;
     let gamesDataLoaded = false;
     let teamProgramSettings = new Map();
+    let schoolSettings = {
+      conferenceName: "Diamond State Conference",
+      divisionName: "Division I"
+    };
+    let customPages = [];
     let pushSyncTimer = null;
     let stateChannel = null;
     let authListenerAttached = false;

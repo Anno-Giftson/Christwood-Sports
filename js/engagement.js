@@ -235,6 +235,9 @@ function renderGlobalSearchResults(value) {
     return `${team?.name || ""} ${game.opponent || ""} ${game.location || ""} ${game.date || ""} ${game.status || ""}`.toLowerCase().includes(query);
   }).slice(0, 5);
   const announcementMatches = announcements.filter(item => `${item.title || ""} ${item.tag || ""} ${item.body || ""}`.toLowerCase().includes(query)).slice(0, 5);
+  const pageMatches = typeof getPublishedCustomPages === "function"
+    ? getPublishedCustomPages().filter(page => `${page.title} ${page.summary || ""} ${page.navLabel || ""}`.toLowerCase().includes(query)).slice(0, 5)
+    : [];
   const resourceMatches = /fee|register|registration|eligib|resource|family/i.test(query)
     ? [{ type: "resource", label: "Family Resources", detail: "Registration, fees, and official links" }]
     : [];
@@ -250,6 +253,9 @@ function renderGlobalSearchResults(value) {
   }
   if (announcementMatches.length) {
     sections.push(`<div class="p-2 border-t border-slate-100"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">News</div>${announcementMatches.map(item => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="announcement" data-result-id="${escapeHtml(item.id)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-forces-blue">${escapeHtml(item.title || "Announcement")}</div><div class="text-xs text-slate-500">${escapeHtml(item.tag || "")} • ${escapeHtml(item.date || "")}</div></button>`).join("")}</div>`);
+  }
+  if (pageMatches.length) {
+    sections.push(`<div class="p-2 border-t border-slate-100"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Department Pages</div>${pageMatches.map(page => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="custom-page" data-result-id="${escapeHtml(page.slug)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-forces-blue">${escapeHtml(page.title)}</div><div class="text-xs text-slate-500">${escapeHtml(page.summary || "CSW Athletics")}</div></button>`).join("")}</div>`);
   }
   if (resourceMatches.length) {
     sections.push(`<div class="p-2 border-t border-slate-100"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Resources</div>${resourceMatches.map(item => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="resource" data-result-id="family-resources" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-forces-blue">${escapeHtml(item.label)}</div><div class="text-xs text-slate-500">${escapeHtml(item.detail)}</div></button>`).join("")}</div>`);
@@ -268,6 +274,8 @@ function selectGlobalSearchResult(type, id, teamId = "") {
     scrollToSection("announcements-section");
   } else if (type === "resource") {
     scrollToSection("family-resources-section");
+  } else if (type === "custom-page") {
+    openCustomPage(id);
   } else if (type === "page") {
     scrollToSection(id);
   }

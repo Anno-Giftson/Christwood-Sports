@@ -339,6 +339,7 @@
       renderTeamsGrid();
       renderAnnouncementsGrid();
     renderFamilyResources();
+      if (typeof renderCustomPages === "function") renderCustomPages();
       if (typeof renderGameDayPanel === "function") renderGameDayPanel();
       if (typeof renderFavoriteTeams === "function") renderFavoriteTeams();
       if (typeof renderTrophyRoom === "function") renderTrophyRoom();

@@ -10,6 +10,7 @@
     function renderAdminPortal() {
       if (!currentSession) return;
       const isAd = currentSession.role === "AD";
+      renderSchoolIdentity();
 
       document.getElementById("admin-role-pill").textContent = isAd ? "Athletic Director" : "Head Coach";
       document.getElementById("admin-portal-heading").textContent = isAd
@@ -22,12 +23,12 @@
         ? "Full Department Access • All Sports Programs"
         : `Assigned Programs: ${coachTeamNames.join(", ") || "None"}`;
 
-      ["dashboard", "operations", "students", "news", "staff"].forEach(tab => {
+      ["dashboard", "operations", "students", "news", "staff", "pages"].forEach(tab => {
         const btn = document.getElementById(`admintab-${tab}`);
         if (btn) btn.classList.toggle("hidden", !isAd);
       });
       if (!isAd) {
-        ["dashboard", "operations", "students", "news", "staff"].forEach(tab => {
+        ["dashboard", "operations", "students", "news", "staff", "pages"].forEach(tab => {
           document.getElementById(`admin-panel-${tab}`)?.classList.add("hidden");
         });
         ["admin-dashboard-kpis", "admin-dashboard-upcoming", "admin-dashboard-attention", "admin-notification-log", "admin-audit-log"].forEach(id => {
@@ -60,6 +61,7 @@
         renderAdminNews();
         renderFamilyResourcesEditor();
         renderStaffDirectory();
+        renderAdminPages();
         if (typeof renderAdminDashboard === "function") renderAdminDashboard();
         setTimeout(() => maybeAutoArchiveEndedSports(), 0);
       }
@@ -68,12 +70,12 @@
     }
 
     function switchAdminTab(tab) {
-      if (["dashboard", "operations", "students", "news", "staff"].includes(tab) &&
+      if (["dashboard", "operations", "students", "news", "staff", "pages"].includes(tab) &&
           (!currentSession || currentSession.role !== "AD")) {
         showToast("Only an Athletic Director can access this section.", "error");
         return;
       }
-      const allTabs = ["dashboard", "games", "practices", "teams", "excusals", "media", "operations", "students", "news", "staff"];
+      const allTabs = ["dashboard", "games", "practices", "teams", "pages", "excusals", "media", "operations", "students", "news", "staff"];
       allTabs.forEach(t => {
         const btn = document.getElementById(`admintab-${t}`);
         const panel = document.getElementById(`admin-panel-${t}`);
@@ -87,6 +89,7 @@
         }
       });
       if (tab === "media") renderAdminMediaManager();
+      if (tab === "pages") renderAdminPages();
       if (tab === "staff") refreshAccountHealth();
       if (tab === "dashboard" && typeof renderAdminDashboard === "function") renderAdminDashboard();
     }
@@ -2360,6 +2363,44 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       persistState();
       renderPublicPortal();
       showToast("Program info saved!", "success");
+    }
+
+    async function saveSchoolSettings(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can update the school identity.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("Cloud connection is unavailable; school identity was not saved.", "error");
+        return;
+      }
+
+      const conferenceName = document.getElementById("edit-school-conference").value.trim();
+      const divisionName = document.getElementById("edit-school-division").value.trim();
+      if (!conferenceName || conferenceName.length > 120 || !divisionName || divisionName.length > 80) {
+        showToast("Enter a conference name (120 characters or fewer) and division (80 characters or fewer).", "error");
+        return;
+      }
+
+      const { error } = await supabaseClient
+        .from("csw_school_settings")
+        .upsert({
+          id: "primary",
+          conference_name: conferenceName,
+          division_name: divisionName,
+          updated_at: new Date().toISOString()
+        }, { onConflict: "id" });
+      if (error) {
+        console.error("Could not save school settings:", error.message);
+        showToast("Could not save school identity: " + error.message, "error");
+        return;
+      }
+
+      schoolSettings = { conferenceName, divisionName };
+      renderSchoolIdentity();
+      renderPublicPortal();
+      showToast("School identity saved.", "success");
     }
 
     async function saveTeamProgramSettings(e) {
