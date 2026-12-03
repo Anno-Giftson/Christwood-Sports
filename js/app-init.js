@@ -20,6 +20,55 @@
       }
     }
 
+    let lastUserActivityAt = Date.now();
+    let idleWarningShown = false;
+    let publicScheduleRefreshTimer = null;
+
+    function registerPortalServiceWorker() {
+      if (!("serviceWorker" in navigator) || !/^https?:$/.test(window.location.protocol)) return;
+      navigator.serviceWorker.register("./sw.js").catch(error => {
+        console.warn("Service worker registration failed:", error);
+      });
+    }
+
+    function startPublicScheduleRefresh() {
+      if (publicScheduleRefreshTimer) return;
+      publicScheduleRefreshTimer = window.setInterval(async () => {
+        if (document.hidden || !supabaseClient || !gamesDataLoaded) return;
+        const refreshed = await loadGameSchedule(Boolean(currentSession));
+        if (!refreshed) return;
+        renderPublicPortal();
+        if (activeSportPageId && !document.getElementById("sport-detail-view").classList.contains("hidden")) {
+          const team = state.teams.find(item => item.id === activeSportPageId);
+          if (team) renderSportPageContent(team);
+        }
+      }, 60 * 1000);
+    }
+
+    function startSessionIdleTimer() {
+      ["pointerdown", "keydown", "touchstart", "scroll"].forEach(eventName => {
+        document.addEventListener(eventName, () => {
+          lastUserActivityAt = Date.now();
+          idleWarningShown = false;
+        }, { passive: true });
+      });
+      window.setInterval(() => {
+        if (!currentSession) {
+          lastUserActivityAt = Date.now();
+          return;
+        }
+        const idleMs = Date.now() - lastUserActivityAt;
+        if (idleMs >= 30 * 60 * 1000) {
+          logoutUser("Signed out after 30 minutes of inactivity.");
+          return;
+        }
+        if (idleMs >= 25 * 60 * 1000 && !idleWarningShown) {
+          idleWarningShown = true;
+          showToast("You will be signed out in 5 minutes due to inactivity.", "info");
+        }
+      }, 60 * 1000);
+    }
+
     window.addEventListener("DOMContentLoaded", () => {
       window.addEventListener("popstate", syncSportPageWithLocation);
       window.addEventListener("hashchange", syncSportPageWithLocation);
@@ -45,6 +94,19 @@
       initializePrivacyStorageNotice();
       renderAll();
       syncSportPageWithLocation();
+      registerPortalServiceWorker();
+      startPublicScheduleRefresh();
+      startSessionIdleTimer();
+      window.addEventListener("keydown", event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          openGlobalSearch();
+        }
+        if (event.key === "Escape") {
+          closeGlobalSearch();
+          if (typeof closeChatSearchModal === "function") closeChatSearchModal();
+        }
+      });
       initSupabaseCloudSync().finally(() => finalizeRecoveryLanding()).catch(() => {});
       validateRestoredSession();
       if (recoveryLink && !recoveryLink.hasError) {
@@ -70,10 +132,10 @@
       window.setInterval(() => maybeAutoArchiveEndedSports(), 15 * 60 * 1000);
     });
 
-    function exportFilteredScheduleIcs() {
-      const seasonVal = document.getElementById("filter-season").value;
-      const teamVal = document.getElementById("filter-team").value;
-      const statusVal = document.getElementById("filter-status").value;
+    function exportFilteredScheduleIcs(options = {}) {
+      const seasonVal = options.season ?? document.getElementById("filter-season").value;
+      const teamVal = options.teamId ?? document.getElementById("filter-team").value;
+      const statusVal = options.status ?? document.getElementById("filter-status").value;
 
       const { teams, games } = getPublicSeasonData();
       const filtered = games.filter(g => {
@@ -148,8 +210,20 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "CSW_Forces_Schedule.ics";
+      a.download = options.filename || "CSW_Forces_Schedule.ics";
       a.click();
       URL.revokeObjectURL(url);
       showToast(`Exported ${filtered.length} game(s) to calendar file!`, "success");
+    }
+
+    function exportTeamScheduleIcs(teamId = activeSportPageId) {
+      const team = state.teams.find(item => item.id === teamId);
+      if (!team) return;
+      const safeName = team.name.replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "");
+      exportFilteredScheduleIcs({
+        teamId,
+        season: "ALL",
+        status: "ALL",
+        filename: `CSW_${safeName}_Schedule.ics`
+      });
     }

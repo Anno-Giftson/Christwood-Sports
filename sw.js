@@ -1,0 +1,121 @@
+const CACHE_NAME = "csw-forces-shell-v1";
+const SHELL_ASSETS = [
+  "./",
+  "./index.html",
+  "./css/app.css",
+  "./forces-logo.png",
+  "./forces-logo-192.png",
+  "./forces-logo-512.png",
+  "./manifest.webmanifest",
+  "./js/websocket-fallback.js",
+  "./js/tailwind-config.js",
+  "./js/app-state.js",
+  "./js/recovery-link.js",
+  "./js/portal-tools.js",
+  "./js/program-settings.js",
+  "./js/scoped-data.js",
+  "./js/team-operations.js",
+  "./js/core.js",
+  "./js/public-portal.js",
+  "./js/engagement.js",
+  "./js/chat.js",
+  "./js/admin-portal.js",
+  "./js/admin-tools.js",
+  "./js/app-init.js"
+];
+
+self.addEventListener("install", event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(SHELL_ASSETS))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("activate", event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  if (request.headers.has("range")) return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then(response => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
+          return response;
+        })
+        .catch(() => caches.match("./index.html"))
+    );
+    return;
+  }
+
+  event.respondWith(
+    caches.match(request).then(cached => {
+      const network = fetch(request)
+        .then(response => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => cached);
+      return cached || network;
+    })
+  );
+});
+
+self.addEventListener("push", event => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { title: "Forces Sports", body: event.data ? event.data.text() : "New athletics update." };
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title || "Forces Sports", {
+      body: payload.body || "New athletics update.",
+      icon: "./forces-logo.png",
+      badge: "./forces-logo.png",
+      data: { url: payload.url || "./" }
+    })
+  );
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  let target;
+  try {
+    target = new URL(event.notification.data?.url || "./", self.location.origin);
+    if (target.origin !== self.location.origin) target = new URL("./", self.location.origin);
+  } catch {
+    target = new URL("./", self.location.origin);
+  }
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then(windowClients => {
+      const existing = windowClients.find(client => {
+        try {
+          return new URL(client.url).origin === self.location.origin;
+        } catch {
+          return false;
+        }
+      });
+      if (existing) {
+        existing.navigate(target.href);
+        return existing.focus();
+      }
+      return clients.openWindow(target.href);
+    })
+  );
+});

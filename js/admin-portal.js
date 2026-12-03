@@ -22,10 +22,22 @@
         ? "Full Department Access • All Sports Programs"
         : `Assigned Programs: ${coachTeamNames.join(", ") || "None"}`;
 
-      ["operations", "students", "news", "staff"].forEach(tab => {
+      ["dashboard", "operations", "students", "news", "staff"].forEach(tab => {
         const btn = document.getElementById(`admintab-${tab}`);
         if (btn) btn.classList.toggle("hidden", !isAd);
       });
+      if (!isAd) {
+        ["dashboard", "operations", "students", "news", "staff"].forEach(tab => {
+          document.getElementById(`admin-panel-${tab}`)?.classList.add("hidden");
+        });
+        ["admin-dashboard-kpis", "admin-dashboard-upcoming", "admin-dashboard-attention", "admin-notification-log", "admin-audit-log"].forEach(id => {
+          const element = document.getElementById(id);
+          if (element) element.innerHTML = "";
+        });
+        const visibleAllowedTab = ["games", "practices", "teams", "excusals", "media"]
+          .find(tab => !document.getElementById(`admin-panel-${tab}`)?.classList.contains("hidden"));
+        if (!visibleAllowedTab) switchAdminTab("games");
+      }
       document.getElementById("admin-season-archive-card")?.classList.toggle("hidden", !isAd);
       document.getElementById("schedule-csv-import-panel")?.classList.toggle("hidden", !isAd);
       document.getElementById("add-sport-details")?.classList.toggle("hidden", !isAd);
@@ -48,6 +60,7 @@
         renderAdminNews();
         renderFamilyResourcesEditor();
         renderStaffDirectory();
+        if (typeof renderAdminDashboard === "function") renderAdminDashboard();
         setTimeout(() => maybeAutoArchiveEndedSports(), 0);
       }
       loadPrivateCoachNotes();
@@ -55,12 +68,12 @@
     }
 
     function switchAdminTab(tab) {
-      if (["operations", "students", "news", "staff"].includes(tab) &&
+      if (["dashboard", "operations", "students", "news", "staff"].includes(tab) &&
           (!currentSession || currentSession.role !== "AD")) {
         showToast("Only an Athletic Director can access this section.", "error");
         return;
       }
-      const allTabs = ["games", "practices", "teams", "excusals", "media", "operations", "students", "news", "staff"];
+      const allTabs = ["dashboard", "games", "practices", "teams", "excusals", "media", "operations", "students", "news", "staff"];
       allTabs.forEach(t => {
         const btn = document.getElementById(`admintab-${t}`);
         const panel = document.getElementById(`admin-panel-${t}`);
@@ -75,6 +88,7 @@
       });
       if (tab === "media") renderAdminMediaManager();
       if (tab === "staff") refreshAccountHealth();
+      if (tab === "dashboard" && typeof renderAdminDashboard === "function") renderAdminDashboard();
     }
 
     function getArchivedTeamSnapshot(team) {
@@ -1204,6 +1218,19 @@
       const busTime = document.getElementById("new-game-bus-time").value.trim();
       const busNum = document.getElementById("new-game-bus-num").value.trim();
 
+      if (!currentSession || !canStaffManageTeam(currentSession, teamId)) {
+        showToast("You are not authorized to add a contest for this team.", "error");
+        return;
+      }
+      if (!supabaseClient || !navigator.onLine) {
+        showToast("Connect to the cloud before adding a contest.", "error");
+        return;
+      }
+      if (typeof getFacilityConflicts === "function") {
+        const conflicts = getFacilityConflicts({ date, location, time });
+        if (!confirmFacilityConflicts(conflicts, "This game")) return;
+      }
+
       const { data, error } = await supabaseClient
         .from("csw_games")
         .insert({
@@ -1665,6 +1692,10 @@
       if (!supabaseClient || !navigator.onLine) {
         showToast("Connect to the cloud before scheduling practice.", "error");
         return;
+      }
+      if (typeof getFacilityConflicts === "function") {
+        const conflicts = getFacilityConflicts({ date, location, time });
+        if (!confirmFacilityConflicts(conflicts, "This practice")) return;
       }
 
       const { data, error } = await supabaseClient
@@ -3148,6 +3179,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     }
 
     function deleteAnnouncement(id) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can delete department announcements.", "error");
+        return;
+      }
       const announcement = state.announcements.find(item => item.id === id);
       if (!confirm(`Delete the announcement "${announcement?.title || "this announcement"}"?`)) return;
       state.announcements = state.announcements.filter(a => a.id !== id);

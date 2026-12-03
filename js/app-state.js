@@ -69,6 +69,7 @@
       studentDirectory: [],
       studentTeamIds: [],
       passwordResetLogs: [],
+      notificationLogs: [],
       teacherMailingList: ["faculty@charterschool.org"],
       urgentAlert: { active: false, message: "", updatedAt: "" },
       teamChatPermissions: {},
