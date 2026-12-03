@@ -8,11 +8,16 @@ require("../js/portal-tools.js");
 const {
   OFFICIAL_SPORTS,
   parseGameStart,
+  escapeIcsText,
   getGoogleCalendarUrl,
   getGoogleMapsSearchUrl,
   computeSeasonRecords,
   buildMonthMatrix,
-  getMissingOfficialSports
+  getMissingOfficialSports,
+  extractChatMediaPaths,
+  filterOwnedChatMediaPaths,
+  extractTeamPhotoPaths,
+  formatStorageBytes
 } = globalThis.PortalTools;
 
 function loadDefaultTeams() {
@@ -62,6 +67,13 @@ test("calendar links use the keyless Google Calendar template URL", () => {
   assert.equal(/[?&]key=/.test(url), false);
 });
 
+test("ICS text escaping handles backslashes, separators, and newlines", () => {
+  assert.equal(escapeIcsText("Forces\\Sports; A,B\nC\r\nD"), "Forces\\\\Sports\\; A\\,B\\nC\\nD");
+  assert.equal(escapeIcsText(""), "");
+  assert.equal(escapeIcsText(null), "");
+  assert.equal(escapeIcsText(undefined), "");
+});
+
 test("game start parsing handles AM and PM", () => {
   assert.equal(parseGameStart("2026-12-08", "6:15 PM").getHours(), 18);
   assert.equal(parseGameStart("2026-12-08", "12:05 AM").getHours(), 0);
@@ -99,4 +111,68 @@ test("month matrix starts on Sunday and includes every day of the month", () => 
   assert.equal(days[30], 31);
   const gameDay = matrix.weeks.flat().find(cell => cell.date === "2026-12-08");
   assert.equal(gameDay.games.length, 1);
+});
+
+test("chat media path extraction handles tags and public URLs", () => {
+  assert.deepEqual(
+    extractChatMediaPaths("[MEDIA:image:chat-media/abc/def/photo.jpg]"),
+    ["abc/def/photo.jpg"]
+  );
+  assert.deepEqual(
+    extractChatMediaPaths("https://example.supabase.co/storage/v1/object/public/chat-media/abc/def/photo.jpg?token=1"),
+    ["abc/def/photo.jpg"]
+  );
+  assert.deepEqual(
+    extractChatMediaPaths("[MEDIA:video:chat-media/abc/def/clip.mp4] [MEDIA:video:chat-media/abc/def/clip.mp4]"),
+    ["abc/def/clip.mp4"]
+  );
+  assert.deepEqual(extractChatMediaPaths("chat-media/../secret.txt"), []);
+  assert.deepEqual(extractChatMediaPaths("no media here"), []);
+});
+
+test("owned chat media filtering keeps only the sender's files", () => {
+  const paths = [
+    "channel/user-a/photo.jpg",
+    "channel/user-b/photo.jpg",
+    "channel/user-a/../secret.txt",
+    "channel/user-a/sub/clip.mp4"
+  ];
+  assert.deepEqual(filterOwnedChatMediaPaths(paths, "user-a"), [
+    "channel/user-a/photo.jpg",
+    "channel/user-a/sub/clip.mp4"
+  ]);
+  assert.deepEqual(filterOwnedChatMediaPaths(paths, "user-a", true), paths.filter(path => !path.includes("..")));
+  assert.deepEqual(filterOwnedChatMediaPaths(paths, ""), []);
+});
+
+test("storage byte formatting stays readable", () => {
+  assert.equal(formatStorageBytes(0), "0 B");
+  assert.equal(formatStorageBytes(1024), "1.0 KB");
+  assert.equal(formatStorageBytes(1536), "1.5 KB");
+  assert.equal(formatStorageBytes(1048576), "1.0 MB");
+  assert.equal(formatStorageBytes(10 * 1024 * 1024), "10 MB");
+});
+
+test("team photo path extraction keeps stored and public URL paths", () => {
+  assert.deepEqual(extractTeamPhotoPaths({ storagePath: "team-a/1_photo.jpg" }), ["team-a/1_photo.jpg"]);
+  assert.deepEqual(
+    extractTeamPhotoPaths({ url: "https://example.supabase.co/storage/v1/object/public/team-photos/team-a/2_photo.jpg?token=1" }),
+    ["team-a/2_photo.jpg"]
+  );
+  assert.deepEqual(
+    extractTeamPhotoPaths({
+      storagePath: "team-a/old.jpg",
+      url: "https://example.supabase.co/storage/v1/object/public/team-photos/team-a/new.jpg"
+    }),
+    ["team-a/old.jpg", "team-a/new.jpg"]
+  );
+  assert.deepEqual(extractTeamPhotoPaths({ url: "not-a-team-photo" }), []);
+  assert.deepEqual(
+    extractTeamPhotoPaths({ url: "https://example.supabase.co/storage/v1/object/public/team-photos/team-a/clip.mp4#t=10" }),
+    ["team-a/clip.mp4"]
+  );
+  assert.deepEqual(
+    extractTeamPhotoPaths({ url: "https://example.supabase.co/storage/v1/object/public/team-photos/team-a/photo%20one.jpg?token=1#x" }),
+    ["team-a/photo one.jpg"]
+  );
 });

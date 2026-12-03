@@ -1195,9 +1195,12 @@
         showToast("Could not delete message: " + error.message, "error");
         return;
       }
-      const mediaPaths = [...(message?.text || "").matchAll(/\[MEDIA:(?:image|video):chat-media\/([a-zA-Z0-9._/-]+)\]/g)]
-        .map(match => match[1])
-        .filter(path => !path.split("/").some(part => part === "." || part === ".."));
+      const mediaPaths = PortalTools.filterOwnedChatMediaPaths(
+        [...(message?.text || "").matchAll(/\[MEDIA:(?:image|video):chat-media\/([a-zA-Z0-9._/-]+)\]/g)]
+          .map(match => match[1]),
+        currentSession?.id,
+        currentSession?.role === "AD"
+      );
       const mediaCleanupErrors = [];
       for (const path of mediaPaths) {
         const cleanup = await removeChatMediaObject(path);

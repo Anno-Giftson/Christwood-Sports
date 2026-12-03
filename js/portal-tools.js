@@ -76,6 +76,14 @@
       `T${pad2(date.getHours())}${pad2(date.getMinutes())}00`;
   }
 
+  function escapeIcsText(value) {
+    return String(value ?? "")
+      .replace(/\\/g, "\\\\")
+      .replace(/;/g, "\\;")
+      .replace(/,/g, "\\,")
+      .replace(/\r\n|\r|\n/g, "\\n");
+  }
+
   function getGameSummary(game, team) {
     const teamName = team?.name || "Forces";
     const separator = game?.homeAway === "Away" ? "@" : "vs";
@@ -177,6 +185,56 @@
     return { year, month, label: formatMonthLabel(year, month), weeks };
   }
 
+  function extractChatMediaPaths(value) {
+    const paths = new Set();
+    const text = String(value || "");
+    const pattern = /chat-media\/([A-Za-z0-9._/-]+)/g;
+    let match;
+    while ((match = pattern.exec(text))) {
+      const path = match[1].replace(/\/+/g, "/").replace(/^\/+|\/+$/g, "");
+      if (!path || path.split("/").some(part => part === "." || part === "..")) continue;
+      paths.add(path);
+    }
+    return [...paths];
+  }
+
+  function filterOwnedChatMediaPaths(paths, userId, isAdmin = false) {
+    const id = String(userId || "");
+    return (paths || []).filter(path => {
+      if (typeof path !== "string" || !path) return false;
+      const parts = path.split("/");
+      if (parts.some(part => part === "." || part === "..")) return false;
+      return isAdmin || Boolean(id && parts[1] === id);
+    });
+  }
+
+  function extractTeamPhotoPaths(photo) {
+    const paths = new Set();
+    const stored = String(photo?.storagePath || "").trim().replace(/^\/+/, "");
+    if (stored) paths.add(stored);
+    const url = String(photo?.url || "");
+    const marker = "/storage/v1/object/public/team-photos/";
+    const index = url.indexOf(marker);
+    if (index >= 0) {
+      try {
+        const urlPath = decodeURIComponent(url.slice(index + marker.length).split(/[?#]/)[0]).replace(/^\/+/, "");
+        if (urlPath) paths.add(urlPath);
+      } catch {
+        // Ignore public URLs that cannot be decoded.
+      }
+    }
+    return [...paths];
+  }
+
+  function formatStorageBytes(value) {
+    const bytes = Number(value);
+    if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+    const amount = bytes / Math.pow(1024, exponent);
+    return `${amount >= 10 || exponent === 0 ? amount.toFixed(0) : amount.toFixed(1)} ${units[exponent]}`;
+  }
+
   function getMissingOfficialSports(teams) {
     const names = (teams || []).map(team => String(team?.name || ""));
     return OFFICIAL_SPORTS
@@ -192,6 +250,7 @@
     toDateKey,
     parseGameStart,
     formatCalendarStamp,
+    escapeIcsText,
     getGameSummary,
     getGoogleCalendarUrl,
     getGoogleMapsSearchUrl,
@@ -199,6 +258,10 @@
     computeSeasonRecords,
     formatMonthLabel,
     buildMonthMatrix,
-    getMissingOfficialSports
+    getMissingOfficialSports,
+    extractChatMediaPaths,
+    filterOwnedChatMediaPaths,
+    extractTeamPhotoPaths,
+    formatStorageBytes
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

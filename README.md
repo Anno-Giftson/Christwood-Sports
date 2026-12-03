@@ -62,6 +62,10 @@ Roster tabs (named groups such as Varsity or JV within a sport) are stored in th
 
 `20261202100500_private_public_rosters.sql` is idempotent. It drops and recreates its `roster_players` policy and conditionally renames the base state functions, so it is safe to re-run after a partial failure. If the SQL editor reports that the policy already exists, run the current version of the file rather than the older one.
 
+`20261206100000_harden_chat_and_client_privileges.sql` is the final client-privilege pass. It revokes anonymous table and RPC access everywhere except the public practice schedule and program-settings tables/RPCs, makes `chat-media` private, and leaves `team-photos` public. The base CSW schema owns the chat membership rules; this migration verifies those helper functions and policies exist but does not create permissive chat policies, because permissive policies are OR'ed together and would weaken the base rules. Run it after the base chat tables exist, then run `supabase/tests/security_hardening.sql`. It is idempotent.
+
+`20261206110000_add_admin_chat_media_cleanup.sql` adds the AD-only `admin_cleanup_old_chat_media(p_days)` RPC. It replaces media tags in messages older than the selected age with `[media removed]`, clears the legacy `media_url`, writes an audit-log entry, and returns the storage paths so the browser can delete the objects through the Storage API. It returns only paths whose first two segments match the message's channel key and sender, so a crafted message cannot make an AD delete another user's file. The migration also adds AD-only storage policies so an AD can list and remove orphaned chat media even after its channel is deleted. The admin **Photos & Media** tab has a **Storage Cleanup** card that scans `chat-media` and `team-photos`, reports orphaned or unused files, and offers the matching cleanup actions. Only an AD can see or run the card. Run `supabase/tests/chat_media_cleanup.sql` to verify the ownership check.
+
 ### Legacy games, practices, and announcements
 
 `supabase/migrations/20261205120000_archive_and_clear_legacy_sports_tables.sql` copies the unused legacy `games`, `practices`, and `announcements` tables into `legacy_archive_<table>_20261205`, deletes the legacy rows, and revokes anonymous access to the leftover legacy tables. It does not touch `csw_forces_state`, `csw_games`, `csw_practices`, or any current table. The archive tables are owned by the database owner and are not exposed to the API roles.
@@ -119,13 +123,13 @@ The Free Plan does not limit the number of rows. Its practical limits are:
 
 - 500 MB of database space per project.
 - 1 GB of file storage for team photos, chat media, and other uploads.
-- 5 GB of data transfer (egress) per month.
+- 5 GB of data transfer (egress) per month, plus 5 GB of cached egress.
 - 50,000 monthly active users.
 - Two free projects per organization.
-- A free project is paused after seven days without activity. A paused project is unavailable until it is restored from the dashboard.
-- Free projects have no downloadable backups. Use the migration archive tables and your own exports for recovery.
+- A free project is paused after seven days without activity. Restore it from the dashboard; the current resume window is up to one year.
+- Free projects have no automatic backups. Keep your own exports and the migration archive tables for recovery.
 
-Text rows such as games, practices, rosters, and announcements are small. A 500 MB database holds far more of those rows than the school is likely to create. The 1 GB file-storage allowance for team photos and chat media will run out first. Plan to compress images, remove old media, or move media to a school-approved storage service before the bucket fills. Data transfer can also become the first limit if the site serves large images to many visitors.
+Text rows such as games, practices, rosters, and announcements are small. A 500 MB database holds far more of those rows than the school is likely to create. The 1 GB file-storage allowance for team photos and chat media will run out first. Use the AD-only **Storage Cleanup** card in **Photos & Media** to remove orphaned chat media, unused team photos, and media from old chat messages. Also compress images or move media to a school-approved storage service before the bucket fills. Data transfer can become the first limit if the site serves large images to many visitors.
 
 The app does not require a paid plan for the features in this repository. Paid plans add larger limits, longer backup retention, and point-in-time recovery. Confirm the current limits in the Supabase dashboard because the plan terms can change.
 

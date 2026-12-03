@@ -14,9 +14,16 @@ test("detects an implicit-flow recovery link", () => {
 });
 
 test("detects a token_hash recovery link", () => {
-  const state = parseRecoveryLinkState("", "?token_hash=abc123&type=recovery");
+  const token = "a".repeat(64);
+  const state = parseRecoveryLinkState("", `?token_hash=${token}&type=recovery`);
   assert.equal(state.isRecovery, true);
-  assert.equal(state.tokenHash, "abc123");
+  assert.equal(state.tokenHash, token);
+});
+
+test("ignores a malformed token_hash", () => {
+  const state = parseRecoveryLinkState("", "?token_hash=abc123&type=recovery");
+  assert.equal(state.isRecovery, false);
+  assert.equal(state.tokenHash, "");
 });
 
 test("detects a PKCE recovery link", () => {

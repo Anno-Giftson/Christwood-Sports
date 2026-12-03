@@ -24,10 +24,10 @@
           try {
             url = new URL(rawUrl);
           } catch {
-            return { valid: false, error: `Resource line ${index + 1} needs a valid http or https URL.`, links: [] };
+            return { valid: false, error: `Resource line ${index + 1} needs a valid https URL.`, links: [] };
           }
-          if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
-            return { valid: false, error: `Resource line ${index + 1} needs an http or https URL without embedded credentials.`, links: [] };
+          if (url.protocol !== "https:" || url.username || url.password) {
+            return { valid: false, error: `Resource line ${index + 1} needs an https URL without embedded credentials.`, links: [] };
           }
           links.push({ label, url: url.href });
         }
