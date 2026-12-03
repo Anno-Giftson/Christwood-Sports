@@ -223,6 +223,69 @@
       renderActiveChatChannel();
     }
 
+    function openChatSearchModal() {
+      if (!currentSession) return;
+      const modal = document.getElementById("chat-search-modal");
+      if (!modal) return;
+      modal.classList.remove("hidden");
+      const input = document.getElementById("chat-search-input");
+      if (input) {
+        input.value = "";
+        setTimeout(() => input.focus(), 30);
+      }
+      renderChatSearchResults("");
+    }
+
+    function closeChatSearchModal() {
+      document.getElementById("chat-search-modal")?.classList.add("hidden");
+    }
+
+    function renderChatSearchResults(value) {
+      const target = document.getElementById("chat-search-results");
+      if (!target) return;
+      const query = String(value || "").trim().toLowerCase();
+      if (query.length < 2) {
+        target.innerHTML = `<div class="p-4 text-xs text-slate-500">Type at least two characters to search messages you can access.</div>`;
+        return;
+      }
+      const channels = new Map(getAccessibleChatChannels().map(channel => [channel.id, channel]));
+      const matches = state.chatMessages
+        .filter(message => channels.has(message.channelId) &&
+          `${message.text || ""} ${message.senderName || ""}`.toLowerCase().includes(query))
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+        .slice(0, 50);
+      if (matches.length === 0) {
+        target.innerHTML = `<div class="p-4 text-sm text-slate-500">No messages match “${escapeHtml(value)}”.</div>`;
+        return;
+      }
+      target.innerHTML = matches.map(message => {
+        const channel = channels.get(message.channelId);
+        const snippet = String(message.text || "").replace(/\s+/g, " ").slice(0, 160);
+        return `<button type="button" data-ui-action="selectChatSearchResult" data-channel-id="${escapeHtml(message.channelId)}" data-message-id="${escapeHtml(String(message.id))}" class="w-full text-left px-4 py-3 border-b border-slate-100 hover:bg-sky-50">
+          <div class="flex flex-wrap items-center gap-2 text-[11px]">
+            <span class="font-bold text-forces-blue">${escapeHtml(channel?.name || "Conversation")}</span>
+            <span class="text-slate-500">${escapeHtml(message.senderName || "")}</span>
+            <span class="text-slate-400">${escapeHtml(message.timeLabel || "")}</span>
+          </div>
+          <div class="text-xs text-slate-700 mt-1 break-words">${escapeHtml(snippet || "Media attachment")}</div>
+        </button>`;
+      }).join("");
+    }
+
+    function selectChatSearchResult(channelId, messageId) {
+      closeChatSearchModal();
+      switchMainView("chat");
+      selectChatChannel(channelId);
+      setTimeout(() => {
+        const row = [...document.querySelectorAll("[data-chat-message-row]")]
+          .find(element => element.dataset.chatMessageRow === String(messageId));
+        if (!row) return;
+        row.scrollIntoView({ behavior: "smooth", block: "center" });
+        row.classList.add("ring-2", "ring-forces-royal", "rounded-2xl");
+        setTimeout(() => row.classList.remove("ring-2", "ring-forces-royal", "rounded-2xl"), 2500);
+      }, 300);
+    }
+
     // ---------------------------------------------------------
     // CHAT: preferences, notifications, realtime, reactions
     // ---------------------------------------------------------
@@ -978,7 +1041,7 @@
         reactionGroups.set(String(m.id), grouped);
 
         return `
-          <div class="flex flex-col ${isMine ? "items-end" : "items-start"}">
+          <div data-chat-message-row="${mid}" class="flex flex-col ${isMine ? "items-end" : "items-start"}">
             <div class="flex items-center gap-1.5 mb-1 px-1">
               <span class="text-[11px] font-bold text-slate-700">${escapeHtml(m.senderName)}</span>
               ${roleChip}
@@ -1116,14 +1179,17 @@
           const isVideo = (file.type || "").startsWith("video/");
           const safeChannel = getChatMediaChannelKey(activeChatChannelId);
           const path = `${safeChannel}/${sender.id}/${crypto.randomUUID()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
-          showToast(isVideo ? "Uploading video to chat..." : "Uploading photo to chat...", "info");
+          showToast(isVideo ? "Preparing chat video. Compression can take as long as the clip..." : "Uploading photo to chat...", "info");
           const upload = await uploadChatMediaObject(path, file);
           if (!upload.ok) {
             showToast("Media upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
             return;
           }
-          uploadedMediaPath = path;
-          const tag = `[MEDIA:${isVideo ? "video" : "image"}:chat-media/${path}]`;
+          uploadedMediaPath = upload.storagePath || path;
+          if (upload.compressed) {
+            showToast(`Media optimized from ${PortalTools.formatStorageBytes(upload.originalSize)} to ${PortalTools.formatStorageBytes(upload.newSize)}.`, "info");
+          }
+          const tag = `[MEDIA:${isVideo ? "video" : "image"}:chat-media/${uploadedMediaPath}]`;
           finalPayload = text ? `${text}\n${tag}` : tag;
         }
 
@@ -1157,6 +1223,9 @@
         }
         if (!data?.id) throw new Error("Supabase did not return the saved chat message.");
         uploadedMediaPath = null;
+        if (typeof sendPushNotification === "function") {
+          void sendPushNotification({ type: "chat", messageId: data.id });
+        }
 
         // Realtime may already have delivered our own message; don't duplicate it
         if (!state.chatMessages.some(m => m.id === data.id)) {

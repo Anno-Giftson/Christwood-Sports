@@ -23,7 +23,7 @@ Run the available automated checks:
 ```sh
 node --test tests/*.test.js
 find js tests -name '*.js' -print0 | xargs -0 -n1 node --check
-deno check supabase/functions/admin-provision-account/index.ts supabase/functions/schedule-alerts/index.ts
+deno check supabase/functions/admin-provision-account/index.ts supabase/functions/schedule-alerts/index.ts supabase/functions/send-push/index.ts
 git diff --check
 ```
 
@@ -42,6 +42,16 @@ The repository ships with no official games, scores, practices, or season record
 ## Participation fees
 
 The public family resources card shows the fee guidance published on forcessports.com: $125 per sport, per season (football is $175), a $25 discount for each additional sibling playing in the same season, and fees apply at every level (varsity, JV, or freshman). These are display text, not billing logic. An AD can replace the text in the portal. The app upgrades the old generic "Contact the Athletics Office..." placeholder to the published example only when the stored value still matches that placeholder.
+
+The public **Athletics Quick Links** card is also AD-managed. An AD can use **Edit links** on the public card or **Admin Center → Department Announcements → Family Resources** to change the label and HTTPS URL for each link, up to 12 links. Coaches do not see the news tab or the edit button. Links are stored in `familyResources.officialLinks` and exposed through the public projection by `20261206130000_add_public_official_links.sql`.
+
+## Media storage and automatic compression
+
+Photos and videos are optimized in the browser before they reach Supabase Storage. `js/media-optimizer.js` resizes photos to at most 1600 px and re-encodes them as WebP or JPEG at quality 0.78. Videos larger than 4 MB are re-encoded to MP4 (H.264/AAC when the browser supports it) at no more than 1280×720, with a target output size under 42 MB. A progress bar appears while a video is compressed; compression runs at roughly real time, so a 2-minute clip can take about 2 minutes.
+
+The browser still streams the stored file through an `<img>` or `<video>` element, so parents and athletes can view it without downloading it first. Uploads are capped at 50 MB, matching the Supabase Free plan's per-file limit. If a browser cannot produce an MP4 encoder, the original video is kept rather than converting it to WebM, because iPhones cannot play WebM. Long videos should be trimmed to 10 minutes or less, or linked from YouTube/Vimeo in an announcement.
+
+The admin **Photos & Media → Storage Cleanup** card remains the way to find orphaned chat media and unused team photos. Compression reduces new usage; cleanup removes the old files.
 
 ## Supabase credentials
 
@@ -62,9 +72,13 @@ Roster tabs (named groups such as Varsity or JV within a sport) are stored in th
 
 `20261202100500_private_public_rosters.sql` is idempotent. It drops and recreates its `roster_players` policy and conditionally renames the base state functions, so it is safe to re-run after a partial failure. If the SQL editor reports that the policy already exists, run the current version of the file rather than the older one.
 
+`20261204120000_add_pinned_announcements_to_public_state.sql` adds the `pinned` boolean to the sanitized public announcement projection. It runs after the roster and travel sanitizers, so only the pin flag is exposed; the rest of the stored announcement payload stays private.
+
 `20261206100000_harden_chat_and_client_privileges.sql` is the final client-privilege pass. It revokes anonymous table and RPC access everywhere except the public practice schedule and program-settings tables/RPCs, makes `chat-media` private, and leaves `team-photos` public. The base CSW schema owns the chat membership rules; this migration verifies those helper functions and policies exist but does not create permissive chat policies, because permissive policies are OR'ed together and would weaken the base rules. Run it after the base chat tables exist, then run `supabase/tests/security_hardening.sql`. It is idempotent.
 
 `20261206110000_add_admin_chat_media_cleanup.sql` adds the AD-only `admin_cleanup_old_chat_media(p_days)` RPC. It replaces media tags in messages older than the selected age with `[media removed]`, clears the legacy `media_url`, writes an audit-log entry, and returns the storage paths so the browser can delete the objects through the Storage API. It returns only paths whose first two segments match the message's channel key and sender, so a crafted message cannot make an AD delete another user's file. The migration also adds AD-only storage policies so an AD can list and remove orphaned chat media even after its channel is deleted. The admin **Photos & Media** tab has a **Storage Cleanup** card that scans `chat-media` and `team-photos`, reports orphaned or unused files, and offers the matching cleanup actions. Only an AD can see or run the card. Run `supabase/tests/chat_media_cleanup.sql` to verify the ownership check.
+
+`20261206120000_add_web_push_subscriptions.sql` creates `csw_push_subscriptions`, the two browser-facing subscription RPCs, and the service-role-only `csw_chat_push_recipients` helper used by `send-push`. `20261206130000_add_public_official_links.sql` adds the sanitized `familyResources.officialLinks` array to `get_public_forces_state`; it is additive and idempotent.
 
 ### Legacy games, practices, and announcements
 
@@ -107,6 +121,30 @@ If a recovery link is opened in a browser where an AD is already signed in, the 
 - Test confirmation, alert delivery to controlled test inboxes, cancellation/postponement notices, and unsubscribe. Check the email provider's event log for acceptance, bounce, and delivery results. The portal can confirm a subscriber and report provider acceptance, but cannot guarantee inbox delivery. Do not rely on email alerts for emergencies.
 - Alerts are rate-limited and sent only to confirmed subscribers. Coaches may notify subscribers only for their assigned teams; ADs can notify across teams.
 
+## Background push notifications
+
+Signed-in users can turn on **Alerts** in the top bar. The browser subscribes to Web Push through `sw.js`, and `send-push` delivers alerts for:
+
+- New team-chat messages to the channel's members.
+- New department announcements to all subscribed portal users.
+- New contests to the team's roster and staff.
+
+The subscription is tied to the signed-in account. Signing out removes the browser subscription so a shared device does not keep the previous user's alerts. Notifications only work on HTTPS (or localhost). On iPhone and iPad, Web Push requires iOS 16.4 or later and the portal added to the Home Screen.
+
+`js/app-state.js` contains the VAPID **public** key. The VAPID private key, public key, and contact subject are Supabase Edge Function secrets, never browser code:
+
+```sh
+supabase secrets set \
+  VAPID_PUBLIC_KEY=<public-key> \
+  VAPID_PRIVATE_KEY=<private-key> \
+  VAPID_SUBJECT=mailto:athletics@charterschool.org
+supabase functions deploy send-push
+```
+
+The function has JWT verification enabled. It checks the caller's portal profile before sending: ADs can send announcements, ADs and coaches can send schedule updates for their assigned teams, and chat alerts are only sent for a message the caller just inserted into a channel they can access. Delivery is best-effort; do not use it for emergencies.
+
+The client subscription table is `csw_push_subscriptions`. It is RLS-protected and written only through `csw_register_push_subscription` and `csw_delete_push_subscription`. The Edge Function removes subscriptions whose push service returns 404 or 410.
+
 ## Backups, restore, and rollback
 
 - The school’s Supabase project owner must check which managed backups and point-in-time recovery options the current plan supports, configure the required schedule and retention, and record the recovery owner. Availability and successful recovery are deployment settings, not established by this repository.
@@ -129,7 +167,7 @@ The Free Plan does not limit the number of rows. Its practical limits are:
 - A free project is paused after seven days without activity. Restore it from the dashboard; the current resume window is up to one year.
 - Free projects have no automatic backups. Keep your own exports and the migration archive tables for recovery.
 
-Text rows such as games, practices, rosters, and announcements are small. A 500 MB database holds far more of those rows than the school is likely to create. The 1 GB file-storage allowance for team photos and chat media will run out first. Use the AD-only **Storage Cleanup** card in **Photos & Media** to remove orphaned chat media, unused team photos, and media from old chat messages. Also compress images or move media to a school-approved storage service before the bucket fills. Data transfer can become the first limit if the site serves large images to many visitors.
+Text rows such as games, practices, rosters, and announcements are small. A 500 MB database holds far more of those rows than the school is likely to create. The 1 GB file-storage allowance for team photos and chat media will run out first. New uploads are compressed automatically, but existing files still count toward the limit. Use the AD-only **Storage Cleanup** card in **Photos & Media** to remove orphaned chat media, unused team photos, and media from old chat messages, and move long videos to a school-approved video service. Data transfer can become the first limit if the site serves large images to many visitors.
 
 The app does not require a paid plan for the features in this repository. Paid plans add larger limits, longer backup retention, and point-in-time recovery. Confirm the current limits in the Supabase dashboard because the plan terms can change.
 

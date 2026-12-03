@@ -7,7 +7,18 @@
   <meta name="description" content="Official Forces Athletics portal for Charter School of Wilmington: schedules, rosters, team chat, and announcements." />
   <meta name="theme-color" content="#0B2341" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta property="og:title" content="Forces Sports | Charter School of Wilmington Athletics" />
+  <meta property="og:description" content="Official schedules, rosters, news, and team resources for CSW Forces athletics." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://anno-giftson.github.io/Forces-Sports/" />
+  <meta property="og:image" content="https://anno-giftson.github.io/Forces-Sports/forces-logo.png" />
+  <meta property="og:image:alt" content="Forces Athletics logo" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Forces Sports | CSW Athletics" />
+  <meta name="twitter:description" content="Schedules, rosters, news, and resources for Charter School of Wilmington athletics." />
   <link rel="icon" type="image/png" href="./forces-logo.png">
+  <link rel="apple-touch-icon" href="./forces-logo-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
   <script src="./js/websocket-fallback.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -56,6 +67,7 @@
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
           <span id="auth-role-label">Signed In</span>
         </span>
+        <button id="btn-push-alerts" onclick="togglePushNotifications()" class="hidden text-sky-200 hover:text-white font-semibold transition" title="Get push alerts when the portal is closed">🔔 Alerts: Off</button>
         <button id="btn-open-student-login" onclick="openStudentLoginModal()" class="text-sky-200 hover:text-white font-semibold transition flex items-center gap-1">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
           Student Login
@@ -98,6 +110,9 @@
           <button onclick="switchMainView('public'); scrollToSection('announcements-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">News</button>
           <button onclick="switchMainView('public'); scrollToSection('family-resources-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Families</button>
           <button onclick="switchMainView('public'); scrollToSection('facilities-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Facilities</button>
+          <button onclick="openGlobalSearch()" aria-label="Search the portal" title="Search (Ctrl+K)" class="p-2 rounded-lg text-slate-600 hover:text-forces-blue hover:bg-slate-100 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m2.35-5.15a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z"/></svg>
+          </button>
 
           <!-- Internal Team Chat Tab (Visible ONLY when signed in as AD, Coach, or Student-Athlete) -->
           <button id="nav-team-chat-btn" onclick="switchMainView('chat')" class="hidden ml-1 px-3.5 py-2 rounded-xl text-sm font-bold bg-sky-50 text-forces-blue border border-sky-200 hover:bg-sky-100 transition items-center gap-1.5">
@@ -140,6 +155,7 @@
 
     <!-- Mobile Dropdown Menu -->
     <div id="mobile-menu" class="hidden md:hidden bg-white border-t border-slate-200 px-4 py-3 space-y-1">
+      <button onclick="openGlobalSearch(); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Search the portal</button>
       <button onclick="switchMainView('public'); scrollToSection('schedules-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Schedules &amp; Scores</button>
       <button onclick="switchMainView('public'); scrollToSection('calendar-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Calendar</button>
       <button onclick="switchMainView('public'); scrollToSection('teams-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Teams &amp; Rosters</button>
@@ -206,6 +222,13 @@
       </div>
     </section>
 
+    <!-- Next Game / Game Day Panel -->
+    <section id="game-day-section" class="hidden bg-white border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div id="game-day-content"></div>
+      </div>
+    </section>
+
     <!-- Quick Stats Bar -->
     <section class="bg-white border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -230,6 +253,20 @@
       </div>
     </section>
 
+    <!-- Personalized My Teams -->
+    <section id="my-teams-section" class="hidden py-10 sm:py-12 bg-white border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Personalized for this browser</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">My Teams</h2>
+          </div>
+          <p class="text-xs text-slate-500">Star any team to keep its next game and page here.</p>
+        </div>
+        <div id="my-teams-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+      </div>
+    </section>
+
     <section id="family-resources-section" class="scroll-mt-24 py-12 sm:py-16 bg-white border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="max-w-3xl mb-7">
@@ -249,6 +286,18 @@
           <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Forces News &amp; Announcements</h2>
         </div>
         <div id="announcements-grid" class="grid md:grid-cols-3 gap-6"></div>
+      </div>
+    </section>
+
+    <!-- Sponsor & Booster Spotlight -->
+    <section id="sponsors-section" class="hidden py-12 sm:py-16 bg-white border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-3xl mb-6">
+          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Thank you to our supporters</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Sponsors &amp; Boosters</h2>
+          <p class="text-sm text-slate-600 mt-2">Publish a sponsor or booster announcement with the “Sponsor / Booster” tag to feature it here.</p>
+        </div>
+        <div id="sponsors-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
       </div>
     </section>
 
@@ -383,6 +432,18 @@
       </div>
     </section>
 
+    <!-- Championship / Trophy Room -->
+    <section id="trophy-room-section" class="hidden py-12 sm:py-16 bg-slate-50 border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-3xl mb-6">
+          <span class="text-xs font-bold uppercase tracking-widest text-amber-700">Forces history</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Trophy Room</h2>
+          <p class="text-sm text-slate-600 mt-2">Archived seasons and program records from previous academic years.</p>
+        </div>
+        <div id="trophy-room-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+      </div>
+    </section>
+
     <!-- Teams & Rosters Directory -->
     <section id="teams-section" class="scroll-mt-24 py-12 sm:py-16 bg-slate-100/80 border-y border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -467,6 +528,7 @@
             <p id="sport-page-coach" class="text-sm text-slate-300 mt-1">Head Coach: Coach TBD</p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
+            <span id="sport-page-favorite"></span>
             <a id="sport-page-email-btn" href="mailto:athletics@charterschool.org" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold transition">
               Contact Head Coach
             </a>
@@ -542,8 +604,9 @@
 
       <!-- Sub-Tab 2: Schedule & Scores -->
       <div id="sport-panel-schedule" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-6 border-b border-slate-200 flex items-center justify-between">
+        <div class="p-6 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <h2 class="font-display text-xl font-bold text-forces-blue uppercase">Season Schedule &amp; Results</h2>
+          <button type="button" onclick="exportTeamScheduleIcs()" class="px-3.5 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">Download Team .ics</button>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
@@ -572,7 +635,7 @@
         <!-- Upload bar shown ONLY to AD or assigned Coach -->
         <div id="sport-photo-upload-card" class="hidden bg-white rounded-2xl border border-sky-200 p-6 shadow-sm">
           <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-1">Upload Team Photo or Video</h3>
-          <p class="text-xs text-slate-500 mb-4">Add full uncropped game action shots, team portraits, or highlight videos to this sport's public gallery.</p>
+          <p class="text-xs text-slate-500 mb-4">Add full uncropped game action shots, team portraits, or highlight videos to this sport's public gallery. Photos and videos are compressed in your browser before upload so the gallery loads faster and uses less storage.</p>
           <form onsubmit="uploadTeamPhoto(event)" class="grid sm:grid-cols-12 gap-3 items-end">
             <div class="sm:col-span-4">
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Photo or Video File</label>
@@ -697,6 +760,7 @@
             <p id="chat-active-subtitle" class="text-xs text-slate-500 mt-0.5">Choose a conversation on the left to view or send messages.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="openChatSearchModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition" title="Search messages">🔍 Search Messages</button>
             <button id="chat-notify-btn" onclick="toggleDesktopNotifications()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition" title="Get desktop alerts for new messages when this tab is in the background">🔔 Desktop Alerts: Off</button>
             <button id="chat-sound-btn" onclick="toggleChatSound()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition" title="Play a sound for new messages">🔊 Sound: On</button>
             <button id="chat-mute-btn" onclick="toggleMuteActiveChannel()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition" title="Mute or unmute notifications for this conversation">🔕 Mute Channel</button>
@@ -839,6 +903,7 @@
     
     <!-- Admin Sub-Navigation Tabs -->
     <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-4 mb-8">
+      <button onclick="switchAdminTab('dashboard')" id="admintab-dashboard" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Dashboard</button>
       <button onclick="switchAdminTab('games')" id="admintab-games" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-forces-blue text-white shadow-sm transition">Manage Schedules &amp; Scores</button>
       <button onclick="switchAdminTab('practices')" id="admintab-practices" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Practices &amp; Attendance</button>
       <button onclick="switchAdminTab('teams')" id="admintab-teams" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Program Info &amp; Rosters</button>
@@ -848,6 +913,54 @@
       <button onclick="switchAdminTab('media')" id="admintab-media" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Photos &amp; Media</button>
       <button onclick="switchAdminTab('news')" id="admintab-news" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Department Announcements</button>
       <button onclick="switchAdminTab('staff')" id="admintab-staff" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">AD &amp; Coach Accounts</button>
+    </div>
+
+    <!-- TAB 0: AD Dashboard -->
+    <div id="admin-panel-dashboard" class="hidden space-y-6">
+      <div id="admin-dashboard-kpis" class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+
+      <div class="grid lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-3">Next 7 Days</h3>
+          <div id="admin-dashboard-upcoming"></div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-3">Needs Attention</h3>
+          <div id="admin-dashboard-attention"></div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div>
+            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Notification Delivery Log</h3>
+            <p class="text-xs text-slate-500 mt-1">Recent roster blasts, class excusals, and schedule-alert requests. Provider acceptance does not guarantee inbox delivery.</p>
+          </div>
+          <button type="button" onclick="clearNotificationLog()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Clear Log</button>
+        </div>
+        <div id="admin-notification-log"></div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div>
+            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Audit Log</h3>
+            <p class="text-xs text-slate-500 mt-1">Recent protected-data changes recorded by the database.</p>
+          </div>
+          <button type="button" onclick="refreshAuditLog()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Refresh</button>
+        </div>
+        <div id="admin-audit-log"></div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-1">Backup &amp; Export</h3>
+        <p class="text-xs text-slate-500 mb-4">Download a copy of the portal data before large changes. The free Supabase plan does not include automatic backups.</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="exportPortalBackup()" class="px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">Download JSON Backup</button>
+          <button type="button" onclick="exportGamesCsv()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold transition">Games CSV</button>
+          <button type="button" onclick="exportRosterCsv()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold transition">Rosters CSV</button>
+        </div>
+      </div>
     </div>
 
     <!-- TAB A: Manage Schedules & Scores -->
@@ -1237,6 +1350,19 @@
             </div>
           </form>
 
+          <details class="bg-white p-4 rounded-xl border border-slate-200">
+            <summary class="cursor-pointer text-xs font-bold text-forces-royal">Bulk import roster from CSV</summary>
+            <p class="text-[11px] text-slate-500 mt-2">Columns: <span class="font-mono">name,email,grade,number,position</span>. A header row is optional. Imported athletes are added to the selected roster tab.</p>
+            <div class="mt-3 space-y-2">
+              <input id="roster-csv-file" type="file" accept=".csv,text/csv" onchange="loadRosterCsvFile(this)" class="block w-full text-xs text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 file:text-xs file:font-bold hover:file:bg-slate-200" />
+              <textarea id="roster-csv-input" rows="5" placeholder="name,email,grade,number,position&#10;Jordan Example,jordan@example.com,11,12,Midfield" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"></textarea>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="downloadRosterCsvTemplate()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Download Template</button>
+                <button type="button" onclick="importRosterCsv(event)" class="px-3 py-2 rounded-lg bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold">Import CSV</button>
+              </div>
+            </div>
+          </details>
+
           <div id="admin-roster-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
         </div>
 
@@ -1581,6 +1707,10 @@
           <label class="block text-xs font-bold uppercase text-slate-600">Fees &amp; sibling discount note
             <textarea id="family-fees-note" rows="2" maxlength="500" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" placeholder="Share current fee details or explain how to confirm them."></textarea>
           </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Official quick links
+            <textarea id="family-official-links" rows="5" maxlength="2000" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case font-mono" placeholder="Spirit Wear & Team Store | https://example.org/shop"></textarea>
+            <span class="block mt-1 text-xs font-normal normal-case text-slate-500">One link per line in “Label | https://…” format. These links appear in the public Athletics Quick Links card. Only an Athletic Director can edit them.</span>
+          </label>
           <div class="flex justify-end">
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">Save Family Resources</button>
           </div>
@@ -1609,6 +1739,7 @@
                 <option value="Schedule Alert">Schedule Alert</option>
                 <option value="Forces Athletics">Forces Athletics</option>
                 <option value="Championships">Championships</option>
+                <option value="Sponsor / Booster">Sponsor / Booster</option>
               </select>
             </div>
             <div>
@@ -1642,6 +1773,10 @@
           <label class="flex items-center gap-2.5 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-800 cursor-pointer">
             <input type="checkbox" id="news-urgent" class="w-4 h-4 rounded text-red-600 border-red-300" />
             <span>Urgent Announcement (Pop up automatically on screen when visitors open the site)</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer">
+            <input type="checkbox" id="news-pinned" class="w-4 h-4 rounded text-amber-600 border-amber-300" />
+            <span>Pin to the top of the News section</span>
           </label>
           <div class="flex justify-end">
             <button type="submit" id="btn-submit-news" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
@@ -2225,6 +2360,30 @@
     </div>
   </div>
   
+  <!-- 15. Global Portal Search Modal -->
+  <div id="global-search-modal" class="hidden fixed inset-0 z-[95] bg-slate-900/70 backdrop-blur-sm flex items-start justify-center p-4 pt-16 sm:pt-24">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 max-h-[80vh] flex flex-col overflow-hidden">
+      <div class="p-4 border-b border-slate-200 flex items-center gap-3">
+        <span class="text-slate-400 text-lg" aria-hidden="true">🔍</span>
+        <input id="global-search-input" type="search" autocomplete="off" placeholder="Search teams, games, news, or resources..." oninput="handleGlobalSearchInput(this.value)" class="flex-1 px-2 py-2 text-sm focus:outline-none" />
+        <button type="button" onclick="closeGlobalSearch()" aria-label="Close search" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div id="global-search-results" class="overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- 16. Chat Message Search Modal -->
+  <div id="chat-search-modal" class="hidden fixed inset-0 z-[95] bg-slate-900/70 backdrop-blur-sm flex items-start justify-center p-4 pt-16 sm:pt-24">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 max-h-[80vh] flex flex-col overflow-hidden">
+      <div class="p-4 border-b border-slate-200 flex items-center gap-3">
+        <span class="text-slate-400 text-lg" aria-hidden="true">🔍</span>
+        <input id="chat-search-input" type="search" autocomplete="off" placeholder="Search messages by text or sender..." oninput="renderChatSearchResults(this.value)" class="flex-1 px-2 py-2 text-sm focus:outline-none" />
+        <button type="button" onclick="closeChatSearchModal()" aria-label="Close message search" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div id="chat-search-results" class="overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
   <!-- ========================================================= -->
   <!-- APPLICATION LOGIC & SUPABASE / APPS SCRIPT SYNC           -->
   <!-- ========================================================= -->
@@ -2236,9 +2395,13 @@
   <script src="./js/scoped-data.js"></script>
   <script src="./js/team-operations.js"></script>
   <script src="./js/core.js"></script>
+  <script src="./js/media-optimizer.js"></script>
   <script src="./js/public-portal.js"></script>
+  <script src="./js/engagement.js"></script>
   <script src="./js/chat.js"></script>
   <script src="./js/admin-portal.js"></script>
+  <script src="./js/admin-tools.js"></script>
+  <script src="./js/push-notifications.js"></script>
   <script src="./js/app-init.js"></script>
 </body>
 </html>

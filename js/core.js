@@ -288,7 +288,7 @@
         "video/mp4", "video/ogg", "video/quicktime", "video/webm"
       ]);
       if (!file || !allowedTypes.has((file.type || "").toLowerCase())) return "";
-      if (file.size <= 0 || file.size > 100 * 1024 * 1024) return "";
+      if (file.size <= 0 || file.size > 50 * 1024 * 1024) return "";
       return file.type.toLowerCase();
     }
 
@@ -468,6 +468,14 @@
         switch (action) {
           case "openTeamChatDirect": result = openTeamChatDirect(target.dataset.teamId); break;
           case "openSportPage": result = openSportPage(target.dataset.teamId); break;
+          case "toggleFavoriteTeam": result = toggleFavoriteTeam(target.dataset.teamId); break;
+          case "selectGlobalSearchResult":
+            result = selectGlobalSearchResult(target.dataset.resultType, target.dataset.resultId, target.dataset.teamId);
+            break;
+          case "toggleAnnouncementPin": result = toggleAnnouncementPin(target.dataset.announcementId); break;
+          case "selectChatSearchResult":
+            result = selectChatSearchResult(target.dataset.channelId, target.dataset.messageId);
+            break;
           case "archiveSingleSport": result = archiveSingleSport(target.dataset.teamId); break;
           case "createClassExcusal": result = createClassExcusal(event); break;
           case "createCustomChatGroup": result = createCustomChatGroup(event); break;
@@ -629,6 +637,13 @@
             : announcement)
           .filter(announcement => announcement.tag !== "Physicals / Medical");
       }
+      if (Array.isArray(payload.notificationLogs)) {
+        state.notificationLogs = payload.notificationLogs
+          .filter(item => item && typeof item === "object")
+          .slice(0, 100);
+      } else if (isScopedPayload) {
+        state.notificationLogs = [];
+      }
       if (payload.familyResources && typeof payload.familyResources === "object") {
         const existingResources = state.familyResources || {};
         state.familyResources = {
@@ -640,7 +655,14 @@
             : existingResources.registrationDescription || "",
           participationFees: typeof payload.familyResources.participationFees === "string"
             ? payload.familyResources.participationFees
-            : existingResources.participationFees || ""
+            : existingResources.participationFees || "",
+          officialLinks: Array.isArray(payload.familyResources.officialLinks)
+            ? payload.familyResources.officialLinks
+              .filter(link => link && typeof link.label === "string" && typeof link.url === "string" &&
+                /^https:\/\//i.test(link.url))
+              .slice(0, 12)
+              .map(link => ({ label: link.label.slice(0, 120), url: link.url.slice(0, 2048) }))
+            : existingResources.officialLinks || []
         };
         if (state.familyResources.participationFees === LEGACY_PARTICIPATION_FEES_PLACEHOLDER) {
           state.familyResources.participationFees = DEFAULT_PARTICIPATION_FEES;
@@ -894,6 +916,7 @@
           teamPhotos: state.teamPhotos,
           teamForms: state.teamForms,
           archivedSports: state.archivedSports,
+          notificationLogs: state.notificationLogs,
           webhookConfig: state.webhookConfig,
         };
         const { error } = await supabaseClient
@@ -933,8 +956,37 @@
       return message;
     }
 
+    function recordNotificationLog({ channel = "Notification", action = "send", recipientCount = 0, status = "accepted", message = "" } = {}) {
+      // The log is an AD dashboard view of the shared state. Public schedule
+      // signups and coach actions must not try to write the shared row.
+      if (currentSession?.role !== "AD") return;
+      const entry = {
+        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        at: new Date().toISOString(),
+        channel: String(channel).slice(0, 60),
+        action: String(action).slice(0, 80),
+        recipientCount: Math.max(0, Number(recipientCount) || 0),
+        status: status === "failed" ? "failed" : "accepted",
+        message: String(message || "").slice(0, 300)
+      };
+      state.notificationLogs = [entry, ...(state.notificationLogs || [])].slice(0, 100);
+      try {
+        persistState();
+      } catch (error) {
+        console.warn("Could not save notification log:", error);
+      }
+    }
+
     async function callScheduleAlertService(payload) {
+      const logFailure = (message) => recordNotificationLog({
+        channel: "Schedule Alerts",
+        action: payload?.type || payload?.action || "send",
+        recipientCount: 0,
+        status: "failed",
+        message
+      });
       if (!supabaseClient) {
+        logFailure("Schedule alert service is not ready.");
         showToast("Schedule alert service is not ready. Please try again later.", "error");
         return { ok: false };
       }
@@ -946,17 +998,27 @@
         if (error) {
           console.error("Schedule alert service error:", error);
           const message = await getSupabaseFunctionErrorMessage(error, "Email service request failed.");
+          logFailure(message);
           showToast("Schedule alert service unavailable: " + message, "error");
           return { ok: false, error: message };
         }
         if (data?.error) {
+          logFailure(data.error);
           showToast(data.error, "error");
           return { ok: false, error: data.error };
         }
+        recordNotificationLog({
+          channel: "Schedule Alerts",
+          action: payload?.type || payload?.action || "send",
+          recipientCount: Number(data?.recipientCount) || 0,
+          status: "accepted",
+          message: data?.message || "Provider accepted the request."
+        });
         if (data?.message) showToast(data.message, data.failed ? "error" : "info");
         return { ok: true, data };
       } catch (error) {
         console.error("Schedule alert service request failed:", error);
+        logFailure(error?.message || "Request failed");
         showToast("Could not contact the schedule alert service. Please try again later.", "error");
         return { ok: false, error: error?.message || "Request failed" };
       }
@@ -964,7 +1026,16 @@
 
     async function callAppsScriptBridge(action, dataObj) {
       const cfg = (state.webhookConfig && state.webhookConfig.url) ? state.webhookConfig : GAS_DEFAULT;
+      const recipientCount = Array.isArray(dataObj?.recipients) ? dataObj.recipients.length : 0;
+      const logAttempt = (status, message = "") => recordNotificationLog({
+        channel: "Apps Script",
+        action: action || "send",
+        recipientCount,
+        status,
+        message
+      });
       const fail = (message) => {
+        logAttempt("failed", message);
         console.error("Apps Script Bridge Delivery Error:", message);
         showToast("Could not send the notification: " + message, "error");
         return { ok: false, error: message };
@@ -1053,6 +1124,7 @@
             }
           }
         }
+        logAttempt("accepted", "Apps Script accepted the request.");
         return { ok: true };
       } catch (error) {
         const message = error?.name === "AbortError"
@@ -1251,6 +1323,7 @@
     }
 
     function logoutUser(message = "Signed out safely.") {
+      if (typeof clearPushSubscriptionOnLogout === "function") clearPushSubscriptionOnLogout();
       currentSession = null;
       stopStateRealtime();
       if (typeof clearPrivateCoachNotes === "function") clearPrivateCoachNotes();
@@ -1445,6 +1518,7 @@
       const btnStudentLogin = document.getElementById("btn-open-student-login");
       const stuDivider = document.getElementById("student-nav-divider");
       const btnLogout = document.getElementById("btn-logout");
+      const btnPushAlerts = document.getElementById("btn-push-alerts");
 
       const navChat = document.getElementById("nav-team-chat-btn");
       const mobChat = document.getElementById("mobile-chat-btn");
@@ -1461,6 +1535,7 @@
         btnStudentLogin.classList.remove("hidden");
         stuDivider.classList.remove("hidden");
         btnLogout.classList.add("hidden");
+        btnPushAlerts?.classList.add("hidden");
 
         navChat.classList.add("hidden");
         navChat.classList.remove("inline-flex");
@@ -1483,6 +1558,8 @@
       btnStudentLogin.classList.add("hidden");
       stuDivider.classList.add("hidden");
       btnLogout.classList.remove("hidden");
+      btnPushAlerts?.classList.remove("hidden");
+      if (typeof refreshPushState === "function") refreshPushState();
 
       navChat.classList.remove("hidden");
       navChat.classList.add("inline-flex");

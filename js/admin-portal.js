@@ -22,10 +22,22 @@
         ? "Full Department Access • All Sports Programs"
         : `Assigned Programs: ${coachTeamNames.join(", ") || "None"}`;
 
-      ["operations", "students", "news", "staff"].forEach(tab => {
+      ["dashboard", "operations", "students", "news", "staff"].forEach(tab => {
         const btn = document.getElementById(`admintab-${tab}`);
         if (btn) btn.classList.toggle("hidden", !isAd);
       });
+      if (!isAd) {
+        ["dashboard", "operations", "students", "news", "staff"].forEach(tab => {
+          document.getElementById(`admin-panel-${tab}`)?.classList.add("hidden");
+        });
+        ["admin-dashboard-kpis", "admin-dashboard-upcoming", "admin-dashboard-attention", "admin-notification-log", "admin-audit-log"].forEach(id => {
+          const element = document.getElementById(id);
+          if (element) element.innerHTML = "";
+        });
+        const visibleAllowedTab = ["games", "practices", "teams", "excusals", "media"]
+          .find(tab => !document.getElementById(`admin-panel-${tab}`)?.classList.contains("hidden"));
+        if (!visibleAllowedTab) switchAdminTab("games");
+      }
       document.getElementById("admin-season-archive-card")?.classList.toggle("hidden", !isAd);
       document.getElementById("schedule-csv-import-panel")?.classList.toggle("hidden", !isAd);
       document.getElementById("add-sport-details")?.classList.toggle("hidden", !isAd);
@@ -48,6 +60,7 @@
         renderAdminNews();
         renderFamilyResourcesEditor();
         renderStaffDirectory();
+        if (typeof renderAdminDashboard === "function") renderAdminDashboard();
         setTimeout(() => maybeAutoArchiveEndedSports(), 0);
       }
       loadPrivateCoachNotes();
@@ -55,12 +68,12 @@
     }
 
     function switchAdminTab(tab) {
-      if (["operations", "students", "news", "staff"].includes(tab) &&
+      if (["dashboard", "operations", "students", "news", "staff"].includes(tab) &&
           (!currentSession || currentSession.role !== "AD")) {
         showToast("Only an Athletic Director can access this section.", "error");
         return;
       }
-      const allTabs = ["games", "practices", "teams", "excusals", "media", "operations", "students", "news", "staff"];
+      const allTabs = ["dashboard", "games", "practices", "teams", "excusals", "media", "operations", "students", "news", "staff"];
       allTabs.forEach(t => {
         const btn = document.getElementById(`admintab-${t}`);
         const panel = document.getElementById(`admin-panel-${t}`);
@@ -75,6 +88,7 @@
       });
       if (tab === "media") renderAdminMediaManager();
       if (tab === "staff") refreshAccountHealth();
+      if (tab === "dashboard" && typeof renderAdminDashboard === "function") renderAdminDashboard();
     }
 
     function getArchivedTeamSnapshot(team) {
@@ -469,19 +483,22 @@
 
       const isVideo = (file.type || "").startsWith("video/");
       const path = `${teamId}/${crypto.randomUUID()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
-      showToast(isVideo ? "Uploading team video..." : "Uploading team photo...", "info");
+      showToast(isVideo ? "Preparing team video. Compression can take as long as the clip..." : "Uploading team photo...", "info");
 
       const upload = await uploadTeamPhotoObject(path, file);
       if (!upload.ok) {
         showToast("Upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
         return;
       }
+      if (upload.compressed) {
+        showToast(`Media optimized from ${PortalTools.formatStorageBytes(upload.originalSize)} to ${PortalTools.formatStorageBytes(upload.newSize)}.`, "info");
+      }
 
       state.teamPhotos.unshift({
         id: `photo-${crypto.randomUUID()}`,
         teamId,
         url: upload.publicUrl,
-        storagePath: path,
+        storagePath: upload.storagePath || path,
         caption,
         mediaType: isVideo ? "video" : "image",
         displaySize,
@@ -1204,6 +1221,19 @@
       const busTime = document.getElementById("new-game-bus-time").value.trim();
       const busNum = document.getElementById("new-game-bus-num").value.trim();
 
+      if (!currentSession || !canStaffManageTeam(currentSession, teamId)) {
+        showToast("You are not authorized to add a contest for this team.", "error");
+        return;
+      }
+      if (!supabaseClient || !navigator.onLine) {
+        showToast("Connect to the cloud before adding a contest.", "error");
+        return;
+      }
+      if (typeof getFacilityConflicts === "function") {
+        const conflicts = getFacilityConflicts({ date, location, time });
+        if (!confirmFacilityConflicts(conflicts, "This game")) return;
+      }
+
       const { data, error } = await supabaseClient
         .from("csw_games")
         .insert({
@@ -1260,6 +1290,18 @@
           location
         }
       });
+      if (typeof sendPushNotification === "function") {
+        void sendPushNotification({
+          type: "game",
+          teamId,
+          teamName: team?.name || "Forces",
+          opponent,
+          date,
+          time,
+          homeAway,
+          location
+        });
+      }
     }
 
     function downloadScheduleCsvTemplate() {
@@ -1665,6 +1707,10 @@
       if (!supabaseClient || !navigator.onLine) {
         showToast("Connect to the cloud before scheduling practice.", "error");
         return;
+      }
+      if (typeof getFacilityConflicts === "function") {
+        const conflicts = getFacilityConflicts({ date, location, time });
+        if (!confirmFacilityConflicts(conflicts, "This practice")) return;
       }
 
       const { data, error } = await supabaseClient
@@ -3148,6 +3194,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     }
 
     function deleteAnnouncement(id) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can delete department announcements.", "error");
+        return;
+      }
       const announcement = state.announcements.find(item => item.id === id);
       if (!confirm(`Delete the announcement "${announcement?.title || "this announcement"}"?`)) return;
       state.announcements = state.announcements.filter(a => a.id !== id);
@@ -3671,6 +3721,9 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       document.getElementById("family-registration-url").value = resources.registrationUrl || "";
       document.getElementById("family-registration-description").value = resources.registrationDescription || "";
       document.getElementById("family-fees-note").value = resources.participationFees || "";
+      document.getElementById("family-official-links").value = (resources.officialLinks || [])
+        .map(link => `${link.label} | ${link.url}`)
+        .join("\n");
     }
 
     function saveFamilyResources(e) {
@@ -3687,10 +3740,23 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
         return;
       }
 
+      const parsedLinks = ProgramSettingsTools.parseResourceLinks(
+        document.getElementById("family-official-links").value
+      );
+      if (!parsedLinks.valid) {
+        showToast(parsedLinks.error, "error");
+        return;
+      }
+      if (parsedLinks.links.length > 12) {
+        showToast("Add no more than 12 official quick links.", "error");
+        return;
+      }
+
       state.familyResources = {
         registrationUrl,
         registrationDescription: document.getElementById("family-registration-description").value.trim(),
-        participationFees: document.getElementById("family-fees-note").value.trim()
+        participationFees: document.getElementById("family-fees-note").value.trim(),
+        officialLinks: parsedLinks.links
       };
       persistState();
       renderFamilyResources();

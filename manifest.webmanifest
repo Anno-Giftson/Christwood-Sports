@@ -1,0 +1,24 @@
+{
+  "name": "Forces Sports | CSW Athletics",
+  "short_name": "Forces Sports",
+  "description": "Official schedules, rosters, news, and team resources for Charter School of Wilmington athletics.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0B2341",
+  "icons": [
+    {
+      "src": "./forces-logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./forces-logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

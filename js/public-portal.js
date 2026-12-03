@@ -339,6 +339,10 @@
       renderTeamsGrid();
       renderAnnouncementsGrid();
     renderFamilyResources();
+      if (typeof renderGameDayPanel === "function") renderGameDayPanel();
+      if (typeof renderFavoriteTeams === "function") renderFavoriteTeams();
+      if (typeof renderTrophyRoom === "function") renderTrophyRoom();
+      if (typeof renderSponsorSpotlight === "function") renderSponsorSpotlight();
       checkUrgentAnnouncementPopup();
     }
 
@@ -445,7 +449,10 @@
           <div>
             <div class="flex items-center justify-between gap-2">
               <span class="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold uppercase">${escapeHtml(t.season)}</span>
-              <span class="text-xs font-bold text-forces-royal">Record: ${escapeHtml(t.record)}</span>
+              <div class="flex items-center gap-1.5">
+                ${typeof favoriteTeamButtonHtml === "function" ? favoriteTeamButtonHtml(t.id, "w-7 h-7 text-sm") : ""}
+                <span class="text-xs font-bold text-forces-royal">Record: ${escapeHtml(t.record)}</span>
+              </div>
             </div>
             <h3 class="font-display text-2xl font-bold text-forces-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
             <p class="text-xs text-slate-600 mt-1">Program Contact: <span class="font-semibold text-slate-800">${escapeHtml(t.coach || "To be announced")}</span></p>
@@ -527,6 +534,7 @@
           `${window.location.pathname}${window.location.search}#team/${encodeURIComponent(teamId)}`);
       }
       activeSportPageId = teamId;
+      if (typeof updateSportPageFavoriteButton === "function") updateSportPageFavoriteButton(teamId);
 
       ["public-view", "team-chat-view", "student-portal-view", "admin-view"].forEach(id => {
         document.getElementById(id).classList.add("hidden");
@@ -956,21 +964,30 @@
     }
 
     async function uploadChatMediaObject(storagePath, file) {
-      const contentType = getUploadMediaType(file);
-      if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 100 MB." };
+      const prepared = await prepareMediaUploadFile(file, storagePath);
+      const uploadFile = prepared.file;
+      const actualPath = prepared.storagePath || storagePath;
+      const contentType = getUploadMediaType(uploadFile);
+      if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 50 MB." };
       let uploaded = false;
       try {
-        const { error } = await supabaseClient.storage.from("chat-media").upload(storagePath, file, {
+        const { error } = await supabaseClient.storage.from("chat-media").upload(actualPath, uploadFile, {
           upsert: false,
           contentType
         });
         if (error) return { ok: false, error: error.message };
         uploaded = true;
-        return { ok: true };
+        return {
+          ok: true,
+          storagePath: actualPath,
+          compressed: prepared.compressed,
+          originalSize: prepared.originalSize,
+          newSize: prepared.newSize
+        };
       } catch (error) {
         let cleanupError = "";
         if (uploaded) {
-          const cleanup = await removeChatMediaObject(storagePath);
+          const cleanup = await removeChatMediaObject(actualPath);
           if (!cleanup.ok) cleanupError = cleanup.error;
         }
         return { ok: false, error: error?.message || "Unexpected storage error.", cleanupError };
@@ -978,25 +995,35 @@
     }
 
     async function uploadTeamPhotoObject(storagePath, file) {
-      const contentType = getUploadMediaType(file);
-      if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 100 MB." };
+      const prepared = await prepareMediaUploadFile(file, storagePath);
+      const uploadFile = prepared.file;
+      const actualPath = prepared.storagePath || storagePath;
+      const contentType = getUploadMediaType(uploadFile);
+      if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 50 MB." };
 
       let uploaded = false;
       try {
-        const { error } = await supabaseClient.storage.from("team-photos").upload(storagePath, file, {
+        const { error } = await supabaseClient.storage.from("team-photos").upload(actualPath, uploadFile, {
           upsert: false,
           contentType
         });
         if (error) return { ok: false, error: error.message };
         uploaded = true;
 
-        const { data } = supabaseClient.storage.from("team-photos").getPublicUrl(storagePath);
+        const { data } = supabaseClient.storage.from("team-photos").getPublicUrl(actualPath);
         if (!data?.publicUrl) throw new Error("Supabase did not return a public media URL.");
-        return { ok: true, publicUrl: data.publicUrl };
+        return {
+          ok: true,
+          publicUrl: data.publicUrl,
+          storagePath: actualPath,
+          compressed: prepared.compressed,
+          originalSize: prepared.originalSize,
+          newSize: prepared.newSize
+        };
       } catch (error) {
         let cleanupError = "";
         if (uploaded) {
-          const cleanup = await removeTeamPhotoObject(storagePath);
+          const cleanup = await removeTeamPhotoObject(actualPath);
           if (!cleanup.ok) cleanupError = cleanup.error;
         }
         return {
@@ -1018,19 +1045,22 @@
 
       const isVideo = (file.type || "").startsWith("video/");
       const path = `${activeSportPageId}/${crypto.randomUUID()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
-      showToast(isVideo ? "Uploading video..." : "Uploading photo...", "info");
+      showToast(isVideo ? "Preparing video. Compression can take as long as the clip..." : "Uploading photo...", "info");
 
       const upload = await uploadTeamPhotoObject(path, file);
       if (!upload.ok) {
         showToast("Upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
         return;
       }
+      if (upload.compressed) {
+        showToast(`Media optimized from ${PortalTools.formatStorageBytes(upload.originalSize)} to ${PortalTools.formatStorageBytes(upload.newSize)}.`, "info");
+      }
 
       state.teamPhotos.unshift({
         id: `photo-${crypto.randomUUID()}`,
         teamId: activeSportPageId,
         url: upload.publicUrl,
-        storagePath: path,
+        storagePath: upload.storagePath || path,
         caption,
         mediaType: isVideo ? "video" : "image",
         displaySize,
@@ -1433,6 +1463,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div class="flex items-center gap-1.5">
                 ${isUrgent ? `<span class="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-extrabold uppercase">Urgent</span>` : ""}
+                ${a.pinned ? `<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-extrabold uppercase">Pinned</span>` : ""}
                 <span class="px-2.5 py-0.5 rounded-md border ${badgeColors} text-xs font-bold uppercase">${escapeHtml(a.tag)}</span>
               </div>
               <span class="text-xs font-semibold text-slate-500">${escapeHtml(a.date)}</span>
@@ -1451,13 +1482,16 @@
     function renderFamilyResources() {
       const resources = state.familyResources || {};
       const registrationUrl = safeExternalUrl(resources.registrationUrl);
-      const quickLinks = [
+      const defaultQuickLinks = [
         { label: "Spirit Wear & Team Store", url: "https://bsnteamsports.com/shop/Y1LNNyupzX" },
         { label: "Blue & White Club", url: "https://www.facebook.com/CSWBlueWhiteClub/timeline/" },
         { label: "Letter Jackets (Jostens)", url: "https://www.jostens.com/apps/store/productBrowse/1032704/CHARTER-SCHOOL-OF-WILMINGTON/Letter-Jackets/1304768299/CATALOG_REPOSITORY" },
         { label: "NFHS Learn", url: "https://www.nfhslearn.com/" },
         { label: "Charter School of Wilmington", url: "https://www.charterschool.org/" }
-      ].map(link => ({ ...link, url: safeExternalUrl(link.url) })).filter(link => link.url);
+      ];
+      const quickLinks = (Array.isArray(resources.officialLinks) ? resources.officialLinks : defaultQuickLinks)
+        .map(link => ({ ...link, url: safeExternalUrl(link.url) }))
+        .filter(link => link.url);
 
       document.getElementById("family-resources-grid").innerHTML = `
         <article class="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col">
@@ -1486,19 +1520,44 @@
         </article>
 
         <article class="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col md:col-span-2">
-          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Official links</span>
-          <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">Athletics Quick Links</h3>
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Official links</span>
+              <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">Athletics Quick Links</h3>
+            </div>
+            ${currentSession?.role === "AD" ? `<button type="button" onclick="openOfficialLinksEditor()" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">Edit links</button>` : ""}
+          </div>
           <div class="grid sm:grid-cols-2 gap-2.5 mt-4">
-            ${quickLinks.map(link => `
+            ${quickLinks.length ? quickLinks.map(link => `
               <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 hover:border-forces-royal hover:bg-sky-50 transition">
                 <span>${escapeHtml(link.label)}</span>
                 <span aria-hidden="true" class="text-forces-royal">↗</span>
               </a>
-            `).join("")}
+            `).join("") : `<p class="text-sm text-slate-500">No official quick links are published yet.</p>`}
           </div>
           <p class="text-xs text-slate-500 mt-4">Registration, eligibility, physicals, and medical clearance stay in the school-approved Arbiter process. This portal does not collect medical records or payment-card data.</p>
         </article>
       `;
+    }
+
+    function openOfficialLinksEditor() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can edit official quick links.", "error");
+        return;
+      }
+      switchMainView("admin");
+      switchAdminTab("news");
+      setTimeout(() => {
+        const field = document.getElementById("family-official-links");
+        field?.scrollIntoView({ behavior: "smooth", block: "center" });
+        field?.focus();
+      }, 150);
+    }
+
+    function placePinnedAnnouncements() {
+      const pinned = state.announcements.filter(item => item.pinned);
+      const rest = state.announcements.filter(item => !item.pinned);
+      state.announcements = [...pinned, ...rest];
     }
 
     async function publishAnnouncement(e) {
@@ -1517,6 +1576,7 @@
       const linkText = document.getElementById("news-link-text").value.trim();
       const expiresAt = document.getElementById("news-expires-at").value;
       const urgent = document.getElementById("news-urgent")?.checked || false;
+      const pinned = document.getElementById("news-pinned")?.checked || false;
       const fileInput = document.getElementById("news-media-file");
       const file = fileInput && fileInput.files && fileInput.files[0];
       const date = new Date().toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" });
@@ -1532,7 +1592,7 @@
       if (file) {
         const isVideo = (file.type || "").startsWith("video/");
         const path = `announcements/${Date.now()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
-        showToast(isVideo ? "Uploading announcement video..." : "Uploading announcement photo...", "info");
+        showToast(isVideo ? "Preparing announcement video. Compression can take as long as the clip..." : "Uploading announcement photo...", "info");
         const upload = await uploadTeamPhotoObject(path, file);
         if (!upload.ok) {
           showToast("Media upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
@@ -1540,8 +1600,12 @@
         }
         mediaUrl = upload.publicUrl;
         mediaType = isVideo ? "video" : "image";
+        if (upload.compressed) {
+          showToast(`Media optimized from ${PortalTools.formatStorageBytes(upload.originalSize)} to ${PortalTools.formatStorageBytes(upload.newSize)}.`, "info");
+        }
       }
 
+      let published = existing;
       if (existing) {
         existing.title = title;
         existing.tag = tag;
@@ -1551,10 +1615,11 @@
         existing.linkText = linkText;
         existing.expiresAt = expiresAt;
         existing.urgent = urgent;
+        existing.pinned = pinned;
         existing.mediaUrl = mediaUrl;
         existing.mediaType = mediaType;
       } else {
-        state.announcements.unshift({
+        published = {
           id: `n-${Date.now()}`,
           title,
           tag,
@@ -1565,15 +1630,26 @@
           linkText,
           expiresAt,
           urgent,
+          pinned,
           mediaUrl,
           mediaType
-        });
+        };
+        state.announcements.unshift(published);
       }
+      placePinnedAnnouncements();
 
       persistState();
       cancelEditAnnouncement();
       renderAdminNews();
       renderPublicPortal();
+      if (!existing && typeof sendPushNotification === "function") {
+        void sendPushNotification({
+          type: "announcement",
+          title: published.title,
+          body: published.body,
+          urgent: published.urgent
+        });
+      }
       showToast(existing ? "Announcement updated!" : "Announcement published!", "success");
     }
 
@@ -1589,6 +1665,7 @@
       document.getElementById("news-link-text").value = ann.linkText || "";
       document.getElementById("news-expires-at").value = ann.expiresAt || "";
       document.getElementById("news-urgent").checked = ann.urgent === true;
+      if (document.getElementById("news-pinned")) document.getElementById("news-pinned").checked = ann.pinned === true;
       document.getElementById("news-form-heading").textContent = "Edit Department Announcement";
       document.getElementById("btn-submit-news").textContent = "Save Announcement Changes";
       document.getElementById("btn-cancel-edit-news").classList.remove("hidden");
@@ -1604,6 +1681,7 @@
       document.getElementById("news-expires-at").value = "";
       if (document.getElementById("news-card-size")) document.getElementById("news-card-size").value = "standard";
       if (document.getElementById("news-urgent")) document.getElementById("news-urgent").checked = false;
+      if (document.getElementById("news-pinned")) document.getElementById("news-pinned").checked = false;
       if (document.getElementById("news-media-file")) document.getElementById("news-media-file").value = "";
       if (document.getElementById("news-form-heading")) document.getElementById("news-form-heading").textContent = "Publish Department Announcement";
       if (document.getElementById("btn-submit-news")) document.getElementById("btn-submit-news").textContent = "Publish to Portal";
@@ -1631,6 +1709,7 @@
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs font-bold text-forces-royal uppercase">${escapeHtml(a.tag)} • ${escapeHtml(a.date)}</span>
               ${a.urgent ? `<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 text-[10px] font-extrabold uppercase">Urgent Pop-Up</span>` : ""}
+              ${a.pinned ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold uppercase">Pinned</span>` : ""}
               ${isAnnouncementExpired(a) ? `<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-extrabold uppercase">Expired</span>` : ""}
             </div>
             <h4 class="font-bold text-sm text-slate-900 mt-0.5 break-words">${escapeHtml(a.title)}</h4>
@@ -1645,6 +1724,7 @@
               <option value="wide" ${a.cardSize === "wide" ? "selected" : ""}>2 Cols</option>
               <option value="full" ${a.cardSize === "full" ? "selected" : ""}>Full Width</option>
             </select>
+            <button type="button" data-ui-action="toggleAnnouncementPin" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold hover:bg-amber-200">${a.pinned ? "Unpin" : "Pin"}</button>
             <button type="button" data-ui-action="startEditAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-sky-100 text-forces-blue text-xs font-bold hover:bg-sky-200">Edit</button>
             <button type="button" data-ui-action="deleteAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100">Delete</button>
           </div>

@@ -3,3 +3,6 @@ verify_jwt = false
 
 [functions.admin-provision-account]
 verify_jwt = true
+
+[functions.send-push]
+verify_jwt = true
