@@ -123,11 +123,11 @@ The Free Plan does not limit the number of rows. Its practical limits are:
 
 - 500 MB of database space per project.
 - 1 GB of file storage for team photos, chat media, and other uploads.
-- 5 GB of data transfer (egress) per month.
+- 5 GB of data transfer (egress) per month, plus 5 GB of cached egress.
 - 50,000 monthly active users.
 - Two free projects per organization.
-- A free project is paused after seven days without activity. A paused project is unavailable until it is restored from the dashboard.
-- Free projects have no downloadable backups. Use the migration archive tables and your own exports for recovery.
+- A free project is paused after seven days without activity. Restore it from the dashboard; the current resume window is up to one year.
+- Free projects have no automatic backups. Keep your own exports and the migration archive tables for recovery.
 
 Text rows such as games, practices, rosters, and announcements are small. A 500 MB database holds far more of those rows than the school is likely to create. The 1 GB file-storage allowance for team photos and chat media will run out first. Use the AD-only **Storage Cleanup** card in **Photos & Media** to remove orphaned chat media, unused team photos, and media from old chat messages. Also compress images or move media to a school-approved storage service before the bucket fills. Data transfer can become the first limit if the site serves large images to many visitors.
 
