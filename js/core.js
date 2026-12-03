@@ -270,6 +270,11 @@
       }
     }
 
+    function safeEmailAddress(value) {
+      const email = String(value || "").trim();
+      return email.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : "";
+    }
+
     function isAnnouncementExpired(announcement, now = new Date()) {
       const expiry = String(announcement?.expiresAt || "");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return false;
@@ -1056,6 +1061,17 @@
       }
     }
 
+    function toPersistedSession(sessionObj) {
+      if (!sessionObj || typeof sessionObj !== "object") return null;
+      return {
+        id: sessionObj.id,
+        role: sessionObj.role,
+        assignedTeamIds: Array.isArray(sessionObj.assignedTeamIds) ? [...sessionObj.assignedTeamIds] : [],
+        grade: sessionObj.grade,
+        mustChangePassword: sessionObj.mustChangePassword === true
+      };
+    }
+
     function saveSession(sessionObj, persistDevice = true) {
       if (currentSession && (currentSession.id !== sessionObj.id || currentSession.role !== sessionObj.role)) {
         stopStateRealtime();
@@ -1072,12 +1088,13 @@
       }
       if (sessionObj.role !== "AD") clearPrivateSharedState();
       currentSession = sessionObj;
+      const persistedSession = toPersistedSession(sessionObj);
       try {
         if (persistDevice) {
-          localStorage.setItem(SESSION_KEY, JSON.stringify(sessionObj));
+          localStorage.setItem(SESSION_KEY, JSON.stringify(persistedSession));
           sessionStorage.removeItem(SESSION_KEY);
         } else {
-          sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionObj));
+          sessionStorage.setItem(SESSION_KEY, JSON.stringify(persistedSession));
           localStorage.removeItem(SESSION_KEY);
         }
       } catch (e) {}
@@ -1205,11 +1222,25 @@
       }
     }
 
+    function sanitizeStoredSession() {
+      const safe = toPersistedSession(currentSession);
+      if (!safe) return;
+      try {
+        if (localStorage.getItem(SESSION_KEY)) {
+          localStorage.setItem(SESSION_KEY, JSON.stringify(safe));
+        }
+        if (sessionStorage.getItem(SESSION_KEY)) {
+          sessionStorage.setItem(SESSION_KEY, JSON.stringify(safe));
+        }
+      } catch (e) {}
+    }
+
     function restoreSession() {
       try {
         const raw = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
         if (raw) {
           currentSession = JSON.parse(raw);
+          sanitizeStoredSession();
         }
       } catch (e) {}
       if (currentSession?.role !== "AD") clearPrivateSharedState();
@@ -1269,10 +1300,12 @@
           logoutUser("Your session expired. Please sign in again.");
           return;
         }
+        const authUser = sessData.session.user;
+        if (authUser?.email) currentSession.email = authUser.email;
         if (["AD", "COACH", "STUDENT"].includes(currentSession.role)) {
           const { data: profile, error: profileError } = await supabaseClient
             .from("csw_profiles")
-            .select("role,grade")
+            .select("role,grade,full_name")
             .eq("id", currentSession.id)
             .maybeSingle();
           if (profileError) {
@@ -1286,7 +1319,12 @@
               : "Your staff access could not be verified. Please sign in again.");
             return;
           }
+          if (typeof profile.full_name === "string" && profile.full_name.trim()) {
+            currentSession.name = profile.full_name.trim();
+          }
         }
+        updateAuthUI();
+        renderAll();
         if (currentSession.role === "STUDENT" && currentSession.mustChangePassword) return;
         initChatSession();
       } catch (e) {
@@ -1553,7 +1591,7 @@
           <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
           <path class="opacity-75" fill="currentColor" d="M12 2a10 10 0 00-10 10h4a6 6 0 016-6V2z"></path>
         </svg>
-        <span>${message}</span>`;
+        <span>${escapeHtml(message)}</span>`;
       button.classList.add("inline-flex", "items-center", "justify-center", "gap-2");
       return () => {
         button.innerHTML = originalHtml;

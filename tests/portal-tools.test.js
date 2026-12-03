@@ -8,6 +8,7 @@ require("../js/portal-tools.js");
 const {
   OFFICIAL_SPORTS,
   parseGameStart,
+  escapeIcsText,
   getGoogleCalendarUrl,
   getGoogleMapsSearchUrl,
   computeSeasonRecords,
@@ -60,6 +61,13 @@ test("calendar links use the keyless Google Calendar template URL", () => {
   assert.match(url, /Boys\+Basketball\+vs\+Newark\+Charter/);
   assert.match(url, /ctz=America%2FNew_York/);
   assert.equal(/[?&]key=/.test(url), false);
+});
+
+test("ICS text escaping handles backslashes, separators, and newlines", () => {
+  assert.equal(escapeIcsText("Forces\\Sports; A,B\nC\r\nD"), "Forces\\\\Sports\\; A\\,B\\nC\\nD");
+  assert.equal(escapeIcsText(""), "");
+  assert.equal(escapeIcsText(null), "");
+  assert.equal(escapeIcsText(undefined), "");
 });
 
 test("game start parsing handles AM and PM", () => {

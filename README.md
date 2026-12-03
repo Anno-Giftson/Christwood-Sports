@@ -62,6 +62,8 @@ Roster tabs (named groups such as Varsity or JV within a sport) are stored in th
 
 `20261202100500_private_public_rosters.sql` is idempotent. It drops and recreates its `roster_players` policy and conditionally renames the base state functions, so it is safe to re-run after a partial failure. If the SQL editor reports that the policy already exists, run the current version of the file rather than the older one.
 
+`20261206100000_harden_chat_and_client_privileges.sql` is the final client-privilege pass. It revokes anonymous table and RPC access everywhere except the public practice schedule and program-settings tables/RPCs, scopes chat rows and chat media to the signed-in user's channels, makes `chat-media` private, and leaves `team-photos` public. Run it after the base chat tables exist, then run `supabase/tests/security_hardening.sql`. It is idempotent.
+
 ### Legacy games, practices, and announcements
 
 `supabase/migrations/20261205120000_archive_and_clear_legacy_sports_tables.sql` copies the unused legacy `games`, `practices`, and `announcements` tables into `legacy_archive_<table>_20261205`, deletes the legacy rows, and revokes anonymous access to the leftover legacy tables. It does not touch `csw_forces_state`, `csw_games`, `csw_practices`, or any current table. The archive tables are owned by the database owner and are not exposed to the API roles.

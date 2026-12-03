@@ -1850,7 +1850,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const teamId = document.getElementById("admin-team-selector").value;
       const team = state.teams.find(t => t.id === teamId);
       if (!team) return;
-      const recipients = (team.roster || []).map(r => r.email).filter(Boolean);
+      const recipients = (team.roster || []).map(r => safeEmailAddress(r.email)).filter(Boolean);
       const subject = document.getElementById("roster-blast-subject").value.trim();
       const message = document.getElementById("roster-blast-body").value.trim();
 
@@ -2537,7 +2537,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           <tr>
             <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(u.name)}</td>
             <td class="py-3 px-4">
-              <span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-forces-blue"}">${u.role}</span>
+              <span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-forces-blue"}">${escapeHtml(u.role)}</span>
             </td>
             <td class="py-3 px-4 text-xs text-slate-600">
               <div>${escapeHtml(u.email)}</div>
@@ -2795,18 +2795,20 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
 function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
     const team = state.teams.find(t => t.id === teamId);
-    if (!team) return;
+    const safeName = String(name || "").trim();
+    const safeEmail = safeEmailAddress(email);
+    if (!team || !safeName || !safeEmail) return;
     if (!Array.isArray(team.coaches)) team.coaches = [];
-    const existing = team.coaches.find(c => c.email.toLowerCase() === email.toLowerCase());
+    const existing = team.coaches.find(c => safeEmailAddress(c.email).toLowerCase() === safeEmail.toLowerCase());
     if (existing) {
-      existing.name = name;
-      existing.email = email;
+      existing.name = safeName;
+      existing.email = safeEmail;
     } else {
-      team.coaches.push({ name, title, email });
+      team.coaches.push({ name: safeName, title, email: safeEmail });
     }
     if (team.coach === "Coach TBD" || !team.coach) {
-      team.coach = name;
-      team.email = email;
+      team.coach = safeName;
+      team.email = safeEmail;
     }
   }
 
@@ -2815,24 +2817,29 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
     const seen = new Set();
     // 1. Any explicit coaches saved on the team
     (team.coaches || []).forEach(c => {
-      const key = `${c.name.toLowerCase()}|${c.email.toLowerCase()}`;
+      const name = String(c?.name || "").trim();
+      const email = safeEmailAddress(c?.email);
+      if (!name || !email) return;
+      const key = `${name.toLowerCase()}|${email.toLowerCase()}`;
       if (!seen.has(key)) {
         seen.add(key);
-        list.push(c);
+        list.push({ ...c, name, email });
       }
     });
     // 2. Any staff accounts assigned to this sport by the AD
     (state.staffUsers || []).forEach(u => {
-      if (u.role === "COACH" && getCoachTeamIds(u).includes(team.id)) {
-        const alreadyByEmail = list.some(c => c.email.toLowerCase() === u.email.toLowerCase());
+      const email = safeEmailAddress(u?.email);
+      if (u?.role === "COACH" && email && getCoachTeamIds(u).includes(team.id)) {
+        const alreadyByEmail = list.some(c => c.email.toLowerCase() === email.toLowerCase());
         if (!alreadyByEmail) {
-          list.push({ name: u.name, title: "Head Coach", email: u.email });
+          list.push({ name: String(u.name || "").trim() || email, title: "Head Coach", email });
         }
       }
     });
     // 3. Fallback to team.coach if set manually and not yet in list
     if (list.length === 0 && team.coach && team.coach !== "Coach TBD") {
-      list.push({ name: team.coach, title: "Head Coach", email: team.email || "athletics@charterschool.org" });
+      const fallbackEmail = safeEmailAddress(team.email) || "athletics@charterschool.org";
+      list.push({ name: String(team.coach).trim(), title: "Head Coach", email: fallbackEmail });
     }
     return list;
   }
@@ -2846,7 +2853,12 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
 
     const name = document.getElementById("prog-coach-name").value.trim();
     const title = document.getElementById("prog-coach-title").value.trim();
-    const email = document.getElementById("prog-coach-email").value.trim();
+    const email = safeEmailAddress(document.getElementById("prog-coach-email").value);
+
+    if (!name || !email) {
+      showToast("Enter a coach name and a valid email address.", "error");
+      return;
+    }
 
     team.coaches.push({ name, title, email });
     if (title.toLowerCase().includes("head")) {

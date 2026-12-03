@@ -16,15 +16,14 @@
     const error = get("error");
     const errorCode = get("error_code");
     const hasCode = !!hash.get("code") || !!query.get("code");
-    const hasToken = !!(
-      hash.get("access_token") || query.get("access_token") ||
-      hash.get("token_hash") || query.get("token_hash")
-    );
+    const rawTokenHash = get("token_hash");
+    const tokenHash = /^[A-Za-z0-9._~-]{20,4096}$/.test(rawTokenHash) ? rawTokenHash : "";
+    const hasToken = !!(hash.get("access_token") || query.get("access_token") || tokenHash);
     return {
       isRecovery: hasCode || hasToken || (!!(error || errorCode) && (!type || type === "recovery")),
       hasError: !!(error || errorCode),
       message: get("error_description") || error || errorCode,
-      tokenHash: get("token_hash")
+      tokenHash
     };
   }
 

@@ -127,16 +127,18 @@
         }
         const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
         const summary = `${team?.name || "Forces"} ${g.homeAway === "Away" ? "@" : "vs"} ${g.opponent}`;
+        const description = `Status: ${g.status}${canViewGameTravelDetails(g) && g.busTime ? ` | Bus Departure: ${g.busTime}` : ""}`;
+        const uid = String(g.id || crypto.randomUUID()).replace(/[^A-Za-z0-9._-]/g, "-");
 
         lines.push(
           "BEGIN:VEVENT",
-          `UID:${g.id}@cswforces.org`,
+          `UID:${uid}@cswforces.org`,
           `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z")}`,
           `DTSTART;TZID=America/New_York:${stampLocal(start)}`,
           `DTEND;TZID=America/New_York:${stampLocal(end)}`,
-          `SUMMARY:${summary}`,
-          `LOCATION:${(g.location || "").replace(/,/g, "\\,")}`,
-          `DESCRIPTION:Status: ${g.status}${canViewGameTravelDetails(g) && g.busTime ? ` | Bus Departure: ${g.busTime}` : ""}`,
+          `SUMMARY:${PortalTools.escapeIcsText(summary)}`,
+          `LOCATION:${PortalTools.escapeIcsText(g.location)}`,
+          `DESCRIPTION:${PortalTools.escapeIcsText(description)}`,
           "END:VEVENT"
         );
       });

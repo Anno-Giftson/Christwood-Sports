@@ -76,6 +76,14 @@
       `T${pad2(date.getHours())}${pad2(date.getMinutes())}00`;
   }
 
+  function escapeIcsText(value) {
+    return String(value ?? "")
+      .replace(/\\/g, "\\\\")
+      .replace(/;/g, "\\;")
+      .replace(/,/g, "\\,")
+      .replace(/\r\n|\r|\n/g, "\\n");
+  }
+
   function getGameSummary(game, team) {
     const teamName = team?.name || "Forces";
     const separator = game?.homeAway === "Away" ? "@" : "vs";
@@ -192,6 +200,7 @@
     toDateKey,
     parseGameStart,
     formatCalendarStamp,
+    escapeIcsText,
     getGameSummary,
     getGoogleCalendarUrl,
     getGoogleMapsSearchUrl,

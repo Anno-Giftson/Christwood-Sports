@@ -542,8 +542,9 @@
       document.getElementById("sport-page-coach").textContent =
         `Program Contact: ${team.coach || "To be announced"}`;
       const emailButton = document.getElementById("sport-page-email-btn");
-      emailButton.classList.toggle("hidden", !team.email);
-      if (team.email) emailButton.href = `mailto:${team.email}`;
+      const teamEmail = safeEmailAddress(team.email);
+      emailButton.classList.toggle("hidden", !teamEmail);
+      if (teamEmail) emailButton.href = `mailto:${teamEmail}`;
       document.getElementById("sport-subtab-roster").classList.toggle("hidden", !canManage);
       document.getElementById("sport-page-manage-btn").classList.toggle("hidden", !canManage);
       document.getElementById("sport-photo-upload-card").classList.toggle("hidden", !canManage);
@@ -651,7 +652,7 @@
         console.error("Invalid public resource links for program:", team.id);
         programDetails.push(`<p class="text-xs text-rose-700">Some public resource links are unavailable. Please contact Athletics.</p>`);
       } else if (parsedResources.links.length > 0) {
-        programDetails.push(`<div><h4 class="font-bold text-slate-900">Program resources</h4><ul class="mt-1 list-disc pl-5 space-y-1">${parsedResources.links.map(link => `<li><a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="text-forces-royal underline">${escapeHtml(link.label)}</a></li>`).join("")}</ul></div>`);
+        programDetails.push(`<div><h4 class="font-bold text-slate-900">Program resources</h4><ul class="mt-1 list-disc pl-5 space-y-1">${parsedResources.links.map(link => ({ ...link, url: safeExternalUrl(link.url) })).filter(link => link.url).map(link => `<li><a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="text-forces-royal underline">${escapeHtml(link.label)}</a></li>`).join("")}</ul></div>`);
       }
       document.getElementById("sport-overview-program-details").innerHTML =
         programDetails.join("") || `<p class="text-xs text-slate-500">No public program details have been added.</p>`;
