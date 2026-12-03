@@ -807,7 +807,11 @@ async function savePageBuilder() {
 async function deleteCustomPage(pageId, skipConfirm = false) {
   const page = customPages.find(item => item.id === pageId);
   if (!page) return;
-  if (!skipConfirm && !confirm(`Delete the page "${page.title}"? This cannot be undone.`)) return;
+  if (!skipConfirm && !(await appConfirm({
+    title: "Delete this page?",
+    message: `Delete the page "${page.title}"? This cannot be undone.`,
+    confirmLabel: "Delete Page"
+  }))) return;
   if (!supabaseClient) {
     showToast("Cloud connection is unavailable; the page was not deleted.", "error");
     return;
@@ -832,15 +836,19 @@ async function deleteCustomPage(pageId, skipConfirm = false) {
   showToast("Page deleted.", "success");
 }
 
-function deletePageFromBuilder() {
+async function deletePageFromBuilder() {
   if (!pageBuilderDraft || pageBuilderIsNew) return;
   const page = customPages.find(item => item.id === pageBuilderDraft.id);
   if (!page) return;
-  if (!confirm(`Delete the page "${page.title}"? This cannot be undone.`)) return;
+  if (!(await appConfirm({
+    title: "Delete this page?",
+    message: `Delete the page "${page.title}"? This cannot be undone.`,
+    confirmLabel: "Delete Page"
+  }))) return;
   const pageId = pageBuilderDraft.id;
   pageBuilderDraft = null;
   closeModal("page-builder-modal");
-  deleteCustomPage(pageId, true);
+  await deleteCustomPage(pageId, true);
 }
 
 async function toggleCustomPageStatus(pageId) {

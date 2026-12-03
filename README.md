@@ -109,7 +109,7 @@ Run it in staging first. To roll back, copy rows from `legacy_archive_games_2026
 - If the only AD is locked out, use Supabase's dashboard password recovery first. If that is not possible, the Supabase project owner must verify the replacement person's identity, create and confirm a replacement Auth user in the dashboard, then run `supabase/recover_ad_access.sql` with that user's email and name. This adds an AD profile without deleting the existing account; sign in and review the staff directory before removing any obsolete account.
 - ADs provision staff and student accounts through a server-side Edge Function. It creates a high-entropy password that is never shown or stored by the portal, then requests a private password setup email. Configure Supabase Auth SMTP, its Site URL, and allowed redirect URLs before provisioning real users; check Auth logs because an accepted request does not prove delivery.
 - Never send a password, service-role key, reset token, or recovery link through chat or commit it to the repository. Account-health reporting is AD-only and never exposes passwords.
-- Destructive bulk actions, account deletions, and archive deletions ask the signed-in AD to re-enter their password. The check uses an isolated Supabase Auth client and does not start a new email 2FA flow.
+- Destructive bulk actions, account deletions, and archive deletions ask the signed-in AD to re-enter their password. The check uses an isolated Supabase Auth client and does not start a new email 2FA flow. All confirmation prompts use the portal's own modal dialog; browser-native `confirm`, `prompt`, and `alert` popups are not used. The highest-risk actions also require typing a confirmation phrase inside that modal.
 
 ### Password recovery landing
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = "csw-forces-shell-v16";
+const CACHE_NAME = "csw-forces-shell-v17";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

@@ -267,9 +267,13 @@ async function archiveChatSeason(event) {
     showToast("Choose a season.", "error");
     return;
   }
-  if (!confirm(`Archive all non-direct team and group messages from ${season} ${year}? This creates a private AD-only snapshot. It does not delete the live messages.`)) {
-    return;
-  }
+  if (!(await appConfirm({
+    title: "Archive this chat season?",
+    message: `Archive all non-direct team and group messages from ${season} ${year}? This creates a private AD-only snapshot. It does not delete the live messages.`,
+    confirmLabel: "Archive Season",
+    tone: "warning",
+    icon: "🗂️"
+  }))) return;
 
   const button = document.getElementById("btn-archive-chat-season");
   chatArchiveBusy = true;
@@ -303,7 +307,6 @@ async function archiveChatSeason(event) {
 
 async function deleteChatArchive(archiveId) {
   if (!chatArchiveIsAd() || !archiveId || chatArchiveBusy) return;
-  if (!confirm("Delete this chat archive permanently? The live chat messages are not affected.")) return;
   if (!(await requireAdPassword({
     title: "Delete this archive?",
     message: "This permanently deletes the selected chat archive. Live chat messages are not affected.",
@@ -327,16 +330,11 @@ async function deleteChatArchive(archiveId) {
 
 async function deleteAllChatArchives() {
   if (!chatArchiveIsAd() || chatArchiveBusy) return;
-  if (!confirm("Delete every chat archive? Live chat messages are not affected.")) return;
-  const typed = prompt('Type DELETE ALL ARCHIVES to confirm.');
-  if (typed !== "DELETE ALL ARCHIVES") {
-    if (typed !== null) showToast("Archive deletion cancelled.", "info");
-    return;
-  }
   if (!(await requireAdPassword({
     title: "Delete all archives?",
     message: "This permanently deletes every chat archive. Live chat messages are not affected.",
-    confirmLabel: "Delete All Archives"
+    confirmLabel: "Delete All Archives",
+    requireText: "DELETE ALL ARCHIVES"
   }))) return;
 
   chatArchiveBusy = true;
@@ -356,17 +354,11 @@ async function deleteAllChatArchives() {
 
 async function deleteAllChats() {
   if (!chatArchiveIsAd() || chatArchiveBusy) return;
-  const first = confirm("Permanently delete ALL chat messages and reactions, plus every custom group and direct-message channel? Official team channels stay, but their entire message history is erased. This cannot be undone.");
-  if (!first) return;
-  const typed = prompt('Type DELETE ALL CHATS to confirm.');
-  if (typed !== "DELETE ALL CHATS") {
-    if (typed !== null) showToast("Chat deletion cancelled.", "info");
-    return;
-  }
   if (!(await requireAdPassword({
     title: "Delete all chats?",
     message: "This permanently deletes every chat message and reaction, plus all custom groups and direct-message channels. Official team channels stay, but their history is erased.",
-    confirmLabel: "Delete ALL Chats"
+    confirmLabel: "Delete ALL Chats",
+    requireText: "DELETE ALL CHATS"
   }))) return;
 
   chatArchiveBusy = true;

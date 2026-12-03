@@ -226,10 +226,16 @@ function getFacilityConflicts({ date, location, time, excludeId = "" } = {}) {
   return conflicts;
 }
 
-function confirmFacilityConflicts(conflicts, label = "This event") {
+async function confirmFacilityConflicts(conflicts, label = "This event") {
   if (!conflicts || conflicts.length === 0) return true;
   const list = conflicts.slice(0, 5).map(item => `• ${item.label} (${item.time || "time TBD"})`).join("\n");
-  return confirm(`${label} overlaps with another event at this location:\n${list}\n\nSchedule it anyway?`);
+  return appConfirm({
+    title: "Schedule conflict",
+    message: `${label} overlaps with another event at this location:\n${list}\n\nSchedule it anyway?`,
+    confirmLabel: "Schedule Anyway",
+    tone: "warning",
+    icon: "⚠️"
+  });
 }
 
 function renderAdminDashboard() {
@@ -311,9 +317,15 @@ function renderNotificationLog() {
     </tr>`).join("")}</tbody></table></div>`;
 }
 
-function clearNotificationLog() {
+async function clearNotificationLog() {
   if (!currentSession || currentSession.role !== "AD") return;
-  if (!confirm("Clear the notification delivery log?")) return;
+  if (!(await appConfirm({
+    title: "Clear the notification log?",
+    message: "This removes the saved delivery history from this portal. It does not unsend any notifications.",
+    confirmLabel: "Clear Log",
+    tone: "warning",
+    icon: "🧹"
+  }))) return;
   state.notificationLogs = [];
   persistState();
   renderNotificationLog();

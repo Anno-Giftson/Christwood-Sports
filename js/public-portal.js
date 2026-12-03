@@ -1153,7 +1153,11 @@
 
     async function deleteTeamPhoto(photoId, storagePath) {
       const photo = state.teamPhotos.find(item => item.id === photoId);
-      if (!confirm(`Delete this ${photo?.mediaType === "video" ? "video" : "photo"} from the team gallery?`)) return;
+      if (!(await appConfirm({
+        title: "Delete this team media?",
+        message: `Delete this ${photo?.mediaType === "video" ? "video" : "photo"} from the team gallery?`,
+        confirmLabel: "Delete Media"
+      }))) return;
       const cloudinaryRef = getCloudinaryStorageRefFromUrl(photo?.url);
       const legacyPath = PortalTools.extractTeamPhotoPaths(photo)[0] || "";
       const mediaRef = storagePath || photo?.storagePath || cloudinaryRef || legacyPath;
@@ -1484,9 +1488,13 @@
       URL.revokeObjectURL(url);
     }
 
-    function deleteTeamForm(formId) {
+    async function deleteTeamForm(formId) {
       const form = state.teamForms.find(item => item.id === formId);
-      if (!confirm(`Delete the form "${form?.title || "this form"}" and its responses?`)) return;
+      if (!(await appConfirm({
+        title: "Delete this form?",
+        message: `Delete the form "${form?.title || "this form"}" and its responses?`,
+        confirmLabel: "Delete Form"
+      }))) return;
       state.teamForms = state.teamForms.filter(f => f.id !== formId);
       persistState();
       renderAdminTeamForms();

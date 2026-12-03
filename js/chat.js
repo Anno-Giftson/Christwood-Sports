@@ -1377,7 +1377,11 @@
         showToast("You do not have permission to delete this message.", "error");
         return;
       }
-      if (!confirm("Delete this message?")) return;
+      if (!(await appConfirm({
+        title: "Delete this message?",
+        message: "This removes the message for everyone in the conversation.",
+        confirmLabel: "Delete Message"
+      }))) return;
       const { error } = await supabaseClient.from("csw_chat_messages").delete().eq("id", msgId);
       if (error) {
         showToast("Could not delete message: " + error.message, "error");

@@ -214,7 +214,13 @@
         showToast("Enter the academic year in YYYY-YYYY format.", "error");
         return false;
       }
-      if (promptMessage && !confirm(promptMessage)) return false;
+      if (promptMessage && !(await appConfirm({
+        title: "Archive this season?",
+        message: promptMessage,
+        confirmLabel: "Archive",
+        tone: "warning",
+        icon: "🗂️"
+      }))) return false;
       teams.forEach(team => archiveTeamInMemory(team, academicYear));
       await saveArchiveChanges(`${teams.length} sport${teams.length === 1 ? "" : "s"} archived for ${academicYear}.`);
       return true;
@@ -471,7 +477,7 @@
         return;
       }
       const entry = getSelectedArchiveEntry();
-      if (!entry || !confirm(`Delete the archived copy of ${entry.team.name} for ${entry.archive.academicYear}?`)) return;
+      if (!entry) return;
       if (!(await requireAdPassword({
         title: "Delete this sports archive?",
         message: `This permanently deletes the archived copy of ${entry.team.name} for ${entry.archive.academicYear}.`,
@@ -1085,7 +1091,11 @@
         if (paths.length !== candidates.length) {
           showToast(`${candidates.length - paths.length} chat file(s) are now referenced and were skipped.`, "info");
         }
-        if (!confirm(`Delete ${paths.length} orphaned chat media file(s)? This cannot be undone.`)) return;
+        if (!(await appConfirm({
+          title: "Delete orphaned chat media?",
+          message: `Delete ${paths.length} orphaned chat media file(s)? This cannot be undone.`,
+          confirmLabel: "Delete Files"
+        }))) return;
         const result = await deleteStorageObjects("chat-media", paths, "orphaned chat media");
         setStorageCleanupStatus(
           result.errors.length
@@ -1133,7 +1143,11 @@
         if (paths.length !== candidates.length) {
           showToast(`${candidates.length - paths.length} photo(s) are now referenced and were skipped.`, "info");
         }
-        if (!confirm(`Delete ${paths.length} unused team photo(s) or video(s)? This cannot be undone.`)) return;
+        if (!(await appConfirm({
+          title: "Delete unused team media?",
+          message: `Delete ${paths.length} unused team photo(s) or video(s)? This cannot be undone.`,
+          confirmLabel: "Delete Media"
+        }))) return;
         const result = await deleteStorageObjects("team-photos", paths, "unused team photos");
         setStorageCleanupStatus(
           result.errors.length
@@ -1178,7 +1192,11 @@
           setStorageCleanupStatus("No old chat media found for that age.", "info");
           return;
         }
-        if (!confirm(`Remove photos/videos from ${messageCount} chat message(s) older than ${ageDays} days? The message text stays, but the media files are deleted. This cannot be undone.`)) {
+        if (!(await appConfirm({
+          title: "Remove old chat media?",
+          message: `Remove photos/videos from ${messageCount} chat message(s) older than ${ageDays} days? The message text stays, but the media files are deleted. This cannot be undone.`,
+          confirmLabel: "Remove Media"
+        }))) {
           setStorageCleanupStatus("Old chat media removal cancelled.", "info");
           return;
         }
@@ -1244,7 +1262,7 @@
       }
       if (typeof getFacilityConflicts === "function") {
         const conflicts = getFacilityConflicts({ date, location, time });
-        if (!confirmFacilityConflicts(conflicts, "This game")) return;
+        if (!(await confirmFacilityConflicts(conflicts, "This game"))) return;
       }
 
       const { data, error } = await supabaseClient
@@ -1545,7 +1563,13 @@
         showToast("No contests were found to import.", "error");
         return;
       }
-      if (!confirm(`Import ${imports.length} contest(s)? Existing schedule entries will not be changed.`)) return;
+      if (!(await appConfirm({
+        title: "Import this schedule?",
+        message: `Import ${imports.length} contest(s)? Existing schedule entries will not be changed.`,
+        confirmLabel: "Import Schedule",
+        tone: "primary",
+        icon: "📅"
+      }))) return;
 
       const { data, error } = await supabaseClient
         .from("csw_games")
@@ -1694,7 +1718,11 @@
 
     async function deleteGame(gameId) {
       const game = state.games.find(item => item.id === gameId);
-      if (!confirm(`Delete the contest against ${game?.opponent || "this opponent"}?`)) return;
+      if (!(await appConfirm({
+        title: "Delete this contest?",
+        message: `Delete the contest against ${game?.opponent || "this opponent"}?`,
+        confirmLabel: "Delete Contest"
+      }))) return;
       const { error } = await supabaseClient.from("csw_games").delete().eq("id", gameId);
       if (error) {
         showToast("Could not delete contest: " + error.message, "error");
@@ -1723,7 +1751,7 @@
       }
       if (typeof getFacilityConflicts === "function") {
         const conflicts = getFacilityConflicts({ date, location, time });
-        if (!confirmFacilityConflicts(conflicts, "This practice")) return;
+        if (!(await confirmFacilityConflicts(conflicts, "This practice"))) return;
       }
 
       const { data, error } = await supabaseClient
@@ -2035,7 +2063,11 @@
         showToast("You are not authorized to remove this practice.", "error");
         return;
       }
-      if (!confirm(`Delete the practice scheduled for ${practice?.date || "this date"}?`)) return;
+      if (!(await appConfirm({
+        title: "Delete this practice?",
+        message: `Delete the practice scheduled for ${practice?.date || "this date"}?`,
+        confirmLabel: "Delete Practice"
+      }))) return;
       if (!supabaseClient || !navigator.onLine) {
         showToast("Practice was not deleted. Reconnect to the internet and try again.", "error");
         return;
@@ -2337,13 +2369,17 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       showToast(`Tab renamed to "${result.name}".`, "success");
     }
 
-    function deleteActiveRosterGroup() {
+    async function deleteActiveRosterGroup() {
       const team = getRosterTeamForEdit(document.getElementById("admin-team-selector").value);
       if (!team) return;
       const groups = TeamOperationsTools.getRosterGroups(team);
       const group = groups.find(item => item.id === getActiveRosterGroupId(team, activeAdminRosterGroups));
       if (!group) return;
-      if (!confirm(`Delete the "${group.name}" tab? Athletes in it stay on the ${team.name} roster without a tab.`)) return;
+      if (!(await appConfirm({
+        title: "Delete this roster tab?",
+        message: `Delete the "${group.name}" tab? Athletes in it stay on the ${team.name} roster without a tab.`,
+        confirmLabel: "Delete Tab"
+      }))) return;
       team.rosterGroups = groups.filter(item => item.id !== group.id);
       (team.roster || []).forEach(player => {
         if (player.groupId === group.id) delete player.groupId;
@@ -2877,7 +2913,6 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
       const stu = state.studentDirectory.find(s => s.id === studentId);
       if (!stu) return;
-      if (!confirm(`Remove ${stu.name} from the student directory and all rosters?`)) return;
       if (!(await requireAdPassword({
         title: "Delete this student account?",
         message: `This permanently deletes ${stu.name}'s account and removes them from all rosters.`,
@@ -3206,7 +3241,6 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("There are no grade 9–12 students to promote.", "info");
         return;
       }
-      if (!confirm(`Promote ${eligible.length} students? Grades 9–11 will move up one grade and grade 12 students will be marked Graduated.`)) return;
       if (!(await requireAdPassword({
         title: "Promote all students?",
         message: `Grades 9–11 move up one grade, and ${eligible.filter(student => String(student.grade) === "12").length} senior(s) will be marked Graduated.`,
@@ -3265,7 +3299,13 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("The portal cannot be reached right now; the account was not archived.", "error");
         return;
       }
-      if (!confirm(`Archive ${student.name}'s account? Their profile and history will be retained, but they will no longer be able to sign in.`)) return;
+      if (!(await appConfirm({
+        title: "Archive this student account?",
+        message: `Archive ${student.name}'s account? Their profile and history will be retained, but they will no longer be able to sign in.`,
+        confirmLabel: "Archive Account",
+        tone: "warning",
+        icon: "🎓"
+      }))) return;
       const { data, error } = await supabaseClient.from("csw_profiles")
         .update({ grade: "Archived" }).eq("id", studentId).select("id");
       if (error || !data?.length) {
@@ -3291,7 +3331,6 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("The portal cannot be reached right now; no accounts were archived.", "error");
         return;
       }
-      if (!confirm(`Archive all ${graduated.length} Graduated student account(s)? Their profiles and history stay, but they will no longer be able to sign in.`)) return;
       if (!(await requireAdPassword({
         title: "Archive all graduated seniors?",
         message: `This marks ${graduated.length} Graduated student account(s) as Archived. Profiles and history are kept, but sign-in is blocked.`,
@@ -3328,7 +3367,6 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("The portal cannot be reached right now; no accounts were deleted.", "error");
         return;
       }
-      if (!confirm(`Permanently delete ${targets.length} ${label} student account(s) and remove them from all rosters? This cannot be undone.`)) return;
       if (!(await requireAdPassword({
         title: `Delete all ${label} accounts?`,
         message: `This permanently deletes ${targets.length} ${label} student account(s) and removes them from every roster. This cannot be undone.`,
@@ -3353,13 +3391,17 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       showToast(`Deleted ${data?.deleted ?? targets.length} ${label} account(s).`, "success");
     }
 
-    function deleteAnnouncement(id) {
+    async function deleteAnnouncement(id) {
       if (!currentSession || currentSession.role !== "AD") {
         showToast("Only an Athletic Director can delete department announcements.", "error");
         return;
       }
       const announcement = state.announcements.find(item => item.id === id);
-      if (!confirm(`Delete the announcement "${announcement?.title || "this announcement"}"?`)) return;
+      if (!(await appConfirm({
+        title: "Delete this announcement?",
+        message: `Delete the announcement "${announcement?.title || "this announcement"}"?`,
+        confirmLabel: "Delete Announcement"
+      }))) return;
       state.announcements = state.announcements.filter(a => a.id !== id);
       persistState();
       const mediaRef = announcement?.mediaStoragePath ||
@@ -3813,7 +3855,13 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       if (!currentSession || currentSession.role !== "AD") return;
       const u = state.staffUsers.find(x => x.id === userId);
       if (!u) return;
-      if (!confirm(`Reset Email One-Time Passcode (OTP) verification for ${u.name}? They will need to verify with a new email code at their next sign-in.`)) return;
+      if (!(await appConfirm({
+        title: "Reset email verification?",
+        message: `Reset Email One-Time Passcode (OTP) verification for ${u.name}? They will need to verify with a new email code at their next sign-in.`,
+        confirmLabel: "Reset Verification",
+        tone: "warning",
+        icon: "✉️"
+      }))) return;
       const { error } = await supabaseClient.rpc("admin_reset_mfa", { target_id: userId });
       if (error) {
         showToast("Could not reset 2FA (run supabase-setup.sql first): " + error.message, "error");
@@ -3860,7 +3908,6 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       const confirmationMessage = isSelf
         ? "Delete your Athletic Director account? You will be signed out immediately. This cannot be undone."
         : `Remove ${target.name} (${target.email})? They will lose portal access.`;
-      if (!confirm(confirmationMessage)) return;
       if (!(await requireAdPassword({
         title: isSelf ? "Delete your AD account?" : "Delete this staff account?",
         message: confirmationMessage,
