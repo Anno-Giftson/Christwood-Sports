@@ -22,7 +22,9 @@ BEGIN
 
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_ad)::text, true);
 
-  v_own_key := 'c_' || translate(encode(convert_to('team:cleanup-test', 'UTF8'), 'base64'), '+/=', '-_');
+  -- Browser-generated key for a 58-byte channel ID. PostgreSQL wraps base64
+  -- output at 76 characters, so the RPC must unwrap it before comparing.
+  v_own_key := 'c_dGVhbTptaWRkbGUtc2Nob29sLWdpcmxzLWluZG9vci10cmFjay1hbmQtZmllbGQtMTIzNDU2Nzg5MA';
   v_expected := v_own_key || '/' || v_ad::text || '/legit.jpg';
 
   INSERT INTO public.csw_chat_messages
@@ -30,13 +32,13 @@ BEGIN
   VALUES
     ('cleanup-test', v_ad, 'Cleanup Test',
      '[MEDIA:image:chat-media/' || v_expected || ']',
-     'team:cleanup-test', now() - interval '100 days'),
+     'team:middle-school-girls-indoor-track-and-field-1234567890', now() - interval '100 days'),
     ('cleanup-test', v_ad, 'Cleanup Test',
      '[MEDIA:image:chat-media/' || v_own_key || '/00000000-0000-4000-8000-000000000001/victim.jpg]',
-     'team:cleanup-test', now() - interval '100 days'),
+     'team:middle-school-girls-indoor-track-and-field-1234567890', now() - interval '100 days'),
     ('cleanup-test', v_ad, 'Cleanup Test',
      '[MEDIA:image:chat-media/other-channel/' || v_ad::text || '/other.jpg]',
-     'team:cleanup-test', now() - interval '100 days');
+     'team:middle-school-girls-indoor-track-and-field-1234567890', now() - interval '100 days');
 
   v_result := public.admin_cleanup_old_chat_media(90);
   v_paths := ARRAY(SELECT jsonb_array_elements_text(v_result -> 'paths'));

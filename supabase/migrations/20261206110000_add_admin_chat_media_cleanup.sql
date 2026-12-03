@@ -35,7 +35,7 @@ BEGIN
         '\[MEDIA:(?:image|video):chat-media/([A-Za-z0-9._/-]+)\]',
         'g'
       ))[1] AS media_path,
-      'c_' || translate(encode(convert_to(channel_id, 'UTF8'), 'base64'), '+/=', '-_') AS channel_key,
+      'c_' || translate(replace(encode(convert_to(channel_id, 'UTF8'), 'base64'), E'\n', ''), '+/=', '-_') AS channel_key,
       sender_id::text AS sender_id
     FROM public.csw_chat_messages
     WHERE created_at < v_cutoff
@@ -47,7 +47,7 @@ BEGIN
         'chat-media/([A-Za-z0-9._/-]+)',
         'g'
       ))[1],
-      'c_' || translate(encode(convert_to(channel_id, 'UTF8'), 'base64'), '+/=', '-_'),
+      'c_' || translate(replace(encode(convert_to(channel_id, 'UTF8'), 'base64'), E'\n', ''), '+/=', '-_'),
       sender_id::text
     FROM public.csw_chat_messages
     WHERE created_at < v_cutoff
