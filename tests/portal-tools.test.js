@@ -27,7 +27,26 @@ function loadDefaultTeams() {
   return context.__defaultTeams;
 }
 
+function loadDefaultFamilyResources() {
+  const source = fs.readFileSync(path.join(__dirname, "../js/app-state.js"), "utf8");
+  const context = vm.createContext({ document: { title: "" } });
+  vm.runInContext(`${source}\n;globalThis.__familyResources = state.familyResources;`, context);
+  return context.__familyResources;
+}
+
 const defaultTeams = loadDefaultTeams();
+const defaultFamilyResources = loadDefaultFamilyResources();
+
+test("default official quick links use HTTPS and have unique labels", () => {
+  const links = defaultFamilyResources.officialLinks;
+  assert.ok(Array.isArray(links));
+  assert.ok(links.length > 0);
+  assert.equal(new Set(links.map(link => link.label)).size, links.length);
+  for (const link of links) {
+    assert.ok(link.label);
+    assert.match(link.url, /^https:\/\//);
+  }
+});
 
 test("the default catalog covers every sport listed on forcessports.com", () => {
   assert.equal(OFFICIAL_SPORTS.length, 27);

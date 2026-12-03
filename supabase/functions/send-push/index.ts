@@ -1,0 +1,292 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import webpush from "npm:web-push@3.6.7";
+
+const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
+const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY") || "";
+const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY") || "";
+const vapidSubject = Deno.env.get("VAPID_SUBJECT") || "mailto:athletics@charterschool.org";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+
+const serviceClient = supabaseUrl && serviceRoleKey
+  ? createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false }
+  })
+  : null;
+
+if (vapidPublicKey && vapidPrivateKey) {
+  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return Response.json(body, { status, headers: corsHeaders });
+}
+
+function configured() {
+  return Boolean(
+    serviceClient &&
+    supabaseUrl &&
+    anonKey &&
+    vapidPublicKey &&
+    vapidPrivateKey &&
+    vapidSubject
+  );
+}
+
+function cleanText(value: unknown, maxLength: number) {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
+    .trim()
+    .slice(0, maxLength);
+}
+
+function previewMessage(message: string) {
+  const media = /\[MEDIA:(image|video):[^\]]+\]/i.exec(message);
+  const text = message.replace(/\[MEDIA:(image|video):[^\]]+\]/gi, "").trim();
+  if (text) return text.slice(0, 140);
+  if (media?.[1]?.toLowerCase() === "video") return "Sent a video";
+  if (media?.[1]?.toLowerCase() === "image") return "Sent a photo";
+  return "New message";
+}
+
+async function authenticatedUser(request: Request) {
+  const authorization = request.headers.get("authorization") || "";
+  const accessToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!accessToken) return { error: "Sign in to use push notifications." };
+
+  const userClient = createClient(supabaseUrl, anonKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } }
+  });
+  const { data, error } = await userClient.auth.getUser(accessToken);
+  if (error || !data.user) return { error: "Your session could not be verified." };
+  return { user: data.user, userClient };
+}
+
+async function profileFor(userId: string) {
+  const { data, error } = await serviceClient!
+    .from("csw_profiles")
+    .select("role,team_id,assigned_team_ids")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) throw new Error("Could not verify the sender.");
+  return data;
+}
+
+function teamIdsFor(profile: { team_id?: string | null; assigned_team_ids?: string[] | null }) {
+  return new Set([profile.team_id, ...(profile.assigned_team_ids || [])].filter(Boolean));
+}
+
+async function subscriptionsFor(emails?: string[]) {
+  let query = serviceClient!
+    .from("csw_push_subscriptions")
+    .select("id,endpoint,p256dh,auth,email")
+    .eq("enabled", true)
+    .order("updated_at", { ascending: false })
+    .limit(500);
+
+  if (emails) {
+    const uniqueEmails = [...new Set(emails.map(email => email.trim().toLowerCase()).filter(Boolean))];
+    if (!uniqueEmails.length) return [];
+    query = query.in("email", uniqueEmails);
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error("Could not load push subscriptions.");
+  return data || [];
+}
+
+async function sendToSubscriptions(
+  subscriptions: Array<{ id: string; endpoint: string; p256dh: string; auth: string; email: string }>,
+  payload: Record<string, unknown>,
+  excludeEmail = ""
+) {
+  const sender = excludeEmail.trim().toLowerCase();
+  const recipients = subscriptions.filter(subscription => subscription.email.toLowerCase() !== sender);
+  let sent = 0;
+  let failed = 0;
+  let removed = 0;
+
+  for (let index = 0; index < recipients.length; index += 20) {
+    const batch = recipients.slice(index, index + 20);
+    const results = await Promise.allSettled(batch.map(async subscription => {
+      try {
+        await webpush.sendNotification(
+          {
+            endpoint: subscription.endpoint,
+            keys: { p256dh: subscription.p256dh, auth: subscription.auth }
+          },
+          JSON.stringify(payload),
+          { TTL: 3600, urgency: "high" }
+        );
+        return "sent";
+      } catch (error) {
+        const statusCode = (error as { statusCode?: number }).statusCode;
+        if (statusCode === 404 || statusCode === 410) {
+          await serviceClient!
+            .from("csw_push_subscriptions")
+            .delete()
+            .eq("id", subscription.id);
+          return "removed";
+        }
+        return "failed";
+      }
+    }));
+
+    for (const result of results) {
+      if (result.status === "fulfilled" && result.value === "sent") sent += 1;
+      else if (result.status === "fulfilled" && result.value === "removed") removed += 1;
+      else failed += 1;
+    }
+  }
+
+  return { sent, failed, removed };
+}
+
+async function pushChatMessage(body: Record<string, unknown>, user: { id: string; email?: string }, userClient: ReturnType<typeof createClient>) {
+  const messageId = cleanText(body.messageId, 64);
+  if (!/^[0-9a-f-]{36}$/i.test(messageId)) return jsonResponse({ error: "Invalid message." }, 400);
+
+  const { data: message, error } = await serviceClient!
+    .from("csw_chat_messages")
+    .select("id,sender_id,sender_name,channel_id,team_id,message")
+    .eq("id", messageId)
+    .maybeSingle();
+  if (error || !message) return jsonResponse({ error: "Message not found." }, 404);
+  if (message.sender_id !== user.id) return jsonResponse({ error: "You can only notify for your own messages." }, 403);
+
+  const { data: allowed, error: accessError } = await userClient.rpc("can_access_csw_chat_channel", {
+    _channel_id: message.channel_id,
+    _team_id: message.team_id
+  });
+  if (accessError || allowed !== true) return jsonResponse({ error: "You cannot notify this channel." }, 403);
+
+  const { data: channel } = await serviceClient!
+    .from("csw_chat_channels")
+    .select("name")
+    .eq("id", message.channel_id)
+    .maybeSingle();
+  const { data: recipients, error: recipientError } = await serviceClient!
+    .rpc("csw_chat_push_recipients", { _channel_id: message.channel_id });
+  if (recipientError) return jsonResponse({ error: "Could not load channel recipients." }, 500);
+
+  const emails = (recipients || []).map((row: { email: string }) => row.email);
+  const subscriptions = await subscriptionsFor(emails);
+  const channelName = cleanText(channel?.name, 80) || "Team Chat";
+  const result = await sendToSubscriptions(subscriptions, {
+    title: `${cleanText(message.sender_name, 60) || "Forces Sports"} • ${channelName}`,
+    body: previewMessage(message.message || ""),
+    url: `./?push=chat&channel=${encodeURIComponent(message.channel_id)}`,
+    action: "chat",
+    channelId: message.channel_id
+  }, user.email || "");
+
+  return jsonResponse({
+    ...result,
+    message: subscriptions.length
+      ? `${result.sent} push alert(s) sent${result.failed ? `; ${result.failed} failed` : ""}.`
+      : "No enabled push subscriptions are available for this channel."
+  });
+}
+
+async function pushAnnouncement(body: Record<string, unknown>, profile: { role?: string }, user: { email?: string }) {
+  if (profile.role !== "AD") return jsonResponse({ error: "Only an Athletic Director can send announcement pushes." }, 403);
+  const title = cleanText(body.title, 160);
+  const detail = cleanText(body.body, 500);
+  if (!title) return jsonResponse({ error: "Announcement title is required." }, 400);
+
+  const subscriptions = await subscriptionsFor();
+  const result = await sendToSubscriptions(subscriptions, {
+    title: body.urgent === true ? "Urgent athletics announcement" : "New athletics announcement",
+    body: `${title}${detail ? ` — ${detail}` : ""}`.slice(0, 180),
+    url: "./?push=news",
+    action: "news"
+  }, user.email || "");
+
+  return jsonResponse({
+    ...result,
+    message: subscriptions.length
+      ? `${result.sent} push alert(s) sent${result.failed ? `; ${result.failed} failed` : ""}.`
+      : "No enabled push subscriptions are available."
+  });
+}
+
+async function pushGame(body: Record<string, unknown>, profile: { role?: string; team_id?: string | null; assigned_team_ids?: string[] | null }, user: { email?: string }) {
+  if (!["AD", "COACH"].includes(profile.role || "")) {
+    return jsonResponse({ error: "Only authorized staff can send schedule pushes." }, 403);
+  }
+  const teamId = cleanText(body.teamId, 80);
+  if (!teamId) return jsonResponse({ error: "Team is required." }, 400);
+  if (profile.role === "COACH" && !teamIdsFor(profile).has(teamId)) {
+    return jsonResponse({ error: "You can only notify your assigned programs." }, 403);
+  }
+
+  const teamName = cleanText(body.teamName, 120) || "Forces";
+  const opponent = cleanText(body.opponent, 120) || "TBD";
+  const date = cleanText(body.date, 40);
+  const time = cleanText(body.time, 40);
+  const location = cleanText(body.location, 160);
+  const homeAway = cleanText(body.homeAway, 20);
+  const detail = [homeAway, opponent, date, time, location].filter(Boolean).join(" • ");
+
+  const { data: recipients, error: recipientError } = await serviceClient!
+    .rpc("csw_chat_push_recipients", { _channel_id: `team:${teamId}` });
+  if (recipientError) return jsonResponse({ error: "Could not load team recipients." }, 500);
+
+  const emails = (recipients || []).map((row: { email: string }) => row.email);
+  const subscriptions = await subscriptionsFor(emails);
+  const result = await sendToSubscriptions(subscriptions, {
+    title: `Schedule update: ${teamName}`,
+    body: detail.slice(0, 180),
+    url: "./?push=schedule",
+    action: "schedule"
+  }, user.email || "");
+
+  return jsonResponse({
+    ...result,
+    message: subscriptions.length
+      ? `${result.sent} push alert(s) sent${result.failed ? `; ${result.failed} failed` : ""}.`
+      : "No enabled push subscriptions are available for this team."
+  });
+}
+
+Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
+  if (!configured()) return jsonResponse({ error: "Push notifications are not configured yet." }, 503);
+
+  let body: Record<string, unknown>;
+  try {
+    const rawBody = await request.text();
+    if (rawBody.length > 16_000) return jsonResponse({ error: "Request is too large." }, 413);
+    const parsed: unknown = JSON.parse(rawBody);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return jsonResponse({ error: "Invalid request." }, 400);
+    }
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ error: "Invalid request." }, 400);
+  }
+
+  try {
+    const auth = await authenticatedUser(request);
+    if ("error" in auth) return jsonResponse({ error: auth.error }, 401);
+    const profile = await profileFor(auth.user.id);
+    if (!profile) return jsonResponse({ error: "Portal profile not found." }, 403);
+
+    if (body.type === "chat") return await pushChatMessage(body, auth.user, auth.userClient);
+    if (body.type === "announcement") return await pushAnnouncement(body, profile, auth.user);
+    if (body.type === "game") return await pushGame(body, profile, auth.user);
+    return jsonResponse({ error: "Unsupported push type." }, 400);
+  } catch (error) {
+    console.error("Push notification request failed:", error instanceof Error ? error.message : "unknown error");
+    return jsonResponse({ error: "The push notification service is temporarily unavailable." }, 500);
+  }
+});

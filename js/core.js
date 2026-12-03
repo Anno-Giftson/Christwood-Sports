@@ -655,7 +655,14 @@
             : existingResources.registrationDescription || "",
           participationFees: typeof payload.familyResources.participationFees === "string"
             ? payload.familyResources.participationFees
-            : existingResources.participationFees || ""
+            : existingResources.participationFees || "",
+          officialLinks: Array.isArray(payload.familyResources.officialLinks)
+            ? payload.familyResources.officialLinks
+              .filter(link => link && typeof link.label === "string" && typeof link.url === "string" &&
+                /^https:\/\//i.test(link.url))
+              .slice(0, 12)
+              .map(link => ({ label: link.label.slice(0, 120), url: link.url.slice(0, 2048) }))
+            : existingResources.officialLinks || []
         };
         if (state.familyResources.participationFees === LEGACY_PARTICIPATION_FEES_PLACEHOLDER) {
           state.familyResources.participationFees = DEFAULT_PARTICIPATION_FEES;
@@ -1316,6 +1323,7 @@
     }
 
     function logoutUser(message = "Signed out safely.") {
+      if (typeof clearPushSubscriptionOnLogout === "function") clearPushSubscriptionOnLogout();
       currentSession = null;
       stopStateRealtime();
       if (typeof clearPrivateCoachNotes === "function") clearPrivateCoachNotes();
@@ -1510,6 +1518,7 @@
       const btnStudentLogin = document.getElementById("btn-open-student-login");
       const stuDivider = document.getElementById("student-nav-divider");
       const btnLogout = document.getElementById("btn-logout");
+      const btnPushAlerts = document.getElementById("btn-push-alerts");
 
       const navChat = document.getElementById("nav-team-chat-btn");
       const mobChat = document.getElementById("mobile-chat-btn");
@@ -1526,6 +1535,7 @@
         btnStudentLogin.classList.remove("hidden");
         stuDivider.classList.remove("hidden");
         btnLogout.classList.add("hidden");
+        btnPushAlerts?.classList.add("hidden");
 
         navChat.classList.add("hidden");
         navChat.classList.remove("inline-flex");
@@ -1548,6 +1558,8 @@
       btnStudentLogin.classList.add("hidden");
       stuDivider.classList.add("hidden");
       btnLogout.classList.remove("hidden");
+      btnPushAlerts?.classList.remove("hidden");
+      if (typeof refreshPushState === "function") refreshPushState();
 
       navChat.classList.remove("hidden");
       navChat.classList.add("inline-flex");

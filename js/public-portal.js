@@ -1508,13 +1508,16 @@
     function renderFamilyResources() {
       const resources = state.familyResources || {};
       const registrationUrl = safeExternalUrl(resources.registrationUrl);
-      const quickLinks = [
+      const defaultQuickLinks = [
         { label: "Spirit Wear & Team Store", url: "https://bsnteamsports.com/shop/Y1LNNyupzX" },
         { label: "Blue & White Club", url: "https://www.facebook.com/CSWBlueWhiteClub/timeline/" },
         { label: "Letter Jackets (Jostens)", url: "https://www.jostens.com/apps/store/productBrowse/1032704/CHARTER-SCHOOL-OF-WILMINGTON/Letter-Jackets/1304768299/CATALOG_REPOSITORY" },
         { label: "NFHS Learn", url: "https://www.nfhslearn.com/" },
         { label: "Charter School of Wilmington", url: "https://www.charterschool.org/" }
-      ].map(link => ({ ...link, url: safeExternalUrl(link.url) })).filter(link => link.url);
+      ];
+      const quickLinks = (Array.isArray(resources.officialLinks) ? resources.officialLinks : defaultQuickLinks)
+        .map(link => ({ ...link, url: safeExternalUrl(link.url) }))
+        .filter(link => link.url);
 
       document.getElementById("family-resources-grid").innerHTML = `
         <article class="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col">
@@ -1543,19 +1546,38 @@
         </article>
 
         <article class="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col md:col-span-2">
-          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Official links</span>
-          <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">Athletics Quick Links</h3>
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Official links</span>
+              <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">Athletics Quick Links</h3>
+            </div>
+            ${currentSession?.role === "AD" ? `<button type="button" onclick="openOfficialLinksEditor()" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">Edit links</button>` : ""}
+          </div>
           <div class="grid sm:grid-cols-2 gap-2.5 mt-4">
-            ${quickLinks.map(link => `
+            ${quickLinks.length ? quickLinks.map(link => `
               <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 hover:border-forces-royal hover:bg-sky-50 transition">
                 <span>${escapeHtml(link.label)}</span>
                 <span aria-hidden="true" class="text-forces-royal">↗</span>
               </a>
-            `).join("")}
+            `).join("") : `<p class="text-sm text-slate-500">No official quick links are published yet.</p>`}
           </div>
           <p class="text-xs text-slate-500 mt-4">Registration, eligibility, physicals, and medical clearance stay in the school-approved Arbiter process. This portal does not collect medical records or payment-card data.</p>
         </article>
       `;
+    }
+
+    function openOfficialLinksEditor() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can edit official quick links.", "error");
+        return;
+      }
+      switchMainView("admin");
+      switchAdminTab("news");
+      setTimeout(() => {
+        const field = document.getElementById("family-official-links");
+        field?.scrollIntoView({ behavior: "smooth", block: "center" });
+        field?.focus();
+      }, 150);
     }
 
     function placePinnedAnnouncements() {
@@ -1606,6 +1628,7 @@
         mediaType = isVideo ? "video" : "image";
       }
 
+      let published = existing;
       if (existing) {
         existing.title = title;
         existing.tag = tag;
@@ -1619,7 +1642,7 @@
         existing.mediaUrl = mediaUrl;
         existing.mediaType = mediaType;
       } else {
-        state.announcements.unshift({
+        published = {
           id: `n-${Date.now()}`,
           title,
           tag,
@@ -1633,7 +1656,8 @@
           pinned,
           mediaUrl,
           mediaType
-        });
+        };
+        state.announcements.unshift(published);
       }
       placePinnedAnnouncements();
 
@@ -1641,6 +1665,14 @@
       cancelEditAnnouncement();
       renderAdminNews();
       renderPublicPortal();
+      if (!existing && typeof sendPushNotification === "function") {
+        void sendPushNotification({
+          type: "announcement",
+          title: published.title,
+          body: published.body,
+          urgent: published.urgent
+        });
+      }
       showToast(existing ? "Announcement updated!" : "Announcement published!", "success");
     }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = "csw-forces-shell-v1";
+const CACHE_NAME = "csw-forces-shell-v2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -21,6 +21,7 @@ const SHELL_ASSETS = [
   "./js/chat.js",
   "./js/admin-portal.js",
   "./js/admin-tools.js",
+  "./js/push-notifications.js",
   "./js/app-init.js"
 ];
 
@@ -88,7 +89,11 @@ self.addEventListener("push", event => {
       body: payload.body || "New athletics update.",
       icon: "./forces-logo.png",
       badge: "./forces-logo.png",
-      data: { url: payload.url || "./" }
+      data: {
+        url: payload.url || "./",
+        action: payload.action || "",
+        channelId: payload.channelId || ""
+      }
     })
   );
 });
@@ -112,7 +117,11 @@ self.addEventListener("notificationclick", event => {
         }
       });
       if (existing) {
-        existing.navigate(target.href);
+        existing.postMessage({
+          type: "CSW_PUSH_OPEN",
+          action: event.notification.data?.action || "",
+          channelId: event.notification.data?.channelId || ""
+        });
         return existing.focus();
       }
       return clients.openWindow(target.href);

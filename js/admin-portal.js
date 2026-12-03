@@ -1287,6 +1287,18 @@
           location
         }
       });
+      if (typeof sendPushNotification === "function") {
+        void sendPushNotification({
+          type: "game",
+          teamId,
+          teamName: team?.name || "Forces",
+          opponent,
+          date,
+          time,
+          homeAway,
+          location
+        });
+      }
     }
 
     function downloadScheduleCsvTemplate() {
@@ -3706,6 +3718,9 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       document.getElementById("family-registration-url").value = resources.registrationUrl || "";
       document.getElementById("family-registration-description").value = resources.registrationDescription || "";
       document.getElementById("family-fees-note").value = resources.participationFees || "";
+      document.getElementById("family-official-links").value = (resources.officialLinks || [])
+        .map(link => `${link.label} | ${link.url}`)
+        .join("\n");
     }
 
     function saveFamilyResources(e) {
@@ -3722,10 +3737,23 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
         return;
       }
 
+      const parsedLinks = ProgramSettingsTools.parseResourceLinks(
+        document.getElementById("family-official-links").value
+      );
+      if (!parsedLinks.valid) {
+        showToast(parsedLinks.error, "error");
+        return;
+      }
+      if (parsedLinks.links.length > 12) {
+        showToast("Add no more than 12 official quick links.", "error");
+        return;
+      }
+
       state.familyResources = {
         registrationUrl,
         registrationDescription: document.getElementById("family-registration-description").value.trim(),
-        participationFees: document.getElementById("family-fees-note").value.trim()
+        participationFees: document.getElementById("family-fees-note").value.trim(),
+        officialLinks: parsedLinks.links
       };
       persistState();
       renderFamilyResources();

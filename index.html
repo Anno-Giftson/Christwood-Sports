@@ -67,6 +67,7 @@
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
           <span id="auth-role-label">Signed In</span>
         </span>
+        <button id="btn-push-alerts" onclick="togglePushNotifications()" class="hidden text-sky-200 hover:text-white font-semibold transition" title="Get push alerts when the portal is closed">🔔 Alerts: Off</button>
         <button id="btn-open-student-login" onclick="openStudentLoginModal()" class="text-sky-200 hover:text-white font-semibold transition flex items-center gap-1">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
           Student Login
@@ -1706,6 +1707,10 @@
           <label class="block text-xs font-bold uppercase text-slate-600">Fees &amp; sibling discount note
             <textarea id="family-fees-note" rows="2" maxlength="500" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" placeholder="Share current fee details or explain how to confirm them."></textarea>
           </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Official quick links
+            <textarea id="family-official-links" rows="5" maxlength="2000" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case font-mono" placeholder="Spirit Wear & Team Store | https://example.org/shop"></textarea>
+            <span class="block mt-1 text-xs font-normal normal-case text-slate-500">One link per line in “Label | https://…” format. These links appear in the public Athletics Quick Links card. Only an Athletic Director can edit them.</span>
+          </label>
           <div class="flex justify-end">
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">Save Family Resources</button>
           </div>
@@ -2395,6 +2400,7 @@
   <script src="./js/chat.js"></script>
   <script src="./js/admin-portal.js"></script>
   <script src="./js/admin-tools.js"></script>
+  <script src="./js/push-notifications.js"></script>
   <script src="./js/app-init.js"></script>
 </body>
 </html>

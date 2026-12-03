@@ -107,7 +107,10 @@
           if (typeof closeChatSearchModal === "function") closeChatSearchModal();
         }
       });
-      initSupabaseCloudSync().finally(() => finalizeRecoveryLanding()).catch(() => {});
+      initSupabaseCloudSync().finally(() => {
+        finalizeRecoveryLanding();
+        if (typeof handlePushLanding === "function") handlePushLanding();
+      }).catch(() => {});
       validateRestoredSession();
       if (recoveryLink && !recoveryLink.hasError) {
         window.setTimeout(() => {

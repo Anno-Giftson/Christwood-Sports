@@ -1220,6 +1220,9 @@
         }
         if (!data?.id) throw new Error("Supabase did not return the saved chat message.");
         uploadedMediaPath = null;
+        if (typeof sendPushNotification === "function") {
+          void sendPushNotification({ type: "chat", messageId: data.id });
+        }
 
         // Realtime may already have delivered our own message; don't duplicate it
         if (!state.chatMessages.some(m => m.id === data.id)) {

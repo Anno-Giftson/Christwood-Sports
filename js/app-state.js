@@ -4,6 +4,8 @@
   tableName: "csw_forces_state"
 };
 
+    const PUSH_PUBLIC_KEY = "BOu56ISIxbyQcZ3rg1wmLWJ9fGBCmhY1CIOhfaPBH3g9K_5XN3UpTherD_CT0Dq6I4WM4X3-n9VWX1y8CxifPxI";
+
     const GAS_DEFAULT = {
       url: "https://script.google.com/macros/s/AKfycbwPjRbE3tdCPa5kdWveIK0itvOnwdp0vDTwggBxedSSOw98-wTfZqu5fLPRrg4iLkSV8g/exec"
     };
@@ -63,7 +65,14 @@
       familyResources: {
         registrationUrl: "https://students.arbitersports.com/the-charter-school-of-wilmington/draft-athletics-registration-2026-2027",
         registrationDescription: "Start or manage your athletics registration and check current eligibility and deadlines.",
-        participationFees: DEFAULT_PARTICIPATION_FEES
+        participationFees: DEFAULT_PARTICIPATION_FEES,
+        officialLinks: [
+          { label: "Spirit Wear & Team Store", url: "https://bsnteamsports.com/shop/Y1LNNyupzX" },
+          { label: "Blue & White Club", url: "https://www.facebook.com/CSWBlueWhiteClub/timeline/" },
+          { label: "Letter Jackets (Jostens)", url: "https://www.jostens.com/apps/store/productBrowse/1032704/CHARTER-SCHOOL-OF-WILMINGTON/Letter-Jackets/1304768299/CATALOG_REPOSITORY" },
+          { label: "NFHS Learn", url: "https://www.nfhslearn.com/" },
+          { label: "Charter School of Wilmington", url: "https://www.charterschool.org/" }
+        ]
       },
       staffUsers: [],
       studentDirectory: [],

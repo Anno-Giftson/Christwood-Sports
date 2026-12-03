@@ -23,7 +23,7 @@ Run the available automated checks:
 ```sh
 node --test tests/*.test.js
 find js tests -name '*.js' -print0 | xargs -0 -n1 node --check
-deno check supabase/functions/admin-provision-account/index.ts supabase/functions/schedule-alerts/index.ts
+deno check supabase/functions/admin-provision-account/index.ts supabase/functions/schedule-alerts/index.ts supabase/functions/send-push/index.ts
 git diff --check
 ```
 
@@ -42,6 +42,8 @@ The repository ships with no official games, scores, practices, or season record
 ## Participation fees
 
 The public family resources card shows the fee guidance published on forcessports.com: $125 per sport, per season (football is $175), a $25 discount for each additional sibling playing in the same season, and fees apply at every level (varsity, JV, or freshman). These are display text, not billing logic. An AD can replace the text in the portal. The app upgrades the old generic "Contact the Athletics Office..." placeholder to the published example only when the stored value still matches that placeholder.
+
+The public **Athletics Quick Links** card is also AD-managed. An AD can use **Edit links** on the public card or **Admin Center → Department Announcements → Family Resources** to change the label and HTTPS URL for each link, up to 12 links. Coaches do not see the news tab or the edit button. Links are stored in `familyResources.officialLinks` and exposed through the public projection by `20261206130000_add_public_official_links.sql`.
 
 ## Supabase credentials
 
@@ -67,6 +69,8 @@ Roster tabs (named groups such as Varsity or JV within a sport) are stored in th
 `20261206100000_harden_chat_and_client_privileges.sql` is the final client-privilege pass. It revokes anonymous table and RPC access everywhere except the public practice schedule and program-settings tables/RPCs, makes `chat-media` private, and leaves `team-photos` public. The base CSW schema owns the chat membership rules; this migration verifies those helper functions and policies exist but does not create permissive chat policies, because permissive policies are OR'ed together and would weaken the base rules. Run it after the base chat tables exist, then run `supabase/tests/security_hardening.sql`. It is idempotent.
 
 `20261206110000_add_admin_chat_media_cleanup.sql` adds the AD-only `admin_cleanup_old_chat_media(p_days)` RPC. It replaces media tags in messages older than the selected age with `[media removed]`, clears the legacy `media_url`, writes an audit-log entry, and returns the storage paths so the browser can delete the objects through the Storage API. It returns only paths whose first two segments match the message's channel key and sender, so a crafted message cannot make an AD delete another user's file. The migration also adds AD-only storage policies so an AD can list and remove orphaned chat media even after its channel is deleted. The admin **Photos & Media** tab has a **Storage Cleanup** card that scans `chat-media` and `team-photos`, reports orphaned or unused files, and offers the matching cleanup actions. Only an AD can see or run the card. Run `supabase/tests/chat_media_cleanup.sql` to verify the ownership check.
+
+`20261206120000_add_web_push_subscriptions.sql` creates `csw_push_subscriptions`, the two browser-facing subscription RPCs, and the service-role-only `csw_chat_push_recipients` helper used by `send-push`. `20261206130000_add_public_official_links.sql` adds the sanitized `familyResources.officialLinks` array to `get_public_forces_state`; it is additive and idempotent.
 
 ### Legacy games, practices, and announcements
 
@@ -108,6 +112,30 @@ If a recovery link is opened in a browser where an AD is already signed in, the 
 - `EMAIL_FROM` must be a sender verified by the email provider. Generate the rate-limit secret using a secure password manager or secret generator; do not reuse an account password.
 - Test confirmation, alert delivery to controlled test inboxes, cancellation/postponement notices, and unsubscribe. Check the email provider's event log for acceptance, bounce, and delivery results. The portal can confirm a subscriber and report provider acceptance, but cannot guarantee inbox delivery. Do not rely on email alerts for emergencies.
 - Alerts are rate-limited and sent only to confirmed subscribers. Coaches may notify subscribers only for their assigned teams; ADs can notify across teams.
+
+## Background push notifications
+
+Signed-in users can turn on **Alerts** in the top bar. The browser subscribes to Web Push through `sw.js`, and `send-push` delivers alerts for:
+
+- New team-chat messages to the channel's members.
+- New department announcements to all subscribed portal users.
+- New contests to the team's roster and staff.
+
+The subscription is tied to the signed-in account. Signing out removes the browser subscription so a shared device does not keep the previous user's alerts. Notifications only work on HTTPS (or localhost). On iPhone and iPad, Web Push requires iOS 16.4 or later and the portal added to the Home Screen.
+
+`js/app-state.js` contains the VAPID **public** key. The VAPID private key, public key, and contact subject are Supabase Edge Function secrets, never browser code:
+
+```sh
+supabase secrets set \
+  VAPID_PUBLIC_KEY=<public-key> \
+  VAPID_PRIVATE_KEY=<private-key> \
+  VAPID_SUBJECT=mailto:athletics@charterschool.org
+supabase functions deploy send-push
+```
+
+The function has JWT verification enabled. It checks the caller's portal profile before sending: ADs can send announcements, ADs and coaches can send schedule updates for their assigned teams, and chat alerts are only sent for a message the caller just inserted into a channel they can access. Delivery is best-effort; do not use it for emergencies.
+
+The client subscription table is `csw_push_subscriptions`. It is RLS-protected and written only through `csw_register_push_subscription` and `csw_delete_push_subscription`. The Edge Function removes subscriptions whose push service returns 404 or 410.
 
 ## Backups, restore, and rollback
 
