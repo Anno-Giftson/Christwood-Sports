@@ -181,5 +181,9 @@ BEGIN
      AND has_function_privilege('anon', 'public.admin_cleanup_old_chat_media(integer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Anonymous users can execute admin_cleanup_old_chat_media';
   END IF;
+  IF to_regprocedure('public.admin_cleanup_old_chat_media(integer)') IS NOT NULL
+     AND NOT has_function_privilege('authenticated', 'public.admin_cleanup_old_chat_media(integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated users cannot execute admin_cleanup_old_chat_media';
+  END IF;
 END;
 $test$;
