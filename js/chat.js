@@ -182,6 +182,22 @@
         createBtn.classList.remove("inline-flex");
       }
 
+      const archiveBtn = document.getElementById("btn-chat-archives");
+      if (archiveBtn) {
+        if (currentSession.role === "AD") {
+          archiveBtn.classList.remove("hidden");
+          archiveBtn.classList.add("inline-flex");
+        } else {
+          archiveBtn.classList.add("hidden");
+          archiveBtn.classList.remove("inline-flex");
+        }
+      }
+
+      const mediaLimitNote = document.getElementById("chat-media-limit-note");
+      if (mediaLimitNote) {
+        mediaLimitNote.classList.toggle("hidden", !["AD", "COACH"].includes(currentSession.role));
+      }
+
       const channels = getAccessibleChatChannels();
       if (!activeChatChannelId || !channels.some(c => c.id === activeChatChannelId)) {
         activeChatChannelId = channels[0]?.id || null;

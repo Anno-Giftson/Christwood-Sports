@@ -23,12 +23,12 @@
         ? "Full Department Access • All Sports Programs"
         : `Assigned Programs: ${coachTeamNames.join(", ") || "None"}`;
 
-      ["dashboard", "operations", "students", "news", "staff", "pages"].forEach(tab => {
+      ["dashboard", "operations", "students", "news", "chat-archives", "staff", "pages"].forEach(tab => {
         const btn = document.getElementById(`admintab-${tab}`);
         if (btn) btn.classList.toggle("hidden", !isAd);
       });
       if (!isAd) {
-        ["dashboard", "operations", "students", "news", "staff", "pages"].forEach(tab => {
+        ["dashboard", "operations", "students", "news", "chat-archives", "staff", "pages"].forEach(tab => {
           document.getElementById(`admin-panel-${tab}`)?.classList.add("hidden");
         });
         ["admin-dashboard-kpis", "admin-dashboard-upcoming", "admin-dashboard-attention", "admin-notification-log", "admin-audit-log"].forEach(id => {
@@ -62,6 +62,7 @@
         renderFamilyResourcesEditor();
         renderStaffDirectory();
         renderAdminPages();
+        renderChatArchivePanel();
         if (typeof renderAdminDashboard === "function") renderAdminDashboard();
         setTimeout(() => maybeAutoArchiveEndedSports(), 0);
       }
@@ -70,12 +71,12 @@
     }
 
     function switchAdminTab(tab) {
-      if (["dashboard", "operations", "students", "news", "staff", "pages"].includes(tab) &&
+      if (["dashboard", "operations", "students", "news", "chat-archives", "staff", "pages"].includes(tab) &&
           (!currentSession || currentSession.role !== "AD")) {
         showToast("Only an Athletic Director can access this section.", "error");
         return;
       }
-      const allTabs = ["dashboard", "games", "practices", "teams", "pages", "excusals", "media", "operations", "students", "news", "staff"];
+      const allTabs = ["dashboard", "games", "practices", "teams", "pages", "excusals", "media", "operations", "students", "news", "chat-archives", "staff"];
       allTabs.forEach(t => {
         const btn = document.getElementById(`admintab-${t}`);
         const panel = document.getElementById(`admin-panel-${t}`);
@@ -90,6 +91,7 @@
       });
       if (tab === "media") renderAdminMediaManager();
       if (tab === "pages") renderAdminPages();
+      if (tab === "chat-archives") renderChatArchivePanel();
       if (tab === "staff") refreshAccountHealth();
       if (tab === "dashboard" && typeof renderAdminDashboard === "function") renderAdminDashboard();
     }

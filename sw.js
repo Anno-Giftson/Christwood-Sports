@@ -1,4 +1,4 @@
-const CACHE_NAME = "csw-forces-shell-v13";
+const CACHE_NAME = "csw-forces-shell-v14";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -24,6 +24,7 @@ const SHELL_ASSETS = [
   "./js/admin-portal.js",
   "./js/page-builder.js",
   "./js/admin-tools.js",
+  "./js/chat-archive.js",
   "./js/push-notifications.js",
   "./js/app-init.js"
 ];

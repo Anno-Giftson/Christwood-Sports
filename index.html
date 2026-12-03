@@ -660,6 +660,7 @@
         <div id="sport-photo-upload-card" class="hidden bg-white rounded-2xl border border-sky-200 p-6 shadow-sm">
           <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-1">Upload Team Photo or Video</h3>
           <p class="text-xs text-slate-500 mb-4">Add full uncropped game action shots, team portraits, or highlight videos to this sport's public gallery. Photos and videos are compressed in your browser before upload so the gallery loads faster and uses less storage.</p>
+          <p class="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-4">Coach/AD note: keep videos short — about 30–60 seconds per clip — and use photos when possible. Video uses storage and bandwidth much faster than photos. Please do not upload full games.</p>
           <form onsubmit="uploadTeamPhoto(event)" class="grid sm:grid-cols-12 gap-3 items-end">
             <div class="sm:col-span-4">
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Photo or Video File</label>
@@ -766,6 +767,9 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
           Create Custom Group
         </button>
+        <button id="btn-chat-archives" onclick="openChatArchives()" class="hidden px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-bold text-sm transition items-center gap-1.5">
+          Chat Archives
+        </button>
         <button onclick="openDirectMessageModal()" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-forces-blue border border-sky-200 font-bold text-sm transition flex items-center gap-1.5">
           <svg class="w-4 h-4 text-forces-royal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
           Direct Message
@@ -826,6 +830,7 @@
             <span id="chat-attachment-label" class="font-semibold text-forces-blue truncate"></span>
             <button type="button" onclick="clearChatAttachment()" class="text-rose-600 font-bold hover:underline shrink-0">Remove</button>
           </div>
+          <p id="chat-media-limit-note" class="hidden text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-2.5">Coach/AD note: keep videos short — about 30–60 seconds per clip — and use photos when possible. Video uses storage and bandwidth much faster than photos.</p>
           <form id="chat-composer-form" onsubmit="sendChatMessage(event)" class="flex items-center gap-2">
             <input type="file" id="chat-media-input" accept="image/*,video/*" onchange="handleChatAttachmentSelect(event)" class="hidden" />
             <button type="button" id="chat-attach-btn" onclick="document.getElementById('chat-media-input').click()" title="Attach Photo or Video" aria-label="Attach Photo or Video" class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition shrink-0 flex items-center gap-1.5">
@@ -956,6 +961,7 @@
       <button onclick="switchAdminTab('students')" id="admintab-students" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Student Directory</button>
       <button onclick="switchAdminTab('media')" id="admintab-media" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Photos &amp; Media</button>
       <button onclick="switchAdminTab('news')" id="admintab-news" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Department Announcements</button>
+      <button onclick="switchAdminTab('chat-archives')" id="admintab-chat-archives" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Chat Archives</button>
       <button onclick="switchAdminTab('staff')" id="admintab-staff" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">AD &amp; Coach Accounts</button>
     </div>
 
@@ -1698,6 +1704,7 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-1">Upload Team Photo or Video</h2>
         <p class="text-xs text-slate-500 mb-4">Upload full uncropped team photos or highlight videos directly to any program gallery and customize photo display sizes.</p>
+        <p class="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-4">Coach/AD note: keep videos short — about 30–60 seconds per clip — and use photos when possible. Video uses storage and bandwidth much faster than photos. Please do not upload full games.</p>
         <form onsubmit="uploadAdminTeamMedia(event)" class="grid sm:grid-cols-12 gap-4 items-end">
           <div class="sm:col-span-3">
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Program / Sport</label>
@@ -1843,6 +1850,7 @@
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Attach Photo or Video (Optional)</label>
             <input type="file" id="news-media-file" accept="image/*,video/*" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-forces-blue" />
+            <p class="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2">AD note: keep announcement videos short — about 30–60 seconds — to save storage and bandwidth.</p>
           </div>
           <label class="flex items-center gap-2.5 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-800 cursor-pointer">
             <input type="checkbox" id="news-urgent" class="w-4 h-4 rounded text-red-600 border-red-300" />
@@ -1866,7 +1874,93 @@
       </div>
     </div>
 
-    <!-- TAB H: AD & Coach Accounts & Faculty Mailing List (AD Only) -->
+    <!-- TAB H: Chat Archives (AD Only) -->
+    <div id="admin-panel-chat-archives" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div>
+            <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-1">Season Chat Archives</h2>
+            <p class="text-xs text-slate-500 max-w-3xl">Create a private, read-only snapshot of team and group chat messages for a school year and season. Direct messages are not included. Archives are visible only to Athletic Directors.</p>
+          </div>
+          <button type="button" onclick="openChatArchives()" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-forces-blue border border-sky-200 text-xs font-bold transition shrink-0">Open Team Chat</button>
+        </div>
+
+        <form onsubmit="archiveChatSeason(event)" class="mt-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
+          <label class="block text-xs font-bold uppercase text-slate-600">School year
+            <input id="chat-archive-year-input" required pattern="[0-9]{4}-[0-9]{4}" placeholder="2026-2027" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Season
+            <select id="chat-archive-season-input" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-normal normal-case">
+              <option value="Fall">Fall</option>
+              <option value="Winter">Winter</option>
+              <option value="Spring">Spring</option>
+            </select>
+          </label>
+          <button type="submit" id="btn-archive-chat-season" class="px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-sm font-bold transition disabled:opacity-50">Archive This Season</button>
+        </form>
+        <p class="text-[11px] text-slate-500 mt-2">Fall covers August 1–November 30. Winter covers December 1–March 31. Spring covers April 1–July 31. Re-archiving the same season replaces that snapshot.</p>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Archived Conversations</h3>
+            <p class="text-xs text-slate-500 mt-1">Filter by school year, season, or search by team, channel, or archive type.</p>
+          </div>
+          <button type="button" onclick="loadChatArchives()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">Refresh</button>
+        </div>
+
+        <div class="grid sm:grid-cols-3 gap-3 mb-4">
+          <label class="block text-xs font-bold uppercase text-slate-600">School year
+            <select id="chat-archive-filter-year" onchange="renderChatArchiveList()" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-normal normal-case">
+              <option value="">All school years</option>
+            </select>
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Season
+            <select id="chat-archive-filter-season" onchange="renderChatArchiveList()" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-normal normal-case">
+              <option value="">All seasons</option>
+              <option value="Fall">Fall</option>
+              <option value="Winter">Winter</option>
+              <option value="Spring">Spring</option>
+            </select>
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Search
+            <input id="chat-archive-filter-search" oninput="renderChatArchiveList()" placeholder="Team, channel, or year..." class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" />
+          </label>
+        </div>
+
+        <div id="chat-archive-summary" class="flex flex-wrap items-center gap-2 mb-4"></div>
+        <div id="chat-archive-list" class="space-y-3">
+          <p class="text-sm text-slate-500 p-4">Loading chat archives...</p>
+        </div>
+      </div>
+
+      <div id="chat-archive-viewer" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
+          <div>
+            <h3 id="chat-archive-viewer-title" class="font-display text-lg font-bold text-forces-blue uppercase">Archived Conversation</h3>
+            <p id="chat-archive-viewer-meta" class="text-xs text-slate-500 mt-1"></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" onclick="exportSelectedChatArchive()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">Export CSV</button>
+            <button type="button" onclick="closeChatArchiveViewer()" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold transition">Close</button>
+          </div>
+        </div>
+        <div id="chat-archive-messages" class="space-y-3 max-h-[560px] overflow-y-auto"></div>
+      </div>
+
+      <div class="bg-rose-50 rounded-2xl border border-rose-200 p-6 shadow-sm">
+        <h3 class="font-display text-lg font-bold text-rose-800 uppercase mb-1">Danger Zone</h3>
+        <p class="text-xs text-rose-700 mb-4">These actions are permanent. Archives are separate from live chat, so deleting live chats does not remove archives unless you delete them here.</p>
+        <div class="flex flex-wrap gap-3">
+          <button type="button" onclick="deleteAllChatArchives()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">Delete All Chat Archives</button>
+          <button type="button" onclick="deleteAllChats()" class="px-4 py-2.5 rounded-xl bg-rose-800 hover:bg-rose-900 text-white text-xs font-bold transition">Delete ALL Chats</button>
+        </div>
+        <p class="text-[11px] text-rose-700 mt-3">Delete ALL Chats removes every message and reaction, plus all custom groups and direct-message channels. Official team channels stay, but their message history is erased. Chat media files may remain until the storage cleanup runs.</p>
+      </div>
+    </div>
+
+    <!-- TAB I: AD & Coach Accounts & Faculty Mailing List (AD Only) -->
     <div id="admin-panel-staff" class="hidden space-y-6">
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-1">Faculty &amp; Teacher Class-Excusal Mailing List</h2>
@@ -2585,6 +2679,7 @@
   <script src="./js/admin-portal.js"></script>
   <script src="./js/page-builder.js"></script>
   <script src="./js/admin-tools.js"></script>
+  <script src="./js/chat-archive.js"></script>
   <script src="./js/push-notifications.js"></script>
   <script src="./js/app-init.js"></script>
 </body>
