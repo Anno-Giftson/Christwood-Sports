@@ -792,6 +792,7 @@
       }
       if (!confirm(`Delete ${paths.length} orphaned chat media file(s)? This cannot be undone.`)) return;
       setStorageCleanupBusy(true);
+      let shouldRescan = false;
       try {
         const result = await deleteStorageObjects("chat-media", paths, "orphaned chat media");
         setStorageCleanupStatus(
@@ -800,12 +801,13 @@
             : `Deleted ${paths.length} orphaned chat media file(s).`,
           result.errors.length ? "error" : "success"
         );
+        shouldRescan = result.errors.length === 0;
       } catch (error) {
         setStorageCleanupStatus(error?.message || "Orphaned chat media cleanup failed.", "error");
       } finally {
         setStorageCleanupBusy(false);
       }
-      await scanStorageCleanup();
+      if (shouldRescan) await scanStorageCleanup();
     }
 
     async function deleteOrphanedTeamPhotos() {
@@ -824,6 +826,7 @@
       }
       if (!confirm(`Delete ${paths.length} unused team photo(s) or video(s)? This cannot be undone.`)) return;
       setStorageCleanupBusy(true);
+      let shouldRescan = false;
       try {
         const result = await deleteStorageObjects("team-photos", paths, "unused team photos");
         setStorageCleanupStatus(
@@ -832,12 +835,13 @@
             : `Deleted ${paths.length} unused team photo(s).`,
           result.errors.length ? "error" : "success"
         );
+        shouldRescan = result.errors.length === 0;
       } catch (error) {
         setStorageCleanupStatus(error?.message || "Unused team photo cleanup failed.", "error");
       } finally {
         setStorageCleanupBusy(false);
       }
-      await scanStorageCleanup();
+      if (shouldRescan) await scanStorageCleanup();
     }
 
     async function deleteOldChatMedia() {
@@ -858,6 +862,7 @@
       if (!confirm(`Remove photos/videos from ${messageCount} chat message(s) older than ${ageDays} days? The message text stays, but the media files are deleted. This cannot be undone.`)) return;
       setStorageCleanupBusy(true);
       setStorageCleanupStatus("Removing old chat media...");
+      let shouldRescan = false;
       try {
         const { data, error } = await supabaseClient.rpc("admin_cleanup_old_chat_media", { p_days: ageDays });
         if (error) throw new Error(error.message);
@@ -874,12 +879,13 @@
           (deletion.errors.length ? ` First error: ${deletion.errors[0]}` : ""),
           deletion.errors.length ? "error" : "success"
         );
+        shouldRescan = deletion.errors.length === 0;
       } catch (error) {
         setStorageCleanupStatus(error?.message || "Old chat media cleanup failed.", "error");
       } finally {
         setStorageCleanupBusy(false);
       }
-      await scanStorageCleanup();
+      if (shouldRescan) await scanStorageCleanup();
     }
 
     function populateAdminTeamDropdowns() {
