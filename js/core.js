@@ -477,6 +477,9 @@
           case "openMediaLightbox":
             result = openMediaLightbox(target.dataset.mediaUrl, target.dataset.mediaType, target.dataset.mediaCaption);
             break;
+          case "openStorageChatMedia":
+            result = openPrivateChatMedia(target.dataset.storagePath, target.dataset.mediaType);
+            break;
           case "deleteTeamPhoto": result = deleteTeamPhoto(target.dataset.photoId, target.dataset.storagePath); break;
           case "updateTeamPhotoSize": result = updateTeamPhotoSize(target.dataset.photoId, target.value); break;
           case "updateDraftQuestion":

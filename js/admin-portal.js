@@ -666,7 +666,7 @@
         while (true) {
           let query = supabaseClient
             .from("csw_chat_messages")
-            .select("id,message,media_url,created_at")
+            .select("id,message,media_url,created_at,channel_id,sender_id,sender_name,sender_email")
             .range(from, from + pageSize - 1);
           query = column === "message"
             ? query.like("message", "%[MEDIA:%")
@@ -682,11 +682,223 @@
       return [...rows.values()];
     }
 
+    function getStorageTeamLookup(source = state) {
+      const lookup = new Map();
+      const addTeam = (team, season, archivedYear = "") => {
+        if (!team?.id || lookup.has(team.id)) return;
+        lookup.set(team.id, {
+          name: team.name || team.id,
+          season: season || team.season || "",
+          archivedYear
+        });
+      };
+      (source?.teams || []).forEach(team => addTeam(team, team.season));
+      (source?.archivedSports || []).forEach(archive => {
+        (archive?.teams || []).forEach(team => addTeam(team, archive.season, archive.academicYear || ""));
+      });
+      return lookup;
+    }
+
+    function decodeChatChannelKey(channelKey) {
+      const value = String(channelKey || "");
+      if (!/^c_[A-Za-z0-9_-]+$/.test(value)) return "";
+      try {
+        const base64 = value.slice(2).replace(/-/g, "+").replace(/_/g, "/");
+        const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+        const binary = atob(padded);
+        const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+        return new TextDecoder().decode(bytes);
+      } catch {
+        return "";
+      }
+    }
+
+    function getStorageChannelDetails(channelId, teamLookup) {
+      const id = String(channelId || "");
+      if (!id) return { label: "Unknown channel", team: null };
+      if (id.startsWith("team:")) {
+        const team = teamLookup.get(id.slice(5)) || null;
+        return { label: team ? `${team.name} team chat` : "Deleted team chat", team };
+      }
+      const group = (state.chatGroups || []).find(item => item.id === id);
+      if (group) {
+        const team = group.teamId ? (teamLookup.get(group.teamId) || null) : null;
+        return { label: group.name || "Custom group", team };
+      }
+      return { label: "Deleted or unknown group", team: null };
+    }
+
+    function getStorageChannelDetailsFromKey(channelKey, teamLookup) {
+      return getStorageChannelDetails(decodeChatChannelKey(channelKey), teamLookup);
+    }
+
+    function getStorageTeamLabel(team) {
+      if (!team) return "Unknown sport";
+      const detail = [team.season, team.archivedYear].filter(Boolean).join(", ");
+      return detail ? `${team.name} (${detail})` : team.name;
+    }
+
+    function getStorageMediaKind(path) {
+      const extension = String(path || "").split("?")[0].split(".").pop().toLowerCase();
+      if (["mp4", "webm", "ogg", "mov", "m4v", "avi"].includes(extension)) return "video";
+      if (["avif", "gif", "jpeg", "jpg", "png", "webp"].includes(extension)) return "image";
+      return "file";
+    }
+
+    function getStorageFileLabel(path) {
+      const base = String(path || "").split("/").pop() || "Unknown file";
+      return base
+        .replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_/i, "")
+        .replace(/^\d{10,}_/, "");
+    }
+
+    function getStorageTeamIdFromPath(path, teamLookup) {
+      const segments = String(path || "").split("/").filter(Boolean);
+      for (const segment of segments) {
+        if (teamLookup.has(segment)) return segment;
+        if (segment.startsWith("team_") && teamLookup.has(segment.slice(5))) return segment.slice(5);
+      }
+      return segments[0] || "";
+    }
+
+    function getStorageMediaTypeLabel(kind) {
+      return kind === "video" ? "Video" : kind === "image" ? "Photo" : "File";
+    }
+
+    function formatStorageDate(value) {
+      const date = new Date(value || 0);
+      return Number.isNaN(date.getTime())
+        ? "Unknown date"
+        : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    }
+
+    function getStorageTeamPhotoUrl(path) {
+      try {
+        return supabaseClient?.storage.from("team-photos").getPublicUrl(path)?.data?.publicUrl || "";
+      } catch {
+        return "";
+      }
+    }
+
+    function storageCleanupSection(title, summary, body, emptyMessage) {
+      return `<section class="rounded-xl border border-slate-200 bg-white p-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+          <h4 class="text-xs font-bold uppercase tracking-wide text-slate-700">${escapeHtml(title)}</h4>
+          <span class="text-[11px] text-slate-500">${escapeHtml(summary)}</span>
+        </div>
+        ${body || `<p class="text-xs text-slate-500">${escapeHtml(emptyMessage)}</p>`}
+      </section>`;
+    }
+
+    function renderStorageTeamOrphanDetails(objects, teamLookup) {
+      const rows = (objects || []).slice(0, 50).map(object => {
+        const teamId = getStorageTeamIdFromPath(object.path, teamLookup);
+        const team = teamLookup.get(teamId) || null;
+        const kind = getStorageMediaKind(object.path);
+        const publicUrl = kind === "image" ? getStorageTeamPhotoUrl(object.path) : "";
+        const preview = publicUrl
+          ? `<img src="${escapeHtml(publicUrl)}" alt="" loading="lazy" class="w-12 h-12 rounded-lg object-cover border border-slate-200" />`
+          : `<span class="inline-flex w-12 h-12 items-center justify-center rounded-lg bg-slate-100 text-slate-500 text-[10px] font-bold">${kind === "video" ? "VIDEO" : "FILE"}</span>`;
+        return `<tr class="border-b border-slate-100 align-top">
+          <td class="py-2 pr-2">${preview}</td>
+          <td class="py-2 pr-2 min-w-[12rem]">
+            <div class="font-semibold text-slate-800 break-all">${escapeHtml(getStorageFileLabel(object.path))}</div>
+            <div class="text-[10px] text-slate-400 break-all">${escapeHtml(object.path)}</div>
+          </td>
+          <td class="py-2 pr-2">${escapeHtml(getStorageTeamLabel(team))}${team ? "" : `<div class="text-[10px] text-slate-400">${escapeHtml(teamId || "No team folder")}</div>`}</td>
+          <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(getStorageMediaTypeLabel(kind))}</td>
+          <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(PortalTools.formatStorageBytes(object.size))}</td>
+          <td class="py-2 whitespace-nowrap">${escapeHtml(formatStorageDate(object.updatedAt))}</td>
+        </tr>`;
+      }).join("");
+      const body = rows ? `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
+        <thead><tr class="border-b border-slate-200 text-[10px] uppercase text-slate-500">
+          <th class="py-1.5 pr-2">Preview</th><th class="py-1.5 pr-2">File</th><th class="py-1.5 pr-2">Sport</th><th class="py-1.5 pr-2">Type</th><th class="py-1.5 pr-2">Size</th><th class="py-1.5">Uploaded</th>
+        </tr></thead><tbody>${rows}</tbody></table></div>` : "";
+      return storageCleanupSection("Unused team photos", `${(objects || []).length} file(s)`, body, "No unused team photos found.");
+    }
+
+    function renderStorageChatOrphanDetails(objects, teamLookup) {
+      const rows = (objects || []).slice(0, 50).map(object => {
+        const [channelKey, senderId] = String(object.path || "").split("/");
+        const channel = getStorageChannelDetailsFromKey(channelKey, teamLookup);
+        const kind = getStorageMediaKind(object.path);
+        return `<tr class="border-b border-slate-100 align-top">
+          <td class="py-2 pr-2 min-w-[12rem]">
+            <div class="font-semibold text-slate-800 break-all">${escapeHtml(getStorageFileLabel(object.path))}</div>
+            <div class="text-[10px] text-slate-400 break-all">${escapeHtml(object.path)}</div>
+          </td>
+          <td class="py-2 pr-2">${escapeHtml(channel.label)}</td>
+          <td class="py-2 pr-2">${escapeHtml(channel.team ? getStorageTeamLabel(channel.team) : "—")}</td>
+          <td class="py-2 pr-2 text-[11px] text-slate-500 break-all">${escapeHtml(senderId || "Unknown sender")}</td>
+          <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(getStorageMediaTypeLabel(kind))}</td>
+          <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(PortalTools.formatStorageBytes(object.size))}</td>
+          <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(formatStorageDate(object.updatedAt))}</td>
+          <td class="py-2 whitespace-nowrap">${kind === "file" ? "" : `<button type="button" data-ui-action="openStorageChatMedia" data-storage-path="${escapeHtml(object.path)}" data-media-type="${kind}" class="text-forces-royal font-bold hover:underline">View</button>`}</td>
+        </tr>`;
+      }).join("");
+      const body = rows ? `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
+        <thead><tr class="border-b border-slate-200 text-[10px] uppercase text-slate-500">
+          <th class="py-1.5 pr-2">File</th><th class="py-1.5 pr-2">Channel</th><th class="py-1.5 pr-2">Sport</th><th class="py-1.5 pr-2">Sender ID</th><th class="py-1.5 pr-2">Type</th><th class="py-1.5 pr-2">Size</th><th class="py-1.5 pr-2">Uploaded</th><th class="py-1.5">Preview</th>
+        </tr></thead><tbody>${rows}</tbody></table></div>` : "";
+      return storageCleanupSection("Orphaned chat media", `${(objects || []).length} file(s)`, body, "No orphaned chat media found.");
+    }
+
+    function renderStorageOldChatDetails(messages, chatObjectByPath, teamLookup, ageDays) {
+      const rows = (messages || []).slice(0, 50).map(row => {
+        const channel = getStorageChannelDetails(row.channel_id, teamLookup);
+        const paths = PortalTools.extractChatMediaPaths(`${row.message || ""} ${row.media_url || ""}`);
+        const media = paths.length ? paths.map(path => {
+          const object = chatObjectByPath.get(path);
+          const kind = getStorageMediaKind(path);
+          const size = object ? PortalTools.formatStorageBytes(object.size) : "Unknown size";
+          const view = kind === "file" ? "" : `<button type="button" data-ui-action="openStorageChatMedia" data-storage-path="${escapeHtml(path)}" data-media-type="${kind}" class="text-forces-royal font-bold hover:underline">View</button>`;
+          return `<div class="py-0.5"><span class="font-semibold text-slate-700 break-all">${escapeHtml(getStorageFileLabel(path))}</span> <span class="text-slate-500">${escapeHtml(getStorageMediaTypeLabel(kind))} · ${escapeHtml(size)}</span> ${view}</div>`;
+        }).join("") : `<span class="text-slate-400">No media path</span>`;
+        const preview = String(row.message || "")
+          .replace(/\[MEDIA:(?:image|video):chat-media\/[^\]]+\]/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        const message = preview ? (preview.length > 160 ? `${preview.slice(0, 159)}…` : preview) : "(media only)";
+        return `<tr class="border-b border-slate-100 align-top">
+          <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(formatStorageDate(row.created_at))}</td>
+          <td class="py-2 pr-2">${escapeHtml(channel.team ? getStorageTeamLabel(channel.team) : "—")}</td>
+          <td class="py-2 pr-2">${escapeHtml(channel.label)}</td>
+          <td class="py-2 pr-2">${escapeHtml(row.sender_name || row.sender_email || "Unknown sender")}</td>
+          <td class="py-2 pr-2 min-w-[14rem] text-slate-700">${escapeHtml(message)}</td>
+          <td class="py-2 min-w-[14rem]">${media}</td>
+        </tr>`;
+      }).join("");
+      const body = rows ? `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
+        <thead><tr class="border-b border-slate-200 text-[10px] uppercase text-slate-500">
+          <th class="py-1.5 pr-2">Date</th><th class="py-1.5 pr-2">Sport</th><th class="py-1.5 pr-2">Channel</th><th class="py-1.5 pr-2">Sender</th><th class="py-1.5 pr-2">Message</th><th class="py-1.5">Media</th>
+        </tr></thead><tbody>${rows}</tbody></table></div>` : "";
+      return storageCleanupSection(`Old chat media (${ageDays}d)`, `${(messages || []).length} message(s)`, body, `No chat messages older than ${ageDays} days contain media.`);
+    }
+
+    function renderStorageCleanupDetails() {
+      const element = document.getElementById("storage-cleanup-details");
+      if (!element) return;
+      if (!storageCleanupScan) {
+        element.innerHTML = "";
+        return;
+      }
+      const scan = storageCleanupScan;
+      const teamLookup = scan.teamLookup || getStorageTeamLookup();
+      const chatObjectByPath = new Map((scan.chatObjects || []).map(object => [object.path, object]));
+      element.innerHTML = [
+        renderStorageTeamOrphanDetails(scan.teamOrphans, teamLookup),
+        renderStorageChatOrphanDetails(scan.chatOrphans, teamLookup),
+        renderStorageOldChatDetails(scan.oldMessages, chatObjectByPath, teamLookup, scan.ageDays)
+      ].join("");
+    }
+
     function renderStorageCleanupSummary() {
       const element = document.getElementById("storage-cleanup-summary");
       if (!element) return;
       if (!storageCleanupScan) {
         element.innerHTML = `<p class="text-xs text-slate-500 col-span-full">Run a scan to see storage use and cleanup candidates.</p>`;
+        renderStorageCleanupDetails();
         updateStorageCleanupButtons();
         return;
       }
@@ -705,6 +917,7 @@
           <div class="text-[11px] text-slate-500">${escapeHtml(detail)}</div>
         </div>
       `).join("");
+      renderStorageCleanupDetails();
       updateStorageCleanupButtons();
     }
 
@@ -756,6 +969,7 @@
           }
         }
         const teamRefs = getReferencedTeamPhotoPaths(referenceState);
+        const teamLookup = getStorageTeamLookup(referenceState);
         const cutoff = Date.now() - ageDays * 24 * 60 * 60 * 1000;
         const orphanCutoff = Date.now() - 24 * 60 * 60 * 1000;
         const isOrphanCandidate = object => {
@@ -780,6 +994,7 @@
           teamOrphans: teamObjects.filter(object => !teamRefs.has(object.path) && isOrphanCandidate(object)),
           oldMessages,
           oldChatObjects: chatObjects.filter(object => oldPaths.has(object.path)),
+          teamLookup,
           scannedAt: new Date()
         };
         renderStorageCleanupSummary();
