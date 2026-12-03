@@ -629,27 +629,50 @@ async function uploadPageImage(blockId, file) {
   const extension = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
   const path = `pages/${pageBuilderDraft.id}/${blockId}-${Date.now()}.${extension}`;
   showToast("Uploading image...", "info");
-  const { error } = await supabaseClient.storage.from("page-media").upload(path, file, {
-    cacheControl: "3600",
-    upsert: false,
-    contentType: file.type
-  });
-  if (error) {
-    console.error("Could not upload page image:", error.message);
-    showToast("Could not upload image: " + error.message, "error");
-    return;
-  }
+
   const previousUrl = safePageImageUrl(block.url);
-  const { data } = supabaseClient.storage.from("page-media").getPublicUrl(path);
-  block.url = data?.publicUrl || "";
+  const previousStoragePath = block.mediaStoragePath ||
+    getSanityStorageRef(getSanityAssetIdFromUrl(block.url)) ||
+    "";
+  let uploaded;
+  if (isSanityMediaEnabled()) {
+    uploaded = await uploadSanityMediaObject(file, path);
+    if (!uploaded.ok) {
+      showToast("Could not upload image: " + uploaded.error, "error");
+      return;
+    }
+  } else {
+    const { error } = await supabaseClient.storage.from("page-media").upload(path, file, {
+      cacheControl: "3600",
+      upsert: false,
+      contentType: file.type
+    });
+    if (error) {
+      console.error("Could not upload page image:", error.message);
+      showToast("Could not upload image: " + error.message, "error");
+      return;
+    }
+    const { data } = supabaseClient.storage.from("page-media").getPublicUrl(path);
+    uploaded = { ok: true, publicUrl: data?.publicUrl || "", storagePath: path };
+  }
+
+  block.url = uploaded.publicUrl;
+  block.mediaStoragePath = uploaded.storagePath || path;
   renderPageBuilderBlocks();
   showToast("Image uploaded.", "success");
 
-  const previousMatch = previousUrl.match(/\/storage\/v1\/object\/public\/page-media\/(.+)$/);
-  if (previousMatch) {
-    const previousPath = decodeURIComponent(previousMatch[1]);
-    if (previousPath.startsWith(`pages/${pageBuilderDraft.id}/`)) {
-      await supabaseClient.storage.from("page-media").remove([previousPath]);
+  if (previousStoragePath && previousStoragePath !== block.mediaStoragePath) {
+    if (isSanityMediaRef(previousStoragePath)) await deleteSanityMediaObject(previousStoragePath);
+    else if (previousStoragePath.startsWith(`pages/${pageBuilderDraft.id}/`)) {
+      await supabaseClient.storage.from("page-media").remove([previousStoragePath]);
+    }
+  } else {
+    const previousMatch = previousUrl.match(/\/storage\/v1\/object\/public\/page-media\/(.+)$/);
+    if (previousMatch) {
+      const previousPath = decodeURIComponent(previousMatch[1]);
+      if (previousPath.startsWith(`pages/${pageBuilderDraft.id}/`)) {
+        await supabaseClient.storage.from("page-media").remove([previousPath]);
+      }
     }
   }
 }
@@ -795,6 +818,10 @@ async function deleteCustomPage(pageId, skipConfirm = false) {
     return;
   }
   customPages = customPages.filter(item => item.id !== pageId);
+  for (const block of page.blocks || []) {
+    const mediaRef = block.mediaStoragePath || getSanityStorageRef(getSanityAssetIdFromUrl(block.url));
+    if (isSanityMediaRef(mediaRef)) await deleteSanityMediaObject(mediaRef);
+  }
   const { data: pageFiles } = await supabaseClient.storage.from("page-media").list(`pages/${pageId}`, { limit: 1000 });
   if (pageFiles?.length) {
     await supabaseClient.storage.from("page-media").remove(pageFiles.map(file => `pages/${pageId}/${file.name}`));

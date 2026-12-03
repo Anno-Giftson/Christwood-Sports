@@ -12,11 +12,14 @@
       try {
         const url = new URL(String(value || ""));
         const projectOrigin = new URL(SUPABASE_DEFAULT.url).origin;
-        if (url.protocol !== "https:" || url.origin !== projectOrigin ||
-            !url.pathname.startsWith("/storage/v1/object/public/team-photos/")) {
-          return "";
+        if (url.protocol === "https:" && url.origin === projectOrigin &&
+            url.pathname.startsWith("/storage/v1/object/public/team-photos/")) {
+          return url.href;
         }
-        return url.href;
+        if (typeof isSanityMediaUrl === "function" && isSanityMediaUrl(url.href)) {
+          return url.href;
+        }
+        return "";
       } catch {
         return "";
       }

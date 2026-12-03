@@ -1001,6 +1001,7 @@
     }
 
     async function removeTeamPhotoObject(storagePath) {
+      if (isSanityMediaRef(storagePath)) return deleteSanityMediaObject(storagePath);
       try {
         const { error } = await supabaseClient.storage.from("team-photos").remove([storagePath]);
         return error
@@ -1059,6 +1060,18 @@
       const actualPath = prepared.storagePath || storagePath;
       const contentType = getUploadMediaType(uploadFile);
       if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 50 MB." };
+
+      if (isSanityMediaEnabled()) {
+        const sanityUpload = await uploadSanityMediaObject(uploadFile, actualPath);
+        return sanityUpload.ok
+          ? {
+              ...sanityUpload,
+              compressed: prepared.compressed,
+              originalSize: prepared.originalSize,
+              newSize: prepared.newSize
+            }
+          : sanityUpload;
+      }
 
       let uploaded = false;
       try {
@@ -1137,8 +1150,11 @@
     async function deleteTeamPhoto(photoId, storagePath) {
       const photo = state.teamPhotos.find(item => item.id === photoId);
       if (!confirm(`Delete this ${photo?.mediaType === "video" ? "video" : "photo"} from the team gallery?`)) return;
-      if (storagePath) {
-        const removal = await removeTeamPhotoObject(storagePath);
+      const sanityRef = getSanityStorageRef(getSanityAssetIdFromUrl(photo?.url));
+      const legacyPath = PortalTools.extractTeamPhotoPaths(photo)[0] || "";
+      const mediaRef = storagePath || photo?.storagePath || sanityRef || legacyPath;
+      if (mediaRef) {
+        const removal = await removeTeamPhotoObject(mediaRef);
         if (!removal.ok) {
           showToast("Could not remove media from storage: " + removal.error, "error");
           return;
@@ -1647,6 +1663,13 @@
       }
       let mediaUrl = existing ? (existing.mediaUrl || "") : "";
       let mediaType = existing ? (existing.mediaType || "") : "";
+      let mediaStoragePath = existing ? (existing.mediaStoragePath || "") : "";
+      let replacedMediaPath = existing
+        ? (existing.mediaStoragePath ||
+          getSanityStorageRef(getSanityAssetIdFromUrl(existing.mediaUrl)) ||
+          PortalTools.extractTeamPhotoPaths({ url: existing.mediaUrl })[0] ||
+          "")
+        : "";
 
       if (file) {
         const isVideo = (file.type || "").startsWith("video/");
@@ -1657,8 +1680,10 @@
           showToast("Media upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
           return;
         }
+        replacedMediaPath = replacedMediaPath || mediaStoragePath;
         mediaUrl = upload.publicUrl;
         mediaType = isVideo ? "video" : "image";
+        mediaStoragePath = upload.storagePath || path;
         if (upload.compressed) {
           showToast(`Media optimized from ${PortalTools.formatStorageBytes(upload.originalSize)} to ${PortalTools.formatStorageBytes(upload.newSize)}.`, "info");
         }
@@ -1677,6 +1702,7 @@
         existing.pinned = pinned;
         existing.mediaUrl = mediaUrl;
         existing.mediaType = mediaType;
+        existing.mediaStoragePath = mediaStoragePath;
       } else {
         published = {
           id: `n-${Date.now()}`,
@@ -1691,13 +1717,17 @@
           urgent,
           pinned,
           mediaUrl,
-          mediaType
+          mediaType,
+          mediaStoragePath
         };
         state.announcements.unshift(published);
       }
       placePinnedAnnouncements();
 
       persistState();
+      if (replacedMediaPath && replacedMediaPath !== mediaStoragePath) {
+        void removeTeamPhotoObject(replacedMediaPath);
+      }
       cancelEditAnnouncement();
       renderAdminNews();
       renderPublicPortal();

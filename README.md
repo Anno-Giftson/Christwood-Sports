@@ -47,11 +47,21 @@ The public **Athletics Quick Links** card is also AD-managed. An AD can use **Ed
 
 ## Media storage and automatic compression
 
-Photos and videos are optimized in the browser before they reach Supabase Storage. `js/media-optimizer.js` resizes photos to at most 1600 px and re-encodes them as WebP or JPEG at quality 0.78. Videos larger than 4 MB are re-encoded to MP4 (H.264/AAC when the browser supports it) at no more than 1280×720, with a target output size under 42 MB. A progress bar appears while a video is compressed; compression runs at roughly real time, so a 2-minute clip can take about 2 minutes.
+Photos and videos are optimized in the browser before upload. `js/media-optimizer.js` resizes photos to at most 1600 px and re-encodes them as WebP or JPEG at quality 0.78. Videos larger than 4 MB are re-encoded to MP4 (H.264/AAC when the browser supports it) at no more than 1280×720, with a target output size under 42 MB. A progress bar appears while a video is compressed; compression runs at roughly real time, so a 2-minute clip can take about 2 minutes.
 
-The browser still streams the stored file through an `<img>` or `<video>` element, so parents and athletes can view it without downloading it first. Uploads are capped at 50 MB, matching the Supabase Free plan's per-file limit. If a browser cannot produce an MP4 encoder, the original video is kept rather than converting it to WebM, because iPhones cannot play WebM. Long videos should be trimmed to 10 minutes or less, or linked from YouTube/Vimeo in an announcement.
+Public team photos, announcement media, and custom-page images use Sanity's asset CDN when `SANITY_MEDIA_CONFIG.projectId` is set in `js/media-storage.js`. Private chat media stays in the private Supabase `chat-media` bucket. If Sanity is not configured, public uploads fall back to Supabase Storage.
 
-The admin **Photos & Media → Storage Cleanup** card remains the way to find orphaned chat media and unused team photos. Compression reduces new usage; cleanup removes the old files.
+The browser still streams the stored file through an `<img>` or `<video>` element, so parents and athletes can view it without downloading it first. Uploads are capped at 50 MB. If a browser cannot produce an MP4 encoder, the original video is kept rather than converting it to WebM, because iPhones cannot play WebM. Sanity stores video files but does not transcode them, so long videos should be trimmed to 10 minutes or less.
+
+To enable Sanity public media:
+
+1. Create a free Sanity project and use the `production` dataset. The free plan has 100 GB of asset storage and 100 GB of monthly bandwidth, requires no credit card, and stops at the cap instead of billing an overage. Free datasets are public, so they are suitable only for public team media.
+2. Create a Sanity API token with write access.
+3. Set the Supabase Edge Function secrets `SANITY_PROJECT_ID`, `SANITY_DATASET`, and `SANITY_API_TOKEN`.
+4. Deploy the `sanity-media` Edge Function and apply the `20261207120000_allow_sanity_public_media.sql` migration.
+5. Set the Sanity project ID in `js/media-storage.js`.
+
+The admin **Photos & Media → Storage Cleanup** card remains the way to find orphaned chat media and unused Supabase team photos. Sanity assets are deleted when their team photo, announcement, page image, or custom page is deleted.
 
 ## Supabase credentials
 
@@ -73,6 +83,8 @@ Roster tabs (named groups such as Varsity or JV within a sport) are stored in th
 `20261202100500_private_public_rosters.sql` is idempotent. It drops and recreates its `roster_players` policy and conditionally renames the base state functions, so it is safe to re-run after a partial failure. If the SQL editor reports that the policy already exists, run the current version of the file rather than the older one.
 
 `20261204120000_add_pinned_announcements_to_public_state.sql` adds the `pinned` boolean to the sanitized public announcement projection. It runs after the roster and travel sanitizers, so only the pin flag is exposed; the rest of the stored announcement payload stays private.
+
+`20261207120000_allow_sanity_public_media.sql` lets the public projection keep team-photo and announcement media URLs that point at the Sanity CDN, alongside the existing Supabase `team-photos` URLs. It does not change private chat media, which stays in Supabase Storage.
 
 `20261206100000_harden_chat_and_client_privileges.sql` is the final client-privilege pass. It revokes anonymous table and RPC access everywhere except the public practice schedule and program-settings tables/RPCs, makes `chat-media` private, and leaves `team-photos` public. The base CSW schema owns the chat membership rules; this migration verifies those helper functions and policies exist but does not create permissive chat policies, because permissive policies are OR'ed together and would weaken the base rules. Run it after the base chat tables exist, then run `supabase/tests/security_hardening.sql`. It is idempotent.
 
@@ -160,16 +172,16 @@ The client subscription table is `csw_push_subscriptions`. It is RLS-protected a
 The Free Plan does not limit the number of rows. Its practical limits are:
 
 - 500 MB of database space per project.
-- 1 GB of file storage for team photos, chat media, and other uploads.
+- 1 GB of file storage for private chat media and any legacy Supabase files.
 - 5 GB of data transfer (egress) per month, plus 5 GB of cached egress.
 - 50,000 monthly active users.
 - Two free projects per organization.
 - A free project is paused after seven days without activity. Restore it from the dashboard; the current resume window is up to one year.
 - Free projects have no automatic backups. Keep your own exports and the migration archive tables for recovery.
 
-Text rows such as games, practices, rosters, and announcements are small. A 500 MB database holds far more of those rows than the school is likely to create. The 1 GB file-storage allowance for team photos and chat media will run out first. New uploads are compressed automatically, but existing files still count toward the limit. Use the AD-only **Storage Cleanup** card in **Photos & Media** to remove orphaned chat media, unused team photos, and media from old chat messages, and move long videos to a school-approved video service. Data transfer can become the first limit if the site serves large images to many visitors.
+Text rows such as games, practices, rosters, and announcements are small. A 500 MB database holds far more of those rows than the school is likely to create. With public photos and videos on Sanity, the Supabase 1 GB storage and 5 GB egress limits mainly cover private chat media and legacy files. New uploads are compressed automatically, but existing files still count toward the limit. Use the AD-only **Storage Cleanup** card in **Photos & Media** to remove orphaned chat media and unused legacy team photos.
 
-The app does not require a paid plan for the features in this repository. Paid plans add larger limits, longer backup retention, and point-in-time recovery. Confirm the current limits in the Supabase dashboard because the plan terms can change.
+The app does not require a paid plan for the features in this repository. Paid plans add larger limits, longer backup retention, and point-in-time recovery. Confirm the current limits in the Supabase dashboard and the Sanity dashboard because plan terms can change.
 
 ## Deployment and operations
 

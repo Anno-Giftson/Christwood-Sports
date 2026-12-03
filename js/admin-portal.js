@@ -3243,6 +3243,11 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       if (!confirm(`Delete the announcement "${announcement?.title || "this announcement"}"?`)) return;
       state.announcements = state.announcements.filter(a => a.id !== id);
       persistState();
+      const mediaRef = announcement?.mediaStoragePath ||
+        getSanityStorageRef(getSanityAssetIdFromUrl(announcement?.mediaUrl)) ||
+        PortalTools.extractTeamPhotoPaths({ url: announcement?.mediaUrl })[0] ||
+        "";
+      if (mediaRef) void removeTeamPhotoObject(mediaRef);
       renderAdminNews();
       renderPublicPortal();
     }
