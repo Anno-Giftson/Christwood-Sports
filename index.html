@@ -768,7 +768,7 @@
           Create Custom Group
         </button>
         <button id="btn-chat-archives" onclick="openChatArchives()" class="hidden px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-bold text-sm transition items-center gap-1.5">
-          Chat Archives
+          Archives
         </button>
         <button onclick="openDirectMessageModal()" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-forces-blue border border-sky-200 font-bold text-sm transition flex items-center gap-1.5">
           <svg class="w-4 h-4 text-forces-royal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
@@ -952,17 +952,17 @@
     <!-- Admin Sub-Navigation Tabs -->
     <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-4 mb-8">
       <button onclick="switchAdminTab('dashboard')" id="admintab-dashboard" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Dashboard</button>
-      <button onclick="switchAdminTab('games')" id="admintab-games" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-forces-blue text-white shadow-sm transition">Manage Schedules &amp; Scores</button>
+      <button onclick="switchAdminTab('games')" id="admintab-games" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-forces-blue text-white shadow-sm transition">Schedules &amp; Scores</button>
       <button onclick="switchAdminTab('practices')" id="admintab-practices" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Practices &amp; Attendance</button>
-      <button onclick="switchAdminTab('teams')" id="admintab-teams" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Program Info &amp; Rosters</button>
-      <button onclick="switchAdminTab('pages')" id="admintab-pages" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Pages</button>
-      <button onclick="switchAdminTab('excusals')" id="admintab-excusals" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Release Class Excusals</button>
-      <button onclick="switchAdminTab('operations')" id="admintab-operations" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Bus &amp; Weather Alerts</button>
+      <button onclick="switchAdminTab('teams')" id="admintab-teams" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Programs &amp; Rosters</button>
       <button onclick="switchAdminTab('students')" id="admintab-students" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Student Directory</button>
+      <button onclick="switchAdminTab('staff')" id="admintab-staff" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Staff Accounts</button>
       <button onclick="switchAdminTab('media')" id="admintab-media" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Photos &amp; Media</button>
-      <button onclick="switchAdminTab('news')" id="admintab-news" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Department Announcements</button>
-      <button onclick="switchAdminTab('chat-archives')" id="admintab-chat-archives" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Chat Archives</button>
-      <button onclick="switchAdminTab('staff')" id="admintab-staff" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">AD &amp; Coach Accounts</button>
+      <button onclick="switchAdminTab('news')" id="admintab-news" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Announcements</button>
+      <button onclick="switchAdminTab('pages')" id="admintab-pages" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Pages</button>
+      <button onclick="switchAdminTab('excusals')" id="admintab-excusals" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Class Excusals</button>
+      <button onclick="switchAdminTab('operations')" id="admintab-operations" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Bus &amp; Weather</button>
+      <button onclick="switchAdminTab('archives')" id="admintab-archives" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Archives</button>
     </div>
 
     <!-- TAB 0: AD Dashboard -->
@@ -1015,69 +1015,6 @@
 
     <!-- TAB A: Manage Schedules & Scores -->
     <div id="admin-panel-games" class="space-y-8">
-      <div id="admin-season-archive-card" class="hidden bg-violet-50 border border-violet-200 rounded-2xl p-5 space-y-5">
-        <div>
-          <h2 class="font-display text-lg font-bold text-forces-blue uppercase">Season Archives</h2>
-          <p class="text-sm text-slate-700 mt-1"><strong>Archive this whole season</strong> saves every sport assigned to the selected season (Fall, Winter, or Spring) for one academic year. It does not archive the whole school year.</p>
-          <p class="text-xs text-slate-600 mt-1">Automatic archive runs when an AD is signed in: after a sport's last scheduled game date has passed and every game is marked Final or Cancelled. It checks at dashboard load, game updates, and every 15 minutes while open. Sports without scheduled games are skipped. You can also archive a sport manually from its card or program editor. Public archives can be selected by academic year.</p>
-        </div>
-        <div class="flex flex-wrap items-end gap-3">
-          <label class="text-xs font-bold uppercase text-slate-600">Season
-            <select id="archive-season-select" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
-              <option>Fall</option><option>Winter</option><option>Spring</option>
-            </select>
-          </label>
-          <label class="text-xs font-bold uppercase text-slate-600">Academic Year
-            <input id="archive-academic-year" type="text" required pattern="[0-9]{4}-[0-9]{4}" placeholder="2025-2026" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
-          </label>
-          <button type="button" onclick="archiveCompletedSeason()" class="px-4 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold">Archive All Sports in This Season</button>
-        </div>
-        <div class="border-t border-violet-200 pt-4">
-          <h3 class="font-display font-bold text-forces-blue uppercase">Edit an Archived Sport</h3>
-          <p class="text-xs text-slate-600 mt-1 mb-3">Select an archive to edit its public program details, roster, games, practices, photos/videos, forms, and announcements.</p>
-          <label class="block text-xs font-bold uppercase text-slate-600">Archived Sport
-            <select id="archive-editor-select" onchange="loadArchiveForEditing()" class="block mt-1 w-full sm:max-w-lg px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"></select>
-          </label>
-          <form id="archive-edit-form" onsubmit="saveArchivedSport(event)" class="hidden mt-4 space-y-4">
-            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <label class="text-xs font-bold text-slate-600">Sport/program name<input id="archive-edit-name" required class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
-              <label class="text-xs font-bold text-slate-600">Season<input id="archive-edit-season" readonly class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-100 text-sm" /></label>
-              <label class="text-xs font-bold text-slate-600">Head coach<input id="archive-edit-coach" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
-              <label class="text-xs font-bold text-slate-600">Record<input id="archive-edit-record" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
-              <label class="text-xs font-bold text-slate-600">Contact email<input id="archive-edit-email" type="email" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
-              <label class="text-xs font-bold text-slate-600">Academic year<input id="archive-edit-year" required pattern="[0-9]{4}-[0-9]{4}" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
-            </div>
-            <label class="block text-xs font-bold text-slate-600">Program overview<textarea id="archive-edit-bio" rows="2" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"></textarea></label>
-            <label class="block text-xs font-bold text-slate-600">Archived roster <span class="font-normal">— one student per line: Name | Grade | Jersey number | Position</span>
-              <textarea id="archive-edit-roster" rows="5" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"></textarea>
-            </label>
-            <div>
-              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived games</h4>
-              <div id="archive-edit-games" class="space-y-2"></div>
-            </div>
-            <div>
-              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived practices</h4>
-              <div id="archive-edit-practices" class="space-y-2"></div>
-            </div>
-            <div>
-              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived photos and videos</h4>
-              <div id="archive-edit-photos" class="space-y-2"></div>
-            </div>
-            <div>
-              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived public forms</h4>
-              <div id="archive-edit-forms" class="space-y-2"></div>
-            </div>
-            <div>
-              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived announcements</h4>
-              <div id="archive-edit-announcements" class="space-y-2"></div>
-            </div>
-            <div class="flex flex-wrap justify-between gap-2">
-              <button type="button" onclick="deleteArchivedSport()" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Delete This Archive</button>
-              <button type="submit" class="px-4 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold">Save Archive Changes</button>
-            </div>
-          </form>
-        </div>
-      </div>
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-4">Add New Contest / Game</h2>
         <form onsubmit="addNewGame(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1662,6 +1599,26 @@
         </div>
       </div>
       
+      <div id="graduation-bulk-card" class="bg-amber-50/70 rounded-2xl border border-amber-200 p-6 shadow-sm">
+        <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-700">End-of-Year Cleanup</span>
+            <h3 class="font-display text-xl font-bold text-forces-blue uppercase">Graduated &amp; Archived Seniors</h3>
+            <p class="text-xs text-slate-600 mt-1 max-w-3xl">After you use <strong>Promote All Students</strong>, seniors are marked Graduated. Archive them all to keep their profiles and history while blocking sign-in, or delete them all to remove the accounts and their roster entries.</p>
+          </div>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <span id="graduated-count-badge" class="px-3 py-1.5 rounded-full bg-white border border-amber-300 text-xs font-bold text-amber-800">0 graduated</span>
+            <span id="archived-count-badge" class="px-3 py-1.5 rounded-full bg-white border border-slate-300 text-xs font-bold text-slate-700">0 archived</span>
+          </div>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button type="button" id="btn-archive-all-graduated" onclick="archiveAllGraduatedStudents()" class="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition disabled:opacity-50">Archive All Graduated</button>
+          <button type="button" id="btn-delete-all-graduated" onclick="deleteStudentsByStatus('Graduated')" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition disabled:opacity-50">Delete All Graduated</button>
+          <button type="button" id="btn-delete-all-archived" onclick="deleteStudentsByStatus('Archived')" class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition disabled:opacity-50">Delete All Archived</button>
+        </div>
+        <p class="text-[11px] text-amber-900 mt-3">Archiving keeps the profile and history but blocks sign-in. Deleting an account cannot be undone. Both bulk actions ask for your AD password.</p>
+      </div>
+
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-4">Registered Student-Athletes</h3>
         <div class="flex flex-wrap items-center gap-3 mb-4">
@@ -1874,15 +1831,86 @@
       </div>
     </div>
 
-    <!-- TAB H: Chat Archives (AD Only) -->
-    <div id="admin-panel-chat-archives" class="hidden space-y-6">
+    <!-- TAB H: Archives & History (AD Only) -->
+    <div id="admin-panel-archives" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Archives &amp; History</span>
+        <h2 class="font-display text-xl font-bold text-forces-blue uppercase">One Place for Sports Seasons and Chat History</h2>
+        <p class="text-xs text-slate-500 mt-1 max-w-4xl">Review past sports seasons, edit archived program records, create read-only chat snapshots, filter by school year and season, export records, and run end-of-year cleanup. Only Athletic Directors can see this tab.</p>
+      </div>
+
+      <div id="admin-season-archive-card" class="hidden bg-violet-50 border border-violet-200 rounded-2xl p-5 space-y-5">
+        <div>
+          <h2 class="font-display text-lg font-bold text-forces-blue uppercase">Sports Season Archives</h2>
+          <p class="text-sm text-slate-700 mt-1"><strong>Archive this whole season</strong> saves every sport assigned to the selected season (Fall, Winter, or Spring) for one academic year. It does not archive the whole school year.</p>
+          <p class="text-xs text-slate-600 mt-1">Automatic archive runs when an AD is signed in: after a sport's last scheduled game date has passed and every game is marked Final or Cancelled. It checks at dashboard load, game updates, and every 15 minutes while open. Sports without scheduled games are skipped. You can also archive a sport manually from its card or program editor. Public archives can be selected by academic year.</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-3">
+          <label class="text-xs font-bold uppercase text-slate-600">Season
+            <select id="archive-season-select" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
+              <option>Fall</option><option>Winter</option><option>Spring</option>
+            </select>
+          </label>
+          <label class="text-xs font-bold uppercase text-slate-600">Academic Year
+            <input id="archive-academic-year" type="text" required pattern="[0-9]{4}-[0-9]{4}" placeholder="2025-2026" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
+          </label>
+          <button type="button" onclick="archiveCompletedSeason()" class="px-4 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold">Archive All Sports in This Season</button>
+        </div>
+        <div class="border-t border-violet-200 pt-4">
+          <h3 class="font-display font-bold text-forces-blue uppercase">Edit an Archived Sport</h3>
+          <p class="text-xs text-slate-600 mt-1 mb-3">Select an archive to edit its public program details, roster, games, practices, photos/videos, forms, and announcements.</p>
+          <label class="block text-xs font-bold uppercase text-slate-600">Archived Sport
+            <select id="archive-editor-select" onchange="loadArchiveForEditing()" class="block mt-1 w-full sm:max-w-lg px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"></select>
+          </label>
+          <form id="archive-edit-form" onsubmit="saveArchivedSport(event)" class="hidden mt-4 space-y-4">
+            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <label class="text-xs font-bold text-slate-600">Sport/program name<input id="archive-edit-name" required class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+              <label class="text-xs font-bold text-slate-600">Season<input id="archive-edit-season" readonly class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-100 text-sm" /></label>
+              <label class="text-xs font-bold text-slate-600">Head coach<input id="archive-edit-coach" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+              <label class="text-xs font-bold text-slate-600">Record<input id="archive-edit-record" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+              <label class="text-xs font-bold text-slate-600">Contact email<input id="archive-edit-email" type="email" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+              <label class="text-xs font-bold text-slate-600">Academic year<input id="archive-edit-year" required pattern="[0-9]{4}-[0-9]{4}" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+            </div>
+            <label class="block text-xs font-bold text-slate-600">Program overview<textarea id="archive-edit-bio" rows="2" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"></textarea></label>
+            <label class="block text-xs font-bold text-slate-600">Archived roster <span class="font-normal">— one student per line: Name | Grade | Jersey number | Position</span>
+              <textarea id="archive-edit-roster" rows="5" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"></textarea>
+            </label>
+            <div>
+              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived games</h4>
+              <div id="archive-edit-games" class="space-y-2"></div>
+            </div>
+            <div>
+              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived practices</h4>
+              <div id="archive-edit-practices" class="space-y-2"></div>
+            </div>
+            <div>
+              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived photos and videos</h4>
+              <div id="archive-edit-photos" class="space-y-2"></div>
+            </div>
+            <div>
+              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived public forms</h4>
+              <div id="archive-edit-forms" class="space-y-2"></div>
+            </div>
+            <div>
+              <h4 class="text-xs font-bold uppercase text-slate-600 mb-2">Archived announcements</h4>
+              <div id="archive-edit-announcements" class="space-y-2"></div>
+            </div>
+            <div class="flex flex-wrap justify-between gap-2">
+              <button type="button" onclick="deleteArchivedSport()" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Delete This Archive</button>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold">Save Archive Changes</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div>
             <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-1">Season Chat Archives</h2>
             <p class="text-xs text-slate-500 max-w-3xl">Create a private, read-only snapshot of team and group chat messages for a school year and season. Direct messages are not included. Archives are visible only to Athletic Directors.</p>
           </div>
-          <button type="button" onclick="openChatArchives()" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-forces-blue border border-sky-200 text-xs font-bold transition shrink-0">Open Team Chat</button>
+          <button type="button" onclick="switchMainView('chat')" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-forces-blue border border-sky-200 text-xs font-bold transition shrink-0">Open Team Chat</button>
         </div>
 
         <form onsubmit="archiveChatSeason(event)" class="mt-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
@@ -2672,6 +2700,7 @@
   <script src="./js/scoped-data.js"></script>
   <script src="./js/team-operations.js"></script>
   <script src="./js/core.js"></script>
+  <script src="./js/admin-confirm.js"></script>
   <script src="./js/media-optimizer.js"></script>
   <script src="./js/public-portal.js"></script>
   <script src="./js/engagement.js"></script>

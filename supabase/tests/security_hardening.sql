@@ -57,6 +57,14 @@ BEGIN
      AND has_function_privilege('anon', 'public.admin_cleanup_old_chat_media(integer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Anonymous role can execute admin_cleanup_old_chat_media';
   END IF;
+  IF to_regprocedure('public.admin_archive_graduated_students()') IS NOT NULL
+     AND has_function_privilege('anon', 'public.admin_archive_graduated_students()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Anonymous role can execute admin_archive_graduated_students';
+  END IF;
+  IF to_regprocedure('public.admin_delete_students_by_status(text)') IS NOT NULL
+     AND has_function_privilege('anon', 'public.admin_delete_students_by_status(text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Anonymous role can execute admin_delete_students_by_status';
+  END IF;
 
   IF NOT has_function_privilege('anon', 'public.get_public_forces_state()', 'EXECUTE')
      OR NOT has_function_privilege('anon', 'public.get_csw_public_games()', 'EXECUTE') THEN

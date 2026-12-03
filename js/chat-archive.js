@@ -304,6 +304,11 @@ async function archiveChatSeason(event) {
 async function deleteChatArchive(archiveId) {
   if (!chatArchiveIsAd() || !archiveId || chatArchiveBusy) return;
   if (!confirm("Delete this chat archive permanently? The live chat messages are not affected.")) return;
+  if (!(await requireAdPassword({
+    title: "Delete this archive?",
+    message: "This permanently deletes the selected chat archive. Live chat messages are not affected.",
+    confirmLabel: "Delete Archive"
+  }))) return;
 
   chatArchiveBusy = true;
   try {
@@ -328,6 +333,11 @@ async function deleteAllChatArchives() {
     if (typed !== null) showToast("Archive deletion cancelled.", "info");
     return;
   }
+  if (!(await requireAdPassword({
+    title: "Delete all archives?",
+    message: "This permanently deletes every chat archive. Live chat messages are not affected.",
+    confirmLabel: "Delete All Archives"
+  }))) return;
 
   chatArchiveBusy = true;
   try {
@@ -353,6 +363,11 @@ async function deleteAllChats() {
     if (typed !== null) showToast("Chat deletion cancelled.", "info");
     return;
   }
+  if (!(await requireAdPassword({
+    title: "Delete all chats?",
+    message: "This permanently deletes every chat message and reaction, plus all custom groups and direct-message channels. Official team channels stay, but their history is erased.",
+    confirmLabel: "Delete ALL Chats"
+  }))) return;
 
   chatArchiveBusy = true;
   try {
@@ -375,5 +390,5 @@ function openChatArchives() {
     return;
   }
   switchMainView("admin");
-  switchAdminTab("chat-archives");
+  switchAdminTab("archives");
 }

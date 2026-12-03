@@ -23,12 +23,12 @@
         ? "Full Department Access • All Sports Programs"
         : `Assigned Programs: ${coachTeamNames.join(", ") || "None"}`;
 
-      ["dashboard", "operations", "students", "news", "chat-archives", "staff", "pages"].forEach(tab => {
+      ["dashboard", "operations", "students", "news", "archives", "staff", "pages"].forEach(tab => {
         const btn = document.getElementById(`admintab-${tab}`);
         if (btn) btn.classList.toggle("hidden", !isAd);
       });
       if (!isAd) {
-        ["dashboard", "operations", "students", "news", "chat-archives", "staff", "pages"].forEach(tab => {
+        ["dashboard", "operations", "students", "news", "archives", "staff", "pages"].forEach(tab => {
           document.getElementById(`admin-panel-${tab}`)?.classList.add("hidden");
         });
         ["admin-dashboard-kpis", "admin-dashboard-upcoming", "admin-dashboard-attention", "admin-notification-log", "admin-audit-log"].forEach(id => {
@@ -71,12 +71,12 @@
     }
 
     function switchAdminTab(tab) {
-      if (["dashboard", "operations", "students", "news", "chat-archives", "staff", "pages"].includes(tab) &&
+      if (["dashboard", "operations", "students", "news", "archives", "staff", "pages"].includes(tab) &&
           (!currentSession || currentSession.role !== "AD")) {
         showToast("Only an Athletic Director can access this section.", "error");
         return;
       }
-      const allTabs = ["dashboard", "games", "practices", "teams", "pages", "excusals", "media", "operations", "students", "news", "chat-archives", "staff"];
+      const allTabs = ["dashboard", "games", "practices", "teams", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff"];
       allTabs.forEach(t => {
         const btn = document.getElementById(`admintab-${t}`);
         const panel = document.getElementById(`admin-panel-${t}`);
@@ -91,7 +91,10 @@
       });
       if (tab === "media") renderAdminMediaManager();
       if (tab === "pages") renderAdminPages();
-      if (tab === "chat-archives") renderChatArchivePanel();
+      if (tab === "archives") {
+        renderChatArchivePanel();
+        renderArchiveEditorOptions();
+      }
       if (tab === "staff") refreshAccountHealth();
       if (tab === "dashboard" && typeof renderAdminDashboard === "function") renderAdminDashboard();
     }
@@ -469,6 +472,11 @@
       }
       const entry = getSelectedArchiveEntry();
       if (!entry || !confirm(`Delete the archived copy of ${entry.team.name} for ${entry.archive.academicYear}?`)) return;
+      if (!(await requireAdPassword({
+        title: "Delete this sports archive?",
+        message: `This permanently deletes the archived copy of ${entry.team.name} for ${entry.archive.academicYear}.`,
+        confirmLabel: "Delete Archive"
+      }))) return;
       const { archive, team } = entry;
       for (const key of ["teams", "games", "practices", "teamPhotos", "teamForms", "announcements"]) {
         archive[key] = (archive[key] || []).filter(item => key === "teams" ? item.id !== team.id : item.teamId !== team.id);
@@ -2864,6 +2872,11 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const stu = state.studentDirectory.find(s => s.id === studentId);
       if (!stu) return;
       if (!confirm(`Remove ${stu.name} from the student directory and all rosters?`)) return;
+      if (!(await requireAdPassword({
+        title: "Delete this student account?",
+        message: `This permanently deletes ${stu.name}'s account and removes them from all rosters.`,
+        confirmLabel: "Delete Student"
+      }))) return;
       if (!supabaseClient) {
         showToast("The portal cannot be reached right now; the student account was not deleted.", "error");
         return;
@@ -3116,8 +3129,24 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       renderAdPasswordResetAlerts();
     }
 
+    function updateGraduationBulkCounts() {
+      const graduated = state.studentDirectory.filter(student => String(student.grade) === "Graduated").length;
+      const archived = state.studentDirectory.filter(student => String(student.grade) === "Archived").length;
+      const graduatedBadge = document.getElementById("graduated-count-badge");
+      const archivedBadge = document.getElementById("archived-count-badge");
+      if (graduatedBadge) graduatedBadge.textContent = `${graduated} graduated`;
+      if (archivedBadge) archivedBadge.textContent = `${archived} archived`;
+      const archiveBtn = document.getElementById("btn-archive-all-graduated");
+      const deleteGraduatedBtn = document.getElementById("btn-delete-all-graduated");
+      const deleteArchivedBtn = document.getElementById("btn-delete-all-archived");
+      if (archiveBtn) archiveBtn.disabled = graduated === 0;
+      if (deleteGraduatedBtn) deleteGraduatedBtn.disabled = graduated === 0;
+      if (deleteArchivedBtn) deleteArchivedBtn.disabled = archived === 0;
+    }
+
     function renderStudentDirectoryTable() {
       renderAdPasswordResetAlerts();
+      updateGraduationBulkCounts();
       const tbody = document.getElementById("admin-students-tbody");
       if (!tbody) return;
       const gradeFilter = document.getElementById("student-grade-filter")?.value || "ALL";
@@ -3172,6 +3201,12 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return;
       }
       if (!confirm(`Promote ${eligible.length} students? Grades 9–11 will move up one grade and grade 12 students will be marked Graduated.`)) return;
+      if (!(await requireAdPassword({
+        title: "Promote all students?",
+        message: `Grades 9–11 move up one grade, and ${eligible.filter(student => String(student.grade) === "12").length} senior(s) will be marked Graduated.`,
+        confirmLabel: "Promote Students",
+        tone: "warning"
+      }))) return;
       if (!supabaseClient) {
         showToast("The portal cannot be reached right now; no student grades were changed.", "error");
         return;
@@ -3234,6 +3269,82 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       student.grade = "Archived";
       renderStudentDirectoryTable();
       showToast(`${student.name}'s account has been archived.`, "success");
+    }
+
+    async function archiveAllGraduatedStudents() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can archive student accounts.", "error");
+        return;
+      }
+      const graduated = state.studentDirectory.filter(student => String(student.grade) === "Graduated");
+      if (!graduated.length) {
+        showToast("There are no Graduated student accounts to archive.", "info");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("The portal cannot be reached right now; no accounts were archived.", "error");
+        return;
+      }
+      if (!confirm(`Archive all ${graduated.length} Graduated student account(s)? Their profiles and history stay, but they will no longer be able to sign in.`)) return;
+      if (!(await requireAdPassword({
+        title: "Archive all graduated seniors?",
+        message: `This marks ${graduated.length} Graduated student account(s) as Archived. Profiles and history are kept, but sign-in is blocked.`,
+        confirmLabel: "Archive All Graduated",
+        tone: "warning"
+      }))) return;
+
+      const { data, error } = await supabaseClient.rpc("admin_archive_graduated_students");
+      if (error) {
+        showToast("Could not archive the graduated accounts: " + error.message, "error");
+        return;
+      }
+      const ids = new Set(graduated.map(student => student.id));
+      state.studentDirectory.forEach(student => {
+        if (ids.has(student.id)) student.grade = "Archived";
+      });
+      renderStudentDirectoryTable();
+      showToast(`Archived ${data?.archived ?? graduated.length} graduated account(s).`, "success");
+    }
+
+    async function deleteStudentsByStatus(status) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can delete student accounts.", "error");
+        return;
+      }
+      if (!["Graduated", "Archived"].includes(status)) return;
+      const targets = state.studentDirectory.filter(student => String(student.grade) === status);
+      const label = status === "Graduated" ? "graduated" : "archived";
+      if (!targets.length) {
+        showToast(`There are no ${status} student accounts to delete.`, "info");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("The portal cannot be reached right now; no accounts were deleted.", "error");
+        return;
+      }
+      if (!confirm(`Permanently delete ${targets.length} ${label} student account(s) and remove them from all rosters? This cannot be undone.`)) return;
+      if (!(await requireAdPassword({
+        title: `Delete all ${label} accounts?`,
+        message: `This permanently deletes ${targets.length} ${label} student account(s) and removes them from every roster. This cannot be undone.`,
+        confirmLabel: "Delete Accounts"
+      }))) return;
+
+      const { data, error } = await supabaseClient.rpc("admin_delete_students_by_status", { p_status: status });
+      if (error) {
+        showToast("Could not delete the student accounts: " + error.message, "error");
+        return;
+      }
+      const ids = new Set(targets.map(student => student.id));
+      const emails = new Set(targets.map(student => String(student.email || "").toLowerCase()));
+      state.studentDirectory = state.studentDirectory.filter(student => !ids.has(student.id));
+      state.teams.forEach(team => {
+        team.roster = (team.roster || []).filter(rosterStudent => !emails.has(String(rosterStudent.email || "").toLowerCase()));
+      });
+      persistState();
+      renderStudentDirectoryTable();
+      loadAdminTeamEditor();
+      renderPublicPortal();
+      showToast(`Deleted ${data?.deleted ?? targets.length} ${label} account(s).`, "success");
     }
 
     function deleteAnnouncement(id) {
@@ -3744,6 +3855,11 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
         ? "Delete your Athletic Director account? You will be signed out immediately. This cannot be undone."
         : `Remove ${target.name} (${target.email})? They will lose portal access.`;
       if (!confirm(confirmationMessage)) return;
+      if (!(await requireAdPassword({
+        title: isSelf ? "Delete your AD account?" : "Delete this staff account?",
+        message: confirmationMessage,
+        confirmLabel: isSelf ? "Delete My Account" : "Delete Staff Account"
+      }))) return;
 
       if (!supabaseClient) {
         showToast("The portal cannot be reached right now; the staff account was not deleted.", "error");
