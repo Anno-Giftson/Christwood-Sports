@@ -483,19 +483,22 @@
 
       const isVideo = (file.type || "").startsWith("video/");
       const path = `${teamId}/${crypto.randomUUID()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
-      showToast(isVideo ? "Uploading team video..." : "Uploading team photo...", "info");
+      showToast(isVideo ? "Preparing team video. Compression can take as long as the clip..." : "Uploading team photo...", "info");
 
       const upload = await uploadTeamPhotoObject(path, file);
       if (!upload.ok) {
         showToast("Upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
         return;
       }
+      if (upload.compressed) {
+        showToast(`Media optimized from ${PortalTools.formatStorageBytes(upload.originalSize)} to ${PortalTools.formatStorageBytes(upload.newSize)}.`, "info");
+      }
 
       state.teamPhotos.unshift({
         id: `photo-${crypto.randomUUID()}`,
         teamId,
         url: upload.publicUrl,
-        storagePath: path,
+        storagePath: upload.storagePath || path,
         caption,
         mediaType: isVideo ? "video" : "image",
         displaySize,

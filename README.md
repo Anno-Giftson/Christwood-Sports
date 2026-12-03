@@ -45,6 +45,14 @@ The public family resources card shows the fee guidance published on forcessport
 
 The public **Athletics Quick Links** card is also AD-managed. An AD can use **Edit links** on the public card or **Admin Center → Department Announcements → Family Resources** to change the label and HTTPS URL for each link, up to 12 links. Coaches do not see the news tab or the edit button. Links are stored in `familyResources.officialLinks` and exposed through the public projection by `20261206130000_add_public_official_links.sql`.
 
+## Media storage and automatic compression
+
+Photos and videos are optimized in the browser before they reach Supabase Storage. `js/media-optimizer.js` resizes photos to at most 1600 px and re-encodes them as WebP or JPEG at quality 0.78. Videos larger than 4 MB are re-encoded to MP4 (H.264/AAC when the browser supports it) at no more than 1280×720, with a target output size under 42 MB. A progress bar appears while a video is compressed; compression runs at roughly real time, so a 2-minute clip can take about 2 minutes.
+
+The browser still streams the stored file through an `<img>` or `<video>` element, so parents and athletes can view it without downloading it first. Uploads are capped at 50 MB, matching the Supabase Free plan's per-file limit. If a browser cannot produce an MP4 encoder, the original video is kept rather than converting it to WebM, because iPhones cannot play WebM. Long videos should be trimmed to 10 minutes or less, or linked from YouTube/Vimeo in an announcement.
+
+The admin **Photos & Media → Storage Cleanup** card remains the way to find orphaned chat media and unused team photos. Compression reduces new usage; cleanup removes the old files.
+
 ## Supabase credentials
 
 The browser uses the publishable (anon) key in `js/app-state.js`. A Supabase personal access token is only needed for the Supabase CLI, the Management API, SQL migrations, or Edge Function deployment. Do not put a personal access token or a `service_role` key in browser code or in the repository.
@@ -159,7 +167,7 @@ The Free Plan does not limit the number of rows. Its practical limits are:
 - A free project is paused after seven days without activity. Restore it from the dashboard; the current resume window is up to one year.
 - Free projects have no automatic backups. Keep your own exports and the migration archive tables for recovery.
 
-Text rows such as games, practices, rosters, and announcements are small. A 500 MB database holds far more of those rows than the school is likely to create. The 1 GB file-storage allowance for team photos and chat media will run out first. Use the AD-only **Storage Cleanup** card in **Photos & Media** to remove orphaned chat media, unused team photos, and media from old chat messages. Also compress images or move media to a school-approved storage service before the bucket fills. Data transfer can become the first limit if the site serves large images to many visitors.
+Text rows such as games, practices, rosters, and announcements are small. A 500 MB database holds far more of those rows than the school is likely to create. The 1 GB file-storage allowance for team photos and chat media will run out first. New uploads are compressed automatically, but existing files still count toward the limit. Use the AD-only **Storage Cleanup** card in **Photos & Media** to remove orphaned chat media, unused team photos, and media from old chat messages, and move long videos to a school-approved video service. Data transfer can become the first limit if the site serves large images to many visitors.
 
 The app does not require a paid plan for the features in this repository. Paid plans add larger limits, longer backup retention, and point-in-time recovery. Confirm the current limits in the Supabase dashboard because the plan terms can change.
 

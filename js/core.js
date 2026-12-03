@@ -288,7 +288,7 @@
         "video/mp4", "video/ogg", "video/quicktime", "video/webm"
       ]);
       if (!file || !allowedTypes.has((file.type || "").toLowerCase())) return "";
-      if (file.size <= 0 || file.size > 100 * 1024 * 1024) return "";
+      if (file.size <= 0 || file.size > 50 * 1024 * 1024) return "";
       return file.type.toLowerCase();
     }
 

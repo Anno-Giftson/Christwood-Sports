@@ -963,85 +963,23 @@
       }
     }
 
-    async function prepareMediaUploadFile(file) {
-      const type = (file?.type || "").toLowerCase();
-      if (!file || !type.startsWith("image/") || type === "image/gif" || file.size < 350 * 1024) {
-        return { file, compressed: false };
-      }
-      try {
-        const bitmap = await createImageBitmap(file);
-        const maxDimension = 1600;
-        const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
-        if (scale === 1 && file.size < 900 * 1024) {
-          bitmap.close?.();
-          return { file, compressed: false };
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-        const context = canvas.getContext("2d");
-        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        bitmap.close?.();
-        const outputType = type === "image/png" ? "image/png" : type === "image/webp" ? "image/webp" : "image/jpeg";
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, outputType, 0.82));
-        if (!blob || blob.size >= file.size) return { file, compressed: false };
-        const extension = outputType === "image/png" ? ".png" : outputType === "image/webp" ? ".webp" : ".jpg";
-        const baseName = file.name.replace(/\.[^.]+$/, "") || "photo";
-        return {
-          file: new File([blob], `${baseName}${extension}`, { type: outputType, lastModified: Date.now() }),
-          compressed: true,
-          originalSize: file.size,
-          newSize: blob.size
-        };
-      } catch {
-        return { file, compressed: false };
-      }
-    }
-
     async function uploadChatMediaObject(storagePath, file) {
-      const prepared = await prepareMediaUploadFile(file);
+      const prepared = await prepareMediaUploadFile(file, storagePath);
       const uploadFile = prepared.file;
+      const actualPath = prepared.storagePath || storagePath;
       const contentType = getUploadMediaType(uploadFile);
-      if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 100 MB." };
+      if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 50 MB." };
       let uploaded = false;
       try {
-        const { error } = await supabaseClient.storage.from("chat-media").upload(storagePath, uploadFile, {
+        const { error } = await supabaseClient.storage.from("chat-media").upload(actualPath, uploadFile, {
           upsert: false,
           contentType
         });
         if (error) return { ok: false, error: error.message };
         uploaded = true;
-        return { ok: true };
-      } catch (error) {
-        let cleanupError = "";
-        if (uploaded) {
-          const cleanup = await removeChatMediaObject(storagePath);
-          if (!cleanup.ok) cleanupError = cleanup.error;
-        }
-        return { ok: false, error: error?.message || "Unexpected storage error.", cleanupError };
-      }
-    }
-
-    async function uploadTeamPhotoObject(storagePath, file) {
-      const prepared = await prepareMediaUploadFile(file);
-      const uploadFile = prepared.file;
-      const contentType = getUploadMediaType(uploadFile);
-      if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 100 MB." };
-
-      let uploaded = false;
-      try {
-        const { error } = await supabaseClient.storage.from("team-photos").upload(storagePath, uploadFile, {
-          upsert: false,
-          contentType
-        });
-        if (error) return { ok: false, error: error.message };
-        uploaded = true;
-
-        const { data } = supabaseClient.storage.from("team-photos").getPublicUrl(storagePath);
-        if (!data?.publicUrl) throw new Error("Supabase did not return a public media URL.");
         return {
           ok: true,
-          publicUrl: data.publicUrl,
+          storagePath: actualPath,
           compressed: prepared.compressed,
           originalSize: prepared.originalSize,
           newSize: prepared.newSize
@@ -1049,7 +987,43 @@
       } catch (error) {
         let cleanupError = "";
         if (uploaded) {
-          const cleanup = await removeTeamPhotoObject(storagePath);
+          const cleanup = await removeChatMediaObject(actualPath);
+          if (!cleanup.ok) cleanupError = cleanup.error;
+        }
+        return { ok: false, error: error?.message || "Unexpected storage error.", cleanupError };
+      }
+    }
+
+    async function uploadTeamPhotoObject(storagePath, file) {
+      const prepared = await prepareMediaUploadFile(file, storagePath);
+      const uploadFile = prepared.file;
+      const actualPath = prepared.storagePath || storagePath;
+      const contentType = getUploadMediaType(uploadFile);
+      if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 50 MB." };
+
+      let uploaded = false;
+      try {
+        const { error } = await supabaseClient.storage.from("team-photos").upload(actualPath, uploadFile, {
+          upsert: false,
+          contentType
+        });
+        if (error) return { ok: false, error: error.message };
+        uploaded = true;
+
+        const { data } = supabaseClient.storage.from("team-photos").getPublicUrl(actualPath);
+        if (!data?.publicUrl) throw new Error("Supabase did not return a public media URL.");
+        return {
+          ok: true,
+          publicUrl: data.publicUrl,
+          storagePath: actualPath,
+          compressed: prepared.compressed,
+          originalSize: prepared.originalSize,
+          newSize: prepared.newSize
+        };
+      } catch (error) {
+        let cleanupError = "";
+        if (uploaded) {
+          const cleanup = await removeTeamPhotoObject(actualPath);
           if (!cleanup.ok) cleanupError = cleanup.error;
         }
         return {
@@ -1071,7 +1045,7 @@
 
       const isVideo = (file.type || "").startsWith("video/");
       const path = `${activeSportPageId}/${crypto.randomUUID()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
-      showToast(isVideo ? "Uploading video..." : "Uploading photo...", "info");
+      showToast(isVideo ? "Preparing video. Compression can take as long as the clip..." : "Uploading photo...", "info");
 
       const upload = await uploadTeamPhotoObject(path, file);
       if (!upload.ok) {
@@ -1079,14 +1053,14 @@
         return;
       }
       if (upload.compressed) {
-        showToast(`Photo optimized from ${PortalTools.formatStorageBytes(upload.originalSize)} to ${PortalTools.formatStorageBytes(upload.newSize)}.`, "info");
+        showToast(`Media optimized from ${PortalTools.formatStorageBytes(upload.originalSize)} to ${PortalTools.formatStorageBytes(upload.newSize)}.`, "info");
       }
 
       state.teamPhotos.unshift({
         id: `photo-${crypto.randomUUID()}`,
         teamId: activeSportPageId,
         url: upload.publicUrl,
-        storagePath: path,
+        storagePath: upload.storagePath || path,
         caption,
         mediaType: isVideo ? "video" : "image",
         displaySize,
@@ -1618,7 +1592,7 @@
       if (file) {
         const isVideo = (file.type || "").startsWith("video/");
         const path = `announcements/${Date.now()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
-        showToast(isVideo ? "Uploading announcement video..." : "Uploading announcement photo...", "info");
+        showToast(isVideo ? "Preparing announcement video. Compression can take as long as the clip..." : "Uploading announcement photo...", "info");
         const upload = await uploadTeamPhotoObject(path, file);
         if (!upload.ok) {
           showToast("Media upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
@@ -1626,6 +1600,9 @@
         }
         mediaUrl = upload.publicUrl;
         mediaType = isVideo ? "video" : "image";
+        if (upload.compressed) {
+          showToast(`Media optimized from ${PortalTools.formatStorageBytes(upload.originalSize)} to ${PortalTools.formatStorageBytes(upload.newSize)}.`, "info");
+        }
       }
 
       let published = existing;

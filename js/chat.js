@@ -1179,14 +1179,17 @@
           const isVideo = (file.type || "").startsWith("video/");
           const safeChannel = getChatMediaChannelKey(activeChatChannelId);
           const path = `${safeChannel}/${sender.id}/${crypto.randomUUID()}_${file.name.replace(/[^a-z0-9._-]/gi, "_")}`;
-          showToast(isVideo ? "Uploading video to chat..." : "Uploading photo to chat...", "info");
+          showToast(isVideo ? "Preparing chat video. Compression can take as long as the clip..." : "Uploading photo to chat...", "info");
           const upload = await uploadChatMediaObject(path, file);
           if (!upload.ok) {
             showToast("Media upload failed: " + upload.error + (upload.cleanupError ? " Cleanup also failed: " + upload.cleanupError : ""), "error");
             return;
           }
-          uploadedMediaPath = path;
-          const tag = `[MEDIA:${isVideo ? "video" : "image"}:chat-media/${path}]`;
+          uploadedMediaPath = upload.storagePath || path;
+          if (upload.compressed) {
+            showToast(`Media optimized from ${PortalTools.formatStorageBytes(upload.originalSize)} to ${PortalTools.formatStorageBytes(upload.newSize)}.`, "info");
+          }
+          const tag = `[MEDIA:${isVideo ? "video" : "image"}:chat-media/${uploadedMediaPath}]`;
           finalPayload = text ? `${text}\n${tag}` : tag;
         }
 
