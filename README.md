@@ -2,7 +2,7 @@
 
 Forces Sports is a static athletics portal backed by Supabase. It includes public program pages, schedules and results, announcements, family resources, authenticated staff/student areas, team messaging, roster tools, forms, media, archives, and exports.
 
-The public site also includes a keyless Google Maps directions link for each venue and schedule row, a month-view game calendar, per-game "Add to Google Calendar" links, a Today's Games panel, season records computed from posted final scores, participation-fee guidance, and a short list of official athletics links. These links use plain Google URLs, so they do not need an API key or a paid maps/calendar service. The calendar and map features are convenience links, not live integrations; a school network that blocks Google will still show the schedule and venue text.
+The public site also includes a keyless Google Maps directions link for each venue and schedule row, a month-view game calendar, per-game and per-practice "Add to Google Calendar" links, a Today's Games panel, season records computed from posted final scores, participation-fee guidance, and a short list of official athletics links. These links use plain Google URLs, so they do not need an API key or a paid maps/calendar service. The calendar and map features are convenience links, not live integrations; a school network that blocks Google will still show the schedule and venue text.
 
 The repository is not a self-contained database bootstrap: migrations expect existing CSW tables and helper functions. Do not treat a successful static-site build or the presence of a migration file as proof that a database has been migrated or that a workflow is production-ready.
 
@@ -31,7 +31,7 @@ These checks cover selected browser-independent helpers and JavaScript syntax. T
 
 ## Sports coverage
 
-`tests/portal-tools.test.js` compares the app's default program catalog with the sports in the forcessports.com navigation (captured 2026-12-02). The current catalog covers all 27 site entries. Several site entries map to more than one app program (for example, Swimming covers the boys and girls teams), and the app keeps those teams separate so schedules and rosters stay distinct.
+`tests/portal-tools.test.js` compares the app's default program catalog with the sports in the forcessports.com navigation, calendar, and standings pages (captured 2026-12-03). The current catalog covers all 29 site entries, including Unified Basketball and Unified Track & Field from the site calendar/standings. Several site entries map to more than one app program (for example, Swimming covers the boys and girls teams), and the app keeps those teams separate so schedules and rosters stay distinct.
 
 When the school adds a sport to the official navigation, add the program to `DEFAULT_TEAMS` in `js/app-state.js` and update `OFFICIAL_SPORTS` in `js/portal-tools.js`. The coverage test will fail until both sides are covered.
 

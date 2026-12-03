@@ -32,6 +32,7 @@
       { id: "fall-crew", name: "Fall Crew", season: "Fall", coach: "Coach TBD", record: "0-0", email: "", roster: [] },
       { id: "win-bball-b", name: "Boys Basketball", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "win-bball-g", name: "Girls Basketball", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
+      { id: "win-bball-unified", name: "Unified Basketball", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "win-dance", name: "Dance Team", season: "Winter", coach: "Coach TBD", record: "0-0", email: "", roster: [] },
       { id: "win-itf-b", name: "Boys Indoor Track & Field", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "win-itf-g", name: "Girls Indoor Track & Field", season: "Winter", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
@@ -51,6 +52,7 @@
       { id: "spr-ten-g", name: "Girls Tennis", season: "Spring", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "spr-otf-b", name: "Boys Outdoor Track & Field", season: "Spring", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "spr-otf-g", name: "Girls Outdoor Track & Field", season: "Spring", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
+      { id: "spr-otf-unified", name: "Unified Track & Field", season: "Spring", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] },
       { id: "spr-vb-b", name: "Boys Volleyball", season: "Spring", coach: "Coach TBD", record: "0-0", email: "athletics@charterschool.org", roster: [] }
     ];
 

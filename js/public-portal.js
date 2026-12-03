@@ -244,13 +244,17 @@
         : myPractices.map(p => {
             const team = state.teams.find(t => t.id === p.teamId);
             const mapUrl = PortalTools.getGoogleMapsSearchUrl(p.location);
+            const calendarUrl = PortalTools.getPracticeCalendarUrl(p, team);
             return `
               <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
                 <div>
                   <div class="text-xs font-bold text-forces-royal uppercase">${escapeHtml(team?.name || "")}</div>
                   <div class="font-bold text-sm text-slate-900">${escapeHtml(p.date)} • ${escapeHtml(p.time)}</div>
                   <div class="text-xs text-slate-500">${escapeHtml(p.location)}</div>
-                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[11px] font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
+                  <div class="flex flex-wrap items-center gap-2 mt-1">
+                    ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
+                    ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Calendar ↗</a>` : ""}
+                  </div>
                 </div>
               </div>
             `;

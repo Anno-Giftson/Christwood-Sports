@@ -7,9 +7,9 @@
   ];
   const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-  // Sports listed in the forcessports.com navigation (checked 2026-12-02).
-  // Several site entries cover more than one app program (for example,
-  // Swimming covers the boys and girls teams).
+  // Sports listed in the forcessports.com navigation, calendar, and standings
+  // pages (checked 2026-12-03). Several site entries cover more than one app
+  // program (for example, Swimming covers the boys and girls teams).
   const OFFICIAL_SPORTS = [
     { season: "Fall", label: "Football", match: /^football$/i },
     { season: "Fall", label: "Flag Football", match: /flag football/i },
@@ -22,6 +22,7 @@
     { season: "Fall", label: "Fall Crew", match: /fall crew/i },
     { season: "Winter", label: "Basketball - Boys", match: /boys basketball/i },
     { season: "Winter", label: "Basketball - Girls", match: /girls basketball/i },
+    { season: "Winter", label: "Unified Basketball", match: /unified basketball/i },
     { season: "Winter", label: "Dance", match: /dance/i },
     { season: "Winter", label: "Swimming", match: /swimming/i },
     { season: "Winter", label: "Track - Indoor", match: /indoor track/i },
@@ -37,6 +38,7 @@
     { season: "Spring", label: "Tennis - Boys", match: /boys tennis/i },
     { season: "Spring", label: "Tennis - Girls", match: /girls tennis/i },
     { season: "Spring", label: "Track & Field", match: /outdoor track/i },
+    { season: "Spring", label: "Unified Track & Field", match: /unified track/i },
     { season: "Spring", label: "Volleyball - Boys", match: /boys volleyball/i }
   ];
 
@@ -108,6 +110,40 @@
     const query = String(location || "").trim();
     if (!query) return "";
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  }
+
+  function getPracticeSummary(practice, team) {
+    return `${team?.name || "Forces"} practice`;
+  }
+
+  function getPracticeEnd(practice) {
+    const start = parseGameStart(practice?.date, practice?.time);
+    if (!start) return null;
+    const range = /(\d{1,2}):(\d{2})\s*(AM|PM)\s*(?:-|–|—|to)\s*(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(String(practice?.time || ""));
+    if (!range) return new Date(start.getTime() + 2 * 60 * 60 * 1000);
+    let hour = parseInt(range[4], 10);
+    const minute = parseInt(range[5], 10);
+    const meridiem = range[6].toUpperCase();
+    if (meridiem === "PM" && hour < 12) hour += 12;
+    if (meridiem === "AM" && hour === 12) hour = 0;
+    const end = new Date(start);
+    end.setHours(hour, minute, 0, 0);
+    if (end <= start) end.setDate(end.getDate() + 1);
+    return end;
+  }
+
+  function getPracticeCalendarUrl(practice, team) {
+    const start = parseGameStart(practice?.date, practice?.time);
+    if (!start) return "";
+    const end = getPracticeEnd(practice) || new Date(start.getTime() + 2 * 60 * 60 * 1000);
+    const params = new URLSearchParams();
+    params.set("action", "TEMPLATE");
+    params.set("text", getPracticeSummary(practice, team));
+    params.set("dates", `${formatCalendarStamp(start)}/${formatCalendarStamp(end)}`);
+    params.set("details", "Team practice");
+    params.set("ctz", "America/New_York");
+    if (practice?.location) params.set("location", practice.location);
+    return `https://calendar.google.com/calendar/render?${params.toString()}`;
   }
 
   function getGamesForDate(games, dateKey) {
@@ -254,6 +290,9 @@
     getGameSummary,
     getGoogleCalendarUrl,
     getGoogleMapsSearchUrl,
+    getPracticeSummary,
+    getPracticeEnd,
+    getPracticeCalendarUrl,
     getGamesForDate,
     computeSeasonRecords,
     formatMonthLabel,

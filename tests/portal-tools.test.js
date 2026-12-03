@@ -11,6 +11,7 @@ const {
   escapeIcsText,
   getGoogleCalendarUrl,
   getGoogleMapsSearchUrl,
+  getPracticeCalendarUrl,
   computeSeasonRecords,
   buildMonthMatrix,
   getMissingOfficialSports,
@@ -49,7 +50,7 @@ test("default official quick links use HTTPS and have unique labels", () => {
 });
 
 test("the default catalog covers every sport listed on forcessports.com", () => {
-  assert.equal(OFFICIAL_SPORTS.length, 27);
+  assert.equal(OFFICIAL_SPORTS.length, 29);
   assert.deepEqual(getMissingOfficialSports(defaultTeams), []);
 });
 
@@ -83,6 +84,19 @@ test("calendar links use the keyless Google Calendar template URL", () => {
   assert.match(url, /dates=20261208T181500%2F20261208T201500/);
   assert.match(url, /Boys\+Basketball\+vs\+Newark\+Charter/);
   assert.match(url, /ctz=America%2FNew_York/);
+  assert.equal(/[?&]key=/.test(url), false);
+});
+
+test("practice calendar links use the keyless Google Calendar template URL", () => {
+  const practice = {
+    date: "2026-12-08",
+    time: "3:15 PM - 5:15 PM",
+    location: "CSW Main Gymnasium"
+  };
+  const url = getPracticeCalendarUrl(practice, { name: "Unified Basketball" });
+  assert.match(url, /^https:\/\/calendar\.google\.com\/calendar\/render\?/);
+  assert.match(url, /dates=20261208T151500%2F20261208T171500/);
+  assert.match(url, /Unified\+Basketball\+practice/);
   assert.equal(/[?&]key=/.test(url), false);
 });
 

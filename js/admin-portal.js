@@ -1773,6 +1773,8 @@
       container.innerHTML = allowedPractices.map(p => {
         const team = state.teams.find(t => t.id === p.teamId);
         const roster = team?.roster || [];
+        const mapUrl = PortalTools.getGoogleMapsSearchUrl(p.location);
+        const calendarUrl = PortalTools.getPracticeCalendarUrl(p, team);
         return `
           <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1780,6 +1782,10 @@
                 <span class="px-2 py-0.5 rounded bg-sky-100 text-forces-blue text-xs font-bold">${escapeHtml(team?.name || "")}</span>
                 <span class="font-bold text-sm text-slate-900 ml-2">${escapeHtml(p.date)} • ${escapeHtml(p.time)}</span>
                 <span class="text-xs text-slate-500 ml-2">(${escapeHtml(p.location)})</span>
+                <div class="flex flex-wrap items-center gap-2 mt-1">
+                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
+                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Calendar ↗</a>` : ""}
+                </div>
               </div>
               <button type="button" data-ui-action="deletePractice" data-practice-id="${escapeHtml(p.id)}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
             </div>
