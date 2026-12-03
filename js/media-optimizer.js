@@ -168,7 +168,8 @@ async function compressVideoFile(file, storagePath) {
   video.preload = "auto";
   video.playsInline = true;
   video.muted = true;
-  video.src = objectUrl;
+  // The URL is created from a local File object, not from user-authored HTML.
+  video.src = objectUrl; // codeql[js/xss-through-dom]
 
   let frameId = 0;
   let recorder = null;
