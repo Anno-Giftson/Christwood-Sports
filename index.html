@@ -1075,6 +1075,19 @@
 
     <!-- TAB C: Program Info & Rosters -->
     <div id="admin-panel-teams" class="hidden space-y-6">
+      <details id="add-sport-details" class="hidden rounded-xl border border-sky-200 bg-sky-50 p-4">
+        <summary class="cursor-pointer font-bold text-forces-blue text-sm">Add a New Sport / Program</summary>
+        <form onsubmit="addNewSport(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+          <label class="text-xs font-bold text-slate-600">Sport/program name<input id="new-sport-name" required maxlength="80" placeholder="e.g., Girls Flag Football" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+          <label class="text-xs font-bold text-slate-600">Season
+            <select id="new-sport-season" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"><option>Fall</option><option>Winter</option><option>Spring</option></select>
+          </label>
+          <label class="text-xs font-bold text-slate-600">Head coach<input id="new-sport-coach" placeholder="Coach TBD" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+          <label class="text-xs font-bold text-slate-600">Contact email<input id="new-sport-email" type="email" value="athletics@charterschool.org" required class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+          <button type="submit" class="sm:col-span-2 lg:col-span-4 justify-self-end px-4 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold">Add Sport</button>
+        </form>
+      </details>
+
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
@@ -1149,19 +1162,6 @@
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm">Save Public Program Details</button>
           </div>
         </form>
-
-        <details id="add-sport-details" class="hidden mt-5 rounded-xl border border-sky-200 bg-sky-50 p-4">
-          <summary class="cursor-pointer font-bold text-forces-blue text-sm">Add a New Sport / Program</summary>
-          <form onsubmit="addNewSport(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
-            <label class="text-xs font-bold text-slate-600">Sport/program name<input id="new-sport-name" required maxlength="80" placeholder="e.g., Girls Flag Football" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
-            <label class="text-xs font-bold text-slate-600">Season
-              <select id="new-sport-season" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"><option>Fall</option><option>Winter</option><option>Spring</option></select>
-            </label>
-            <label class="text-xs font-bold text-slate-600">Head coach<input id="new-sport-coach" placeholder="Coach TBD" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
-            <label class="text-xs font-bold text-slate-600">Contact email<input id="new-sport-email" type="email" value="athletics@charterschool.org" required class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
-            <button type="submit" class="sm:col-span-2 lg:col-span-4 justify-self-end px-4 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold">Add Sport</button>
-          </form>
-        </details>
 
         <!-- Program Coaching Staff (Auto-synced + Editable) -->
         <div class="py-6 border-b border-slate-200 space-y-4">
