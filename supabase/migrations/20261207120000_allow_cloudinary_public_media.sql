@@ -1,5 +1,5 @@
--- Public galleries may use either Supabase team-photos or the Sanity CDN.
--- Keep the whitelist narrow: only the team-photos bucket and Sanity asset URLs.
+-- Public galleries may use either Supabase team-photos or the Cloudinary CDN.
+-- Keep the whitelist narrow: only the team-photos bucket and this Cloudinary cloud.
 CREATE OR REPLACE FUNCTION public.csw_is_public_media_url(p_value text)
 RETURNS boolean
 LANGUAGE sql
@@ -8,8 +8,8 @@ SET search_path = ''
 AS $function$
   SELECT COALESCE(
     p_value LIKE 'https://abzaisrkoqexyxupxbzm.supabase.co/storage/v1/object/public/team-photos/%'
-    OR p_value LIKE 'https://cdn.sanity.io/images/%'
-    OR p_value LIKE 'https://cdn.sanity.io/files/%',
+    OR p_value LIKE 'https://res.cloudinary.com/x34fc7dq/image/upload/%'
+    OR p_value LIKE 'https://res.cloudinary.com/x34fc7dq/video/upload/%',
     false
   );
 $function$;

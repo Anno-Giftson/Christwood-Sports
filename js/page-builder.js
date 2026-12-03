@@ -632,11 +632,11 @@ async function uploadPageImage(blockId, file) {
 
   const previousUrl = safePageImageUrl(block.url);
   const previousStoragePath = block.mediaStoragePath ||
-    getSanityStorageRef(getSanityAssetIdFromUrl(block.url)) ||
+    getCloudinaryStorageRefFromUrl(block.url) ||
     "";
   let uploaded;
-  if (isSanityMediaEnabled()) {
-    uploaded = await uploadSanityMediaObject(file, path);
+  if (isCloudinaryMediaEnabled()) {
+    uploaded = await uploadCloudinaryMediaObject(file, path);
     if (!uploaded.ok) {
       showToast("Could not upload image: " + uploaded.error, "error");
       return;
@@ -662,7 +662,7 @@ async function uploadPageImage(blockId, file) {
   showToast("Image uploaded.", "success");
 
   if (previousStoragePath && previousStoragePath !== block.mediaStoragePath) {
-    if (isSanityMediaRef(previousStoragePath)) await deleteSanityMediaObject(previousStoragePath);
+    if (isCloudinaryMediaRef(previousStoragePath)) await deleteCloudinaryMediaObject(previousStoragePath);
     else if (previousStoragePath.startsWith(`pages/${pageBuilderDraft.id}/`)) {
       await supabaseClient.storage.from("page-media").remove([previousStoragePath]);
     }
@@ -819,8 +819,8 @@ async function deleteCustomPage(pageId, skipConfirm = false) {
   }
   customPages = customPages.filter(item => item.id !== pageId);
   for (const block of page.blocks || []) {
-    const mediaRef = block.mediaStoragePath || getSanityStorageRef(getSanityAssetIdFromUrl(block.url));
-    if (isSanityMediaRef(mediaRef)) await deleteSanityMediaObject(mediaRef);
+    const mediaRef = block.mediaStoragePath || getCloudinaryStorageRefFromUrl(block.url);
+    if (isCloudinaryMediaRef(mediaRef)) await deleteCloudinaryMediaObject(mediaRef);
   }
   const { data: pageFiles } = await supabaseClient.storage.from("page-media").list(`pages/${pageId}`, { limit: 1000 });
   if (pageFiles?.length) {

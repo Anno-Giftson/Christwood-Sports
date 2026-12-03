@@ -16,7 +16,7 @@
             url.pathname.startsWith("/storage/v1/object/public/team-photos/")) {
           return url.href;
         }
-        if (typeof isSanityMediaUrl === "function" && isSanityMediaUrl(url.href)) {
+        if (typeof isCloudinaryMediaUrl === "function" && isCloudinaryMediaUrl(url.href)) {
           return url.href;
         }
         return "";

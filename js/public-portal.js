@@ -1001,7 +1001,7 @@
     }
 
     async function removeTeamPhotoObject(storagePath) {
-      if (isSanityMediaRef(storagePath)) return deleteSanityMediaObject(storagePath);
+      if (isCloudinaryMediaRef(storagePath)) return deleteCloudinaryMediaObject(storagePath);
       try {
         const { error } = await supabaseClient.storage.from("team-photos").remove([storagePath]);
         return error
@@ -1061,16 +1061,16 @@
       const contentType = getUploadMediaType(uploadFile);
       if (!contentType) return { ok: false, error: "Choose a supported image or video file smaller than 50 MB." };
 
-      if (isSanityMediaEnabled()) {
-        const sanityUpload = await uploadSanityMediaObject(uploadFile, actualPath);
-        return sanityUpload.ok
+      if (isCloudinaryMediaEnabled()) {
+        const cloudinaryUpload = await uploadCloudinaryMediaObject(uploadFile, actualPath);
+        return cloudinaryUpload.ok
           ? {
-              ...sanityUpload,
+              ...cloudinaryUpload,
               compressed: prepared.compressed,
               originalSize: prepared.originalSize,
               newSize: prepared.newSize
             }
-          : sanityUpload;
+          : cloudinaryUpload;
       }
 
       let uploaded = false;
@@ -1150,9 +1150,9 @@
     async function deleteTeamPhoto(photoId, storagePath) {
       const photo = state.teamPhotos.find(item => item.id === photoId);
       if (!confirm(`Delete this ${photo?.mediaType === "video" ? "video" : "photo"} from the team gallery?`)) return;
-      const sanityRef = getSanityStorageRef(getSanityAssetIdFromUrl(photo?.url));
+      const cloudinaryRef = getCloudinaryStorageRefFromUrl(photo?.url);
       const legacyPath = PortalTools.extractTeamPhotoPaths(photo)[0] || "";
-      const mediaRef = storagePath || photo?.storagePath || sanityRef || legacyPath;
+      const mediaRef = storagePath || photo?.storagePath || cloudinaryRef || legacyPath;
       if (mediaRef) {
         const removal = await removeTeamPhotoObject(mediaRef);
         if (!removal.ok) {
@@ -1666,7 +1666,7 @@
       let mediaStoragePath = existing ? (existing.mediaStoragePath || "") : "";
       let replacedMediaPath = existing
         ? (existing.mediaStoragePath ||
-          getSanityStorageRef(getSanityAssetIdFromUrl(existing.mediaUrl)) ||
+          getCloudinaryStorageRefFromUrl(existing.mediaUrl) ||
           PortalTools.extractTeamPhotoPaths({ url: existing.mediaUrl })[0] ||
           "")
         : "";

@@ -3244,7 +3244,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       state.announcements = state.announcements.filter(a => a.id !== id);
       persistState();
       const mediaRef = announcement?.mediaStoragePath ||
-        getSanityStorageRef(getSanityAssetIdFromUrl(announcement?.mediaUrl)) ||
+        getCloudinaryStorageRefFromUrl(announcement?.mediaUrl) ||
         PortalTools.extractTeamPhotoPaths({ url: announcement?.mediaUrl })[0] ||
         "";
       if (mediaRef) void removeTeamPhotoObject(mediaRef);
