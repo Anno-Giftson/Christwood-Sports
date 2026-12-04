@@ -3,7 +3,7 @@
 -- 1. The anonymous role may read only the two intentionally public tables.
 -- 2. The anonymous role may execute only the two intentionally public RPCs.
 -- 3. The chat-media bucket is private; team-photos stays public.
--- 4. The base CSW schema owns the chat RLS model. This migration verifies the
+-- 4. The base school schema owns the chat RLS model. This migration verifies the
 --    helper functions and restrictive policies exist, but it does not create
 --    permissive policies. Permissive policies are OR'ed together, so adding
 --    one here would weaken the base membership rules.
@@ -77,14 +77,14 @@ BEGIN
   IF to_regclass('public.csw_chat_channels') IS NULL
      OR to_regclass('public.csw_chat_messages') IS NULL
      OR to_regclass('public.csw_chat_reactions') IS NULL THEN
-    RAISE EXCEPTION 'The chat tables are missing; apply the base CSW schema before this migration';
+    RAISE EXCEPTION 'The chat tables are missing; apply the base school schema before this migration';
   END IF;
 
   IF to_regprocedure('public.can_access_csw_chat_channel(text,text)') IS NULL
      OR to_regprocedure('public.can_send_csw_chat_channel(text,text)') IS NULL
      OR to_regprocedure('public.can_access_csw_chat_media_channel(text)') IS NULL
      OR to_regprocedure('public.can_send_csw_chat_media_channel(text)') IS NULL THEN
-    RAISE EXCEPTION 'The chat RLS helper functions are missing; apply the base CSW schema before this migration';
+    RAISE EXCEPTION 'The chat RLS helper functions are missing; apply the base school schema before this migration';
   END IF;
 
   IF NOT EXISTS (
@@ -100,7 +100,7 @@ BEGIN
     WHERE schemaname = 'public' AND tablename = 'csw_chat_reactions'
       AND cmd = 'SELECT' AND qual ILIKE '%can_access_csw_chat_channel%'
   ) THEN
-    RAISE EXCEPTION 'The chat membership policies are missing; apply the base CSW schema before this migration';
+    RAISE EXCEPTION 'The chat membership policies are missing; apply the base school schema before this migration';
   END IF;
 
   IF EXISTS (

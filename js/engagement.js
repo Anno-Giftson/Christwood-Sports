@@ -72,8 +72,8 @@ function renderFavoriteTeams() {
       <div>
         <div class="flex items-start justify-between gap-2">
           <div>
-            <span class="text-[10px] font-bold uppercase tracking-widest text-forces-royal">${escapeHtml(team.season)}</span>
-            <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-1">${escapeHtml(team.name)}</h3>
+            <span class="text-[10px] font-bold uppercase tracking-widest text-christwood-royal">${escapeHtml(PortalTools.formatSeason(team.season))}</span>
+            <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-1">${escapeHtml(team.name)}</h3>
           </div>
           ${favoriteTeamButtonHtml(team.id, "w-8 h-8 text-base shrink-0")}
         </div>
@@ -82,8 +82,8 @@ function renderFavoriteTeams() {
           : "No upcoming contests are posted yet."}</p>
       </div>
       <div class="flex flex-wrap items-center gap-3 mt-4 pt-3 border-t border-slate-100">
-        <button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(team.id)}" class="text-xs font-bold text-forces-royal hover:underline">Team Page →</button>
-        ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-forces-royal hover:underline">Directions ↗</a>` : ""}
+        <button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(team.id)}" class="text-xs font-bold text-christwood-royal hover:underline">Team Page →</button>
+        ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-christwood-royal hover:underline">Directions ↗</a>` : ""}
       </div>
     </article>`;
   }).join("");
@@ -117,19 +117,19 @@ function renderGameDayPanel() {
   const team = state.teams.find(item => item.id === game.teamId);
   const mapUrl = PortalTools.getGoogleMapsSearchUrl(game.location);
   const calendarUrl = PortalTools.getGoogleCalendarUrl(game, team);
-  const weatherUrl = `https://www.google.com/search?q=${encodeURIComponent(`weather ${game.location || "Wilmington DE"}`)}`;
+  const weatherUrl = `https://www.google.com/search?q=${encodeURIComponent(`weather ${game.location || "Ponmar, Chennai"}`)}`;
   section.classList.remove("hidden");
   content.innerHTML = `<div class="grid lg:grid-cols-12 gap-5 items-center">
     <div class="lg:col-span-7">
       <div class="flex flex-wrap items-center gap-2">
-        <span class="px-2.5 py-0.5 rounded-md bg-sky-100 text-forces-blue text-[10px] font-extrabold uppercase tracking-widest">Next Forces Contest</span>
+        <span class="px-2.5 py-0.5 rounded-md bg-sky-100 text-christwood-blue text-[10px] font-extrabold uppercase tracking-widest">Next Christwood Contest</span>
         <span class="text-xs font-bold text-amber-700">${escapeHtml(formatGameCountdown(start))}</span>
       </div>
-      <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-2">${escapeHtml(team?.name || "Forces")} <span class="text-slate-400">${game.homeAway === "Away" ? "@" : "vs"}</span> ${escapeHtml(game.opponent || "TBD")}</h2>
+      <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-2">${escapeHtml(team?.name || "Christwood")} <span class="text-slate-400">${game.homeAway === "Away" ? "@" : "vs"}</span> ${escapeHtml(game.opponent || "TBD")}</h2>
       <p class="text-sm text-slate-600 mt-1">${escapeHtml(game.date)} • ${escapeHtml(game.time || "Time TBD")} • ${escapeHtml(game.location || "Location TBD")} <span class="font-semibold text-slate-700">(${escapeHtml(game.homeAway || "Home")})</span></p>
     </div>
     <div class="lg:col-span-5 flex flex-wrap lg:justify-end items-center gap-2">
-      <button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(game.teamId)}" class="px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">Team Page</button>
+      <button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(game.teamId)}" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">Team Page</button>
       ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold transition">Directions ↗</a>` : ""}
       ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold transition">Add to Calendar ↗</a>` : ""}
       <a href="${escapeHtml(weatherUrl)}" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold transition">Weather ↗</a>
@@ -165,8 +165,8 @@ function renderTrophyRoom() {
       <span class="text-2xl" aria-hidden="true">🏆</span>
       <span class="text-[10px] font-bold uppercase tracking-widest text-amber-700">${escapeHtml(entry.academicYear || "Archive")}</span>
     </div>
-    <h3 class="font-display text-lg font-bold text-forces-blue uppercase mt-2">${escapeHtml(entry.name)}</h3>
-    <p class="text-xs font-semibold text-slate-600 mt-1">${escapeHtml(entry.season)} • Record ${escapeHtml(entry.record)}</p>
+    <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mt-2">${escapeHtml(entry.name)}</h3>
+    <p class="text-xs font-semibold text-slate-600 mt-1">${escapeHtml(PortalTools.formatSeason(entry.season))} • Record ${escapeHtml(entry.record)}</p>
     <p class="text-[11px] text-slate-500 mt-1">${escapeHtml(entry.coach)}</p>
   </article>`).join("");
 }
@@ -176,7 +176,7 @@ function renderSponsorSpotlight() {
   const grid = document.getElementById("sponsors-grid");
   if (!section || !grid) return;
   const sponsors = (getPublicSeasonData().announcements || [])
-    .filter(item => item && /sponsor|booster/i.test(String(item.tag || "")) && !isAnnouncementExpired(item))
+    .filter(item => item && /sponsor|booster|supporter/i.test(String(item.tag || "")) && !isAnnouncementExpired(item))
     .slice(0, 6);
   if (sponsors.length === 0) {
     section.classList.add("hidden");
@@ -188,11 +188,11 @@ function renderSponsorSpotlight() {
     const linkUrl = safeExternalUrl(item.linkUrl);
     return `<article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm flex flex-col justify-between">
       <div>
-        <span class="text-[10px] font-bold uppercase tracking-widest text-forces-royal">${escapeHtml(item.tag || "Sponsor")}</span>
-        <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-1">${escapeHtml(item.title || "Team Sponsor")}</h3>
+        <span class="text-[10px] font-bold uppercase tracking-widest text-christwood-royal">${escapeHtml(item.tag || "Sponsor")}</span>
+        <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-1">${escapeHtml(item.title || "Team Sponsor")}</h3>
         <p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${escapeHtml(item.body || "")}</p>
       </div>
-      ${linkUrl ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex self-start mt-4 px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">${escapeHtml(item.linkText || "Learn more")} ↗</a>` : ""}
+      ${linkUrl ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex self-start mt-4 px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">${escapeHtml(item.linkText || "Learn more")} ↗</a>` : ""}
     </article>`;
   }).join("");
 }
@@ -229,7 +229,7 @@ function renderGlobalSearchResults(value) {
     return;
   }
   const { teams, games, announcements } = getCurrentSeasonData();
-  const teamMatches = teams.filter(team => `${team.name} ${team.season} ${team.coach || ""}`.toLowerCase().includes(query)).slice(0, 5);
+  const teamMatches = teams.filter(team => `${team.name} ${team.season} ${PortalTools.formatSeason(team.season)} ${team.coach || ""}`.toLowerCase().includes(query)).slice(0, 5);
   const gameMatches = games.filter(game => {
     const team = teams.find(item => item.id === game.teamId);
     return `${team?.name || ""} ${game.opponent || ""} ${game.location || ""} ${game.date || ""} ${game.status || ""}`.toLowerCase().includes(query);
@@ -239,26 +239,26 @@ function renderGlobalSearchResults(value) {
     ? getPublishedCustomPages().filter(page => `${page.title} ${page.summary || ""} ${page.navLabel || ""}`.toLowerCase().includes(query)).slice(0, 5)
     : [];
   const resourceMatches = /fee|register|registration|eligib|resource|family/i.test(query)
-    ? [{ type: "resource", label: "Family Resources", detail: "Registration, fees, and official links" }]
+    ? [{ type: "resource", label: "Family Resources", detail: "Admissions, fees, and official links" }]
     : [];
   const sections = [];
   if (teamMatches.length) {
-    sections.push(`<div class="p-2"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Teams</div>${teamMatches.map(team => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="team" data-result-id="${escapeHtml(team.id)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-forces-blue">${escapeHtml(team.name)}</div><div class="text-xs text-slate-500">${escapeHtml(team.season)} • ${escapeHtml(team.coach || "Coach TBD")}</div></button>`).join("")}</div>`);
+    sections.push(`<div class="p-2"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Teams</div>${teamMatches.map(team => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="team" data-result-id="${escapeHtml(team.id)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-christwood-blue">${escapeHtml(team.name)}</div><div class="text-xs text-slate-500">${escapeHtml(PortalTools.formatSeason(team.season))} • ${escapeHtml(team.coach || "Coach TBD")}</div></button>`).join("")}</div>`);
   }
   if (gameMatches.length) {
     sections.push(`<div class="p-2 border-t border-slate-100"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Games</div>${gameMatches.map(game => {
       const team = teams.find(item => item.id === game.teamId);
-      return `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="game" data-result-id="${escapeHtml(game.id)}" data-team-id="${escapeHtml(game.teamId)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-forces-blue">${escapeHtml(team?.name || "Forces")} ${game.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(game.opponent || "TBD")}</div><div class="text-xs text-slate-500">${escapeHtml(game.date || "")} • ${escapeHtml(game.time || "")} • ${escapeHtml(game.status || "")}</div></button>`;
+      return `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="game" data-result-id="${escapeHtml(game.id)}" data-team-id="${escapeHtml(game.teamId)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-christwood-blue">${escapeHtml(team?.name || "Christwood")} ${game.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(game.opponent || "TBD")}</div><div class="text-xs text-slate-500">${escapeHtml(game.date || "")} • ${escapeHtml(game.time || "")} • ${escapeHtml(game.status || "")}</div></button>`;
     }).join("")}</div>`);
   }
   if (announcementMatches.length) {
-    sections.push(`<div class="p-2 border-t border-slate-100"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">News</div>${announcementMatches.map(item => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="announcement" data-result-id="${escapeHtml(item.id)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-forces-blue">${escapeHtml(item.title || "Announcement")}</div><div class="text-xs text-slate-500">${escapeHtml(item.tag || "")} • ${escapeHtml(item.date || "")}</div></button>`).join("")}</div>`);
+    sections.push(`<div class="p-2 border-t border-slate-100"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">News</div>${announcementMatches.map(item => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="announcement" data-result-id="${escapeHtml(item.id)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-christwood-blue">${escapeHtml(item.title || "Announcement")}</div><div class="text-xs text-slate-500">${escapeHtml(item.tag || "")} • ${escapeHtml(item.date || "")}</div></button>`).join("")}</div>`);
   }
   if (pageMatches.length) {
-    sections.push(`<div class="p-2 border-t border-slate-100"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Department Pages</div>${pageMatches.map(page => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="custom-page" data-result-id="${escapeHtml(page.slug)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-forces-blue">${escapeHtml(page.title)}</div><div class="text-xs text-slate-500">${escapeHtml(page.summary || "CSW Athletics")}</div></button>`).join("")}</div>`);
+    sections.push(`<div class="p-2 border-t border-slate-100"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Department Pages</div>${pageMatches.map(page => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="custom-page" data-result-id="${escapeHtml(page.slug)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-christwood-blue">${escapeHtml(page.title)}</div><div class="text-xs text-slate-500">${escapeHtml(page.summary || "Christwood Athletics")}</div></button>`).join("")}</div>`);
   }
   if (resourceMatches.length) {
-    sections.push(`<div class="p-2 border-t border-slate-100"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Resources</div>${resourceMatches.map(item => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="resource" data-result-id="family-resources" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-forces-blue">${escapeHtml(item.label)}</div><div class="text-xs text-slate-500">${escapeHtml(item.detail)}</div></button>`).join("")}</div>`);
+    sections.push(`<div class="p-2 border-t border-slate-100"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Resources</div>${resourceMatches.map(item => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="resource" data-result-id="family-resources" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-christwood-blue">${escapeHtml(item.label)}</div><div class="text-xs text-slate-500">${escapeHtml(item.detail)}</div></button>`).join("")}</div>`);
   }
   results.innerHTML = sections.join("") || `<div class="p-4 text-sm text-slate-500">No matches for “${escapeHtml(value)}”.</div>`;
 }

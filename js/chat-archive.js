@@ -111,7 +111,7 @@ function renderChatArchiveList() {
   if (summary) {
     summary.innerHTML = `
       <span class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">${rows.length} archive${rows.length === 1 ? "" : "s"}</span>
-      <span class="px-3 py-1.5 rounded-lg bg-sky-50 text-forces-blue text-xs font-bold">${totalMessages} message${totalMessages === 1 ? "" : "s"}</span>
+      <span class="px-3 py-1.5 rounded-lg bg-sky-50 text-christwood-blue text-xs font-bold">${totalMessages} message${totalMessages === 1 ? "" : "s"}</span>
     `;
   }
 
@@ -124,15 +124,15 @@ function renderChatArchiveList() {
     <div class="rounded-xl border border-slate-200 bg-white p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-forces-blue text-white">${escapeHtml(row.season)} ${escapeHtml(row.academic_year)}</span>
+          <span class="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-christwood-blue text-white">${escapeHtml(row.season)} ${escapeHtml(row.academic_year)}</span>
           <span class="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide ${row.channel_type === "TEAM" ? "bg-emerald-50 text-emerald-700" : "bg-violet-50 text-violet-700"}">${escapeHtml(row.channel_type)}</span>
         </div>
-        <h4 class="font-bold text-forces-blue mt-1 truncate">${escapeHtml(row.channel_name || row.channel_id)}</h4>
+        <h4 class="font-bold text-christwood-blue mt-1 truncate">${escapeHtml(row.channel_name || row.channel_id)}</h4>
         <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(row.team_name || "Custom group")} • ${row.message_count} message${Number(row.message_count) === 1 ? "" : "s"} • ${escapeHtml(chatArchiveRangeLabel(row))}</p>
         <p class="text-[11px] text-slate-400 mt-0.5">Archived ${escapeHtml(chatArchiveDateTime(row.archived_at))}${row.archived_by_name ? ` by ${escapeHtml(row.archived_by_name)}` : ""}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <button type="button" onclick="openChatArchive('${escapeHtml(row.id)}')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-forces-blue border border-sky-200 text-xs font-bold transition">View</button>
+        <button type="button" onclick="openChatArchive('${escapeHtml(row.id)}')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 text-xs font-bold transition">View</button>
         <button type="button" onclick="exportChatArchive('${escapeHtml(row.id)}')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">CSV</button>
         <button type="button" onclick="deleteChatArchive('${escapeHtml(row.id)}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">Delete</button>
       </div>
@@ -181,7 +181,7 @@ function renderChatArchiveViewer(archive) {
         <div class="rounded-xl border border-slate-200 bg-white p-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
-              <strong class="text-sm text-forces-blue">${escapeHtml(message.senderName || "Unknown")}</strong>
+              <strong class="text-sm text-christwood-blue">${escapeHtml(message.senderName || "Unknown")}</strong>
               <span class="text-[11px] font-bold uppercase tracking-wide text-slate-400">${escapeHtml(message.senderRole || "STUDENT")}</span>
             </div>
             <span class="text-[11px] text-slate-400">${escapeHtml(chatArchiveDateTime(message.createdAt))}</span>
@@ -237,7 +237,7 @@ async function exportChatArchive(archiveId) {
     const safeName = `${data.academic_year}_${data.season}_${data.channel_name || data.channel_id}`
       .replace(/[^a-z0-9_-]+/gi, "_")
       .replace(/^_+|_+$/g, "");
-    const filename = `CSW_Chat_${safeName || "Archive"}.csv`;
+    const filename = `Christwood_Chat_${safeName || "Archive"}.csv`;
     if (typeof downloadTextFile === "function") {
       downloadTextFile(filename, lines.join("\r\n"), "text/csv;charset=utf-8");
     } else {

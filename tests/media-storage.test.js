@@ -13,44 +13,44 @@ vm.runInContext(
 const media = context.__media;
 
 test("Cloudinary image URLs resolve to a resource type and public id", () => {
-  const asset = media.getCloudinaryAssetFromUrl("https://res.cloudinary.com/x34fc7dq/image/upload/v1712345678/forces-sports/team-photos/abc123.jpg");
+  const asset = media.getCloudinaryAssetFromUrl("https://res.cloudinary.com/x34fc7dq/image/upload/v1712345678/christwood-school/team-photos/abc123.jpg");
   assert.equal(asset.resourceType, "image");
-  assert.equal(asset.publicId, "forces-sports/team-photos/abc123");
+  assert.equal(asset.publicId, "christwood-school/team-photos/abc123");
 });
 
 test("Cloudinary video URLs resolve to a resource type and public id", () => {
-  const asset = media.getCloudinaryAssetFromUrl("https://res.cloudinary.com/x34fc7dq/video/upload/v1712345678/forces-sports/announcements/clip.mp4");
+  const asset = media.getCloudinaryAssetFromUrl("https://res.cloudinary.com/x34fc7dq/video/upload/v1712345678/christwood-school/announcements/clip.mp4");
   assert.equal(asset.resourceType, "video");
-  assert.equal(asset.publicId, "forces-sports/announcements/clip");
+  assert.equal(asset.publicId, "christwood-school/announcements/clip");
 });
 
 test("Cloudinary transformation segments are skipped when finding the public id", () => {
-  const asset = media.getCloudinaryAssetFromUrl("https://res.cloudinary.com/x34fc7dq/image/upload/c_fill,w_300/v1712345678/forces-sports/pages/hero.jpg");
+  const asset = media.getCloudinaryAssetFromUrl("https://res.cloudinary.com/x34fc7dq/image/upload/c_fill,w_300/v1712345678/christwood-school/pages/hero.jpg");
   assert.equal(asset.resourceType, "image");
-  assert.equal(asset.publicId, "forces-sports/pages/hero");
+  assert.equal(asset.publicId, "christwood-school/pages/hero");
 });
 
 test("stored Cloudinary references resolve without a URL", () => {
-  const asset = media.getCloudinaryAssetFromRef("cloudinary:image:forces-sports/team-photos/abc123");
+  const asset = media.getCloudinaryAssetFromRef("cloudinary:image:christwood-school/team-photos/abc123");
   assert.equal(asset.resourceType, "image");
-  assert.equal(asset.publicId, "forces-sports/team-photos/abc123");
+  assert.equal(asset.publicId, "christwood-school/team-photos/abc123");
   assert.equal(
-    media.getCloudinaryStorageRef("image", "forces-sports/team-photos/abc123"),
-    "cloudinary:image:forces-sports/team-photos/abc123"
+    media.getCloudinaryStorageRef("image", "christwood-school/team-photos/abc123"),
+    "cloudinary:image:christwood-school/team-photos/abc123"
   );
   assert.equal(
-    media.getCloudinaryStorageRefFromUrl("https://res.cloudinary.com/x34fc7dq/video/upload/v123/forces-sports/announcements/clip.mp4"),
-    "cloudinary:video:forces-sports/announcements/clip"
+    media.getCloudinaryStorageRefFromUrl("https://res.cloudinary.com/x34fc7dq/video/upload/v123/christwood-school/announcements/clip.mp4"),
+    "cloudinary:video:christwood-school/announcements/clip"
   );
-  assert.equal(media.isCloudinaryMediaRef("cloudinary:video:forces-sports/announcements/clip"), true);
+  assert.equal(media.isCloudinaryMediaRef("cloudinary:video:christwood-school/announcements/clip"), true);
 });
 
 test("only this Cloudinary cloud's image and video URLs are trusted", () => {
-  assert.equal(media.isCloudinaryMediaUrl("https://res.cloudinary.com/x34fc7dq/image/upload/v123/forces-sports/team-photos/photo.jpg"), true);
-  assert.equal(media.isCloudinaryMediaUrl("https://res.cloudinary.com/x34fc7dq/video/upload/v123/forces-sports/announcements/clip.mp4"), true);
-  assert.equal(media.isCloudinaryMediaUrl("https://res.cloudinary.com/other-cloud/image/upload/v123/forces-sports/photo.jpg"), false);
-  assert.equal(media.isCloudinaryMediaUrl("https://res.cloudinary.com/x34fc7dq/raw/upload/v123/forces-sports/file.pdf"), false);
-  assert.equal(media.isCloudinaryMediaUrl("http://res.cloudinary.com/x34fc7dq/image/upload/v123/forces-sports/photo.jpg"), false);
+  assert.equal(media.isCloudinaryMediaUrl("https://res.cloudinary.com/x34fc7dq/image/upload/v123/christwood-school/team-photos/photo.jpg"), true);
+  assert.equal(media.isCloudinaryMediaUrl("https://res.cloudinary.com/x34fc7dq/video/upload/v123/christwood-school/announcements/clip.mp4"), true);
+  assert.equal(media.isCloudinaryMediaUrl("https://res.cloudinary.com/other-cloud/image/upload/v123/christwood-school/photo.jpg"), false);
+  assert.equal(media.isCloudinaryMediaUrl("https://res.cloudinary.com/x34fc7dq/raw/upload/v123/christwood-school/file.pdf"), false);
+  assert.equal(media.isCloudinaryMediaUrl("http://res.cloudinary.com/x34fc7dq/image/upload/v123/christwood-school/photo.jpg"), false);
 });
 
 test("Cloudinary media is configured by the cloud name", () => {
@@ -84,7 +84,7 @@ test("Cloudinary uploads sign through the Edge Function and post directly to Clo
             apiKey: "cloud-key",
             timestamp: 1712345678,
             signature: "signed-value",
-            folder: "forces-sports/team-photos",
+            folder: "christwood-school/team-photos",
             uploadUrl: "https://api.cloudinary.com/v1_1/x34fc7dq/auto/upload"
           })
         };
@@ -92,8 +92,8 @@ test("Cloudinary uploads sign through the Edge Function and post directly to Clo
       return {
         ok: true,
         json: async () => ({
-          secure_url: "https://res.cloudinary.com/x34fc7dq/image/upload/v123/forces-sports/team-photos/abc123.jpg",
-          public_id: "forces-sports/team-photos/abc123",
+          secure_url: "https://res.cloudinary.com/x34fc7dq/image/upload/v123/christwood-school/team-photos/abc123.jpg",
+          public_id: "christwood-school/team-photos/abc123",
           resource_type: "image",
           bytes: 123
         })
@@ -108,21 +108,21 @@ test("Cloudinary uploads sign through the Edge Function and post directly to Clo
   const file = new File(["image-bytes"], "photo.jpg", { type: "image/jpeg" });
   const uploaded = await context.__upload.uploadCloudinaryMediaObject(file, "fall-fb/photo.jpg");
   assert.equal(uploaded.ok, true);
-  assert.equal(uploaded.publicUrl, "https://res.cloudinary.com/x34fc7dq/image/upload/v123/forces-sports/team-photos/abc123.jpg");
-  assert.equal(uploaded.storagePath, "cloudinary:image:forces-sports/team-photos/abc123");
+  assert.equal(uploaded.publicUrl, "https://res.cloudinary.com/x34fc7dq/image/upload/v123/christwood-school/team-photos/abc123.jpg");
+  assert.equal(uploaded.storagePath, "cloudinary:image:christwood-school/team-photos/abc123");
   assert.equal(calls[0].url, "https://project.supabase.co/functions/v1/cloudinary-media");
   assert.equal(calls[0].options.headers.Authorization, "Bearer session-token");
   assert.equal(JSON.parse(calls[0].options.body).action, "sign");
   assert.equal(calls[1].url, "https://api.cloudinary.com/v1_1/x34fc7dq/auto/upload");
   assert.equal(calls[1].options.body.get("api_key"), "cloud-key");
   assert.equal(calls[1].options.body.get("signature"), "signed-value");
-  assert.equal(calls[1].options.body.get("folder"), "forces-sports/team-photos");
+  assert.equal(calls[1].options.body.get("folder"), "christwood-school/team-photos");
 
-  const deleted = await context.__upload.deleteCloudinaryMediaObject("cloudinary:image:forces-sports/team-photos/abc123");
+  const deleted = await context.__upload.deleteCloudinaryMediaObject("cloudinary:image:christwood-school/team-photos/abc123");
   assert.equal(deleted.ok, true);
   assert.deepEqual(JSON.parse(calls[2].options.body), {
     action: "delete",
-    publicId: "forces-sports/team-photos/abc123",
+    publicId: "christwood-school/team-photos/abc123",
     resourceType: "image"
   });
 });

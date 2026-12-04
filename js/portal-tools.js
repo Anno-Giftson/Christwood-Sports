@@ -7,40 +7,31 @@
   ];
   const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-  // Sports listed in the forcessports.com navigation, calendar, and standings
-  // pages (checked 2026-12-03). Several site entries cover more than one app
-  // program (for example, Swimming covers the boys and girls teams).
+  // Sports listed on christwood.edu.in/activities (football, basketball,
+  // volleyball, archery, and athletics). Boys and girls teams are kept
+  // separate so schedules and rosters stay distinct.
+  const SEASON_LABELS = Object.freeze({
+    Fall: "Season 1",
+    Winter: "Season 2",
+    Spring: "Season 3"
+  });
+
   const OFFICIAL_SPORTS = [
-    { season: "Fall", label: "Football", match: /^football$/i },
-    { season: "Fall", label: "Flag Football", match: /flag football/i },
-    { season: "Fall", label: "Cheerleading", match: /cheerleading/i },
-    { season: "Fall", label: "Cross Country", match: /cross country/i },
-    { season: "Fall", label: "Field Hockey", match: /field hockey/i },
-    { season: "Fall", label: "Soccer - Boys", match: /boys soccer/i },
-    { season: "Fall", label: "Volleyball - Girls", match: /girls volleyball/i },
-    { season: "Fall", label: "Marching Band", match: /marching band/i },
-    { season: "Fall", label: "Fall Crew", match: /fall crew/i },
+    { season: "Fall", label: "Football - Boys", match: /boys football/i },
+    { season: "Fall", label: "Football - Girls", match: /girls football/i },
     { season: "Winter", label: "Basketball - Boys", match: /boys basketball/i },
     { season: "Winter", label: "Basketball - Girls", match: /girls basketball/i },
-    { season: "Winter", label: "Unified Basketball", match: /unified basketball/i },
-    { season: "Winter", label: "Dance", match: /dance/i },
-    { season: "Winter", label: "Swimming", match: /swimming/i },
-    { season: "Winter", label: "Track - Indoor", match: /indoor track/i },
-    { season: "Winter", label: "Wrestling", match: /^wrestling$/i },
-    { season: "Winter", label: "Wrestling - Girls", match: /girls wrestling/i },
-    { season: "Spring", label: "Baseball", match: /^baseball$/i },
-    { season: "Spring", label: "Spring Crew", match: /spring crew/i },
-    { season: "Spring", label: "Golf", match: /golf/i },
-    { season: "Spring", label: "Lacrosse-Boys", match: /boys lacrosse/i },
-    { season: "Spring", label: "Lacrosse-Girls", match: /girls lacrosse/i },
-    { season: "Spring", label: "Soccer - Girls", match: /girls soccer/i },
-    { season: "Spring", label: "Softball", match: /softball/i },
-    { season: "Spring", label: "Tennis - Boys", match: /boys tennis/i },
-    { season: "Spring", label: "Tennis - Girls", match: /girls tennis/i },
-    { season: "Spring", label: "Track & Field", match: /outdoor track/i },
-    { season: "Spring", label: "Unified Track & Field", match: /unified track/i },
-    { season: "Spring", label: "Volleyball - Boys", match: /boys volleyball/i }
+    { season: "Winter", label: "Volleyball - Boys", match: /boys volleyball/i },
+    { season: "Winter", label: "Volleyball - Girls", match: /girls volleyball/i },
+    { season: "Winter", label: "Archery - Boys", match: /boys archery/i },
+    { season: "Winter", label: "Archery - Girls", match: /girls archery/i },
+    { season: "Spring", label: "Athletics - Boys", match: /boys athletics/i },
+    { season: "Spring", label: "Athletics - Girls", match: /girls athletics/i }
   ];
+
+  function formatSeason(season) {
+    return SEASON_LABELS[season] || season || "";
+  }
 
   function pad2(value) {
     return String(value).padStart(2, "0");
@@ -87,7 +78,7 @@
   }
 
   function getGameSummary(game, team) {
-    const teamName = team?.name || "Forces";
+    const teamName = team?.name || "Christwood";
     const separator = game?.homeAway === "Away" ? "@" : "vs";
     return `${teamName} ${separator} ${game?.opponent || "TBD"}`;
   }
@@ -101,7 +92,7 @@
     params.set("text", getGameSummary(game, team));
     params.set("dates", `${formatCalendarStamp(start)}/${formatCalendarStamp(end)}`);
     params.set("details", `Status: ${game?.status || "Scheduled"}${game?.homeAway ? ` - ${game.homeAway}` : ""}`);
-    params.set("ctz", "America/New_York");
+    params.set("ctz", "Asia/Kolkata");
     if (game?.location) params.set("location", game.location);
     return `https://calendar.google.com/calendar/render?${params.toString()}`;
   }
@@ -113,7 +104,7 @@
   }
 
   function getPracticeSummary(practice, team) {
-    return `${team?.name || "Forces"} practice`;
+    return `${team?.name || "Christwood"} practice`;
   }
 
   function getPracticeEnd(practice) {
@@ -141,7 +132,7 @@
     params.set("text", getPracticeSummary(practice, team));
     params.set("dates", `${formatCalendarStamp(start)}/${formatCalendarStamp(end)}`);
     params.set("details", "Team practice");
-    params.set("ctz", "America/New_York");
+    params.set("ctz", "Asia/Kolkata");
     if (practice?.location) params.set("location", practice.location);
     return `https://calendar.google.com/calendar/render?${params.toString()}`;
   }
@@ -281,7 +272,9 @@
   global.PortalTools = {
     MONTH_NAMES,
     DAY_NAMES,
+    SEASON_LABELS,
     OFFICIAL_SPORTS,
+    formatSeason,
     parseDateOnly,
     toDateKey,
     parseGameStart,

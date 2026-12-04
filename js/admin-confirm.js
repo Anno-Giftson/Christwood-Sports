@@ -27,7 +27,7 @@
     const toneClass = tone === "warning"
       ? "bg-amber-600 hover:bg-amber-700"
       : tone === "primary"
-        ? "bg-forces-blue hover:bg-forces-royal"
+        ? "bg-christwood-blue hover:bg-christwood-royal"
         : "bg-rose-600 hover:bg-rose-700";
 
     return new Promise(resolve => {
@@ -38,9 +38,9 @@
         <div role="dialog" aria-modal="true" aria-labelledby="app-confirm-title" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
           <div class="border-b border-slate-200 bg-slate-50 px-6 py-5">
             <div class="flex items-start gap-3">
-              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-forces-blue text-lg text-white">${escapeHtml(icon)}</div>
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-christwood-blue text-lg text-white">${escapeHtml(icon)}</div>
               <div>
-                <h3 id="app-confirm-title" class="font-display text-lg font-bold uppercase text-forces-blue">${escapeHtml(title)}</h3>
+                <h3 id="app-confirm-title" class="font-display text-lg font-bold uppercase text-christwood-blue">${escapeHtml(title)}</h3>
                 ${message ? `<p class="mt-1 whitespace-pre-line text-xs leading-5 text-slate-600">${escapeHtml(message)}</p>` : ""}
               </div>
             </div>
@@ -131,9 +131,9 @@
         <div role="dialog" aria-modal="true" aria-labelledby="ad-password-confirm-title" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
           <div class="border-b border-slate-200 bg-slate-50 px-6 py-5">
             <div class="flex items-start gap-3">
-              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-forces-blue text-lg text-white">🔒</div>
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-christwood-blue text-lg text-white">🔒</div>
               <div>
-                <h3 id="ad-password-confirm-title" class="font-display text-lg font-bold uppercase text-forces-blue">${escapeHtml(title)}</h3>
+                <h3 id="ad-password-confirm-title" class="font-display text-lg font-bold uppercase text-christwood-blue">${escapeHtml(title)}</h3>
                 <p class="mt-1 text-xs text-slate-500">Signed in as ${escapeHtml(currentSession.email)}</p>
               </div>
             </div>

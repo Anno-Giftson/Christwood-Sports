@@ -1,9 +1,9 @@
 CREATE TABLE IF NOT EXISTS public.csw_school_settings (
   id text PRIMARY KEY DEFAULT 'primary'
     CHECK (id = 'primary'),
-  conference_name text NOT NULL DEFAULT 'Diamond State Conference'
+  conference_name text NOT NULL DEFAULT 'Chennai District'
     CHECK (char_length(conference_name) <= 120),
-  division_name text NOT NULL DEFAULT 'Division I'
+  division_name text NOT NULL DEFAULT 'Senior School'
     CHECK (char_length(division_name) <= 80),
   updated_at timestamp with time zone NOT NULL DEFAULT now()
 );
@@ -31,7 +31,7 @@ USING (public.is_csw_ad_user())
 WITH CHECK (public.is_csw_ad_user());
 
 INSERT INTO public.csw_school_settings (id, conference_name, division_name)
-VALUES ('primary', 'Diamond State Conference', 'Division I')
+VALUES ('primary', 'Chennai District', 'Senior School')
 ON CONFLICT (id) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';

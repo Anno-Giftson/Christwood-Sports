@@ -22,9 +22,9 @@ SET payload = jsonb_set(
       SELECT coalesce(jsonb_agg(
         CASE
           WHEN announcement.item ->> 'id' = 'n-3' THEN announcement.item || jsonb_build_object(
-            'title', '2026–27 Athletics Registration',
-            'tag', 'Registration / Eligibility',
-            'body', 'Use the official ArbiterSports portal to register and review current deadlines and approval status.'
+            'title', 'Christwood Admissions & Athletics',
+            'tag', 'Admissions / Athletics',
+            'body', 'Contact the school office or visit christwood.edu.in/admissions for admissions and athletics participation details.'
           )
           ELSE announcement.item
         END

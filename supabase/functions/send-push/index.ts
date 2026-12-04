@@ -6,7 +6,7 @@ const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY") || "";
 const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY") || "";
-const vapidSubject = Deno.env.get("VAPID_SUBJECT") || "mailto:athletics@charterschool.org";
+const vapidSubject = Deno.env.get("VAPID_SUBJECT") || "mailto:askus@christwood.edu.in";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -181,7 +181,7 @@ async function pushChatMessage(body: Record<string, unknown>, user: { id: string
   const subscriptions = await subscriptionsFor(emails);
   const channelName = cleanText(channel?.name, 80) || "Team Chat";
   const result = await sendToSubscriptions(subscriptions, {
-    title: `${cleanText(message.sender_name, 60) || "Forces Sports"} • ${channelName}`,
+    title: `${cleanText(message.sender_name, 60) || "Christwood Athletics"} • ${channelName}`,
     body: previewMessage(message.message || ""),
     url: `./?push=chat&channel=${encodeURIComponent(message.channel_id)}`,
     action: "chat",
@@ -228,7 +228,7 @@ async function pushGame(body: Record<string, unknown>, profile: { role?: string;
     return jsonResponse({ error: "You can only notify your assigned programs." }, 403);
   }
 
-  const teamName = cleanText(body.teamName, 120) || "Forces";
+  const teamName = cleanText(body.teamName, 120) || "Christwood";
   const opponent = cleanText(body.opponent, 120) || "TBD";
   const date = cleanText(body.date, 40);
   const time = cleanText(body.time, 40);

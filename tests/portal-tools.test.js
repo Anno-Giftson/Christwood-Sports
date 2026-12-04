@@ -18,7 +18,8 @@ const {
   extractChatMediaPaths,
   filterOwnedChatMediaPaths,
   extractTeamPhotoPaths,
-  formatStorageBytes
+  formatStorageBytes,
+  formatSeason
 } = globalThis.PortalTools;
 
 function loadDefaultTeams() {
@@ -49,9 +50,21 @@ test("default official quick links use HTTPS and have unique labels", () => {
   }
 });
 
-test("the default catalog covers every sport listed on forcessports.com", () => {
-  assert.equal(OFFICIAL_SPORTS.length, 29);
+test("default family resources use Christwood links and no legacy fee text", () => {
+  const serialized = JSON.stringify(defaultFamilyResources);
+  assert.ok(defaultFamilyResources.officialLinks.some(link => /christwood\.edu\.in/.test(link.url)));
+  assert.equal(/125|175|forcessports|charterschool/i.test(serialized), false);
+});
+
+test("the default catalog covers every sport listed on christwood.edu.in/activities", () => {
+  assert.equal(OFFICIAL_SPORTS.length, 10);
   assert.deepEqual(getMissingOfficialSports(defaultTeams), []);
+});
+
+test("season labels map to the school's three-season calendar", () => {
+  assert.equal(formatSeason("Fall"), "Season 1");
+  assert.equal(formatSeason("Winter"), "Season 2");
+  assert.equal(formatSeason("Spring"), "Season 3");
 });
 
 test("default team IDs are unique and use a valid season", () => {
@@ -63,9 +76,9 @@ test("default team IDs are unique and use a valid season", () => {
 });
 
 test("maps links use the keyless Google Maps search URL", () => {
-  const url = getGoogleMapsSearchUrl("CSW Main Gymnasium, 100 N. DuPont Road, Wilmington, DE 19807");
+  const url = getGoogleMapsSearchUrl("Christwood School, No 23, Vengadamangalam Main Road, Ponmar, Chennai 600 048");
   assert.match(url, /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/);
-  assert.match(url, /CSW%20Main%20Gymnasium/);
+  assert.match(url, /Christwood%20School/);
   assert.equal(/[?&]key=/.test(url), false);
   assert.equal(getGoogleMapsSearchUrl("   "), "");
 });
@@ -75,15 +88,15 @@ test("calendar links use the keyless Google Calendar template URL", () => {
     date: "2026-12-08",
     time: "6:15 PM",
     homeAway: "Home",
-    opponent: "Newark Charter",
-    location: "CSW Main Gymnasium",
+    opponent: "Chennai Public School",
+    location: "Christwood Sports Ground",
     status: "Upcoming"
   };
   const url = getGoogleCalendarUrl(game, { name: "Boys Basketball" });
   assert.match(url, /^https:\/\/calendar\.google\.com\/calendar\/render\?/);
   assert.match(url, /dates=20261208T181500%2F20261208T201500/);
-  assert.match(url, /Boys\+Basketball\+vs\+Newark\+Charter/);
-  assert.match(url, /ctz=America%2FNew_York/);
+  assert.match(url, /Boys\+Basketball\+vs\+Chennai\+Public\+School/);
+  assert.match(url, /ctz=Asia%2FKolkata/);
   assert.equal(/[?&]key=/.test(url), false);
 });
 
@@ -91,17 +104,18 @@ test("practice calendar links use the keyless Google Calendar template URL", () 
   const practice = {
     date: "2026-12-08",
     time: "3:15 PM - 5:15 PM",
-    location: "CSW Main Gymnasium"
+    location: "Christwood Sports Ground"
   };
-  const url = getPracticeCalendarUrl(practice, { name: "Unified Basketball" });
+  const url = getPracticeCalendarUrl(practice, { name: "Football - Boys" });
   assert.match(url, /^https:\/\/calendar\.google\.com\/calendar\/render\?/);
   assert.match(url, /dates=20261208T151500%2F20261208T171500/);
-  assert.match(url, /Unified\+Basketball\+practice/);
+  assert.match(url, /Football/);
+  assert.match(url, /practice/);
   assert.equal(/[?&]key=/.test(url), false);
 });
 
 test("ICS text escaping handles backslashes, separators, and newlines", () => {
-  assert.equal(escapeIcsText("Forces\\Sports; A,B\nC\r\nD"), "Forces\\\\Sports\\; A\\,B\\nC\\nD");
+  assert.equal(escapeIcsText("Christwood\\Sports; A,B\nC\r\nD"), "Christwood\\\\Sports\\; A\\,B\\nC\\nD");
   assert.equal(escapeIcsText(""), "");
   assert.equal(escapeIcsText(null), "");
   assert.equal(escapeIcsText(undefined), "");

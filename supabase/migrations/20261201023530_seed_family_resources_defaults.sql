@@ -16,9 +16,9 @@ SET payload = jsonb_set(
       ELSE '{}'::jsonb
     END
   ) || jsonb_build_object(
-    'registrationUrl', 'https://students.arbitersports.com/the-charter-school-of-wilmington/draft-athletics-registration-2026-2027',
-    'registrationDescription', 'Start or manage your athletics registration and check current eligibility and deadlines.',
-    'participationFees', 'Contact the Athletics Office for current participation fees and sibling discounts.'
+    'registrationUrl', 'https://christwood.edu.in/admissions/',
+    'registrationDescription', 'Start or manage admissions and athletics enquiries with Christwood School.',
+    'participationFees', 'Contact the Christwood School office for current sports participation fees, transport, and equipment details.'
   ),
   true
 )

@@ -1,10 +1,19 @@
-# Forces Sports
+# Christwood School Athletics
 
-Forces Sports is a static athletics portal backed by Supabase. It includes public program pages, schedules and results, announcements, family resources, authenticated staff/student areas, team messaging, roster tools, forms, media, archives, and exports.
+Christwood School Athletics is a static athletics portal backed by Supabase. It includes public program pages, schedules and results, announcements, family resources, authenticated staff/student areas, team messaging, roster tools, forms, media, archives, and exports.
+
+## Branding
+
+- School: Christwood School, No 23, Vengadamangalam Main Road, Ponmar, Chennai 600 048.
+- Website: https://christwood.edu.in/
+- Logo files: `christwood-logo.png` (wide header logo), `christwood-logo-192.png`, `christwood-logo-512.png`, and `christwood-favicon.png`.
+- Brand colors: primary navy `#0B2341`, royal blue `#004088`, deep navy `#061529`, red `#B02820`, and gray `#788890`.
+- The sports catalog follows the school's activities page: football, basketball, volleyball, archery, and athletics, with boys and girls teams kept separate.
+- The internal Supabase table and RPC names retain the legacy `csw_` prefix so existing deployments continue to work.
 
 The public site also includes a keyless Google Maps directions link for each venue and schedule row, a month-view game calendar, per-game and per-practice "Add to Google Calendar" links, a Today's Games panel, season records computed from posted final scores, participation-fee guidance, and a short list of official athletics links. These links use plain Google URLs, so they do not need an API key or a paid maps/calendar service. The calendar and map features are convenience links, not live integrations; a school network that blocks Google will still show the schedule and venue text.
 
-The repository is not a self-contained database bootstrap: migrations expect existing CSW tables and helper functions. Do not treat a successful static-site build or the presence of a migration file as proof that a database has been migrated or that a workflow is production-ready.
+The repository is not a self-contained database bootstrap: migrations expect existing Christwood tables and helper functions. Do not treat a successful static-site build or the presence of a migration file as proof that a database has been migrated or that a workflow is production-ready.
 
 ## Local development
 
@@ -31,19 +40,19 @@ These checks cover selected browser-independent helpers and JavaScript syntax. T
 
 ## Sports coverage
 
-`tests/portal-tools.test.js` compares the app's default program catalog with the sports in the forcessports.com navigation, calendar, and standings pages (captured 2026-12-03). The current catalog covers all 29 site entries, including Unified Basketball and Unified Track & Field from the site calendar/standings. Several site entries map to more than one app program (for example, Swimming covers the boys and girls teams), and the app keeps those teams separate so schedules and rosters stay distinct.
+`tests/portal-tools.test.js` compares the app's default program catalog with the sports listed on christwood.edu.in/activities (captured 2026-12-04). The current catalog covers football, basketball, volleyball, archery, and athletics, with boys and girls teams kept separate so schedules and rosters stay distinct.
 
-When the school adds a sport to the official navigation, add the program to `DEFAULT_TEAMS` in `js/app-state.js` and update `OFFICIAL_SPORTS` in `js/portal-tools.js`. The coverage test will fail until both sides are covered.
+When the school adds a sport to the official activities page, add the program to `DEFAULT_TEAMS` in `js/app-state.js` and update `OFFICIAL_SPORTS` in `js/portal-tools.js`. The coverage test will fail until both sides are covered.
 
 ## Schedule and records data
 
-The repository ships with no official games, scores, practices, or season records. `js/app-state.js` starts `games` and `practices` empty, and the public Today's Games, game calendar, and Season Records sections show empty states until an AD posts data. Do not seed the repository with forcessports.com schedules or results.
+The repository ships with no official games, scores, practices, or season records. `js/app-state.js` starts `games` and `practices` empty, and the public Today's Games, game calendar, and Season Records sections show empty states until an AD posts data. Do not seed the repository with schedules or results copied from another school.
 
 ## Participation fees
 
-The public family resources card shows the fee guidance published on forcessports.com: $125 per sport, per season (football is $175), a $25 discount for each additional sibling playing in the same season, and fees apply at every level (varsity, JV, or freshman). These are display text, not billing logic. An AD can replace the text in the portal. The app upgrades the old generic "Contact the Athletics Office..." placeholder to the published example only when the stored value still matches that placeholder.
+The public family resources card links families to Christwood admissions, activities, transport, and school contact pages. Athletics participation fees and eligibility are managed by the school office; the portal does not publish fee amounts or collect payments. An AD can replace the card text in the portal.
 
-The public **Athletics Quick Links** card is also AD-managed. An AD can use **Edit links** on the public card or **Admin Center → Department Announcements → Family Resources** to change the label and HTTPS URL for each link, up to 12 links. Coaches do not see the news tab or the edit button. Links are stored in `familyResources.officialLinks` and exposed through the public projection by `20261206130000_add_public_official_links.sql`.
+The public **Family Quick Links** card is also AD-managed. An AD can use **Edit links** on the public card or **Admin Center → Department Announcements → Family Resources** to change the label and HTTPS URL for each link, up to 12 links. Coaches do not see the news tab or the edit button. Links are stored in `familyResources.officialLinks` and exposed through the public projection by `20261206130000_add_public_official_links.sql`.
 
 ## Media storage and automatic compression
 
@@ -72,13 +81,13 @@ The browser uses the publishable (anon) key in `js/app-state.js`. A Supabase per
 1. Review every migration and its prerequisites; migrations are ordered by timestamp.
 2. Back up the staging database and verify restoration to a separate disposable project.
 3. Apply migrations to staging only, in order, and inspect the SQL output.
-4. Run `supabase/tests/public_roster_and_program_settings.sql` and `supabase/tests/account_health_and_alerts.sql` against that staging database using an administrator connection. These tests assume the complete pre-existing CSW schema and migrations are present; they are not a clean-database bootstrap.
+4. Run `supabase/tests/public_roster_and_program_settings.sql` and `supabase/tests/account_health_and_alerts.sql` against that staging database using an administrator connection. These tests assume the complete pre-existing school schema and migrations are present; they are not a clean-database bootstrap.
 5. Test public access, AD access, coach access for assigned and unassigned teams, student access, denied access, and concurrent edits using separate test accounts and fictional data.
 6. Obtain explicit school approval before scheduling any production migration. No migration should be applied directly to production from this repository without a reviewed backup and rollback decision.
 
 The new schedule privacy and practice/attendance migrations are additive and are not applied by the app. A migration failure caused by duplicate or invalid legacy practice data must be investigated and reconciled in staging; do not bypass the precondition checks.
 
-Roster tabs (named groups such as Varsity or JV within a sport) are stored in the shared state payload as `teams[].rosterGroups` and `teams[].roster[].groupId`. Until `20261203110000_private_roster_groups.sql` is applied, ADs see tabs but coaches' scoped state will not include them; the migration also keeps tab names out of the public projection. Coaches cannot write the shared state row directly, so roster and tab edits by coaches are saved through `save_csw_team_roster` (`20261203113000_save_team_roster.sql`), which only accepts the coach's assigned teams and rejects saves based on an outdated `teams[].rosterVersion` (a trigger bumps it whenever a team's roster or tabs change).
+Roster tabs (named groups such as Senior School or Middle School within a sport) are stored in the shared state payload as `teams[].rosterGroups` and `teams[].roster[].groupId`. Until `20261203110000_private_roster_groups.sql` is applied, ADs see tabs but coaches' scoped state will not include them; the migration also keeps tab names out of the public projection. Coaches cannot write the shared state row directly, so roster and tab edits by coaches are saved through `save_csw_team_roster` (`20261203113000_save_team_roster.sql`), which only accepts the coach's assigned teams and rejects saves based on an outdated `teams[].rosterVersion` (a trigger bumps it whenever a team's roster or tabs change).
 
 `20261202100500_private_public_rosters.sql` is idempotent. It drops and recreates its `roster_players` policy and conditionally renames the base state functions, so it is safe to re-run after a partial failure. If the SQL editor reports that the policy already exists, run the current version of the file rather than the older one.
 
@@ -86,11 +95,13 @@ Roster tabs (named groups such as Varsity or JV within a sport) are stored in th
 
 `20261207120000_allow_cloudinary_public_media.sql` lets the public projection keep team-photo and announcement media URLs that point at the configured Cloudinary cloud, alongside the existing Supabase `team-photos` URLs. It does not change private chat media, which stays in Supabase Storage.
 
-`20261207130000_add_chat_archives.sql` adds the AD-only `csw_chat_archives` table and the `admin_archive_chat_period`, `admin_delete_chat_archive`, `admin_delete_all_chat_archives`, and `admin_delete_all_chats` RPCs. A season archive snapshots non-direct team and group messages into private JSONB rows, keyed by school year, season, and channel. Fall covers August 1–November 30, Winter covers December 1–March 31, and Spring covers April 1–July 31. Re-archiving a period replaces that snapshot. The admin **Archives** tab combines sports season archives and chat archives. It filters chat snapshots by school year, season, channel, and team; it can view or export an archive as CSV, delete one archive, delete all archives, or delete all live chats. Deleting all chats removes every message and reaction plus all custom groups and direct-message channels, while keeping official team channels. Direct messages are never included in season archives. Chat media files are not deleted by these RPCs; the **Photos & Media → Storage Cleanup** card handles orphaned files.
+`20261208120000_team_form_submissions.sql` moves team form responses out of the shared `csw_forces_state` payload and into `csw_team_form_submissions`. Existing responses still stored in the shared payload are copied into the table first. Public and signed-in submissions go through the `submit_team_form_response` RPC, which checks the form audience, enforces the form's `submissionLimit`, and records a per-browser or per-account submitter key. Custom-page forms use the matching `submit_custom_page_form` RPC and the existing `csw_custom_page_submissions` table. Coaches save and delete individual forms through the targeted `save_team_form` and `delete_team_form` RPCs instead of rewriting the whole shared state row, so a coach action cannot erase another sport's forms. The migration also adds the public `form-uploads` Storage bucket (25 MB limit, images/videos/documents only) and adds `submissionLimit` to the public and scoped form projections. Apply this migration before using form submissions or file-upload questions; forms created before it default to unlimited submissions. Form uploads are public files, so do not collect medical records, payment-card data, or other sensitive documents through a form.
+
+`20261207130000_add_chat_archives.sql` adds the AD-only `csw_chat_archives` table and the `admin_archive_chat_period`, `admin_delete_chat_archive`, `admin_delete_all_chat_archives`, and `admin_delete_all_chats` RPCs. A season archive snapshots non-direct team and group messages into private JSONB rows, keyed by school year, season, and channel. Season 1 covers June 1–September 30, Season 2 covers October 1–January 31, and Season 3 covers February 1–May 31. Re-archiving a period replaces that snapshot. The admin **Archives** tab combines sports season archives and chat archives. It filters chat snapshots by school year, season, channel, and team; it can view or export an archive as CSV, delete one archive, delete all archives, or delete all live chats. Deleting all chats removes every message and reaction plus all custom groups and direct-message channels, while keeping official team channels. Direct messages are never included in season archives. Chat media files are not deleted by these RPCs; the **Photos & Media → Storage Cleanup** card handles orphaned files.
 
 `20261207140000_add_bulk_graduation_actions.sql` adds two AD-only RPCs for end-of-year cleanup. `admin_archive_graduated_students()` changes every `Graduated` student profile to `Archived`, keeping the profile and history while blocking sign-in. `admin_delete_students_by_status(p_status)` deletes every student account with the requested `Graduated` or `Archived` status through the existing `admin_delete_user` path. The Student Directory has a **Graduated & Archived Seniors** card with counts and one-click actions for archive all, delete all graduated, and delete all archived. The browser also removes deleted students from every roster and saves the updated roster state.
 
-`20261206100000_harden_chat_and_client_privileges.sql` is the final client-privilege pass. It revokes anonymous table and RPC access everywhere except the public practice schedule and program-settings tables/RPCs, makes `chat-media` private, and leaves `team-photos` public. The base CSW schema owns the chat membership rules; this migration verifies those helper functions and policies exist but does not create permissive chat policies, because permissive policies are OR'ed together and would weaken the base rules. Run it after the base chat tables exist, then run `supabase/tests/security_hardening.sql`. It is idempotent.
+`20261206100000_harden_chat_and_client_privileges.sql` is the final client-privilege pass. It revokes anonymous table and RPC access everywhere except the public practice schedule and program-settings tables/RPCs, makes `chat-media` private, and leaves `team-photos` public. The base school schema owns the chat membership rules; this migration verifies those helper functions and policies exist but does not create permissive chat policies, because permissive policies are OR'ed together and would weaken the base rules. Run it after the base chat tables exist, then run `supabase/tests/security_hardening.sql`. It is idempotent.
 
 `20261206110000_add_admin_chat_media_cleanup.sql` adds the AD-only `admin_cleanup_old_chat_media(p_days)` RPC. It replaces media tags in messages older than the selected age with `[media removed]`, clears the legacy `media_url`, writes an audit-log entry, and returns the storage paths so the browser can delete the objects through the Storage API. It returns only paths whose first two segments match the message's channel key and sender, so a crafted message cannot make an AD delete another user's file. The migration also adds AD-only storage policies so an AD can list and remove orphaned chat media even after its channel is deleted. The admin **Photos & Media** tab has a **Storage Cleanup** card that scans `chat-media` and `team-photos`, reports orphaned or unused files, and offers the matching cleanup actions. Only an AD can see or run the card. Run `supabase/tests/chat_media_cleanup.sql` to verify the ownership check.
 
@@ -122,7 +133,7 @@ Temporary workaround: add the AD's address to the Supabase organization or proje
 
 ### Email OTP mode
 
-The browser reads `AUTH_EMAIL_OTP_MODE` from `js/app-state.js`. A deployment can override it before that script loads with `window.FORCES_AUTH_EMAIL_OTP_MODE`.
+The browser reads `AUTH_EMAIL_OTP_MODE` from `js/app-state.js`. A deployment can override it before that script loads with `window.CHRISTWOOD_AUTH_EMAIL_OTP_MODE`; `window.FORCES_AUTH_EMAIL_OTP_MODE` remains supported for existing deployments.
 
 - `"required"` — fail closed when the email code cannot be sent. Use this after custom SMTP is verified.
 - `"fallback"` — the shipped default. If Supabase rejects the email send after the password is verified, the app completes sign-in with that password session and shows a warning. The code screen also offers **Sign in with password only** when the code does not arrive.
@@ -182,7 +193,7 @@ The subscription is tied to the signed-in account. Signing out removes the brows
 supabase secrets set \
   VAPID_PUBLIC_KEY=<public-key> \
   VAPID_PRIVATE_KEY=<private-key> \
-  VAPID_SUBJECT=mailto:athletics@charterschool.org
+  VAPID_SUBJECT=mailto:askus@christwood.edu.in
 supabase functions deploy send-push
 ```
 
@@ -222,7 +233,7 @@ The app does not require a paid plan for the features in this repository. Paid p
 - Maintain distinct staging and production Supabase projects, auth settings, redirect URLs, storage buckets, and test accounts. Do not test imports or destructive account workflows against production.
 - Leaked-password protection is intentionally off for this deployment (owner decision). Do not describe password screening as enabled. Revisit the decision if the school’s policy changes, and review the project’s database security advisor before production use.
 - Configure and test authentication email delivery, monitoring/error reporting, backups, support ownership, outage communication, and rollback procedures in the deployment environment. This repository does not verify these services.
-- Registration, eligibility, deadlines, and medical information remain in the school-approved Arbiter process. This app must not collect medical records or payment-card data.
+- Admissions, eligibility, deadlines, and medical information remain with the school office. This app must not collect medical records or payment-card data.
 - Email/SMS notifications, calendar subscriptions, external media delivery, and vendor integrations must not be represented as operational until school IT has configured and verified them end-to-end. The Google Maps and Google Calendar links are outbound convenience links, not subscriptions, and they work without an API key.
 
 ## Pilot gate

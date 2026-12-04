@@ -1,6 +1,6 @@
 DROP POLICY IF EXISTS "Staff read forces state" ON public.csw_forces_state;
 
-CREATE POLICY "AD read forces state"
+CREATE POLICY "AD read school state"
 ON public.csw_forces_state
 FOR SELECT
 TO authenticated
@@ -28,7 +28,7 @@ BEGIN
   WHERE id = auth.uid();
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'A Forces profile is required';
+    RAISE EXCEPTION 'A Christwood staff profile is required';
   END IF;
 
   IF v_profile.role = 'AD' THEN

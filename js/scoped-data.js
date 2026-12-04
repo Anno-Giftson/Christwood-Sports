@@ -12,7 +12,7 @@
       .map(game => stripFields(game, ["busTime", "busNum"]));
     const stripForms = forms => (Array.isArray(forms) ? forms : [])
       .filter(form => form && form.audience !== "SIGNED_IN")
-      .map(form => stripFields(form, ["responses"]));
+      .map(form => ({ ...stripFields(form, ["responses"]), submissionLimit: Number(form.submissionLimit) || 0 }));
 
     return {
       ...payload,
@@ -62,7 +62,11 @@
       const privateForm = formOverrides.get(form.id);
       if (!privateForm) return form;
       formOverrides.delete(form.id);
-      return privateForm;
+      return {
+        ...privateForm,
+        submissionLimit: Number(privateForm.submissionLimit ?? form.submissionLimit) || 0,
+        responses: []
+      };
     });
 
     return {
@@ -77,7 +81,11 @@
         const privatePractice = practiceOverrides.get(practice.id);
         return privatePractice ? { ...practice, attendance: privatePractice.attendance || {} } : practice;
       }),
-      teamForms: [...teamForms, ...formOverrides.values()]
+      teamForms: [...teamForms, ...formOverrides.values()].map(form => ({
+        ...form,
+        submissionLimit: Number(form.submissionLimit) || 0,
+        responses: []
+      }))
     };
   }
 

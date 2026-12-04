@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Forces Sports | Charter School of Wilmington Athletics</title>
-  <meta name="description" content="Official Forces Athletics portal for Charter School of Wilmington: schedules, rosters, team chat, and announcements." />
+  <title>Christwood School Athletics | Chennai</title>
+  <meta name="description" content="Official Christwood School athletics portal: schedules, rosters, team chat, and announcements for Christwood School, Ponmar, Chennai." />
   <meta name="theme-color" content="#0B2341" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <meta property="og:title" content="Forces Sports | Charter School of Wilmington Athletics" />
-  <meta property="og:description" content="Official schedules, rosters, news, and team resources for CSW Forces athletics." />
+  <meta property="og:title" content="Christwood School Athletics | Chennai" />
+  <meta property="og:description" content="Official schedules, rosters, news, and team resources for Christwood School athletics in Chennai." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://anno-giftson.github.io/Forces-Sports/" />
-  <meta property="og:image" content="https://anno-giftson.github.io/Forces-Sports/forces-logo.png" />
-  <meta property="og:image:alt" content="Forces Athletics logo" />
+  <meta property="og:image" content="https://anno-giftson.github.io/Forces-Sports/christwood-logo.png" />
+  <meta property="og:image:alt" content="Christwood School logo" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Forces Sports | CSW Athletics" />
-  <meta name="twitter:description" content="Schedules, rosters, news, and resources for Charter School of Wilmington athletics." />
-  <link rel="icon" type="image/png" href="./forces-logo.png">
-  <link rel="apple-touch-icon" href="./forces-logo-192.png">
+  <meta name="twitter:title" content="Christwood School Athletics" />
+  <meta name="twitter:description" content="Schedules, rosters, news, and resources for Christwood School athletics in Chennai." />
+  <link rel="icon" type="image/png" href="./christwood-favicon.png">
+  <link rel="apple-touch-icon" href="./christwood-logo-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <script src="./js/websocket-fallback.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -28,9 +28,9 @@
   <script src="./js/tailwind-config.js"></script>
   <link rel="stylesheet" href="./css/app.css">
 </head>
-<body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-forces-royal selection:text-white">
+<body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-christwood-royal selection:text-white">
 
-  <div id="app-loading-indicator" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2 rounded-full bg-forces-navy px-4 py-2 text-sm font-semibold text-white shadow-lg" role="status" aria-live="polite" aria-atomic="true">
+  <div id="app-loading-indicator" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2 rounded-full bg-christwood-navy px-4 py-2 text-sm font-semibold text-white shadow-lg" role="status" aria-live="polite" aria-atomic="true">
     <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
       <path class="opacity-75" fill="currentColor" d="M12 2a10 10 0 00-10 10h4a6 6 0 016-6V2z"></path>
@@ -50,12 +50,12 @@
   </div>
 
   <!-- Top Utility Bar -->
-  <div class="bg-forces-navy text-slate-300 text-xs border-b border-slate-800">
+  <div class="bg-christwood-navy text-slate-300 text-xs border-b border-slate-800">
     <div class="max-w-[90rem] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-5">
-        <span class="font-semibold text-white tracking-wide uppercase">Charter School of Wilmington</span>
+        <span class="font-semibold text-white tracking-wide uppercase">Christwood School</span>
         <span class="hidden sm:inline text-slate-500">|</span>
-        <span id="school-conference-label" class="hidden sm:inline">Diamond State Conference</span>
+        <span id="school-conference-label" class="hidden sm:inline">Chennai District</span>
         <span class="hidden md:inline text-slate-500">|</span>
         <span id="cloud-sync-pill" class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -90,46 +90,41 @@
       <div class="flex items-center justify-between h-16 sm:h-20">
         <!-- Brand Logo -->
         <a href="#top" onclick="switchMainView('public')" class="flex shrink-0 items-center gap-3 group">
-          <div class="relative w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center overflow-hidden rounded-full shadow-md transition transform group-hover:scale-105 border border-slate-200 bg-white">
-            
-            <!-- Exact verbatim file link as requested -->
-            <img src="forces-logo.png" alt="Forces Athletics Logo" class="absolute inset-0 w-full h-full object-cover z-10" />
-            
-          </div>
-          <div>
-            <div class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-forces-blue leading-none whitespace-nowrap">FORCES SPORTS</div>
-            <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-widest text-slate-500 mt-0.5 whitespace-nowrap">CSW Athletics Portal</div>
+          <img src="christwood-logo.png" alt="Christwood School logo" class="h-10 sm:h-12 w-auto max-w-[170px] sm:max-w-[210px] object-contain transition transform group-hover:scale-105" />
+          <div class="hidden sm:block border-l border-slate-200 pl-3">
+            <div class="font-display text-lg sm:text-xl font-bold tracking-tight text-christwood-blue leading-none whitespace-nowrap">ATHLETICS</div>
+            <div class="text-[10px] sm:text-[11px] font-semibold uppercase tracking-widest text-christwood-red mt-0.5 whitespace-nowrap">Ponmar, Chennai</div>
           </div>
         </a>
 
         <!-- Desktop Nav Links -->
         <nav class="hidden xl:flex shrink-0 items-center gap-2 xl:gap-3 2xl:gap-4 whitespace-nowrap">
-          <button onclick="switchMainView('public'); scrollToSection('schedules-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Schedules &amp; Scores</button>
-          <button onclick="switchMainView('public'); scrollToSection('calendar-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Calendar</button>
-          <button onclick="switchMainView('public'); scrollToSection('teams-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Teams &amp; Rosters</button>
-          <button onclick="switchMainView('public'); scrollToSection('announcements-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">News</button>
-          <button onclick="switchMainView('public'); scrollToSection('family-resources-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Families</button>
-          <button onclick="switchMainView('public'); scrollToSection('facilities-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Facilities</button>
-          <button id="nav-pages-btn" onclick="switchMainView('public'); scrollToSection('custom-pages-section')" class="hidden px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-forces-blue hover:bg-slate-100 transition">Pages</button>
-          <button onclick="openGlobalSearch()" aria-label="Search the portal" title="Search (Ctrl+K)" class="p-2 rounded-lg text-slate-600 hover:text-forces-blue hover:bg-slate-100 transition">
+          <button onclick="switchMainView('public'); scrollToSection('schedules-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Schedules &amp; Scores</button>
+          <button onclick="switchMainView('public'); scrollToSection('calendar-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Calendar</button>
+          <button onclick="switchMainView('public'); scrollToSection('teams-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Teams &amp; Rosters</button>
+          <button onclick="switchMainView('public'); scrollToSection('announcements-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">News</button>
+          <button onclick="switchMainView('public'); scrollToSection('family-resources-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Families</button>
+          <button onclick="switchMainView('public'); scrollToSection('facilities-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Facilities</button>
+          <button id="nav-pages-btn" onclick="switchMainView('public'); scrollToSection('custom-pages-section')" class="hidden px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Pages</button>
+          <button onclick="openGlobalSearch()" aria-label="Search the portal" title="Search (Ctrl+K)" class="p-2 rounded-lg text-slate-600 hover:text-christwood-blue hover:bg-slate-100 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m2.35-5.15a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z"/></svg>
           </button>
 
           <!-- Internal Team Chat Tab (Visible ONLY when signed in as AD, Coach, or Student-Athlete) -->
-          <button id="nav-team-chat-btn" onclick="switchMainView('chat')" aria-label="Team Chat" title="Team Chat" class="hidden ml-1 px-3.5 py-2 rounded-xl text-sm font-bold bg-sky-50 text-forces-blue border border-sky-200 hover:bg-sky-100 transition items-center gap-1.5">
-            <svg class="w-4 h-4 text-forces-royal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
+          <button id="nav-team-chat-btn" onclick="switchMainView('chat')" aria-label="Team Chat" title="Team Chat" class="hidden ml-1 px-3.5 py-2 rounded-xl text-sm font-bold bg-sky-50 text-christwood-blue border border-sky-200 hover:bg-sky-100 transition items-center gap-1.5">
+            <svg class="w-4 h-4 text-christwood-royal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
             <span class="hidden min-[1440px]:inline">Team Chat</span>
             <span id="nav-chat-unread-badge" class="hidden px-1.5 py-0.5 text-[10px] font-extrabold rounded-full bg-red-600 text-white leading-none">0</span>
           </button>
 
           <!-- Student Portal Tab -->
-          <button id="nav-student-btn" onclick="switchMainView('student')" aria-label="My Sports" title="My Sports" class="hidden ml-1 px-3.5 py-2 rounded-xl text-sm font-bold bg-sky-50 text-forces-blue border border-sky-200 hover:bg-sky-100 transition items-center gap-1.5">
+          <button id="nav-student-btn" onclick="switchMainView('student')" aria-label="My Sports" title="My Sports" class="hidden ml-1 px-3.5 py-2 rounded-xl text-sm font-bold bg-sky-50 text-christwood-blue border border-sky-200 hover:bg-sky-100 transition items-center gap-1.5">
             <svg class="w-4 h-4 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
             <span class="hidden min-[1440px]:inline">My Sports</span>
           </button>
 
           <!-- Staff Admin Tab -->
-          <button id="nav-admin-btn" onclick="switchMainView('admin')" aria-label="Admin Center" title="Admin Center" class="hidden ml-1 px-3.5 py-2 rounded-xl text-sm font-bold bg-forces-blue text-white hover:bg-forces-royal transition shadow-sm items-center gap-1.5">
+          <button id="nav-admin-btn" onclick="switchMainView('admin')" aria-label="Admin Center" title="Admin Center" class="hidden ml-1 px-3.5 py-2 rounded-xl text-sm font-bold bg-christwood-blue text-white hover:bg-christwood-royal transition shadow-sm items-center gap-1.5">
             <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6l7-3z"/></svg>
             <span id="nav-admin-label" class="hidden min-[1440px]:inline">Admin Center</span>
           </button>
@@ -137,14 +132,14 @@
 
         <!-- Mobile Menu Button -->
         <div class="flex items-center gap-2 xl:hidden">
-          <button id="mobile-chat-btn" onclick="switchMainView('chat')" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-50 text-forces-blue border border-sky-200 items-center gap-1">
+          <button id="mobile-chat-btn" onclick="switchMainView('chat')" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-50 text-christwood-blue border border-sky-200 items-center gap-1">
             <span>Chat</span>
             <span id="mobile-chat-unread-badge" class="hidden px-1.5 py-0.2 text-[10px] font-extrabold rounded-full bg-red-600 text-white">0</span>
           </button>
-          <button id="mobile-student-btn" onclick="switchMainView('student')" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-50 text-forces-blue border border-sky-200">
+          <button id="mobile-student-btn" onclick="switchMainView('student')" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-50 text-christwood-blue border border-sky-200">
             My Sports
           </button>
-          <button id="mobile-admin-btn" onclick="switchMainView('admin')" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-bold bg-forces-blue text-white">
+          <button id="mobile-admin-btn" onclick="switchMainView('admin')" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-bold bg-christwood-blue text-white">
             Portal
           </button>
           <button onclick="toggleMobileMenu()" class="p-2 rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Toggle Menu">
@@ -180,25 +175,28 @@
         <div class="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           <div class="lg:col-span-7 space-y-5">
             <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-sky-200 text-xs font-semibold tracking-wide uppercase">
-              <span>Home of the Forces</span>
+              <span>Home of Christwood Athletics</span>
               <span>•</span>
-              <span>100 N. DuPont Road, Wilmington, DE</span>
+              <span>Ponmar, Chennai 600 048</span>
             </div>
             <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight uppercase leading-[1.05]">
-              Excellence in Academics <span class="text-sky-300">&amp;</span> Varsity Athletics
+              Excellence in Academics <span class="text-red-300">&amp;</span> Athletics
             </h1>
             <p class="text-slate-300 text-base sm:text-lg max-w-2xl leading-relaxed">
-              Official schedules, real-time game results, varsity and junior varsity rosters, and <span id="school-conference-hero-label">Diamond State Conference</span> updates for Charter School of Wilmington.
+              Official schedules, results, team rosters, and <span id="school-conference-hero-label">Chennai District</span> updates for Christwood School.
+            </p>
+            <p class="text-sm sm:text-base italic text-sky-200/90">
+              “The fear of the LORD is the beginning of wisdom.” — Proverbs 9:10
             </p>
             <div class="flex flex-wrap items-center gap-3 pt-2">
-              <button onclick="scrollToSection('schedules-section')" class="px-5 py-3 rounded-xl bg-white text-forces-blue font-bold text-sm hover:bg-sky-50 transition shadow-md">
+              <button onclick="scrollToSection('schedules-section')" class="px-5 py-3 rounded-xl bg-white text-christwood-blue font-bold text-sm hover:bg-sky-50 transition shadow-md">
                 View Game Schedules
               </button>
-              <button onclick="scrollToSection('teams-section')" class="px-5 py-3 rounded-xl bg-forces-royal/80 hover:bg-forces-royal text-white border border-sky-400/30 font-semibold text-sm transition">
+              <button onclick="scrollToSection('teams-section')" class="px-5 py-3 rounded-xl bg-christwood-royal/80 hover:bg-christwood-royal text-white border border-sky-400/30 font-semibold text-sm transition">
                 Browse Sports Programs
               </button>
-              <button onclick="scrollToSection('family-resources-section')" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition">
-                Family Registration &amp; Forms
+              <button onclick="scrollToSection('family-resources-section')" class="px-5 py-3 rounded-xl bg-christwood-red hover:bg-red-800 text-white font-bold text-sm transition">
+                Admissions &amp; Forms
               </button>
               <button onclick="openAlertSignupModal()" class="px-5 py-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-sky-200 border border-slate-700 font-semibold text-sm transition flex items-center gap-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
@@ -213,7 +211,7 @@
               <div class="flex items-center justify-between pb-3 mb-4 border-b border-white/15">
                 <div class="flex items-center gap-2">
                   <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <h2 class="font-display text-lg uppercase tracking-wide font-bold text-white">Forces Scoreboard</h2>
+                  <h2 class="font-display text-lg uppercase tracking-wide font-bold text-white">Christwood Scoreboard</h2>
                 </div>
                 <span class="text-xs text-sky-200 font-medium">Recent &amp; Upcoming</span>
               </div>
@@ -236,20 +234,20 @@
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 text-center">
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
-            <div id="stat-total-programs" class="font-display text-2xl sm:text-3xl font-bold text-forces-blue">0</div>
+            <div id="stat-total-programs" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue">0</div>
             <div class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">Sports Programs</div>
           </div>
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
-            <div id="stat-total-games" class="font-display text-2xl sm:text-3xl font-bold text-forces-blue">0</div>
+            <div id="stat-total-games" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue">0</div>
             <div class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">Season Contests</div>
           </div>
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
             <div id="stat-total-wins" class="font-display text-2xl sm:text-3xl font-bold text-emerald-700">0</div>
-            <div class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">Forces Victories</div>
+            <div class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">Season Wins</div>
           </div>
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
-            <div id="school-division-label" class="font-display text-2xl sm:text-3xl font-bold text-forces-blue">Division I</div>
-            <div id="school-conference-stat-label" class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">Diamond State Conference</div>
+            <div id="school-division-label" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue">Senior School</div>
+            <div id="school-conference-stat-label" class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">Chennai District</div>
           </div>
         </div>
       </div>
@@ -260,8 +258,8 @@
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
           <div>
-            <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Personalized for you</span>
-            <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">My Teams</h2>
+            <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Personalized for you</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">My Teams</h2>
           </div>
           <p class="text-xs text-slate-500">Star any team to keep its next game and page here.</p>
         </div>
@@ -272,9 +270,9 @@
     <section id="family-resources-section" class="scroll-mt-24 py-12 sm:py-16 bg-white border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="max-w-3xl mb-7">
-          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Everything families need to get started</span>
-          <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Family Resources</h2>
-          <p class="text-sm text-slate-600 mt-2">Registration, eligibility, participation fees, and trusted Athletics contacts in one place.</p>
+          <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Everything families need to get started</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Family Resources</h2>
+          <p class="text-sm text-slate-600 mt-2">Admissions, athletics participation, fees, transport, and school contacts in one place.</p>
         </div>
         <div id="family-resources-grid" class="grid md:grid-cols-2 gap-5"></div>
       </div>
@@ -284,20 +282,20 @@
     <section id="announcements-section" class="py-12 sm:py-16 bg-slate-50 border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="mb-8">
-          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Department Bulletin</span>
-          <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Forces News &amp; Announcements</h2>
+          <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Department Bulletin</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Christwood News &amp; Announcements</h2>
         </div>
         <div id="announcements-grid" class="grid md:grid-cols-3 gap-6"></div>
       </div>
     </section>
 
-    <!-- Sponsor & Booster Spotlight -->
+    <!-- Sponsors & Supporters Spotlight -->
     <section id="sponsors-section" class="hidden py-12 sm:py-16 bg-white border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="max-w-3xl mb-6">
-          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Thank you to our supporters</span>
-          <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Sponsors &amp; Boosters</h2>
-          <p class="text-sm text-slate-600 mt-2">Publish a sponsor or booster announcement with the “Sponsor / Booster” tag to feature it here.</p>
+          <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Thank you to our supporters</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Sponsors &amp; Supporters</h2>
+          <p class="text-sm text-slate-600 mt-2">Publish a sponsor or supporter announcement with the “Sponsor / Supporter” tag to feature it here.</p>
         </div>
         <div id="sponsors-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
       </div>
@@ -307,43 +305,43 @@
     <section id="schedules-section" class="py-12 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
         <div>
-          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">All Sports Calendar</span>
-          <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Schedules &amp; Game Results</h2>
+          <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">All Sports Calendar</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Schedules &amp; Game Results</h2>
         </div>
 
         <!-- Filter Controls -->
         <div class="flex flex-wrap items-center gap-2.5">
-          <select id="filter-academic-year" onchange="handleAcademicYearChange()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-forces-royal">
+          <select id="filter-academic-year" onchange="handleAcademicYearChange()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-christwood-royal">
             <option value="CURRENT">Current Academic Year</option>
           </select>
-          <select id="filter-season" onchange="renderPublicSchedule()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-forces-royal">
+          <select id="filter-season" onchange="renderPublicSchedule()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-christwood-royal">
             <option value="ALL">All Seasons</option>
-            <option value="Fall">Fall Season</option>
-            <option value="Winter">Winter Season</option>
-            <option value="Spring">Spring Season</option>
+            <option value="Fall">Season 1</option>
+            <option value="Winter">Season 2</option>
+            <option value="Spring">Season 3</option>
           </select>
 
           <details id="filter-team-dropdown" class="relative w-full sm:w-auto">
-            <summary id="filter-team-summary" class="list-none cursor-pointer px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-forces-royal flex items-center justify-between gap-2 min-w-[190px] max-w-[240px] [&amp;::-webkit-details-marker]:hidden" style="list-style: none;">
+            <summary id="filter-team-summary" class="list-none cursor-pointer px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-christwood-royal flex items-center justify-between gap-2 min-w-[190px] max-w-[240px] [&amp;::-webkit-details-marker]:hidden" style="list-style: none;">
               <span id="filter-team-label" class="truncate">All Sports</span>
               <svg class="w-4 h-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
             </summary>
             <div class="absolute left-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white shadow-xl p-3 min-[1000px]:left-auto min-[1000px]:right-0">
               <div class="flex items-center justify-between gap-3 pb-2 border-b border-slate-100">
                 <span class="text-[11px] font-extrabold uppercase tracking-widest text-slate-500">Filter by sport</span>
-                <button type="button" onclick="clearSportFilter()" class="text-xs font-bold text-forces-royal hover:underline">Show all</button>
+                <button type="button" onclick="clearSportFilter()" class="text-xs font-bold text-christwood-royal hover:underline">Show all</button>
               </div>
               <div id="filter-team-options" class="mt-2 max-h-72 overflow-y-auto pr-1"></div>
             </div>
           </details>
 
-          <select id="filter-status" onchange="renderPublicSchedule()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-forces-royal">
+          <select id="filter-status" onchange="renderPublicSchedule()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-christwood-royal">
             <option value="ALL">Upcoming &amp; Final</option>
             <option value="Upcoming">Upcoming Only</option>
             <option value="Final">Final Results Only</option>
           </select>
 
-          <button onclick="exportFilteredScheduleIcs()" class="px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-sm font-bold transition shadow-sm flex items-center gap-1.5">
+          <button onclick="exportFilteredScheduleIcs()" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-sm font-bold transition shadow-sm flex items-center gap-1.5">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
             Download Schedule
           </button>
@@ -354,7 +352,7 @@
       <!-- Today's Games -->
       <div class="mb-6 rounded-2xl border border-sky-200 bg-sky-50/60 p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h3 class="font-display text-lg font-bold uppercase text-forces-blue">Today's Forces Games</h3>
+          <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Today's Christwood Games</h3>
           <span id="todays-games-date" class="text-xs font-semibold text-slate-500"></span>
         </div>
         <div id="todays-games-list" class="grid sm:grid-cols-2 gap-3">
@@ -389,15 +387,15 @@
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
           <div>
-            <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Month View</span>
-            <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Game Calendar</h2>
+            <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Month View</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Game Calendar</h2>
             <p class="text-sm text-slate-600 mt-2">Use the filters above to narrow the calendar. Each game in the schedule above includes a Google Calendar link.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" onclick="shiftGameCalendarMonth(-1)" aria-label="Previous month" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-100 transition">←</button>
-            <span id="game-calendar-label" class="min-w-[150px] text-center text-sm font-bold text-forces-blue"></span>
+            <span id="game-calendar-label" class="min-w-[150px] text-center text-sm font-bold text-christwood-blue"></span>
             <button type="button" onclick="shiftGameCalendarMonth(1)" aria-label="Next month" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-100 transition">→</button>
-            <button type="button" onclick="goToCurrentCalendarMonth()" class="px-3 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold hover:bg-forces-royal transition">Today</button>
+            <button type="button" onclick="goToCurrentCalendarMonth()" class="px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold hover:bg-christwood-royal transition">Today</button>
           </div>
         </div>
         <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
@@ -420,9 +418,9 @@
     <section id="records-section" class="py-12 sm:py-16 bg-slate-50 border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="max-w-3xl mb-6">
-          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Posted Results</span>
-          <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Season Records</h2>
-          <p class="text-sm text-slate-600 mt-2">Records are calculated from final scores posted in this portal. Conference standings are maintained by the <span id="school-conference-records-label">Diamond State Conference</span>.</p>
+          <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Posted Results</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Season Records</h2>
+          <p class="text-sm text-slate-600 mt-2">Records are calculated from final scores posted in this portal. <span id="school-conference-records-label">Chennai District</span> updates and school announcements are published by the school office.</p>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="overflow-x-auto">
@@ -442,23 +440,23 @@
           <div id="season-records-empty" class="hidden py-10 text-center text-sm text-slate-500">No final results have been posted yet.</div>
         </div>
         <div class="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-5">
-          <h3 class="font-display text-lg font-bold uppercase text-forces-blue">Postseason &amp; Conference</h3>
-          <p class="text-sm text-slate-600 mt-1">Follow conference standings, DIAA tournament brackets, and college signings on the official athletics site.</p>
+          <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">School &amp; District Links</h3>
+          <p class="text-sm text-slate-600 mt-1">Follow Christwood School announcements, activities, admissions, and contact details on the official school website.</p>
           <div class="flex flex-wrap gap-3 mt-3">
-            <a href="https://www.forcessports.com/Standings" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-forces-blue hover:border-forces-royal hover:text-forces-royal transition">Conference Standings ↗</a>
-            <a href="https://www.forcessports.com/Tournaments" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-forces-blue hover:border-forces-royal hover:text-forces-royal transition">DIAA Tournaments ↗</a>
-            <a href="https://www.forcessports.com/page40484" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-forces-blue hover:border-forces-royal hover:text-forces-royal transition">College Signings ↗</a>
+            <a href="https://christwood.edu.in/" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-christwood-blue hover:border-christwood-royal hover:text-christwood-royal transition">School Website ↗</a>
+            <a href="https://christwood.edu.in/activities/" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-christwood-blue hover:border-christwood-royal hover:text-christwood-royal transition">Activities &amp; Sports ↗</a>
+            <a href="https://christwood.edu.in/admissions/" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-christwood-blue hover:border-christwood-royal hover:text-christwood-royal transition">Admissions ↗</a>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Championship / Trophy Room -->
+    <!-- Championship / Past Seasons -->
     <section id="trophy-room-section" class="hidden py-12 sm:py-16 bg-slate-50 border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="max-w-3xl mb-6">
-          <span class="text-xs font-bold uppercase tracking-widest text-amber-700">Forces history</span>
-          <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Trophy Room</h2>
+          <span class="text-xs font-bold uppercase tracking-widest text-amber-700">Christwood history</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Past Seasons</h2>
           <p class="text-sm text-slate-600 mt-2">Archived seasons and program records from previous academic years.</p>
         </div>
         <div id="trophy-room-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
@@ -470,15 +468,15 @@
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
-            <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Varsity &amp; JV Sports Programs</span>
-            <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Forces Teams &amp; Rosters</h2>
+            <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Sports Programs &amp; Teams</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Christwood Teams &amp; Rosters</h2>
           </div>
 
           <!-- Season Tabs -->
           <div class="inline-flex p-1 rounded-xl bg-white border border-slate-200 shadow-sm self-start">
-            <button onclick="setTeamSeasonTab('Fall')" id="tab-team-Fall" class="px-4 py-2 rounded-lg text-sm font-bold bg-forces-blue text-white transition">Fall</button>
-            <button onclick="setTeamSeasonTab('Winter')" id="tab-team-Winter" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-forces-blue transition">Winter</button>
-            <button onclick="setTeamSeasonTab('Spring')" id="tab-team-Spring" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-forces-blue transition">Spring</button>
+            <button onclick="setTeamSeasonTab('Fall')" id="tab-team-Fall" class="px-4 py-2 rounded-lg text-sm font-bold bg-christwood-blue text-white transition">Season 1</button>
+            <button onclick="setTeamSeasonTab('Winter')" id="tab-team-Winter" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-christwood-blue transition">Season 2</button>
+            <button onclick="setTeamSeasonTab('Spring')" id="tab-team-Spring" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-christwood-blue transition">Season 3</button>
           </div>
         </div>
 
@@ -488,39 +486,39 @@
     </section>
 
     <!-- Facilities & Directions -->
-    <section id="facilities-section" class="py-12 sm:py-16 bg-forces-navy text-white">
+    <section id="facilities-section" class="py-12 sm:py-16 bg-christwood-navy text-white">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="grid lg:grid-cols-2 gap-10 items-start">
           <div class="space-y-4">
             <span class="text-xs font-bold uppercase tracking-widest text-sky-300">Facilities &amp; Support</span>
-            <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase">Contact Athletics</h2>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase">Contact the School</h2>
             <p class="text-slate-300 text-sm sm:text-base leading-relaxed">
-              For questions about teams, schedules, or home venues, contact the athletics office.
+              For questions about teams, schedules, admissions, or home venues, contact the school office.
             </p>
             <div class="pt-3 flex flex-wrap gap-3">
               <button onclick="openContactAdModal()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/15 transition">
-                Contact Athletic Office
+                Contact School Office
               </button>
             </div>
           </div>
 
           <div class="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-4">
-            <h3 class="font-display text-xl font-bold uppercase text-sky-300">CSW Home Venues &amp; Directions</h3>
+            <h3 class="font-display text-xl font-bold uppercase text-sky-300">Christwood Sports Venues &amp; Directions</h3>
             <div class="space-y-3 text-sm">
               <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
-                <div class="font-bold text-white">Forces Stadium Turf &amp; Track</div>
-                <div class="text-slate-300 text-xs mt-0.5">100 N. DuPont Road, Wilmington, DE 19807 • Football, Soccer, Field Hockey, Lacrosse, Track</div>
-                <a href="https://www.google.com/maps/search/?api=1&amp;query=Forces%20Stadium%20Turf%20%26%20Track%2C%20100%20N.%20DuPont%20Road%2C%20Wilmington%2C%20DE%2019807" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 text-xs font-bold text-sky-300 hover:text-white underline">Open directions ↗</a>
+                <div class="font-bold text-white">Christwood Sports Ground</div>
+                <div class="text-slate-300 text-xs mt-0.5">No 23, Vengadamangalam Main Road, Ponmar, Chennai 600 048 • Football, Athletics, Archery</div>
+                <a href="https://www.google.com/maps/search/?api=1&amp;query=Christwood%20School%2C%20Ponmar%2C%20Chennai%20600048" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 text-xs font-bold text-sky-300 hover:text-white underline">Open directions ↗</a>
               </div>
               <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
-                <div class="font-bold text-white">CSW Main Gymnasium</div>
-                <div class="text-slate-300 text-xs mt-0.5">Enter via Athletic Wing Entrance • Basketball, Volleyball, Wrestling</div>
-                <a href="https://www.google.com/maps/search/?api=1&amp;query=CSW%20Main%20Gymnasium%2C%20100%20N.%20DuPont%20Road%2C%20Wilmington%2C%20DE%2019807" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 text-xs font-bold text-sky-300 hover:text-white underline">Open directions ↗</a>
+                <div class="font-bold text-white">Christwood Basketball Court</div>
+                <div class="text-slate-300 text-xs mt-0.5">On-campus court • Basketball</div>
+                <a href="https://www.google.com/maps/search/?api=1&amp;query=Christwood%20School%2C%20Ponmar%2C%20Chennai%20600048" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 text-xs font-bold text-sky-300 hover:text-white underline">Open directions ↗</a>
               </div>
               <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
-                <div class="font-bold text-white">CSW Natatorium &amp; Tennis Courts</div>
-                <div class="text-slate-300 text-xs mt-0.5">On-Campus Aquatic Center &amp; North Courts • Swimming &amp; Diving, Tennis</div>
-                <a href="https://www.google.com/maps/search/?api=1&amp;query=CSW%20Natatorium%20%26%20Tennis%20Courts%2C%20100%20N.%20DuPont%20Road%2C%20Wilmington%2C%20DE%2019807" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 text-xs font-bold text-sky-300 hover:text-white underline">Open directions ↗</a>
+                <div class="font-bold text-white">Christwood Volleyball Court</div>
+                <div class="text-slate-300 text-xs mt-0.5">On-campus court • Volleyball</div>
+                <a href="https://www.google.com/maps/search/?api=1&amp;query=Christwood%20School%2C%20Ponmar%2C%20Chennai%20600048" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 text-xs font-bold text-sky-300 hover:text-white underline">Open directions ↗</a>
               </div>
             </div>
           </div>
@@ -532,9 +530,9 @@
     <section id="custom-pages-section" class="hidden py-12 sm:py-16 bg-slate-50 border-t border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="max-w-3xl mb-6">
-          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">More From Athletics</span>
-          <h2 class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Department Pages</h2>
-          <p class="text-sm text-slate-600 mt-2">Additional information published by the CSW Athletics Department.</p>
+          <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">More From Athletics</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Department Pages</h2>
+          <p class="text-sm text-slate-600 mt-2">Additional information published by the Christwood School Athletics Department.</p>
         </div>
         <div id="custom-pages-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
       </div>
@@ -549,7 +547,7 @@
     <div class="hero-pattern text-white py-10 sm:py-14 border-b border-slate-800">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <button onclick="returnToTeamsCatalog()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300 hover:text-white mb-4 transition">
-          ← Back to All Forces Teams
+          ← Back to All Christwood Teams
         </button>
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
@@ -562,10 +560,10 @@
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
             <span id="sport-page-favorite"></span>
-            <a id="sport-page-email-btn" href="mailto:athletics@charterschool.org" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold transition">
+            <a id="sport-page-email-btn" href="mailto:askus@christwood.edu.in" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold transition">
               Contact Head Coach
             </a>
-            <button id="sport-page-manage-btn" onclick="jumpToManageCurrentSport()" class="hidden px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-forces-navy text-xs font-extrabold transition shadow-md">
+            <button id="sport-page-manage-btn" onclick="jumpToManageCurrentSport()" class="hidden px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-christwood-navy text-xs font-extrabold transition shadow-md">
               Manage This Program ⚙
             </button>
           </div>
@@ -577,10 +575,10 @@
     <div class="bg-white border-b border-slate-200 sticky top-16 sm:top-20 z-30 shadow-sm">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-1 sm:gap-2">
         <button onclick="switchSportSubTab('overview')" id="sport-subtab-overview" class="px-4 py-3.5 text-sm whitespace-nowrap tab-active transition">Overview &amp; News</button>
-        <button onclick="switchSportSubTab('schedule')" id="sport-subtab-schedule" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-forces-blue whitespace-nowrap transition">Schedule &amp; Scores</button>
-        <button onclick="switchSportSubTab('roster')" id="sport-subtab-roster" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-forces-blue whitespace-nowrap transition">Team Roster</button>
-        <button onclick="switchSportSubTab('photos')" id="sport-subtab-photos" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-forces-blue whitespace-nowrap transition">Photos &amp; Media</button>
-        <button onclick="switchSportSubTab('forms')" id="sport-subtab-forms" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-forces-blue whitespace-nowrap transition">Team Forms</button>
+        <button onclick="switchSportSubTab('schedule')" id="sport-subtab-schedule" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Schedule &amp; Scores</button>
+        <button onclick="switchSportSubTab('roster')" id="sport-subtab-roster" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Team Roster</button>
+        <button onclick="switchSportSubTab('photos')" id="sport-subtab-photos" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Photos &amp; Media</button>
+        <button onclick="switchSportSubTab('forms')" id="sport-subtab-forms" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Team Forms</button>
       </div>
     </div>
 
@@ -590,19 +588,19 @@
       <div id="sport-panel-overview" class="grid lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 space-y-6">
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-3">Program Overview</h2>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-3">Program Overview</h2>
             <p id="sport-overview-bio" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line"></p>
           </div>
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-3">Program-Specific Information</h3>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Program-Specific Information</h3>
             <div id="sport-overview-program-details" class="space-y-4 text-sm text-slate-700">
               <p class="text-xs text-slate-500">No public program details have been added.</p>
             </div>
           </div>
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <div class="flex items-center justify-between mb-4">
-              <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Upcoming Contests</h3>
-              <button onclick="switchSportSubTab('schedule')" class="text-xs font-bold text-forces-royal hover:underline">Full Schedule →</button>
+              <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Upcoming Contests</h3>
+              <button onclick="switchSportSubTab('schedule')" class="text-xs font-bold text-christwood-royal hover:underline">Full Schedule →</button>
             </div>
             <div id="sport-overview-games" class="space-y-2.5"></div>
           </div>
@@ -611,24 +609,24 @@
           
           <!-- Coaching Staff Card (Auto-populated from AD assignments + editable) -->
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-3">Coaching Staff</h3>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Coaching Staff</h3>
             <div id="sport-coaches-list" class="space-y-3"></div>
           </div>
           
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-3">Quick Facts</h3>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Quick Facts</h3>
             <dl class="space-y-2.5 text-sm">
               <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Season</dt><dd id="sport-fact-season" class="font-bold text-slate-900"></dd></div>
               <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Classification</dt><dd id="sport-fact-classification" class="font-bold text-slate-900"></dd></div>
               <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Team Level</dt><dd id="sport-fact-level" class="font-bold text-slate-900"></dd></div>
               <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Roster Access</dt><dd id="sport-fact-roster" class="font-bold text-slate-900">Private</dd></div>
-              <div class="flex justify-between py-1.5"><dt class="text-slate-500">Active Forms</dt><dd id="sport-fact-forms" class="font-bold text-forces-royal"></dd></div>
+              <div class="flex justify-between py-1.5"><dt class="text-slate-500">Active Forms</dt><dd id="sport-fact-forms" class="font-bold text-christwood-royal"></dd></div>
             </dl>
           </div>
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <div class="flex items-center justify-between mb-3">
-              <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Featured Photos</h3>
-              <button onclick="switchSportSubTab('photos')" class="text-xs font-bold text-forces-royal hover:underline">Gallery →</button>
+              <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Featured Photos</h3>
+              <button onclick="switchSportSubTab('photos')" class="text-xs font-bold text-christwood-royal hover:underline">Gallery →</button>
             </div>
             <div id="sport-overview-photos" class="grid grid-cols-2 gap-2"></div>
           </div>
@@ -638,8 +636,8 @@
       <!-- Sub-Tab 2: Schedule & Scores -->
       <div id="sport-panel-schedule" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-6 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <h2 class="font-display text-xl font-bold text-forces-blue uppercase">Season Schedule &amp; Results</h2>
-          <button type="button" onclick="exportTeamScheduleIcs()" class="px-3.5 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">Download Team Schedule</button>
+          <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Season Schedule &amp; Results</h2>
+          <button type="button" onclick="exportTeamScheduleIcs()" class="px-3.5 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">Download Team Schedule</button>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
@@ -658,7 +656,7 @@
 
       <!-- Sub-Tab 3: Team Roster -->
       <div id="sport-panel-roster" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-4">Official Program Roster</h2>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Official Program Roster</h2>
         <div id="sport-roster-group-tabs" role="tablist" aria-label="Roster tabs" class="flex flex-wrap items-center gap-2 mb-4"></div>
         <div id="sport-roster-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
       </div>
@@ -667,17 +665,17 @@
       <div id="sport-panel-photos" class="hidden space-y-6">
         <!-- Upload bar shown ONLY to AD or assigned Coach -->
         <div id="sport-photo-upload-card" class="hidden bg-white rounded-2xl border border-sky-200 p-6 shadow-sm">
-          <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-1">Upload Team Photo or Video</h3>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Upload Team Photo or Video</h3>
           <p class="text-xs text-slate-500 mb-4">Add full uncropped game action shots, team portraits, or highlight videos to this sport's public gallery. Photos and videos are compressed in your browser before upload so the gallery loads faster and uses less storage.</p>
           <p class="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-4">Coach/AD note: keep videos short — about 30–60 seconds per clip — and use photos when possible. Video uses storage and bandwidth much faster than photos. Please do not upload full games.</p>
           <form onsubmit="uploadTeamPhoto(event)" class="grid sm:grid-cols-12 gap-3 items-end">
             <div class="sm:col-span-4">
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Photo or Video File</label>
-              <input type="file" id="sport-photo-file" accept="image/*,video/*" required class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-forces-blue" />
+              <input type="file" id="sport-photo-file" accept="image/*,video/*" required class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-christwood-blue" />
             </div>
             <div class="sm:col-span-4">
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Caption</label>
-              <input type="text" id="sport-photo-caption" required placeholder="e.g., Senior Night vs Salesianum" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <input type="text" id="sport-photo-caption" required placeholder="e.g., Inter-school match vs Chennai Public School" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
             </div>
             <div class="sm:col-span-2">
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Display Size</label>
@@ -689,7 +687,7 @@
               </select>
             </div>
             <div class="sm:col-span-2">
-              <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-xs transition">
+              <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs transition">
                 Upload Media
               </button>
             </div>
@@ -699,14 +697,14 @@
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
             <div>
-              <h2 class="font-display text-xl font-bold text-forces-blue uppercase">Team Gallery</h2>
+              <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Team Gallery</h2>
               <p class="text-xs text-slate-500">Click any photo to view full resolution.</p>
             </div>
             <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
-              <button type="button" id="gallery-subtab-photos" onclick="switchGalleryMediaTab('photos')" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-forces-blue text-white shadow-sm transition">
+              <button type="button" id="gallery-subtab-photos" onclick="switchGalleryMediaTab('photos')" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-christwood-blue text-white shadow-sm transition">
                 Photos (<span id="gallery-photos-count">0</span>)
               </button>
-              <button type="button" id="gallery-subtab-videos" onclick="switchGalleryMediaTab('videos')" class="px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-forces-blue transition">
+              <button type="button" id="gallery-subtab-videos" onclick="switchGalleryMediaTab('videos')" class="px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-christwood-blue transition">
                 Videos (<span id="gallery-videos-count">0</span>)
               </button>
             </div>
@@ -727,10 +725,10 @@
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
-              <h2 class="font-display text-xl font-bold text-forces-blue uppercase">Team Forms, Sign-Ups &amp; Surveys</h2>
-              <p class="text-xs text-slate-500">Complete team registration forms, jersey sizing, banquet RSVPs, or parent volunteer sign-ups directly below.</p>
+              <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Team Forms, Sign-Ups &amp; Surveys</h2>
+              <p class="text-xs text-slate-500">Complete team registration forms, jersey sizing, event RSVPs, or parent volunteer sign-ups directly below.</p>
             </div>
-            <button id="btn-sport-create-form" onclick="jumpToManageCurrentSport()" class="hidden px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">
+            <button id="btn-sport-create-form" onclick="jumpToManageCurrentSport()" class="hidden px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">
               + Create / View Responses in Coach Portal
             </button>
           </div>
@@ -766,21 +764,21 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-200">
       <div>
         <div class="flex items-center gap-2">
-          <span class="px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider bg-forces-blue text-white">Private Forces Network</span>
+          <span class="px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider bg-christwood-blue text-white">Private Christwood Network</span>
           <span id="chat-role-badge" class="text-xs font-semibold text-slate-500"></span>
         </div>
-        <h1 class="font-display text-2xl sm:text-3xl font-bold text-forces-blue uppercase mt-1">Forces Team Messaging &amp; Group Hub</h1>
+        <h1 class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Christwood Team Messaging &amp; Group Hub</h1>
       </div>
       <div class="flex flex-wrap items-center gap-2.5">
-        <button id="btn-create-chat-group" onclick="openCreateGroupModal()" class="hidden px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm shadow-sm transition items-center gap-1.5">
+        <button id="btn-create-chat-group" onclick="openCreateGroupModal()" class="hidden px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm shadow-sm transition items-center gap-1.5">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
           Create Custom Group
         </button>
         <button id="btn-chat-archives" onclick="openChatArchives()" class="hidden px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-bold text-sm transition items-center gap-1.5">
           Archives
         </button>
-        <button onclick="openDirectMessageModal()" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-forces-blue border border-sky-200 font-bold text-sm transition flex items-center gap-1.5">
-          <svg class="w-4 h-4 text-forces-royal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+        <button onclick="openDirectMessageModal()" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 font-bold text-sm transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-christwood-royal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
           Direct Message
         </button>
         <button onclick="switchMainView('public')" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
@@ -798,7 +796,7 @@
             <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Your Channels &amp; Groups</span>
             <span id="chat-channel-count" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">0</span>
           </div>
-          <input type="text" id="chat-channel-search" oninput="renderChatSidebar()" placeholder="Search teams, groups, or people..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-forces-royal" />
+          <input type="text" id="chat-channel-search" oninput="renderChatSidebar()" placeholder="Search teams, groups, or people..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-christwood-royal" />
         </div>
         <div id="chat-channels-list" class="p-3 space-y-1.5 overflow-y-auto max-h-[300px] lg:max-h-[540px] flex-1"></div>
       </div>
@@ -809,7 +807,7 @@
         <div id="chat-active-header" class="p-4 sm:px-6 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-white">
           <div>
             <div class="flex items-center gap-2">
-              <h2 id="chat-active-title" class="font-bold text-lg text-forces-blue">Select a Team or Group</h2>
+              <h2 id="chat-active-title" class="font-bold text-lg text-christwood-blue">Select a Team or Group</h2>
               <span id="chat-active-mode-badge" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-bold"></span>
             </div>
             <p id="chat-active-subtitle" class="text-xs text-slate-500 mt-0.5">Choose a conversation on the left to view or send messages.</p>
@@ -836,7 +834,7 @@
             Announcement-Only Channel: Only Head Coaches and Athletic Directors can send messages in this group.
           </div>
           <div id="chat-attachment-preview" class="hidden mb-2.5 px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-2 text-xs">
-            <span id="chat-attachment-label" class="font-semibold text-forces-blue truncate"></span>
+            <span id="chat-attachment-label" class="font-semibold text-christwood-blue truncate"></span>
             <button type="button" onclick="clearChatAttachment()" class="text-rose-600 font-bold hover:underline shrink-0">Remove</button>
           </div>
           <p id="chat-media-limit-note" class="hidden text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-2.5">Coach/AD note: keep videos short — about 30–60 seconds per clip — and use photos when possible. Video uses storage and bandwidth much faster than photos.</p>
@@ -846,8 +844,8 @@
               <span>📎</span>
               <span class="hidden sm:inline">Photo / Video</span>
             </button>
-            <input type="text" id="chat-message-input" maxlength="1000" autocomplete="off" placeholder="Type a message or attach a photo/video..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-forces-royal" />
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-sm shrink-0">
+            <input type="text" id="chat-message-input" maxlength="1000" autocomplete="off" placeholder="Type a message or attach a photo/video..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-christwood-royal" />
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-sm shrink-0">
               Send
             </button>
           </form>
@@ -863,13 +861,13 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 mb-8 border-b border-slate-200">
       <div>
         <div class="flex items-center gap-2">
-          <span id="student-portal-badge" class="px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider bg-sky-100 text-forces-blue">Student-Athlete</span>
+          <span id="student-portal-badge" class="px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider bg-sky-100 text-christwood-blue">Student-Athlete</span>
           <span id="student-portal-email" class="text-xs text-slate-500 font-medium"></span>
         </div>
-        <h1 id="student-portal-heading" class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">My Athletics &amp; Schedules</h1>
+        <h1 id="student-portal-heading" class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">My Athletics &amp; Schedules</h1>
       </div>
       <div class="flex flex-wrap items-center gap-2.5">
-        <button onclick="switchMainView('chat')" class="px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-sm font-bold shadow-sm transition flex items-center gap-1.5">
+        <button onclick="switchMainView('chat')" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-sm font-bold shadow-sm transition flex items-center gap-1.5">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
           Open Team Chat
         </button>
@@ -881,22 +879,22 @@
 
     <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Account Security</span>
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase">Reset Portal Password</h2>
+        <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Account Security</span>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Reset Portal Password</h2>
         <p class="text-xs text-slate-500 mt-0.5">Update your student login password. The Athletic Director will be notified of the change.</p>
       </div>
       <form onsubmit="handleStudentSelfPasswordReset(event)" class="flex flex-wrap items-center gap-2.5">
         <input type="password" id="stu-current-self-pass" required autocomplete="current-password" placeholder="Current password" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
         <input type="password" id="stu-new-self-pass" required minlength="8" placeholder="New password (min 8 chars)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
-        <button type="submit" class="px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition shrink-0">
+        <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition shrink-0">
           Update Password
         </button>
       </form>
     </div>
     
     <div id="student-no-teams-box" class="hidden bg-white rounded-2xl border border-slate-200 p-8 text-center max-w-xl mx-auto shadow-sm mb-8">
-      <div class="w-12 h-12 rounded-2xl bg-sky-100 text-forces-blue flex items-center justify-center mx-auto mb-3 font-bold text-xl">!</div>
-      <h2 class="font-display text-2xl font-bold text-forces-blue uppercase">Not Listed on a Team Roster Yet</h2>
+      <div class="w-12 h-12 rounded-2xl bg-sky-100 text-christwood-blue flex items-center justify-center mx-auto mb-3 font-bold text-xl">!</div>
+      <h2 class="font-display text-2xl font-bold text-christwood-blue uppercase">Not Listed on a Team Roster Yet</h2>
       <p class="text-sm text-slate-600 mt-2">
         Your student account is active, but a Coach or Athletic Director has not added your email to a team roster yet. Once added, your practices, game schedules, and early dismissal passes will appear here automatically.
       </p>
@@ -904,18 +902,18 @@
 
     <div id="student-dashboard-content" class="space-y-8">
       <div>
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-3">My Rostered Programs</h2>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-3">My Rostered Programs</h2>
         <div id="student-my-teams-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       </div>
 
       <div class="grid lg:grid-cols-2 gap-6">
         <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
-          <h3 class="font-display text-xl font-bold text-forces-blue uppercase mb-4">Upcoming Practice Schedule</h3>
+          <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Upcoming Practice Schedule</h3>
           <div id="student-practices-list" class="space-y-3"></div>
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
-          <h3 class="font-display text-xl font-bold text-forces-blue uppercase mb-4">Upcoming Games &amp; Dismissals</h3>
+          <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Upcoming Games &amp; Dismissals</h3>
           <div id="student-games-list" class="space-y-3"></div>
         </div>
       </div>
@@ -929,13 +927,13 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 mb-8 border-b border-slate-200">
       <div>
         <div class="flex items-center gap-2">
-          <span id="admin-role-pill" class="px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider bg-forces-blue text-white">Staff Access</span>
+          <span id="admin-role-pill" class="px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider bg-christwood-blue text-white">Staff Access</span>
           <span id="admin-scope-subtitle" class="text-xs text-slate-500 font-medium"></span>
         </div>
-        <h1 id="admin-portal-heading" class="font-display text-3xl sm:text-4xl font-bold text-forces-blue uppercase mt-1">Athletics Management Center</h1>
+        <h1 id="admin-portal-heading" class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Athletics Management Center</h1>
       </div>
       <div class="flex flex-wrap items-center gap-3">
-        <button onclick="switchMainView('chat')" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-forces-blue border border-sky-200 text-sm font-bold shadow-sm transition">
+        <button onclick="switchMainView('chat')" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 text-sm font-bold shadow-sm transition">
           Open Team Chat
         </button>
         <button onclick="switchMainView('public')" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
@@ -946,13 +944,13 @@
 
     <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">My Staff Account</span>
-        <h2 class="font-display text-lg font-bold text-forces-blue uppercase">Change My Portal Password</h2>
+        <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">My Staff Account</span>
+        <h2 class="font-display text-lg font-bold text-christwood-blue uppercase">Change My Portal Password</h2>
       </div>
       <form onsubmit="handleStaffSelfPasswordReset(event)" class="flex flex-wrap items-center gap-2.5">
         <input type="password" id="staff-current-self-pass" required autocomplete="current-password" placeholder="Current password" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
         <input type="password" id="staff-new-self-pass" required minlength="8" placeholder="New password (min 8 chars)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
-        <button type="submit" class="px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition shrink-0">
+        <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition shrink-0">
           Update My Password
         </button>
       </form>
@@ -961,7 +959,7 @@
     <!-- Admin Sub-Navigation Tabs -->
     <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-4 mb-8">
       <button onclick="switchAdminTab('dashboard')" id="admintab-dashboard" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Dashboard</button>
-      <button onclick="switchAdminTab('games')" id="admintab-games" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-forces-blue text-white shadow-sm transition">Schedules &amp; Scores</button>
+      <button onclick="switchAdminTab('games')" id="admintab-games" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-christwood-blue text-white shadow-sm transition">Schedules &amp; Scores</button>
       <button onclick="switchAdminTab('practices')" id="admintab-practices" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Practices &amp; Attendance</button>
       <button onclick="switchAdminTab('teams')" id="admintab-teams" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Programs &amp; Rosters</button>
       <button onclick="switchAdminTab('students')" id="admintab-students" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Student Directory</button>
@@ -980,11 +978,11 @@
 
       <div class="grid lg:grid-cols-2 gap-6">
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-3">Next 7 Days</h3>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Next 7 Days</h3>
           <div id="admin-dashboard-upcoming"></div>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-3">Needs Attention</h3>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Needs Attention</h3>
           <div id="admin-dashboard-attention"></div>
         </div>
       </div>
@@ -992,7 +990,7 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div>
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Notification Delivery Log</h3>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Notification Delivery Log</h3>
             <p class="text-xs text-slate-500 mt-1">Recent roster blasts, class excusals, and schedule-alert requests. Delivery is not guaranteed.</p>
           </div>
           <button type="button" onclick="clearNotificationLog()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Clear Log</button>
@@ -1003,7 +1001,7 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div>
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Audit Log</h3>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Audit Log</h3>
             <p class="text-xs text-slate-500 mt-1">Recent changes recorded in the portal.</p>
           </div>
           <button type="button" onclick="refreshAuditLog()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Refresh</button>
@@ -1012,10 +1010,10 @@
       </div>
 
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-1">Backup &amp; Download</h3>
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Backup &amp; Download</h3>
         <p class="text-xs text-slate-500 mb-4">Download a copy of the portal data before large changes. Automatic backups are not included.</p>
         <div class="flex flex-wrap gap-2">
-          <button type="button" onclick="exportPortalBackup()" class="px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">Download Data Backup</button>
+          <button type="button" onclick="exportPortalBackup()" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">Download Data Backup</button>
           <button type="button" onclick="exportGamesCsv()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold transition">Games Spreadsheet</button>
           <button type="button" onclick="exportRosterCsv()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold transition">Rosters Spreadsheet</button>
         </div>
@@ -1025,15 +1023,15 @@
     <!-- TAB A: Manage Schedules & Scores -->
     <div id="admin-panel-games" class="space-y-8">
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-4">Add New Contest / Game</h2>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Add New Contest / Game</h2>
         <form onsubmit="addNewGame(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Forces Team</label>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Christwood Team</label>
             <select id="new-game-team" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-medium bg-white"></select>
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Opponent School</label>
-            <input type="text" id="new-game-opponent" required placeholder="e.g., Newark Charter" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" id="new-game-opponent" required placeholder="e.g., Chennai Public School" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Date</label>
@@ -1053,7 +1051,7 @@
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Venue / Location</label>
-            <input type="text" id="new-game-location" required placeholder="e.g., Forces Stadium Turf" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" id="new-game-location" required placeholder="e.g., Christwood Sports Ground" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Away Bus Departure (Optional)</label>
@@ -1064,7 +1062,7 @@
             <input type="text" id="new-game-bus-num" placeholder="e.g., Bus #14" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div class="sm:col-span-2 lg:col-span-4 flex justify-end pt-2">
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-sm">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-sm">
               + Add Contest to Schedule
             </button>
           </div>
@@ -1074,22 +1072,22 @@
       <div id="schedule-csv-import-panel" class="bg-sky-50 border border-sky-200 rounded-2xl p-5 sm:p-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 class="font-display text-lg font-bold text-forces-blue uppercase">Bulk Schedule Import</h2>
+            <h2 class="font-display text-lg font-bold text-christwood-blue uppercase">Bulk Schedule Import</h2>
             <p class="text-xs text-slate-600 mt-1 max-w-3xl">Import up to 500 games from a spreadsheet using the template. Use the exact team name and the date format shown in the template. Mark each game as Home, Away, or Neutral. Every row is checked before saving, and existing games are never overwritten.</p>
           </div>
-          <button type="button" onclick="downloadScheduleCsvTemplate()" class="shrink-0 px-4 py-2.5 rounded-xl bg-white border border-sky-300 text-forces-blue text-xs font-bold hover:bg-sky-100">Download Spreadsheet Template</button>
+          <button type="button" onclick="downloadScheduleCsvTemplate()" class="shrink-0 px-4 py-2.5 rounded-xl bg-white border border-sky-300 text-christwood-blue text-xs font-bold hover:bg-sky-100">Download Spreadsheet Template</button>
         </div>
         <div class="mt-4 flex flex-col sm:flex-row sm:items-end gap-3">
           <label class="flex-1 block text-xs font-bold uppercase text-slate-600">Schedule Spreadsheet
-            <input id="schedule-csv-input" type="file" accept=".csv,text/csv" class="mt-1 w-full text-xs text-slate-700 bg-white p-2 rounded-xl border border-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-forces-blue file:text-white" />
+            <input id="schedule-csv-input" type="file" accept=".csv,text/csv" class="mt-1 w-full text-xs text-slate-700 bg-white p-2 rounded-xl border border-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-christwood-blue file:text-white" />
           </label>
-          <button type="button" onclick="importScheduleCsv()" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm">Validate &amp; Import</button>
+          <button type="button" onclick="importScheduleCsv()" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm">Validate &amp; Import</button>
         </div>
       </div>
 
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-          <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Edit Contests &amp; Post Final Scores</h3>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Edit Contests &amp; Post Final Scores</h3>
           <span id="admin-games-scope-note" class="text-xs text-slate-500"></span>
         </div>
         <div class="overflow-x-auto">
@@ -1099,7 +1097,7 @@
                 <th class="py-3 px-4">Program</th>
                 <th class="py-3 px-4">Date &amp; Opponent</th>
                 <th class="py-3 px-4">Status</th>
-                <th class="py-3 px-4">CSW Score</th>
+                <th class="py-3 px-4">Christwood Score</th>
                 <th class="py-3 px-4">Opp Score</th>
                 <th class="py-3 px-4 text-right">Actions</th>
               </tr>
@@ -1113,7 +1111,7 @@
     <!-- TAB B: Practices & Attendance -->
     <div id="admin-panel-practices" class="hidden space-y-8">
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-4">Schedule Team Practice</h2>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Schedule Team Practice</h2>
         <form onsubmit="addPracticeSession(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Team</label>
@@ -1129,10 +1127,10 @@
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Facility / Field</label>
-            <input type="text" id="prac-location" required placeholder="Main Gym / Stadium Turf" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" id="prac-location" required placeholder="Main Ground / Indoor Court" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div class="flex items-end">
-            <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
+            <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
               + Add Practice
             </button>
           </div>
@@ -1143,7 +1141,7 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Season Attendance Summary</h3>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Season Attendance Summary</h3>
             <p class="text-xs text-slate-500">Live totals across all recorded practices for the selected team.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
@@ -1174,8 +1172,8 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Practice Sessions &amp; Roster Attendance</h3>
-            <p class="text-xs text-slate-500">Mark attendance and add staff-only notes for rostered student-athletes. Keep notes non-medical; manage medical information through Arbiter.</p>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Practice Sessions &amp; Roster Attendance</h3>
+            <p class="text-xs text-slate-500">Mark attendance and add staff-only notes for rostered student-athletes. Keep notes non-medical; manage medical information through the school office.</p>
           </div>
         </div>
         <div id="admin-practices-list" class="space-y-4"></div>
@@ -1185,30 +1183,30 @@
     <!-- TAB C: Program Info & Rosters -->
     <div id="admin-panel-teams" class="hidden space-y-6">
       <details id="add-sport-details" class="hidden rounded-xl border border-sky-200 bg-sky-50 p-4">
-        <summary class="cursor-pointer font-bold text-forces-blue text-sm">Add a New Sport / Program</summary>
+        <summary class="cursor-pointer font-bold text-christwood-blue text-sm">Add a New Sport / Program</summary>
         <form onsubmit="addNewSport(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
-          <label class="text-xs font-bold text-slate-600">Sport/program name<input id="new-sport-name" required maxlength="80" placeholder="e.g., Girls Flag Football" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+          <label class="text-xs font-bold text-slate-600">Sport/program name<input id="new-sport-name" required maxlength="80" placeholder="e.g., Girls Football" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
           <label class="text-xs font-bold text-slate-600">Season
-            <select id="new-sport-season" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"><option>Fall</option><option>Winter</option><option>Spring</option></select>
+            <select id="new-sport-season" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"><option value="Fall">Season 1</option><option value="Winter">Season 2</option><option value="Spring">Season 3</option></select>
           </label>
           <label class="text-xs font-bold text-slate-600">Head coach<input id="new-sport-coach" placeholder="Coach TBD" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
-          <label class="text-xs font-bold text-slate-600">Contact email<input id="new-sport-email" type="email" value="athletics@charterschool.org" required class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
-          <button type="submit" class="sm:col-span-2 lg:col-span-4 justify-self-end px-4 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold">Add Sport</button>
+          <label class="text-xs font-bold text-slate-600">Contact email<input id="new-sport-email" type="email" value="askus@christwood.edu.in" required class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+          <button type="submit" class="sm:col-span-2 lg:col-span-4 justify-self-end px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add Sport</button>
         </form>
       </details>
 
       <div id="school-settings-card" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase">School Athletics Identity</h2>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">School Athletics Identity</h2>
         <p class="text-xs text-slate-500 mt-1">These labels appear across the public portal. Only Athletic Directors can change them.</p>
         <form onsubmit="saveSchoolSettings(event)" class="grid sm:grid-cols-2 gap-4 mt-4">
           <label class="block text-xs font-bold uppercase text-slate-600">Conference name
-            <input id="edit-school-conference" type="text" required maxlength="120" placeholder="Diamond State Conference" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input id="edit-school-conference" type="text" required maxlength="120" placeholder="Chennai District" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </label>
-          <label class="block text-xs font-bold uppercase text-slate-600">DIAA division
-            <input id="edit-school-division" type="text" required maxlength="80" placeholder="Division I" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <label class="block text-xs font-bold uppercase text-slate-600">Division / category
+            <input id="edit-school-division" type="text" required maxlength="80" placeholder="Senior School" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </label>
           <div class="sm:col-span-2 flex justify-end">
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm">Save School Identity</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm">Save School Identity</button>
           </div>
         </form>
       </div>
@@ -1216,10 +1214,10 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <h2 class="font-display text-xl font-bold text-forces-blue uppercase">Program Details &amp; Roster Management</h2>
-            <p class="text-xs text-slate-500">Assign rostered students from the school directory, keep private coach notes, and email the roster. Keep notes non-medical; manage medical information through Arbiter.</p>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Program Details &amp; Roster Management</h2>
+            <p class="text-xs text-slate-500">Assign rostered students from the school directory, keep private coach notes, and email the roster. Keep notes non-medical; manage medical information through the school office.</p>
           </div>
-          <select id="admin-team-selector" onchange="loadAdminTeamEditor()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-forces-blue bg-white"></select>
+          <select id="admin-team-selector" onchange="loadAdminTeamEditor()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-christwood-blue bg-white"></select>
         </div>
         <div class="flex flex-wrap gap-2 mb-4">
           <button id="archive-selected-sport-btn" type="button" onclick="archiveSelectedSport()" class="hidden px-4 py-2 rounded-xl bg-violet-100 text-violet-900 border border-violet-200 text-xs font-bold">Archive This Sport</button>
@@ -1241,15 +1239,15 @@
           
           <div class="sm:col-span-3">
          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Public Program Overview / Welcome Message</label>
-         <textarea id="edit-team-bio" rows="2" placeholder="Welcome to Charter School of Wilmington Athletics..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
+         <textarea id="edit-team-bio" rows="2" placeholder="Welcome to Christwood School Athletics..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
        </div>
           
           <div class="sm:col-span-3 flex flex-wrap justify-between items-center gap-3">
-            <button type="button" onclick="openRosterEmailBlastModal()" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-forces-blue border border-sky-200 font-bold text-xs transition flex items-center gap-1.5">
+            <button type="button" onclick="openRosterEmailBlastModal()" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 font-bold text-xs transition flex items-center gap-1.5">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
               Email Full Roster
             </button>
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
               Save Program Info
             </button>
           </div>
@@ -1257,7 +1255,7 @@
 
         <form onsubmit="saveTeamProgramSettings(event)" class="grid sm:grid-cols-2 gap-4 mt-6 pb-6 border-b border-slate-200">
           <div class="sm:col-span-2">
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Public Program Setup</h3>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Public Program Setup</h3>
             <p class="text-xs text-slate-500 mt-1">Only enter information intended for public release. Do not include private tryout selections, student/family details, medical information, or eligibility decisions.</p>
           </div>
           <label class="block text-xs font-bold uppercase text-slate-600">Classification
@@ -1272,7 +1270,7 @@
             </select>
           </label>
           <label class="block text-xs font-bold uppercase text-slate-600">Team level
-            <input id="edit-program-level" type="text" maxlength="80" placeholder="e.g., Varsity, JV, Freshman" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input id="edit-program-level" type="text" maxlength="80" placeholder="e.g., Senior School, Middle School" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </label>
           <label class="sm:col-span-2 block text-xs font-bold uppercase text-slate-600">Public practice locations
             <textarea id="edit-program-practice-locations" rows="2" maxlength="2000" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
@@ -1284,14 +1282,14 @@
             <textarea id="edit-program-resources" rows="3" maxlength="4000" placeholder="Team handbook | https://school-approved.example/handbook" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
           </label>
           <div class="sm:col-span-2 flex justify-end">
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm">Save Public Program Details</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm">Save Public Program Details</button>
           </div>
         </form>
 
         <!-- Program Coaching Staff (Auto-synced + Editable) -->
         <div class="py-6 border-b border-slate-200 space-y-4">
           <div>
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Program Coaching Staff</h3>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Program Coaching Staff</h3>
             <p class="text-xs text-slate-500">Coaches assigned to this sport by the AD appear automatically. You can also add assistant coaches or update titles below.</p>
           </div>
           <form onsubmit="addProgramCoachEntry(event)" class="grid sm:grid-cols-12 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
@@ -1305,10 +1303,10 @@
             </div>
             <div class="sm:col-span-3">
               <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Email</label>
-              <input type="email" id="prog-coach-email" required placeholder="coach@charterschool.org" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+              <input type="email" id="prog-coach-email" required placeholder="coach@christwood.edu.in" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
             </div>
             <div class="sm:col-span-2 flex items-end">
-              <button type="submit" class="w-full px-3 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-xs transition">
+              <button type="submit" class="w-full px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs transition">
                 + Add Coach
               </button>
             </div>
@@ -1318,21 +1316,21 @@
         
         <!-- Roster Management -->
         <div class="pt-6 space-y-5">
-          <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Team Roster</h3>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Team Roster</h3>
 
           <div class="space-y-3">
-            <p class="text-xs text-slate-500">Add named tabs (e.g., Varsity, Junior Varsity) to organize athletes into groups within this sport.</p>
+            <p class="text-xs text-slate-500">Add named tabs (e.g., Senior School, Middle School) to organize athletes into groups within this sport.</p>
             <div id="admin-roster-group-tabs" role="tablist" aria-label="Roster tabs" class="flex flex-wrap items-center gap-2"></div>
             <div class="grid sm:grid-cols-2 gap-3">
               <form onsubmit="addRosterGroup(event)" class="flex gap-2">
                 <label for="roster-group-name" class="sr-only">New tab name</label>
-                <input type="text" id="roster-group-name" required maxlength="40" placeholder="New tab name, e.g., Varsity" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
-                <button type="submit" class="px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-xs whitespace-nowrap transition">+ Add Tab</button>
+                <input type="text" id="roster-group-name" required maxlength="40" placeholder="New tab name, e.g., Senior School" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs whitespace-nowrap transition">+ Add Tab</button>
               </form>
               <form id="roster-group-edit-form" onsubmit="renameRosterGroup(event)" class="hidden flex gap-2">
                 <label for="roster-group-rename" class="sr-only">Rename selected tab</label>
                 <input type="text" id="roster-group-rename" required maxlength="40" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
-                <button type="submit" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-forces-blue border border-slate-300 font-bold text-xs whitespace-nowrap transition">Rename</button>
+                <button type="submit" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-christwood-blue border border-slate-300 font-bold text-xs whitespace-nowrap transition">Rename</button>
                 <button type="button" onclick="deleteActiveRosterGroup()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs whitespace-nowrap transition">Delete Tab</button>
               </form>
             </div>
@@ -1340,37 +1338,37 @@
 
           <form onsubmit="addStudentFromDirectoryToRoster(event)" class="grid sm:grid-cols-12 gap-3 bg-sky-50/70 p-4 rounded-xl border border-sky-200">
             <div class="sm:col-span-4">
-              <label class="block text-[11px] font-bold uppercase text-forces-blue mb-1">Select Student from Directory</label>
+              <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Select Student from Directory</label>
               <select id="roster-directory-select" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-medium"></select>
             </div>
             <div class="sm:col-span-2">
-              <label class="block text-[11px] font-bold uppercase text-forces-blue mb-1">Jersey #</label>
+              <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Jersey #</label>
               <input type="text" id="roster-player-num" required placeholder="#" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
             </div>
             <div class="sm:col-span-2">
-              <label class="block text-[11px] font-bold uppercase text-forces-blue mb-1">Position / Event</label>
+              <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Position / Event</label>
               <input type="text" id="roster-player-pos" required placeholder="e.g., Midfield / Distance" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
             </div>
             <div class="sm:col-span-2">
-              <label for="roster-player-group" class="block text-[11px] font-bold uppercase text-forces-blue mb-1">Tab</label>
+              <label for="roster-player-group" class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Tab</label>
               <select id="roster-player-group" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-medium"></select>
             </div>
             <div class="sm:col-span-2 flex items-end">
-              <button type="submit" class="w-full px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
+              <button type="submit" class="w-full px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
                 + Add
               </button>
             </div>
           </form>
 
           <details class="bg-white p-4 rounded-xl border border-slate-200">
-            <summary class="cursor-pointer text-xs font-bold text-forces-royal">Bulk import roster from a spreadsheet</summary>
+            <summary class="cursor-pointer text-xs font-bold text-christwood-royal">Bulk import roster from a spreadsheet</summary>
             <p class="text-[11px] text-slate-500 mt-2">Columns: <span class="font-mono">name,email,grade,number,position</span>. A header row is optional. Imported athletes are added to the selected roster tab.</p>
             <div class="mt-3 space-y-2">
               <input id="roster-csv-file" type="file" accept=".csv,text/csv" onchange="loadRosterCsvFile(this)" class="block w-full text-xs text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 file:text-xs file:font-bold hover:file:bg-slate-200" />
               <textarea id="roster-csv-input" rows="5" placeholder="name,email,grade,number,position&#10;Jordan Example,jordan@example.com,11,12,Midfield" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"></textarea>
               <div class="flex flex-wrap items-center gap-2">
                 <button type="button" onclick="downloadRosterCsvTemplate()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Download Template</button>
-                <button type="button" onclick="importRosterCsv(event)" class="px-3 py-2 rounded-lg bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold">Import Spreadsheet</button>
+                <button type="button" onclick="importRosterCsv(event)" class="px-3 py-2 rounded-lg bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Import Spreadsheet</button>
               </div>
             </div>
           </details>
@@ -1381,13 +1379,13 @@
       <!-- Custom Team Forms Builder (Coaches & ADs) -->
      <div class="pt-6 mt-6 border-t border-slate-200 space-y-5">
        <div>
-         <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Custom Team Forms &amp; Surveys</h3>
-         <p class="text-xs text-slate-500">Build custom forms (e.g., Jersey Size, Banquet RSVP, Tryout Interest) that appear on this sport's public page.</p>
+         <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Custom Team Forms &amp; Surveys</h3>
+         <p class="text-xs text-slate-500">Build custom forms (e.g., Jersey Size, Event RSVP, Tryout Interest) that appear on this sport's public page.</p>
        </div>
 
        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4">
             <div class="flex items-center justify-between">
-              <span id="form-builder-heading" class="text-xs font-extrabold uppercase tracking-wider text-forces-blue">Create New Team Form</span>
+              <span id="form-builder-heading" class="text-xs font-extrabold uppercase tracking-wider text-christwood-blue">Create New Team Form</span>
               <button type="button" id="btn-cancel-edit-form" onclick="cancelEditTeamForm()" class="hidden px-3 py-1 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100">
                 Cancel Editing
               </button>
@@ -1402,7 +1400,7 @@
                 <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Who Can Submit?</label>
                 <select id="new-form-audience" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
                   <option value="PUBLIC">Anyone (Students, Parents &amp; Visitors)</option>
-                  <option value="SIGNED_IN">Signed-In CSW Students &amp; Staff Only</option>
+                  <option value="SIGNED_IN">Signed-In Christwood Students &amp; Staff Only</option>
                 </select>
               </div>
             </div>
@@ -1410,15 +1408,22 @@
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Form Description / Instructions</label>
               <input type="text" id="new-form-desc" placeholder="Add helpful instructions for athletes or parents..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
             </div>
+            <div class="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Submissions Per Person</label>
+                <input type="number" id="new-form-limit" min="0" max="100" step="1" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white" />
+                <p class="text-[11px] text-slate-500 mt-1">Use 0 for unlimited. A limit of 1 allows one response per person.</p>
+              </div>
+            </div>
 
             <!-- Visual Question Cards Container -->
             <div id="visual-form-questions-builder" class="space-y-3"></div>
 
             <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <button type="button" onclick="addVisualFormQuestion()" class="px-4 py-2 rounded-xl bg-white hover:bg-sky-50 text-forces-blue border border-sky-300 font-bold text-xs transition shadow-sm">
+              <button type="button" onclick="addVisualFormQuestion()" class="px-4 py-2 rounded-xl bg-white hover:bg-sky-50 text-christwood-blue border border-sky-300 font-bold text-xs transition shadow-sm">
                 + Add Question
               </button>
-              <button type="button" id="btn-publish-team-form" onclick="publishVisualTeamForm()" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-xs transition shadow-sm">
+              <button type="button" id="btn-publish-team-form" onclick="publishVisualTeamForm()" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs transition shadow-sm">
                 Publish Form to Sport Page
               </button>
             </div>
@@ -1435,10 +1440,10 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 class="font-display text-xl font-bold text-forces-blue uppercase">Custom Pages</h2>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Custom Pages</h2>
             <p class="text-xs text-slate-500 mt-1">Create public department pages with text, images, buttons, callouts, and forms. Drag blocks to reorder them. No code required.</p>
           </div>
-          <button type="button" onclick="openPageBuilder()" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shrink-0">+ New Page</button>
+          <button type="button" onclick="openPageBuilder()" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shrink-0">+ New Page</button>
         </div>
         <div id="admin-pages-list" class="grid sm:grid-cols-2 gap-4 mt-5"></div>
       </div>
@@ -1449,8 +1454,8 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
-            <h2 class="font-display text-xl font-bold text-forces-blue uppercase">Create Early Dismissal / Class Excusal</h2>
-            <p class="text-xs text-slate-500">Publishing an excusal automatically emails the CSW Faculty &amp; Teacher mailing list.</p>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Create Early Dismissal / Class Excusal</h2>
+            <p class="text-xs text-slate-500">Publishing an excusal automatically emails the Christwood faculty mailing list.</p>
           </div>
         </div>
 
@@ -1475,13 +1480,13 @@
           <div class="sm:col-span-2 lg:col-span-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
             <div class="flex items-center justify-between mb-2">
               <span class="text-xs font-bold uppercase text-slate-700">Select Excused Student-Athletes</span>
-              <button type="button" onclick="toggleAllExcusalStudents()" class="text-xs font-semibold text-forces-royal hover:underline">Select / Deselect All</button>
+              <button type="button" onclick="toggleAllExcusalStudents()" class="text-xs font-semibold text-christwood-royal hover:underline">Select / Deselect All</button>
             </div>
             <div id="excusal-student-checkboxes" class="grid sm:grid-cols-2 md:grid-cols-3 gap-2"></div>
           </div>
 
           <div class="sm:col-span-2 lg:col-span-4 flex justify-end">
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-sm">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-sm">
               Release Official Class Excusal &amp; Notify Teachers
             </button>
           </div>
@@ -1489,7 +1494,7 @@
       </div>
 
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-4">Issued Class Excusal Passes</h3>
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-4">Issued Class Excusal Passes</h3>
         <div id="admin-excusals-list" class="space-y-4"></div>
       </div>
     </div>
@@ -1498,10 +1503,10 @@
     <div id="admin-panel-operations" class="hidden space-y-8">
       <!-- Weather & Field Closure Alert Control -->
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-1">Urgent Weather &amp; Field Closure Banner</h2>
-        <p class="text-xs text-slate-500 mb-4">Publish a site-wide red alert banner across the top of the portal for lightning delays, turf closures, or indoor practice relocations.</p>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Urgent Weather &amp; Field Closure Banner</h2>
+        <p class="text-xs text-slate-500 mb-4">Publish a site-wide red alert banner across the top of the portal for lightning delays, ground closures, or indoor practice relocations.</p>
         <form onsubmit="publishWeatherBanner(event)" class="flex flex-col sm:flex-row gap-3">
-          <input type="text" id="weather-banner-input" placeholder="e.g., LIGHTNING DELAY: All outdoor turf & track practices moved indoors until 4:30 PM." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <input type="text" id="weather-banner-input" placeholder="e.g., LIGHTNING DELAY: All outdoor ground and track practices moved indoors until 4:30 PM." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm" />
           <button type="submit" class="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm transition shrink-0">
             Publish Alert Banner
           </button>
@@ -1513,7 +1518,7 @@
 
       <!-- Away-Game Bus & Transportation Master Log -->
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-1">Away-Game Bus &amp; Transportation Master Log</h3>
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Away-Game Bus &amp; Transportation Master Log</h3>
         <p class="text-xs text-slate-500 mb-4">All upcoming away contests with scheduled bus departure times and bus assignments.</p>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
@@ -1539,10 +1544,10 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
-            <h2 class="font-display text-xl font-bold text-forces-blue uppercase">Student-Athlete Directory</h2>
-            <p class="text-xs text-slate-500">Add CSW &amp; Cab Calloway accounts. Students set their own portal password from a private email link; staff never handle student passwords.</p>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Student-Athlete Directory</h2>
+            <p class="text-xs text-slate-500">Add Christwood student and staff accounts. Students set their own portal password from a private email link; staff never handle student passwords.</p>
           </div>
-          <span class="px-3 py-1 rounded-full bg-sky-50 text-forces-blue border border-sky-200 text-xs font-bold">All School Domains Allowed (CSW &amp; Cab Calloway)</span>
+          <span class="px-3 py-1 rounded-full bg-sky-50 text-christwood-blue border border-sky-200 text-xs font-bold">Christwood School Domains Allowed</span>
         </div>
 
         <form onsubmit="addStudentToDirectory(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1552,20 +1557,20 @@
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Student Email</label>
-            <input type="email" id="new-stu-email" required placeholder="student@charterschool.org or @redclay.k12.de.us" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="email" id="new-stu-email" required placeholder="student@christwood.edu.in" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Grade Level</label>
             <select id="new-stu-grade" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
-              <option value="9">9th Grade (Freshman)</option>
-              <option value="10">10th Grade (Sophomore)</option>
-              <option value="11" selected>11th Grade (Junior)</option>
-              <option value="12">12th Grade (Senior)</option>
+              <option value="9">Grade 9</option>
+              <option value="10">Grade 10</option>
+              <option value="11" selected>Grade 11</option>
+              <option value="12">Grade 12</option>
             </select>
           </div>
           <p class="sm:col-span-2 lg:col-span-4 text-xs text-slate-500">A password setup link is requested for the student’s email. Do not share or collect passwords.</p>
           <div class="sm:col-span-2 lg:col-span-4 flex justify-end">
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
               + Register Student-Athlete
             </button>
           </div>
@@ -1576,13 +1581,13 @@
       <div class="bg-sky-50/70 rounded-2xl border border-sky-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
           <div>
-            <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Student Information Export</span>
-            <h3 class="font-display text-xl font-bold text-forces-blue uppercase">Bulk Import Students from a Spreadsheet</h3>
+            <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Student Information Export</span>
+            <h3 class="font-display text-xl font-bold text-christwood-blue uppercase">Bulk Import Students from a Spreadsheet</h3>
             <p class="text-xs text-slate-600 mt-0.5">
               Upload a spreadsheet containing <span class="font-mono font-semibold">Name</span> (or <span class="font-mono font-semibold">First Name, Last Name</span>), <span class="font-mono font-semibold">Email</span>, and <span class="font-mono font-semibold">Grade</span>.
             </p>
           </div>
-          <button type="button" onclick="downloadSampleStudentCsv()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-forces-blue border border-slate-300 text-xs font-bold transition shrink-0">
+          <button type="button" onclick="downloadSampleStudentCsv()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-christwood-blue border border-slate-300 text-xs font-bold transition shrink-0">
             Download Template Spreadsheet
           </button>
         </div>
@@ -1590,19 +1595,19 @@
         <div class="grid sm:grid-cols-12 gap-3 items-end pt-2">
           <div class="sm:col-span-5">
             <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Select Spreadsheet File</label>
-            <input type="file" id="bulk-stu-csv-input" accept=".csv,text/csv" class="w-full text-xs text-slate-700 bg-white p-2 rounded-xl border border-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-forces-blue file:text-white hover:file:bg-forces-royal" />
+            <input type="file" id="bulk-stu-csv-input" accept=".csv,text/csv" class="w-full text-xs text-slate-700 bg-white p-2 rounded-xl border border-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-christwood-blue file:text-white hover:file:bg-christwood-royal" />
           </div>
           <div class="sm:col-span-7">
             <p class="text-xs text-slate-500">Each student gets a unique, unshared portal password and a private setup link. Confirm email delivery before relying on sign-in.</p>
           </div>
           <div class="sm:col-span-3">
-            <button type="button" id="btn-run-bulk-csv" onclick="handleBulkStudentCsvImport()" class="w-full px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-xs transition shadow-sm">
+            <button type="button" id="btn-run-bulk-csv" onclick="handleBulkStudentCsvImport()" class="w-full px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs transition shadow-sm">
               Import Spreadsheet Roster
             </button>
           </div>
         </div>
 
-        <div id="bulk-csv-progress-box" class="hidden mt-4 p-3 rounded-xl bg-white border border-sky-200 text-xs font-semibold text-forces-blue flex items-center justify-between">
+        <div id="bulk-csv-progress-box" class="hidden mt-4 p-3 rounded-xl bg-white border border-sky-200 text-xs font-semibold text-christwood-blue flex items-center justify-between">
           <span id="bulk-csv-progress-text">Preparing import...</span>
           <span id="bulk-csv-progress-count" class="font-mono font-bold">0 / 0</span>
         </div>
@@ -1612,8 +1617,8 @@
         <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div>
             <span class="text-xs font-bold uppercase tracking-wider text-amber-700">End-of-Year Cleanup</span>
-            <h3 class="font-display text-xl font-bold text-forces-blue uppercase">Graduated &amp; Archived Seniors</h3>
-            <p class="text-xs text-slate-600 mt-1 max-w-3xl">After you use <strong>Promote All Students</strong>, seniors are marked Graduated. Archive them all to keep their profiles and history while blocking sign-in, or delete them all to remove the accounts and their roster entries.</p>
+            <h3 class="font-display text-xl font-bold text-christwood-blue uppercase">Graduated &amp; Archived Students</h3>
+            <p class="text-xs text-slate-600 mt-1 max-w-3xl">After you use <strong>Promote All Students</strong>, Grade 12 students are marked Graduated. Archive them all to keep their profiles and history while blocking sign-in, or delete them all to remove the accounts and their roster entries.</p>
           </div>
           <div class="flex flex-wrap gap-2 shrink-0">
             <span id="graduated-count-badge" class="px-3 py-1.5 rounded-full bg-white border border-amber-300 text-xs font-bold text-amber-800">0 graduated</span>
@@ -1629,7 +1634,7 @@
       </div>
 
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-4">Registered Student-Athletes</h3>
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-4">Registered Student-Athletes</h3>
         <div class="flex flex-wrap items-center gap-3 mb-4">
           <label class="text-xs font-bold text-slate-600">Grade
             <select id="student-grade-filter" onchange="renderStudentDirectoryTable()" class="ml-1 px-3 py-2 rounded-lg border border-slate-300 bg-white">
@@ -1646,7 +1651,7 @@
               <option value="email-asc">Email A–Z</option>
             </select>
           </label>
-          <button type="button" onclick="promoteStudentGrades()" class="ml-auto px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold">Promote All Students</button>
+          <button type="button" onclick="promoteStudentGrades()" class="ml-auto px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Promote All Students</button>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
@@ -1668,7 +1673,7 @@
     <!-- TAB F2: Team Photos & Videos Manager (AD & Assigned Coaches) -->
     <div id="admin-panel-media" class="hidden space-y-6">
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-1">Upload Team Photo or Video</h2>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Upload Team Photo or Video</h2>
         <p class="text-xs text-slate-500 mb-4">Upload full uncropped team photos or highlight videos directly to any program gallery and customize photo display sizes.</p>
         <p class="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-4">Coach/AD note: keep videos short — about 30–60 seconds per clip — and use photos when possible. Video uses storage and bandwidth much faster than photos. Please do not upload full games.</p>
         <form onsubmit="uploadAdminTeamMedia(event)" class="grid sm:grid-cols-12 gap-4 items-end">
@@ -1678,11 +1683,11 @@
           </div>
           <div class="sm:col-span-3">
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Photo or Video File</label>
-            <input type="file" id="admin-media-file" accept="image/*,video/*" required class="w-full text-xs text-slate-600 file:mr-2 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-forces-blue" />
+            <input type="file" id="admin-media-file" accept="image/*,video/*" required class="w-full text-xs text-slate-600 file:mr-2 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-christwood-blue" />
           </div>
           <div class="sm:col-span-3">
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Caption</label>
-            <input type="text" id="admin-media-caption" required placeholder="e.g., Varsity Team Photo 2026" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" id="admin-media-caption" required placeholder="e.g., Senior School Team Photo 2026" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div class="sm:col-span-2">
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Photo Size</label>
@@ -1694,7 +1699,7 @@
             </select>
           </div>
           <div class="sm:col-span-1">
-            <button type="submit" class="w-full px-3 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-xs transition">
+            <button type="submit" class="w-full px-3 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs transition">
               Upload
             </button>
           </div>
@@ -1703,7 +1708,7 @@
 
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex items-center justify-between mb-4">
-          <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Uploaded Program Photos &amp; Videos</h3>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Uploaded Program Photos &amp; Videos</h3>
           <span id="admin-media-count" class="text-xs font-bold text-slate-500">0 items</span>
         </div>
         <div id="admin-media-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 items-start"></div>
@@ -1712,10 +1717,10 @@
       <div id="admin-storage-cleanup-card" class="hidden bg-white rounded-2xl border border-amber-200 p-6 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
           <div>
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Storage Cleanup</h3>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Storage Cleanup</h3>
             <p class="text-xs text-slate-500 mt-1">The free plan includes 1 GB of file storage. Orphaned files are objects no chat message, team gallery, or announcement references. Files uploaded in the last 24 hours are left alone. Old chat media removes photos and videos from messages older than the selected age while keeping the message text.</p>
           </div>
-          <button type="button" id="btn-scan-storage" onclick="scanStorageCleanup()" class="px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition disabled:opacity-50">Scan Storage</button>
+          <button type="button" id="btn-scan-storage" onclick="scanStorageCleanup()" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition disabled:opacity-50">Scan Storage</button>
         </div>
         <div id="storage-cleanup-summary" class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
           <p class="text-xs text-slate-500 col-span-full">Run a scan to see storage use and cleanup candidates.</p>
@@ -1742,30 +1747,30 @@
       <!-- TAB G: Department Announcements (AD Only) -->
     <div id="admin-panel-news" class="hidden space-y-6">
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-1">Family Resources</h2>
-        <p class="text-xs text-slate-500 mb-4">Keep registration guidance, eligibility details, and participation-fee information current for families.</p>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Family Resources</h2>
+        <p class="text-xs text-slate-500 mb-4">Keep admissions guidance, eligibility details, and participation-fee information current for families.</p>
         <form onsubmit="saveFamilyResources(event)" class="space-y-4">
-          <label class="block text-xs font-bold uppercase text-slate-600">Registration website
+          <label class="block text-xs font-bold uppercase text-slate-600">Admissions website
             <input id="family-registration-url" type="url" required placeholder="https://..." class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" />
           </label>
-          <label class="block text-xs font-bold uppercase text-slate-600">Registration guidance
+          <label class="block text-xs font-bold uppercase text-slate-600">Admissions guidance
             <textarea id="family-registration-description" rows="2" maxlength="500" required class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case"></textarea>
           </label>
-          <label class="block text-xs font-bold uppercase text-slate-600">Fees &amp; sibling discount note
+          <label class="block text-xs font-bold uppercase text-slate-600">Fees &amp; transport note
             <textarea id="family-fees-note" rows="2" maxlength="500" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" placeholder="Share current fee details or explain how to confirm them."></textarea>
           </label>
           <label class="block text-xs font-bold uppercase text-slate-600">Official quick links
-            <textarea id="family-official-links" rows="5" maxlength="2000" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case font-mono" placeholder="Spirit Wear & Team Store | https://example.org/shop"></textarea>
-            <span class="block mt-1 text-xs font-normal normal-case text-slate-500">One link per line, using “Label | web address”. These links appear in the public Athletics Quick Links card. Only an Athletic Director can edit them.</span>
+            <textarea id="family-official-links" rows="5" maxlength="2000" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case font-mono" placeholder="Team handbook | https://christwood.edu.in/activities/"></textarea>
+            <span class="block mt-1 text-xs font-normal normal-case text-slate-500">One link per line, using “Label | web address”. These links appear in the public Family Quick Links card. Only an Athletic Director can edit them.</span>
           </label>
           <div class="flex justify-end">
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">Save Family Resources</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">Save Family Resources</button>
           </div>
         </form>
       </div>
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex items-center justify-between mb-4">
-          <h2 id="news-form-heading" class="font-display text-xl font-bold text-forces-blue uppercase">Publish Department Announcement</h2>
+          <h2 id="news-form-heading" class="font-display text-xl font-bold text-christwood-blue uppercase">Publish Department Announcement</h2>
           <button type="button" id="btn-cancel-edit-news" onclick="cancelEditAnnouncement()" class="hidden px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">
             Cancel Edit
           </button>
@@ -1775,18 +1780,18 @@
           <div class="grid sm:grid-cols-3 gap-4">
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Headline</label>
-              <input type="text" id="news-title" required placeholder="e.g., Winter Sports Tryout Schedule" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              <input type="text" id="news-title" required placeholder="e.g., Football Tryout Schedule" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
             </div>
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Category Tag</label>
               <select id="news-tag" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
                 <option value="Hiring / Vacancies">Hiring / Vacancies</option>
-                <option value="Registration / Eligibility">Registration / Eligibility</option>
+                <option value="Admissions / Athletics">Admissions / Athletics</option>
                 <option value="Fees / Participation">Fees / Participation</option>
                 <option value="Schedule Alert">Schedule Alert</option>
-                <option value="Forces Athletics">Forces Athletics</option>
+                <option value="Christwood Athletics">Christwood Athletics</option>
                 <option value="Championships">Championships</option>
-                <option value="Sponsor / Booster">Sponsor / Booster</option>
+                <option value="Sponsor / Supporter">Sponsor / Supporter</option>
               </select>
             </div>
             <div>
@@ -1800,7 +1805,7 @@
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Announcement Details</label>
-            <textarea id="news-body" rows="4" required placeholder="Write the full announcement for CSW student-athletes and families..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
+            <textarea id="news-body" rows="4" required placeholder="Write the full announcement for Christwood student-athletes and families..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
           </div>
           <div class="grid sm:grid-cols-3 gap-4">
             <label class="block text-xs font-bold uppercase text-slate-600">Optional web link
@@ -1815,7 +1820,7 @@
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Attach Photo or Video (Optional)</label>
-            <input type="file" id="news-media-file" accept="image/*,video/*" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-forces-blue" />
+            <input type="file" id="news-media-file" accept="image/*,video/*" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-christwood-blue" />
             <p class="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2">AD note: keep announcement videos short — about 30–60 seconds — to save storage and bandwidth.</p>
           </div>
           <label class="flex items-center gap-2.5 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-800 cursor-pointer">
@@ -1827,7 +1832,7 @@
             <span>Pin to the top of the News section</span>
           </label>
           <div class="flex justify-end">
-            <button type="submit" id="btn-submit-news" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
+            <button type="submit" id="btn-submit-news" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
               Publish to Portal
             </button>
           </div>
@@ -1835,7 +1840,7 @@
       </div>
 
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-4">Published Bulletins</h3>
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-4">Published Bulletins</h3>
         <div id="admin-news-list" class="space-y-3"></div>
       </div>
     </div>
@@ -1843,30 +1848,30 @@
     <!-- TAB H: Archives & History (AD Only) -->
     <div id="admin-panel-archives" class="hidden space-y-6">
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Archives &amp; History</span>
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase">One Place for Sports Seasons and Chat History</h2>
+        <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Archives &amp; History</span>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">One Place for Sports Seasons and Chat History</h2>
         <p class="text-xs text-slate-500 mt-1 max-w-4xl">Review past sports seasons, edit archived program records, create read-only chat snapshots, filter by school year and season, export records, and run end-of-year cleanup. Only Athletic Directors can see this tab.</p>
       </div>
 
       <div id="admin-season-archive-card" class="hidden bg-violet-50 border border-violet-200 rounded-2xl p-5 space-y-5">
         <div>
-          <h2 class="font-display text-lg font-bold text-forces-blue uppercase">Sports Season Archives</h2>
-          <p class="text-sm text-slate-700 mt-1"><strong>Archive this whole season</strong> saves every sport assigned to the selected season (Fall, Winter, or Spring) for one academic year. It does not archive the whole school year.</p>
+          <h2 class="font-display text-lg font-bold text-christwood-blue uppercase">Sports Season Archives</h2>
+          <p class="text-sm text-slate-700 mt-1"><strong>Archive this whole season</strong> saves every sport assigned to the selected season (Season 1, Season 2, or Season 3) for one academic year. It does not archive the whole school year.</p>
           <p class="text-xs text-slate-600 mt-1">Automatic archive runs when an AD is signed in: after a sport's last scheduled game date has passed and every game is marked Final or Cancelled. It checks at dashboard load, game updates, and every 15 minutes while open. Sports without scheduled games are skipped. You can also archive a sport manually from its card or program editor. Public archives can be selected by academic year.</p>
         </div>
         <div class="flex flex-wrap items-end gap-3">
           <label class="text-xs font-bold uppercase text-slate-600">Season
             <select id="archive-season-select" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
-              <option>Fall</option><option>Winter</option><option>Spring</option>
+              <option value="Fall">Season 1</option><option value="Winter">Season 2</option><option value="Spring">Season 3</option>
             </select>
           </label>
           <label class="text-xs font-bold uppercase text-slate-600">Academic Year
-            <input id="archive-academic-year" type="text" required pattern="[0-9]{4}-[0-9]{4}" placeholder="2025-2026" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
+            <input id="archive-academic-year" type="text" required pattern="[0-9]{4}-[0-9]{4}" placeholder="2026-2027" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
           </label>
           <button type="button" onclick="archiveCompletedSeason()" class="px-4 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold">Archive All Sports in This Season</button>
         </div>
         <div class="border-t border-violet-200 pt-4">
-          <h3 class="font-display font-bold text-forces-blue uppercase">Edit an Archived Sport</h3>
+          <h3 class="font-display font-bold text-christwood-blue uppercase">Edit an Archived Sport</h3>
           <p class="text-xs text-slate-600 mt-1 mb-3">Select an archive to edit its public program details, roster, games, practices, photos/videos, forms, and announcements.</p>
           <label class="block text-xs font-bold uppercase text-slate-600">Archived Sport
             <select id="archive-editor-select" onchange="loadArchiveForEditing()" class="block mt-1 w-full sm:max-w-lg px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"></select>
@@ -1906,7 +1911,7 @@
             </div>
             <div class="flex flex-wrap justify-between gap-2">
               <button type="button" onclick="deleteArchivedSport()" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Delete This Archive</button>
-              <button type="submit" class="px-4 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold">Save Archive Changes</button>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Archive Changes</button>
             </div>
           </form>
         </div>
@@ -1916,10 +1921,10 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div>
-            <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-1">Season Chat Archives</h2>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Season Chat Archives</h2>
             <p class="text-xs text-slate-500 max-w-3xl">Create a private, read-only snapshot of team and group chat messages for a school year and season. Direct messages are not included. Archives are visible only to Athletic Directors.</p>
           </div>
-          <button type="button" onclick="switchMainView('chat')" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-forces-blue border border-sky-200 text-xs font-bold transition shrink-0">Open Team Chat</button>
+          <button type="button" onclick="switchMainView('chat')" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 text-xs font-bold transition shrink-0">Open Team Chat</button>
         </div>
 
         <form onsubmit="archiveChatSeason(event)" class="mt-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
@@ -1928,20 +1933,20 @@
           </label>
           <label class="block text-xs font-bold uppercase text-slate-600">Season
             <select id="chat-archive-season-input" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-normal normal-case">
-              <option value="Fall">Fall</option>
-              <option value="Winter">Winter</option>
-              <option value="Spring">Spring</option>
+              <option value="Fall">Season 1</option>
+              <option value="Winter">Season 2</option>
+              <option value="Spring">Season 3</option>
             </select>
           </label>
-          <button type="submit" id="btn-archive-chat-season" class="px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-sm font-bold transition disabled:opacity-50">Archive This Season</button>
+          <button type="submit" id="btn-archive-chat-season" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-sm font-bold transition disabled:opacity-50">Archive This Season</button>
         </form>
-        <p class="text-[11px] text-slate-500 mt-2">Fall covers August 1–November 30. Winter covers December 1–March 31. Spring covers April 1–July 31. Re-archiving the same season replaces that snapshot.</p>
+        <p class="text-[11px] text-slate-500 mt-2">Season 1 covers June 1–September 30. Season 2 covers October 1–January 31. Season 3 covers February 1–May 31. Re-archiving the same season replaces that snapshot.</p>
       </div>
 
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Archived Conversations</h3>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Archived Conversations</h3>
             <p class="text-xs text-slate-500 mt-1">Filter by school year, season, or search by team, channel, or archive type.</p>
           </div>
           <button type="button" onclick="loadChatArchives()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">Refresh</button>
@@ -1956,9 +1961,9 @@
           <label class="block text-xs font-bold uppercase text-slate-600">Season
             <select id="chat-archive-filter-season" onchange="renderChatArchiveList()" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-normal normal-case">
               <option value="">All seasons</option>
-              <option value="Fall">Fall</option>
-              <option value="Winter">Winter</option>
-              <option value="Spring">Spring</option>
+              <option value="Fall">Season 1</option>
+              <option value="Winter">Season 2</option>
+              <option value="Spring">Season 3</option>
             </select>
           </label>
           <label class="block text-xs font-bold uppercase text-slate-600">Search
@@ -1975,7 +1980,7 @@
       <div id="chat-archive-viewer" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
           <div>
-            <h3 id="chat-archive-viewer-title" class="font-display text-lg font-bold text-forces-blue uppercase">Archived Conversation</h3>
+            <h3 id="chat-archive-viewer-title" class="font-display text-lg font-bold text-christwood-blue uppercase">Archived Conversation</h3>
             <p id="chat-archive-viewer-meta" class="text-xs text-slate-500 mt-1"></p>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
@@ -2000,12 +2005,12 @@
     <!-- TAB I: AD & Coach Accounts & Faculty Mailing List (AD Only) -->
     <div id="admin-panel-staff" class="hidden space-y-6">
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-1">Faculty &amp; Teacher Class-Excusal Mailing List</h2>
-        <p class="text-xs text-slate-500 mb-4">All CSW teachers and attendance staff listed here automatically receive an email whenever a Coach or AD releases a Class Excusal.</p>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Faculty &amp; Teacher Class-Excusal Mailing List</h2>
+        <p class="text-xs text-slate-500 mb-4">All Christwood teachers and attendance staff listed here automatically receive an email whenever a Coach or AD releases a Class Excusal.</p>
         <form onsubmit="saveTeacherMailingList(event)" class="space-y-3">
-          <textarea id="teacher-mailing-list-input" rows="2" placeholder="faculty@charterschool.org, attendance@charterschool.org" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"></textarea>
+          <textarea id="teacher-mailing-list-input" rows="2" placeholder="faculty@christwood.edu.in, attendance@christwood.edu.in" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"></textarea>
           <div class="flex justify-end">
-            <button type="submit" class="px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-xs transition">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs transition">
               Save Faculty Email List
             </button>
           </div>
@@ -2014,8 +2019,8 @@
 
       <!-- Create New AD or Multi-Sport Head Coach Account -->
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-forces-blue uppercase mb-1">Add Athletic Director or Head Coach Account</h2>
-        <p class="text-xs text-slate-500 mb-4">Assign Head Coaches to one or multiple sports (e.g., Boys &amp; Girls Cross Country + Track). All staff accounts enforce 2FA verification.</p>
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Add Athletic Director or Head Coach Account</h2>
+        <p class="text-xs text-slate-500 mb-4">Assign Head Coaches to one or multiple sports (e.g., Boys &amp; Girls Football + Athletics). All staff accounts enforce 2FA verification.</p>
 
         <form onsubmit="createStaffAccount(event)" class="space-y-4">
           <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -2032,25 +2037,25 @@
             </div>
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Email Address</label>
-              <input type="email" id="staff-new-email" required placeholder="coach@charterschool.org" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              <input type="email" id="staff-new-email" required placeholder="coach@christwood.edu.in" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
             </div>
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Mobile Phone (Contact)</label>
-              <input type="tel" id="staff-new-phone" required placeholder="(302) 555-0199" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              <input type="tel" id="staff-new-phone" required placeholder="+91 98765 43210" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
             </div>
           </div>
           <p class="text-xs text-slate-500">The staff member sets their own portal password from a private email link. Do not create or share a temporary password.</p>
 
           <div id="staff-sport-assign-wrapper" class="bg-slate-50 p-4 rounded-xl border border-slate-200">
             <div class="flex items-center justify-between mb-2">
-              <label class="block text-xs font-bold uppercase text-forces-blue">Assigned Sports (Check all programs this coach leads)</label>
+              <label class="block text-xs font-bold uppercase text-christwood-blue">Assigned Sports (Check all programs this coach leads)</label>
               <span id="staff-selected-sports-count" class="text-xs font-bold text-slate-500">0 selected</span>
             </div>
             <div id="staff-new-sports-checkboxes" class="grid sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-48 overflow-y-auto p-1"></div>
           </div>
 
           <div class="flex justify-end">
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-sm">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-sm">
               + Provision Staff Account
             </button>
           </div>
@@ -2059,7 +2064,7 @@
 
       <!-- Authorized Staff Directory -->
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-display text-lg font-bold text-forces-blue uppercase mb-4">Authorized Staff Directory</h3>
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-4">Authorized Staff Directory</h3>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
             <thead>
@@ -2079,7 +2084,7 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
           <div>
-            <h3 class="font-display text-lg font-bold text-forces-blue uppercase">Account Health</h3>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Account Health</h3>
             <p class="text-xs text-slate-500 mt-1">Review portal account links and email confirmation. Passwords are never shown.</p>
           </div>
           <button type="button" id="btn-refresh-account-health" onclick="refreshAccountHealth()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">
@@ -2120,12 +2125,12 @@
   <footer class="bg-slate-900 text-slate-400 border-t border-slate-800 py-10">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
       <div class="text-center sm:text-left">
-        <div class="font-display text-base font-bold text-white uppercase tracking-wide">Forces Sports — Charter School of Wilmington</div>
-        <div class="mt-1">100 N. DuPont Road, Wilmington, DE 19807 • <span id="school-conference-footer-label">Diamond State Conference</span> Member</div>
+        <div class="font-display text-base font-bold text-white uppercase tracking-wide">Christwood School Athletics</div>
+        <div class="mt-1">No 23, Vengadamangalam Main Road, Ponmar, Chennai 600 048 • <span id="school-conference-footer-label">Chennai District</span></div>
       </div>
       <div class="text-center sm:text-right">
-        <div>CSW Athletics Department Portal</div>
-        <div class="mt-1 text-slate-500">© <span id="footer-current-year">2026</span> Charter School of Wilmington Athletics</div>
+        <div>Christwood School Athletics Department Portal</div>
+        <div class="mt-1 text-slate-500">© <span id="footer-current-year">2026</span> Christwood School Athletics</div>
         <div class="mt-3 flex justify-center sm:justify-end gap-4">
           <button type="button" data-ui-action="openLegalDocument" data-legal-document="terms" aria-haspopup="dialog" class="underline underline-offset-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Terms of Service</button>
           <button type="button" data-ui-action="openLegalDocument" data-legal-document="privacy" aria-haspopup="dialog" class="underline underline-offset-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Privacy Policy</button>
@@ -2137,17 +2142,17 @@
   <aside id="privacy-storage-notice" role="region" aria-label="Cookie and saved settings notice" class="hidden fixed bottom-4 left-4 right-4 z-[60] mx-auto max-w-3xl flex-col items-center justify-between gap-5 rounded-xl border border-slate-300 bg-white p-4 shadow-2xl sm:flex-row">
     <p class="text-sm leading-relaxed text-slate-700">
       This site does not set its own cookies. It saves sign-in details, portal information, and preferences in your browser. Third-party services may have separate practices.
-      <button type="button" data-ui-action="openLegalDocument" data-legal-document="privacy" class="font-semibold text-forces-royal underline underline-offset-2">Privacy Policy</button>
+      <button type="button" data-ui-action="openLegalDocument" data-legal-document="privacy" class="font-semibold text-christwood-royal underline underline-offset-2">Privacy Policy</button>
     </p>
-    <button type="button" data-ui-action="dismissPrivacyNotice" class="mt-3 shrink-0 rounded-lg bg-forces-blue px-4 py-2 text-sm font-bold text-white hover:bg-forces-royal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forces-blue sm:mt-0">
+    <button type="button" data-ui-action="dismissPrivacyNotice" class="mt-3 shrink-0 rounded-lg bg-christwood-blue px-4 py-2 text-sm font-bold text-white hover:bg-christwood-royal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-christwood-blue sm:mt-0">
       Dismiss
     </button>
   </aside>
 
   <dialog id="legal-document-dialog" aria-labelledby="legal-document-title" class="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl border-0 bg-white p-0 shadow-2xl backdrop:bg-slate-950/70">
     <div class="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
-      <h2 id="legal-document-title" class="font-display text-xl font-bold uppercase text-forces-blue">Terms of Service</h2>
-      <button id="legal-document-close" type="button" data-ui-action="closeLegalDocument" aria-label="Close legal document" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forces-blue">✕</button>
+      <h2 id="legal-document-title" class="font-display text-xl font-bold uppercase text-christwood-blue">Terms of Service</h2>
+      <button id="legal-document-close" type="button" data-ui-action="closeLegalDocument" aria-label="Close legal document" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-christwood-blue">✕</button>
     </div>
     <nav aria-label="Legal documents" class="flex gap-2 border-b border-slate-200 px-5 py-3 sm:px-7">
       <button type="button" data-ui-action="openLegalDocument" data-legal-document="terms" class="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200">Terms of Service</button>
@@ -2161,7 +2166,7 @@
       </section>
       <section>
         <h3 class="mb-1 font-bold text-slate-900">Athletics information</h3>
-        <p>Schedules, locations, announcements, and results are subject to change. Confirm time-sensitive information with the school. Registration, eligibility, and medical clearance are managed through official school processes; do not submit medical information or payment-card details through this portal.</p>
+        <p>Schedules, locations, announcements, and results are subject to change. Confirm time-sensitive information with the school. Admissions, eligibility, and medical clearance are managed through official school processes; do not submit medical information or payment-card details through this portal.</p>
       </section>
       <section>
         <h3 class="mb-1 font-bold text-slate-900">Submissions and communications</h3>
@@ -2173,7 +2178,7 @@
       </section>
       <section>
         <h3 class="mb-1 font-bold text-slate-900">Questions and updates</h3>
-        <p>These terms may be updated as the portal changes. For questions about these terms or use of the portal, contact Charter School of Wilmington through its official channels.</p>
+        <p>These terms may be updated as the portal changes. For questions about these terms or use of the portal, contact Christwood School through its official channels.</p>
       </section>
     </article>
     <article data-legal-document-content="privacy" class="hidden space-y-5 px-5 py-6 text-sm leading-relaxed text-slate-700 sm:px-7">
@@ -2196,7 +2201,7 @@
       </section>
       <section>
         <h3 class="mb-1 font-bold text-slate-900">Data requests and questions</h3>
-        <p>Information is retained and managed in accordance with school practices and applicable requirements. For questions or requests concerning information in the portal, contact Charter School of Wilmington through its official channels.</p>
+        <p>Information is retained and managed in accordance with school practices and applicable requirements. For questions or requests concerning information in the portal, contact Christwood School through its official channels.</p>
       </section>
       <section>
         <h3 class="mb-1 font-bold text-slate-900">Policy updates</h3>
@@ -2214,27 +2219,27 @@
     <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between mb-4">
         <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">CSW Student Portal</span>
-          <h3 class="font-display text-2xl font-bold text-forces-blue uppercase">Student-Athlete Sign In</h3>
+          <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Christwood Student Portal</span>
+          <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase">Student-Athlete Sign In</h3>
         </div>
         <button onclick="closeModal('student-login-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
-      <p class="text-xs text-slate-500 mb-5">Sign in with your registered <span class="font-semibold text-slate-700">CSW or Cab Calloway</span> school email and portal password. This password is separate from your school network password. A one-time email code is required to finish signing in.</p>
+      <p class="text-xs text-slate-500 mb-5">Sign in with your registered <span class="font-semibold text-slate-700">Christwood School</span> email and portal password. This password is separate from your school network password. A one-time email code is required to finish signing in.</p>
 
       <form onsubmit="handleStudentLogin(event)" class="space-y-4">
         <div>
           <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Student Email</label>
-          <input type="email" id="stu-login-email" required placeholder="student@charterschool.org or @redclay.k12.de.us" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <input type="email" id="stu-login-email" required placeholder="student@christwood.edu.in" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Password</label>
           <input type="password" id="stu-login-pass" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
         </div>
         <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
-          <input type="checkbox" id="stu-stay-signed-in" checked class="w-4 h-4 rounded text-forces-blue border-slate-300" />
+          <input type="checkbox" id="stu-stay-signed-in" checked class="w-4 h-4 rounded text-christwood-blue border-slate-300" />
           <span>Stay signed in on this device</span>
         </label>
-        <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-md">
+        <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-md">
           Sign In to Student Portal
         </button>
       </form>
@@ -2246,8 +2251,8 @@
     <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-4">
         <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">2-Step Protected Portal</span>
-          <h3 class="font-display text-2xl font-bold text-forces-blue uppercase">Staff Sign In</h3>
+          <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">2-Step Protected Portal</span>
+          <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase">Staff Sign In</h3>
         </div>
         <button onclick="cancelStaffLogin()" aria-label="Close" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
@@ -2257,20 +2262,20 @@
         <p class="text-xs text-slate-600">Use the password created for your portal account. It is separate from your school network password.</p>
         <div>
           <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Staff Email</label>
-          <input type="email" id="login-email" required placeholder="ad@charterschool.org" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <input type="email" id="login-email" required placeholder="staff@christwood.edu.in" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Password</label>
           <input type="password" id="login-password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
         </div>
         <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
-          <input type="checkbox" id="staff-stay-signed-in" checked class="w-4 h-4 rounded text-forces-blue border-slate-300" />
+          <input type="checkbox" id="staff-stay-signed-in" checked class="w-4 h-4 rounded text-christwood-blue border-slate-300" />
           <span>Stay signed in on this device</span>
         </label>
-        <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-md">
+        <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-md">
           Continue to 2-Step Verification →
         </button>
-        <button type="button" id="btn-staff-password-reset" onclick="sendStaffPasswordReset()" class="w-full text-xs font-semibold text-forces-royal hover:underline">
+        <button type="button" id="btn-staff-password-reset" onclick="sendStaffPasswordReset()" class="w-full text-xs font-semibold text-christwood-royal hover:underline">
           Forgot your portal password?
         </button>
       </form>
@@ -2278,8 +2283,8 @@
       <!-- Step 2: Email OTP 2FA Verification -->
       <div id="login-step-2" class="hidden space-y-4">
         <div class="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-slate-700 space-y-1.5">
-          <div class="font-bold text-forces-blue">Email One-Time Passcode (OTP)</div>
-          <p id="twofa-target-desc">We sent a 6-digit verification code to your CSW staff email.</p>
+          <div class="font-bold text-christwood-blue">Email One-Time Passcode (OTP)</div>
+          <p id="twofa-target-desc">We sent a 6-digit verification code to your Christwood staff email.</p>
           <div class="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
             <strong>Don't see it?</strong> Check your <strong>Spam</strong> or <strong>Junk</strong> folder—automated school portal emails often land there first.
           </div>
@@ -2294,7 +2299,7 @@
             Verify Code &amp; Enter Staff Portal
           </button>
           <div class="flex items-center justify-between pt-1">
-            <button type="button" id="btn-resend-email-otp" onclick="resendStaffEmailOtp()" class="text-xs font-bold text-forces-royal hover:underline">
+            <button type="button" id="btn-resend-email-otp" onclick="resendStaffEmailOtp()" class="text-xs font-bold text-christwood-royal hover:underline">
               Resend Email Code
             </button>
             <button type="button" onclick="returnToSignIn()" class="text-xs font-semibold text-slate-500 hover:text-slate-800">
@@ -2313,7 +2318,7 @@
   <div id="edit-staff-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="font-display text-2xl font-bold text-forces-blue uppercase">Edit Staff Account</h3>
+        <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase">Edit Staff Account</h3>
         <button onclick="closeModal('edit-staff-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
       <form onsubmit="saveEditedStaff(event)" class="space-y-3.5">
@@ -2333,11 +2338,11 @@
           </div>
         </div>
         <div id="edit-staff-sport-wrapper" class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-          <label class="block text-xs font-bold uppercase text-forces-blue mb-2">Assigned Programs (Check all that apply)</label>
+          <label class="block text-xs font-bold uppercase text-christwood-blue mb-2">Assigned Programs (Check all that apply)</label>
           <div id="edit-staff-sports-checkboxes" class="grid sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto"></div>
         </div>
         
-        <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
+        <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
           Save Changes
         </button>
       </form>
@@ -2348,9 +2353,9 @@
   <div id="excusal-print-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-200">
-        <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Official Faculty Dismissal Notice</span>
+        <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Official Faculty Dismissal Notice</span>
         <div class="flex items-center gap-2">
-          <button onclick="window.print()" class="px-3.5 py-1.5 rounded-lg bg-forces-blue text-white text-xs font-bold hover:bg-forces-royal">Print Pass</button>
+          <button onclick="window.print()" class="px-3.5 py-1.5 rounded-lg bg-christwood-blue text-white text-xs font-bold hover:bg-christwood-royal">Print Pass</button>
           <button onclick="closeModal('excusal-print-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
         </div>
       </div>
@@ -2362,30 +2367,30 @@
   <div id="alert-signup-modal" role="dialog" aria-modal="true" aria-labelledby="alert-signup-title" onclick="if(event.target===this)closeModal('alert-signup-modal')" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between mb-3">
-        <h3 id="alert-signup-title" class="font-display text-2xl font-bold text-forces-blue uppercase">Schedule Change Alerts</h3>
+        <h3 id="alert-signup-title" class="font-display text-2xl font-bold text-christwood-blue uppercase">Schedule Change Alerts</h3>
         <button onclick="closeModal('alert-signup-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
       <p class="text-xs text-slate-500 mb-4">Confirm your email from the message we send to activate schedule alerts. Unsubscribe at any time using a link in an alert. This is not an emergency notification service.</p>
       <form onsubmit="subscribeScheduleAlerts(event)" class="space-y-3">
         <input type="email" id="alert-sub-email" required placeholder="parent@email.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
           Subscribe to Alerts
         </button>
       </form>
     </div>
   </div>
 
-  <!-- 8. Contact Athletic Office Modal -->
+  <!-- 8. Contact School Office Modal -->
   <div id="contact-ad-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="font-display text-2xl font-bold text-forces-blue uppercase">Contact CSW Athletics</h3>
+        <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase">Contact Christwood School</h3>
         <button onclick="closeModal('contact-ad-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
       <div class="space-y-2.5 text-sm text-slate-700">
-        <p><span class="font-bold">Athletic Office:</span> (302) 651-2727</p>
-        <p><span class="font-bold">Email:</span> athletics@charterschool.org</p>
-        <p><span class="font-bold">Address:</span> 100 N. DuPont Road, Wilmington, DE 19807</p>
+        <p><span class="font-bold">School Office:</span> +91 99520 01234</p>
+        <p><span class="font-bold">Email:</span> askus@christwood.edu.in</p>
+        <p><span class="font-bold">Address:</span> No 23, Vengadamangalam Main Road, Ponmar, Chennai 600 048</p>
       </div>
     </div>
   </div>
@@ -2394,7 +2399,7 @@
   <div id="media-lightbox-modal" onclick="if(event.target===this)closeModal('media-lightbox-modal')" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-4xl w-full p-4 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto space-y-3">
       <div class="flex items-center justify-between gap-3">
-        <h3 id="media-lightbox-caption" class="font-display text-lg font-bold text-forces-blue uppercase truncate">Team Media</h3>
+        <h3 id="media-lightbox-caption" class="font-display text-lg font-bold text-christwood-blue uppercase truncate">Team Media</h3>
         <button type="button" onclick="closeModal('media-lightbox-modal')" aria-label="Close" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">✕</button>
       </div>
       <div id="media-lightbox-body" class="flex items-center justify-center bg-slate-900 rounded-xl overflow-hidden p-2"></div>
@@ -2405,7 +2410,7 @@
   <div id="roster-blast-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="font-display text-2xl font-bold text-forces-blue uppercase">Email Team Roster</h3>
+        <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase">Email Team Roster</h3>
         <button onclick="closeModal('roster-blast-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
       <p id="roster-blast-subtitle" class="text-xs text-slate-500 mb-4"></p>
@@ -2418,7 +2423,7 @@
           <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Message to Athletes</label>
           <textarea id="roster-blast-body" rows="4" required placeholder="Write your message to all rostered athletes..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
         </div>
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
           Send Email to Roster
         </button>
       </form>
@@ -2430,8 +2435,8 @@
     <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-4">
         <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Team Messaging</span>
-          <h3 class="font-display text-2xl font-bold text-forces-blue uppercase">Create Custom Group</h3>
+          <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Team Messaging</span>
+          <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase">Create Custom Group</h3>
         </div>
         <button onclick="closeModal('create-group-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
@@ -2439,7 +2444,7 @@
       <form data-ui-submit="createCustomChatGroup" class="space-y-4">
         <div>
           <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Group Name</label>
-          <input type="text" id="new-group-name" required placeholder="e.g., Varsity Captains / Away Travel Squad" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <input type="text" id="new-group-name" required placeholder="e.g., Senior School Captains / Away Travel Squad" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Associated Program</label>
@@ -2456,11 +2461,11 @@
         <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs font-bold uppercase text-slate-700">Select Group Members</span>
-            <button type="button" data-ui-action="toggleAllGroupMembers" class="text-xs font-semibold text-forces-royal hover:underline">Select / Deselect All</button>
+            <button type="button" data-ui-action="toggleAllGroupMembers" class="text-xs font-semibold text-christwood-royal hover:underline">Select / Deselect All</button>
           </div>
           <div id="new-group-members-list" class="space-y-1.5 max-h-44 overflow-y-auto"></div>
         </div>
-        <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-md">
+        <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-md">
           Create Group Chat
         </button>
       </form>
@@ -2472,8 +2477,8 @@
     <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-4">
         <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Group Controls</span>
-          <h3 id="manage-group-title" class="font-display text-2xl font-bold text-forces-blue uppercase">Group Settings</h3>
+          <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Group Controls</span>
+          <h3 id="manage-group-title" class="font-display text-2xl font-bold text-christwood-blue uppercase">Group Settings</h3>
         </div>
         <button onclick="closeModal('manage-group-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
@@ -2486,7 +2491,7 @@
 
         <div>
           <label for="manage-group-description" class="block text-xs font-bold uppercase text-slate-600 mb-1">Group Purpose</label>
-          <textarea id="manage-group-description" rows="2" maxlength="200" placeholder="Example: Travel plans and reminders for the varsity team." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
+          <textarea id="manage-group-description" rows="2" maxlength="200" placeholder="Example: Travel plans and reminders for the senior school team." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
           <p class="mt-1 text-[11px] text-slate-500">Shown under the group name so members know what the group is for.</p>
         </div>
 
@@ -2501,14 +2506,14 @@
 
         <div class="grid sm:grid-cols-2 gap-3">
           <label class="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 cursor-pointer">
-            <input id="manage-group-allow-reactions" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-forces-blue" />
+            <input id="manage-group-allow-reactions" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-christwood-blue" />
             <span>
               <span class="block text-xs font-bold text-slate-700">Allow reactions</span>
               <span class="block text-[11px] text-slate-500 mt-0.5">Members can react to messages with emojis.</span>
             </span>
           </label>
           <label class="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 cursor-pointer">
-            <input id="manage-group-allow-attachments" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-forces-blue" />
+            <input id="manage-group-allow-attachments" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-christwood-blue" />
             <span>
               <span class="block text-xs font-bold text-slate-700">Allow photos and videos</span>
               <span class="block text-[11px] text-slate-500 mt-0.5">Members can attach media to messages.</span>
@@ -2534,7 +2539,7 @@
           <button type="button" id="btn-delete-custom-group" data-ui-action="deleteActiveCustomGroup" class="hidden px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition">
             Delete Group
           </button>
-          <button type="submit" class="ml-auto px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
+          <button type="submit" class="ml-auto px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
             Save Settings
           </button>
         </div>
@@ -2547,8 +2552,8 @@
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between mb-4">
         <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Direct Message</span>
-          <h3 class="font-display text-2xl font-bold text-forces-blue uppercase">New 1-on-1 Chat</h3>
+          <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Direct Message</span>
+          <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase">New 1-on-1 Chat</h3>
         </div>
         <button onclick="closeModal('direct-message-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
@@ -2557,7 +2562,7 @@
           <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Select Recipient (Coach, AD, or Teammate)</label>
           <select id="dm-recipient-select" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"></select>
         </div>
-        <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition">
+        <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
           Open Direct Chat
         </button>
       </form>
@@ -2593,8 +2598,8 @@
     <div class="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col">
       <div class="flex items-center justify-between pb-4 border-b border-slate-200">
         <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Form Submissions</span>
-          <h3 id="form-results-modal-title" class="font-display text-2xl font-bold text-forces-blue uppercase">Form Responses</h3>
+          <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Form Submissions</span>
+          <h3 id="form-results-modal-title" class="font-display text-2xl font-bold text-christwood-blue uppercase">Form Responses</h3>
         </div>
         <div class="flex items-center gap-2">
           <button id="form-results-export-btn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
@@ -2636,8 +2641,8 @@
     <div class="bg-white rounded-2xl max-w-6xl w-full shadow-2xl border border-slate-200 max-h-[94vh] flex flex-col overflow-hidden">
       <div class="p-4 sm:p-5 border-b border-slate-200 flex items-start justify-between gap-3">
         <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Page Builder</span>
-          <h3 id="page-builder-title" class="font-display text-2xl font-bold text-forces-blue uppercase">Edit Page</h3>
+          <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Page Builder</span>
+          <h3 id="page-builder-title" class="font-display text-2xl font-bold text-christwood-blue uppercase">Edit Page</h3>
           <p class="text-xs text-slate-500 mt-1">Drag blocks to reorder. Changes stay in draft until you publish the page.</p>
         </div>
         <button type="button" onclick="closeModal('page-builder-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100" aria-label="Close page builder">✕</button>
@@ -2689,7 +2694,7 @@
         <button id="page-builder-delete-btn" type="button" onclick="deletePageFromBuilder()" class="hidden px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold hover:bg-rose-100">Delete Page</button>
         <div class="flex items-center gap-2 ml-auto">
           <button type="button" onclick="closeModal('page-builder-modal')" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
-          <button type="button" onclick="savePageBuilder()" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-sm font-bold">Save Page</button>
+          <button type="button" onclick="savePageBuilder()" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-sm font-bold">Save Page</button>
         </div>
       </div>
     </div>

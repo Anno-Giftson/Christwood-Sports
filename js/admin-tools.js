@@ -31,22 +31,22 @@ function exportPortalBackup() {
     archivedSports: state.archivedSports,
     notificationLogs: state.notificationLogs
   };
-  downloadTextFile(`csw-forces-backup-${PortalTools.toDateKey(new Date())}.json`, JSON.stringify(backup, null, 2), "application/json;charset=utf-8");
+  downloadTextFile(`christwood-backup-${PortalTools.toDateKey(new Date())}.json`, JSON.stringify(backup, null, 2), "application/json;charset=utf-8");
   showToast("Portal backup downloaded.", "success");
 }
 
 function exportGamesCsv() {
   if (!currentSession || currentSession.role !== "AD") return;
-  const header = ["Date", "Time", "Team", "Season", "Opponent", "Home/Away", "Location", "Status", "Forces Score", "Opponent Score"];
+  const header = ["Date", "Time", "Team", "Season", "Opponent", "Home/Away", "Location", "Status", "Christwood Score", "Opponent Score"];
   const lines = [header.map(csvCell).join(",")];
   state.games.forEach(game => {
     const team = state.teams.find(item => item.id === game.teamId);
     lines.push([
-      game.date, game.time, team?.name || "", team?.season || "", game.opponent,
+      game.date, game.time, team?.name || "", PortalTools.formatSeason(team?.season) || "", game.opponent,
       game.homeAway, game.location, game.status, game.cswScore, game.oppScore
     ].map(csvCell).join(","));
   });
-  downloadTextFile(`csw-forces-games-${PortalTools.toDateKey(new Date())}.csv`, lines.join("\r\n"), "text/csv;charset=utf-8");
+  downloadTextFile(`christwood-games-${PortalTools.toDateKey(new Date())}.csv`, lines.join("\r\n"), "text/csv;charset=utf-8");
   showToast("Games spreadsheet downloaded.", "success");
 }
 
@@ -58,18 +58,18 @@ function exportRosterCsv() {
     const groupNames = new Map(TeamOperationsTools.getRosterGroups(team).map(group => [group.id, group.name]));
     (team.roster || []).forEach(player => {
       lines.push([
-        team.name, team.season, player.name, player.email, player.grade,
+        team.name, PortalTools.formatSeason(team.season), player.name, player.email, player.grade,
         player.number, player.position, groupNames.get(player.groupId) || ""
       ].map(csvCell).join(","));
     });
   });
-  downloadTextFile(`csw-forces-rosters-${PortalTools.toDateKey(new Date())}.csv`, lines.join("\r\n"), "text/csv;charset=utf-8");
+  downloadTextFile(`christwood-rosters-${PortalTools.toDateKey(new Date())}.csv`, lines.join("\r\n"), "text/csv;charset=utf-8");
   showToast("Roster spreadsheet downloaded.", "success");
 }
 
 function downloadRosterCsvTemplate() {
   downloadTextFile(
-    "csw-forces-roster-import-template.csv",
+    "christwood-roster-import-template.csv",
     ["name,email,grade,number,position", "Jordan Example,jordan@example.com,11,12,Midfield"].join("\r\n"),
     "text/csv;charset=utf-8"
   );
@@ -210,7 +210,7 @@ function getFacilityConflicts({ date, location, time, excludeId = "" } = {}) {
     if (!gameRange) return;
     if (gameRange[0] < range[1] && range[0] < gameRange[1]) {
       const team = state.teams.find(item => item.id === game.teamId);
-      conflicts.push({ label: `${team?.name || "Forces"} ${game.homeAway === "Away" ? "@" : "vs"} ${game.opponent || "TBD"}`, time: game.time || "" });
+      conflicts.push({ label: `${team?.name || "Christwood"} ${game.homeAway === "Away" ? "@" : "vs"} ${game.opponent || "TBD"}`, time: game.time || "" });
     }
   });
   state.practices.forEach(practice => {
@@ -265,7 +265,7 @@ function renderAdminDashboard() {
   if (kpiEl) {
     kpiEl.innerHTML = kpis.map(([label, value, detail]) => `<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <div class="text-[10px] font-bold uppercase tracking-wide text-slate-500">${escapeHtml(label)}</div>
-      <div class="text-xl font-bold text-forces-blue mt-1">${escapeHtml(value)}</div>
+      <div class="text-xl font-bold text-christwood-blue mt-1">${escapeHtml(value)}</div>
       <div class="text-[11px] text-slate-500">${escapeHtml(detail)}</div>
     </div>`).join("");
   }
@@ -276,9 +276,9 @@ function renderAdminDashboard() {
       : upcoming.map(game => {
         const team = teams.find(item => item.id === game.teamId);
         return `<div class="flex items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-0">
-          <div><div class="text-xs font-bold text-slate-800">${escapeHtml(team?.name || "Forces")} ${game.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(game.opponent || "TBD")}</div>
+          <div><div class="text-xs font-bold text-slate-800">${escapeHtml(team?.name || "Christwood")} ${game.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(game.opponent || "TBD")}</div>
           <div class="text-[11px] text-slate-500">${escapeHtml(game.date)} • ${escapeHtml(game.time || "Time TBD")} • ${escapeHtml(game.location || "Location TBD")}</div></div>
-          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-sky-50 text-forces-blue">${escapeHtml(game.status || "Upcoming")}</span>
+          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-sky-50 text-christwood-blue">${escapeHtml(game.status || "Upcoming")}</span>
         </div>`;
       }).join("");
   }
@@ -365,7 +365,7 @@ async function refreshAuditLog() {
       return `<tr class="border-b border-slate-100 align-top">
         <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(formatStorageDate(row.occurred_at))}</td>
         <td class="py-2 pr-2">${escapeHtml(actor ? `${actor.name} (${actor.email})` : "System or deleted account")}</td>
-        <td class="py-2 pr-2"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${row.action === "DELETE" ? "bg-rose-100 text-rose-700" : row.action === "INSERT" ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-forces-blue"}">${escapeHtml(row.action)}</span></td>
+        <td class="py-2 pr-2"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${row.action === "DELETE" ? "bg-rose-100 text-rose-700" : row.action === "INSERT" ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-christwood-blue"}">${escapeHtml(row.action)}</span></td>
         <td class="py-2 pr-2">${escapeHtml(row.entity)}</td>
         <td class="py-2 pr-2 text-slate-500 break-all">${escapeHtml(row.record_id || "—")}</td>
         <td class="py-2">${escapeHtml(team?.name || row.team_id || "—")}</td>

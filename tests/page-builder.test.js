@@ -11,7 +11,7 @@ const context = vm.createContext({
   safeEmailAddress: value => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(value || "").trim()) ? String(value).trim() : ""
 });
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../js/page-builder.js"), "utf8"), context);
-const { safePageLink, safePageColor, safePageImageUrl, slugifyPageTitle, newPageBlock } = context;
+const { safePageLink, safePageColor, safePageImageUrl, slugifyPageTitle, newPageBlock, renderCustomPageFormField } = context;
 
 test("page links allow only safe public destinations", () => {
   assert.equal(safePageLink("https://school.example/camps"), "https://school.example/camps");
@@ -81,4 +81,12 @@ test("new form blocks include safe starter fields", () => {
   assert.equal(block.fields.length, 3);
   assert.equal(block.fields[0].label, "Name");
   assert.equal(block.fields[1].type, "email");
+  assert.equal(block.submissionLimit, 0);
+});
+
+test("page form file fields advertise accepted uploads", () => {
+  const html = renderCustomPageFormField({ label: "Attachment", type: "file", required: true }, 0);
+  assert.match(html, /type="file"/);
+  assert.match(html, /accept="image\/\*[^"]*"/);
+  assert.match(html, /required/);
 });

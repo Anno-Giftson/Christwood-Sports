@@ -1,5 +1,138 @@
     let calendarCursor = null;
 
+    const FORM_UPLOAD_BUCKET = "form-uploads";
+    const FORM_FILE_ACCEPT = "image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv";
+    const FORM_FILE_MAX_BYTES = 25 * 1024 * 1024;
+
+    function getFormSubmitterKey() {
+      const storageKey = "christwood-form-submitter";
+      let value = "";
+      try { value = localStorage.getItem(storageKey) || ""; } catch {}
+      if (value.length >= 8) return value;
+      value = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `visitor-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      try { localStorage.setItem(storageKey, value); } catch {}
+      return value;
+    }
+
+    function getFormSubmissionIdentity() {
+      return currentSession?.id ? `user:${currentSession.id}` : `visitor:${getFormSubmitterKey()}`;
+    }
+
+    function getLocalFormSubmissionCount(formId) {
+      try {
+        return Number(localStorage.getItem(`christwood-form-count:${formId}:${getFormSubmissionIdentity()}`)) || 0;
+      } catch {
+        return 0;
+      }
+    }
+
+    function setLocalFormSubmissionCount(formId, count) {
+      try {
+        localStorage.setItem(`christwood-form-count:${formId}:${getFormSubmissionIdentity()}`, String(Math.max(0, Number(count) || 0)));
+      } catch {}
+    }
+
+    function incrementLocalFormSubmissionCount(formId) {
+      const next = getLocalFormSubmissionCount(formId) + 1;
+      setLocalFormSubmissionCount(formId, next);
+      return next;
+    }
+
+    function safeFormFileName(name) {
+      return String(name || "upload")
+        .replace(/[^a-zA-Z0-9._-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(-120) || "upload";
+    }
+
+    async function uploadPublicFormFile(file, folder) {
+      if (!file) return null;
+      if (!supabaseClient) throw new Error("Cloud connection is unavailable.");
+      if (file.size > FORM_FILE_MAX_BYTES) {
+        throw new Error(`${file.name || "This file"} is larger than 25 MB.`);
+      }
+      const objectName = `${folder}/${typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}-${safeFormFileName(file.name)}`;
+      const { error } = await supabaseClient.storage
+        .from(FORM_UPLOAD_BUCKET)
+        .upload(objectName, file, {
+          cacheControl: "3600",
+          upsert: false,
+          contentType: file.type || "application/octet-stream"
+        });
+      if (error) throw new Error(error.message || "File upload failed.");
+      const { data } = supabaseClient.storage.from(FORM_UPLOAD_BUCKET).getPublicUrl(objectName);
+      return {
+        name: file.name || "Upload",
+        url: data?.publicUrl || "",
+        type: file.type || "",
+        size: file.size || 0,
+        path: objectName
+      };
+    }
+
+    function formatFormAnswerText(value) {
+      if (value == null || value === "") return "";
+      if (Array.isArray(value)) return value.map(formatFormAnswerText).filter(Boolean).join(", ");
+      if (typeof value === "object") {
+        if (value.url) return value.name ? `${value.name} (${value.url})` : String(value.url);
+        return JSON.stringify(value);
+      }
+      return String(value);
+    }
+
+    function renderFormAnswerHtml(value) {
+      if (value == null || value === "") return "—";
+      if (Array.isArray(value)) {
+        const parts = value.map(renderFormAnswerHtml).filter(part => part && part !== "—");
+        return parts.length ? parts.join("<br>") : "—";
+      }
+      if (typeof value === "object" && value.url) {
+        const url = safeExternalUrl(value.url);
+        if (!url) return escapeHtml(value.name || "Uploaded file");
+        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="font-semibold text-christwood-royal underline">${escapeHtml(value.name || "Uploaded file")}</a>`;
+      }
+      return escapeHtml(formatFormAnswerText(value));
+    }
+
+    function formSubmissionLimit(form) {
+      const limit = Number(form?.submissionLimit);
+      return Number.isFinite(limit) && limit > 0 ? Math.min(100, Math.floor(limit)) : 0;
+    }
+
+    function formSubmissionLimitReached(form) {
+      const limit = formSubmissionLimit(form);
+      return limit > 0 && getLocalFormSubmissionCount(form.id) >= limit;
+    }
+
+    async function saveTeamFormToCloud(form) {
+      if (!supabaseClient) {
+        return { ok: false, error: new Error("Cloud connection is unavailable.") };
+      }
+      const { data, error } = await supabaseClient.rpc("save_team_form", {
+        p_team_id: form.teamId,
+        p_form: form
+      });
+      if (!error) return { ok: true, form: data };
+      const missing = error.code === "PGRST202"
+        || /could not find the function|function .* does not exist/i.test(error.message || "");
+      return { ok: false, missing, error };
+    }
+
+    async function deleteTeamFormFromCloud(formId) {
+      if (!supabaseClient) {
+        return { ok: false, error: new Error("Cloud connection is unavailable.") };
+      }
+      const { data, error } = await supabaseClient.rpc("delete_team_form", { p_form_id: formId });
+      if (!error) return { ok: true, deleted: data === true };
+      const missing = error.code === "PGRST202"
+        || /could not find the function|function .* does not exist/i.test(error.message || "");
+      return { ok: false, missing, error };
+    }
+
     function filterPortalGames(games, teams, filters = {}) {
       const seasonVal = filters.season || "ALL";
       const teamIds = Array.isArray(filters.teamIds) ? filters.teamIds : [];
@@ -51,7 +184,7 @@
           <div class="px-2 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-400">${escapeHtml(season)}</div>
           ${seasonTeams.map(team => `
             <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer">
-              <input type="checkbox" value="${escapeHtml(team.id)}" ${selected.has(team.id) ? "checked" : ""} onchange="handleSportFilterChange()" class="rounded border-slate-300 text-forces-blue focus:ring-forces-royal" />
+              <input type="checkbox" value="${escapeHtml(team.id)}" ${selected.has(team.id) ? "checked" : ""} onchange="handleSportFilterChange()" class="rounded border-slate-300 text-christwood-blue focus:ring-christwood-royal" />
               <span class="text-sm font-medium text-slate-700">${escapeHtml(team.name)}</span>
             </label>
           `).join("")}
@@ -98,7 +231,7 @@
         });
       }
       if (todaysGames.length === 0) {
-        listEl.innerHTML = `<p class="text-sm text-slate-600">No Forces contests are scheduled for today. Check the calendar below for upcoming games.</p>`;
+        listEl.innerHTML = `<p class="text-sm text-slate-600">No Christwood contests are scheduled for today. Check the calendar below for upcoming games.</p>`;
         return;
       }
       listEl.innerHTML = todaysGames.map(game => {
@@ -108,14 +241,14 @@
         return `
           <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-bold uppercase text-forces-royal">${escapeHtml(team?.name || "Forces")}</span>
-              <span class="text-xs font-bold ${game.status === "Final" ? "text-slate-600" : "text-forces-blue"}">${game.status === "Final" ? `${escapeHtml(game.cswScore)}-${escapeHtml(game.oppScore)} Final` : escapeHtml(game.status || "Scheduled")}</span>
+              <span class="text-xs font-bold uppercase text-christwood-royal">${escapeHtml(team?.name || "Christwood")}</span>
+              <span class="text-xs font-bold ${game.status === "Final" ? "text-slate-600" : "text-christwood-blue"}">${game.status === "Final" ? `${escapeHtml(game.cswScore)}-${escapeHtml(game.oppScore)} Final` : escapeHtml(game.status || "Scheduled")}</span>
             </div>
             <div class="font-bold text-sm text-slate-900 mt-1">${game.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(game.opponent || "TBD")}</div>
             <div class="text-xs text-slate-600 mt-0.5">${escapeHtml(game.time || "Time TBD")} • ${escapeHtml(game.location || "Location TBD")}</div>
             <div class="flex flex-wrap items-center gap-3 mt-2">
-              ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
-              ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Add to Google Calendar ↗</a>` : ""}
+              ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
+              ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Add to Google Calendar ↗</a>` : ""}
             </div>
           </div>
         `;
@@ -145,11 +278,11 @@
         const isToday = cell.date === todayKey;
         return `
           <div class="min-h-[104px] border border-slate-100 p-1.5 ${isToday ? "bg-sky-50 ring-1 ring-inset ring-sky-300" : "bg-white"}">
-            <div class="text-[11px] font-bold ${isToday ? "text-forces-royal" : "text-slate-500"} mb-1">${cell.day}</div>
+            <div class="text-[11px] font-bold ${isToday ? "text-christwood-royal" : "text-slate-500"} mb-1">${cell.day}</div>
             <div class="space-y-1">
               ${cell.games.map(game => `
-                <div title="${escapeHtml(PortalTools.getGameSummary(game, game.team))} • ${escapeHtml(game.time || "")} • ${escapeHtml(game.location || "")}" class="rounded-md border border-forces-blue/15 bg-forces-blue/5 px-1.5 py-1">
-                  <span class="block text-[10px] font-bold text-forces-blue truncate">${escapeHtml(game.team?.name || "Forces")}</span>
+                <div title="${escapeHtml(PortalTools.getGameSummary(game, game.team))} • ${escapeHtml(game.time || "")} • ${escapeHtml(game.location || "")}" class="rounded-md border border-christwood-blue/15 bg-christwood-blue/5 px-1.5 py-1">
+                  <span class="block text-[10px] font-bold text-christwood-blue truncate">${escapeHtml(game.team?.name || "Christwood")}</span>
                   <span class="block text-[10px] text-slate-600 truncate">${escapeHtml(game.time || "")} ${game.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(game.opponent || "")}</span>
                 </div>
               `).join("")}
@@ -190,8 +323,8 @@
       tbody.innerHTML = records.map(record => `
         <tr class="hover:bg-slate-50 transition">
           <td class="py-3.5 px-4 sm:px-6 font-bold text-slate-900">${escapeHtml(record.name)}</td>
-          <td class="py-3.5 px-4 text-xs font-semibold text-slate-600">${escapeHtml(record.season)}</td>
-          <td class="py-3.5 px-4 font-bold text-forces-blue">${escapeHtml(record.recordLabel)}</td>
+          <td class="py-3.5 px-4 text-xs font-semibold text-slate-600">${escapeHtml(PortalTools.formatSeason(record.season))}</td>
+          <td class="py-3.5 px-4 font-bold text-christwood-blue">${escapeHtml(record.recordLabel)}</td>
           <td class="py-3.5 px-4 text-slate-700">${(record.winPct * 100).toFixed(1)}%</td>
           <td class="py-3.5 px-4 sm:px-6 text-right text-slate-600">${record.played}</td>
         </tr>
@@ -201,7 +334,7 @@
     function renderStudentPortal() {
       if (!currentSession || currentSession.role !== "STUDENT") return;
 
-      document.getElementById("student-portal-heading").textContent = `${currentSession.name}'s Forces Portal`;
+      document.getElementById("student-portal-heading").textContent = `${currentSession.name}'s Christwood Portal`;
       document.getElementById("student-portal-email").textContent = `${currentSession.email} • Grade ${currentSession.grade || ""}`;
 
 
@@ -224,14 +357,14 @@
         return `
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
             <div class="flex items-center justify-between">
-              <span class="px-2.5 py-0.5 rounded-md bg-sky-50 text-forces-blue text-xs font-bold uppercase">${escapeHtml(t.season)}</span>
+              <span class="px-2.5 py-0.5 rounded-md bg-sky-50 text-christwood-blue text-xs font-bold uppercase">${escapeHtml(PortalTools.formatSeason(t.season))}</span>
               <span class="text-xs font-bold text-slate-500">Record: ${escapeHtml(t.record)}</span>
             </div>
-            <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
+            <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
             <p class="text-xs text-slate-600 mt-1">Head Coach: ${escapeHtml(t.coach)}</p>
             <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
               <span class="font-bold text-slate-700">#${escapeHtml(me?.number || "-")} • ${escapeHtml(me?.position || "Athlete")}</span>
-              <button type="button" data-ui-action="openTeamChatDirect" data-team-id="${escapeHtml(t.id)}" class="font-bold text-forces-royal hover:underline">Team Chat →</button>
+              <button type="button" data-ui-action="openTeamChatDirect" data-team-id="${escapeHtml(t.id)}" class="font-bold text-christwood-royal hover:underline">Team Chat →</button>
             </div>
           </div>
         `;
@@ -248,12 +381,12 @@
             return `
               <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
                 <div>
-                  <div class="text-xs font-bold text-forces-royal uppercase">${escapeHtml(team?.name || "")}</div>
+                  <div class="text-xs font-bold text-christwood-royal uppercase">${escapeHtml(team?.name || "")}</div>
                   <div class="font-bold text-sm text-slate-900">${escapeHtml(p.date)} • ${escapeHtml(p.time)}</div>
                   <div class="text-xs text-slate-500">${escapeHtml(p.location)}</div>
                   <div class="flex flex-wrap items-center gap-2 mt-1">
-                    ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
-                    ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Calendar ↗</a>` : ""}
+                    ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
+                    ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
                   </div>
                 </div>
               </div>
@@ -270,16 +403,16 @@
             return `
               <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
                 <div>
-                  <div class="text-xs font-bold text-forces-royal uppercase">${escapeHtml(team?.name || "")}</div>
+                  <div class="text-xs font-bold text-christwood-royal uppercase">${escapeHtml(team?.name || "")}</div>
                   <div class="font-bold text-sm text-slate-900">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
                   <div class="text-xs text-slate-500">${escapeHtml(g.date)} • ${escapeHtml(g.time)} • ${escapeHtml(g.location)}</div>
                   ${canViewGameTravelDetails(g) && g.busTime ? `<div class="text-[11px] font-semibold text-amber-700 mt-0.5">Bus Departure: ${escapeHtml(g.busTime)} (${escapeHtml(g.busNum || "TBD")})</div>` : ""}
                   <div class="flex flex-wrap items-center gap-2 mt-1">
-                    ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
-                    ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Calendar ↗</a>` : ""}
+                    ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
+                    ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
                   </div>
                 </div>
-                <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${g.status === "Final" ? "bg-slate-200 text-slate-800" : "bg-sky-100 text-forces-blue"}">
+                <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${g.status === "Final" ? "bg-slate-200 text-slate-800" : "bg-sky-100 text-christwood-blue"}">
                   ${g.status === "Final" ? `${g.cswScore}-${g.oppScore}` : escapeHtml(g.status)}
                 </span>
               </div>
@@ -377,7 +510,7 @@
         return `
           <div class="p-3 rounded-xl bg-white/10 border border-white/10 flex items-center justify-between gap-3">
             <div>
-              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-300">${escapeHtml(team?.name || "Forces")}</div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-300">${escapeHtml(team?.name || "Christwood")}</div>
               <div class="text-sm font-bold text-white">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
               <div class="text-[11px] text-slate-300">${escapeHtml(g.date)} • ${escapeHtml(g.time)}</div>
             </div>
@@ -455,7 +588,7 @@
                 <div class="text-xs text-slate-500">${escapeHtml(g.time)}</div>
               </td>
               <td class="py-3.5 px-4">
-                <span class="inline-block px-2 py-0.5 rounded bg-sky-50 text-forces-blue text-xs font-bold">${escapeHtml(team?.name || "Forces")}</span>
+                <span class="inline-block px-2 py-0.5 rounded bg-sky-50 text-christwood-blue text-xs font-bold">${escapeHtml(team?.name || "Christwood")}</span>
               </td>
               <td class="py-3.5 px-4 font-semibold text-slate-800">
                 ${g.homeAway === "Away" ? "@ " : "vs "}${escapeHtml(g.opponent)}
@@ -464,8 +597,8 @@
                 <div>${escapeHtml(g.location)} (${escapeHtml(g.homeAway)})</div>
                 ${canViewGameTravelDetails(g) && g.busTime ? `<div class="text-amber-700 font-semibold mt-0.5">Bus: ${escapeHtml(g.busTime)} ${g.busNum ? `• ${escapeHtml(g.busNum)}` : ""}</div>` : ""}
                 <div class="flex flex-wrap items-center gap-2 mt-1">
-                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
-                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-forces-royal hover:underline">Calendar ↗</a>` : ""}
+                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
+                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
                 </div>
               </td>
               <td class="py-3.5 px-4 sm:px-6 text-right whitespace-nowrap">
@@ -473,7 +606,7 @@
                   ? `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${cswWon ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-800"}">
                       ${cswWon ? "W" : "Final"} ${g.cswScore} - ${g.oppScore}
                      </span>`
-                  : `<span class="inline-block px-2.5 py-1 rounded-full text-xs font-bold ${g.status === "Postponed" || g.status === "Cancelled" ? "bg-rose-100 text-rose-700" : "bg-sky-100 text-forces-blue"}">${escapeHtml(g.status)}</span>`
+                  : `<span class="inline-block px-2.5 py-1 rounded-full text-xs font-bold ${g.status === "Postponed" || g.status === "Cancelled" ? "bg-rose-100 text-rose-700" : "bg-sky-100 text-christwood-blue"}">${escapeHtml(g.status)}</span>`
                 }
               </td>
             </tr>
@@ -491,9 +624,9 @@
       ["Fall", "Winter", "Spring"].forEach(s => {
         const btn = document.getElementById(`tab-team-${s}`);
         if (s === season) {
-          btn.className = "px-4 py-2 rounded-lg text-sm font-bold bg-forces-blue text-white transition";
+          btn.className = "px-4 py-2 rounded-lg text-sm font-bold bg-christwood-blue text-white transition";
         } else {
-          btn.className = "px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-forces-blue transition";
+          btn.className = "px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-christwood-blue transition";
         }
       });
       renderTeamsGrid();
@@ -509,25 +642,25 @@
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between gap-2">
-              <span class="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold uppercase">${escapeHtml(t.season)}</span>
+              <span class="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold uppercase">${escapeHtml(PortalTools.formatSeason(t.season))}</span>
               <div class="flex items-center gap-1.5">
                 ${typeof favoriteTeamButtonHtml === "function" ? favoriteTeamButtonHtml(t.id, "w-7 h-7 text-sm") : ""}
-                <span class="text-xs font-bold text-forces-royal">Record: ${escapeHtml(t.record)}</span>
+                <span class="text-xs font-bold text-christwood-royal">Record: ${escapeHtml(t.record)}</span>
               </div>
             </div>
-            <h3 class="font-display text-2xl font-bold text-forces-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
+            <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
             <p class="text-xs text-slate-600 mt-1">Program Contact: <span class="font-semibold text-slate-800">${escapeHtml(t.coach || "To be announced")}</span></p>
             <p class="text-xs text-slate-500 mt-0.5">${canViewRoster ? `Roster: ${(t.roster || []).length} athletes` : "Roster details are private to authorized team members."}</p>
           </div>
           <div class="pt-4 mt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            ${t.email ? `<a href="mailto:${escapeHtml(t.email)}" class="text-xs font-semibold text-slate-500 hover:text-forces-blue">Contact Coach</a>` : `<span class="text-xs text-slate-500">Contact not published</span>`}
+            ${t.email ? `<a href="mailto:${escapeHtml(t.email)}" class="text-xs font-semibold text-slate-500 hover:text-christwood-blue">Contact Coach</a>` : `<span class="text-xs text-slate-500">Contact not published</span>`}
             <div class="flex items-center gap-2 ml-auto">
-              ${selectedAcademicYear === "CURRENT" ? `<button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">Open Team Page →</button>` : ""}
+              ${selectedAcademicYear === "CURRENT" ? `<button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">Open Team Page →</button>` : ""}
               ${selectedAcademicYear === "CURRENT" && currentSession?.role === "AD" ? `<button type="button" data-ui-action="archiveSingleSport" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-violet-100 hover:bg-violet-200 text-violet-900 text-xs font-bold transition">Archive This Sport</button>` : ""}
             </div>
           </div>
           ${selectedAcademicYear !== "CURRENT" ? `<details class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600">
-            <summary class="cursor-pointer font-bold text-forces-royal">View archived season details</summary>
+            <summary class="cursor-pointer font-bold text-christwood-royal">View archived season details</summary>
             <p class="mt-2 font-bold">Roster</p>
             <p>${canViewRoster ? ((t.roster || []).map(student => `${escapeHtml(student.name)}${student.grade ? ` (Grade ${escapeHtml(student.grade)})` : ""}${student.number ? ` #${escapeHtml(student.number)}` : ""}${student.position ? ` - ${escapeHtml(student.position)}` : ""}`).join(", ") || "No roster recorded.") : "Roster details are private to authorized team members."}</p>
             <p class="mt-2 font-bold">Games</p>
@@ -535,7 +668,7 @@
             <p class="mt-2 font-bold">Practices</p>
             <ul>${practices.filter(practice => practice.teamId === t.id).map(practice => `<li>${escapeHtml(practice.date)} - ${escapeHtml(practice.time)} at ${escapeHtml(practice.location)}</li>`).join("") || "<li>No practices recorded.</li>"}</ul>
             <p class="mt-2 font-bold">Photos and videos</p>
-            <ul>${teamPhotos.filter(photo => photo.teamId === t.id && safePublicMediaUrl(photo.url)).map(photo => `<li><a href="${escapeHtml(safePublicMediaUrl(photo.url))}" target="_blank" rel="noopener noreferrer" class="text-forces-royal underline">${escapeHtml(photo.caption || (photo.mediaType === "video" ? "Video" : "Photo"))}</a></li>`).join("") || "<li>No media recorded.</li>"}</ul>
+            <ul>${teamPhotos.filter(photo => photo.teamId === t.id && safePublicMediaUrl(photo.url)).map(photo => `<li><a href="${escapeHtml(safePublicMediaUrl(photo.url))}" target="_blank" rel="noopener noreferrer" class="text-christwood-royal underline">${escapeHtml(photo.caption || (photo.mediaType === "video" ? "Video" : "Photo"))}</a></li>`).join("") || "<li>No media recorded.</li>"}</ul>
             <p class="mt-2 font-bold">Forms</p>
             <ul>${teamForms.filter(form => form.teamId === t.id).map(form => `<li>${escapeHtml(form.title || "Team form")}${form.description ? ` - ${escapeHtml(form.description)}` : ""}${form.questions?.length ? `<ul class="list-disc ml-5">${form.questions.map(question => `<li>${escapeHtml(typeof question === "string" ? question : question.label || "")}</li>`).join("")}</ul>` : ""}</li>`).join("") || "<li>No public forms recorded.</li>"}</ul>
           </details>` : ""}
@@ -577,7 +710,7 @@
     }
 
     function returnToTeamsCatalog() {
-      if (history.state?.forcesTeamPage && getSportPageRouteTeamId() === activeSportPageId) {
+      if (history.state?.christwoodTeamPage && getSportPageRouteTeamId() === activeSportPageId) {
         history.back();
         return;
       }
@@ -593,7 +726,7 @@
       const team = state.teams.find(t => t.id === teamId);
       if (!team) return;
       if (!fromHistory && getSportPageRouteTeamId() !== teamId) {
-        history.pushState({ ...(history.state || {}), forcesTeamPage: true, teamId }, "",
+        history.pushState({ ...(history.state || {}), christwoodTeamPage: true, teamId }, "",
           `${window.location.pathname}${window.location.search}#team/${encodeURIComponent(teamId)}`);
       }
       activeSportPageId = teamId;
@@ -609,7 +742,7 @@
       const canManage = currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, team.id));
       const programSettings = getTeamProgramSettings(team.id);
       document.getElementById("sport-page-season").textContent =
-        `${team.season}${programSettings.teamLevel ? ` • ${programSettings.teamLevel}` : ""} Program`;
+        `${PortalTools.formatSeason(team.season)}${programSettings.teamLevel ? ` • ${programSettings.teamLevel}` : ""} Program`;
       document.getElementById("sport-page-coach").textContent =
         `Program Contact: ${team.coach || "To be announced"}`;
       const emailButton = document.getElementById("sport-page-email-btn");
@@ -646,7 +779,7 @@
           btn.className = "px-4 py-3.5 text-sm whitespace-nowrap tab-active transition";
           panel.classList.remove("hidden");
         } else {
-          btn.className = "px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-forces-blue whitespace-nowrap transition";
+          btn.className = "px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition";
           panel.classList.add("hidden");
         }
       });
@@ -687,7 +820,7 @@
                 <div class="text-xs text-slate-500">Grade ${escapeHtml(r.grade)} • ${escapeHtml(r.position)}</div>
               </div>
               ${activeGroupId === TeamOperationsTools.ALL_ROSTER_GROUPS && groupNames.has(r.groupId)
-                ? `<span class="text-[10px] font-bold px-2 py-1 rounded-lg bg-sky-100 text-forces-blue whitespace-nowrap">${escapeHtml(groupNames.get(r.groupId))}</span>`
+                ? `<span class="text-[10px] font-bold px-2 py-1 rounded-lg bg-sky-100 text-christwood-blue whitespace-nowrap">${escapeHtml(groupNames.get(r.groupId))}</span>`
                 : ""}
             </div>
           `).join("");
@@ -703,9 +836,9 @@
 
       // Overview Bio & Quick Facts
       document.getElementById("sport-overview-bio").textContent =
-        team.bio || `Welcome to the official Charter School of Wilmington ${team.name} page. Check here for updated game schedules, official rosters, team photos, and program forms.`;
+        team.bio || `Welcome to the official Christwood School ${team.name} page. Check here for updated game schedules, official rosters, team photos, and program forms.`;
       const programSettings = getTeamProgramSettings(team.id);
-      document.getElementById("sport-fact-season").textContent = team.season;
+      document.getElementById("sport-fact-season").textContent = PortalTools.formatSeason(team.season);
       document.getElementById("sport-fact-classification").textContent = programSettings.classification || "Not specified";
       document.getElementById("sport-fact-level").textContent = programSettings.teamLevel || "Not specified";
       document.getElementById("sport-fact-roster").textContent =
@@ -723,7 +856,7 @@
         console.error("Invalid public resource links for program:", team.id);
         programDetails.push(`<p class="text-xs text-rose-700">Some public resource links are unavailable. Please contact Athletics.</p>`);
       } else if (parsedResources.links.length > 0) {
-        programDetails.push(`<div><h4 class="font-bold text-slate-900">Program resources</h4><ul class="mt-1 list-disc pl-5 space-y-1">${parsedResources.links.map(link => ({ ...link, url: safeExternalUrl(link.url) })).filter(link => link.url).map(link => `<li><a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="text-forces-royal underline">${escapeHtml(link.label)}</a></li>`).join("")}</ul></div>`);
+        programDetails.push(`<div><h4 class="font-bold text-slate-900">Program resources</h4><ul class="mt-1 list-disc pl-5 space-y-1">${parsedResources.links.map(link => ({ ...link, url: safeExternalUrl(link.url) })).filter(link => link.url).map(link => `<li><a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="text-christwood-royal underline">${escapeHtml(link.label)}</a></li>`).join("")}</ul></div>`);
       }
       document.getElementById("sport-overview-program-details").innerHTML =
         programDetails.join("") || `<p class="text-xs text-slate-500">No public program details have been added.</p>`;
@@ -738,8 +871,8 @@
       : coaches.map(c => `
           <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
             <div class="font-bold text-sm text-slate-900">${escapeHtml(c.name)}</div>
-            <div class="text-xs font-semibold text-forces-royal mt-0.5">${escapeHtml(c.title)}</div>
-            <a href="mailto:${escapeHtml(c.email)}" class="inline-block text-xs text-slate-600 hover:text-forces-blue underline mt-1">${escapeHtml(c.email)}</a>
+            <div class="text-xs font-semibold text-christwood-royal mt-0.5">${escapeHtml(c.title)}</div>
+            <a href="mailto:${escapeHtml(c.email)}" class="inline-block text-xs text-slate-600 hover:text-christwood-blue underline mt-1">${escapeHtml(c.email)}</a>
           </div>
         `).join("");
 
@@ -751,7 +884,7 @@
                 <div class="font-bold text-slate-900">${escapeHtml(g.date)} • ${escapeHtml(g.time)}</div>
                 <div class="text-slate-600">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)} (${escapeHtml(g.location)})</div>
               </div>
-              <span class="font-bold px-2.5 py-1 rounded-lg bg-sky-100 text-forces-blue">
+              <span class="font-bold px-2.5 py-1 rounded-lg bg-sky-100 text-christwood-blue">
                 ${g.status === "Final" ? `${g.cswScore}-${g.oppScore}` : escapeHtml(g.status)}
               </span>
             </div>
@@ -761,7 +894,7 @@
       document.getElementById("sport-overview-photos").innerHTML = photoOnlyItems.length === 0
         ? `<p class="text-xs text-slate-500 col-span-2">No team photos uploaded yet.</p>`
         : photoOnlyItems.slice(0, 4).map(p => `
-            <button type="button" data-ui-action="openMediaLightbox" data-media-url="${escapeHtml(safePublicMediaUrl(p.url))}" data-media-type="image" data-media-caption="${escapeHtml(p.caption || "")}" class="block w-full bg-slate-100 rounded-xl border border-slate-200 overflow-hidden p-1 hover:border-forces-royal transition">
+            <button type="button" data-ui-action="openMediaLightbox" data-media-url="${escapeHtml(safePublicMediaUrl(p.url))}" data-media-type="image" data-media-caption="${escapeHtml(p.caption || "")}" class="block w-full bg-slate-100 rounded-xl border border-slate-200 overflow-hidden p-1 hover:border-christwood-royal transition">
               <img src="${escapeHtml(safePublicMediaUrl(p.url))}" alt="${escapeHtml(p.caption)}" class="w-full h-auto max-h-36 object-contain mx-auto rounded-lg" />
             </button>
           `).join("");
@@ -779,11 +912,11 @@
               <td class="py-3.5 px-4 text-xs text-slate-600">
                 <div>${escapeHtml(g.location)}</div>
                 <div class="flex flex-wrap items-center gap-2 mt-1">
-                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
-                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-forces-royal hover:underline">Calendar ↗</a>` : ""}
+                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
+                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
                 </div>
               </td>
-              <td class="py-3.5 px-6 text-right font-bold text-forces-blue">${g.status === "Final" ? `${g.cswScore} - ${g.oppScore}` : escapeHtml(g.status)}</td>
+              <td class="py-3.5 px-6 text-right font-bold text-christwood-blue">${g.status === "Final" ? `${g.cswScore} - ${g.oppScore}` : escapeHtml(g.status)}</td>
             </tr>
           `;
           }).join("");
@@ -851,20 +984,25 @@
       } else {
         formsContainer.innerHTML = forms.map(f => {
           const lockedOut = f.audience === "SIGNED_IN" && !currentSession;
+          const limit = formSubmissionLimit(f);
+          const limitReached = formSubmissionLimitReached(f);
           return `
             <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
               <div>
                 <div class="flex items-center gap-2">
-                  <span class="px-2 py-0.5 rounded bg-sky-100 text-forces-blue text-[11px] font-bold uppercase">${f.audience === "SIGNED_IN" ? "CSW Login Required" : "Open Form"}</span>
+                  <span class="px-2 py-0.5 rounded bg-sky-100 text-christwood-blue text-[11px] font-bold uppercase">${f.audience === "SIGNED_IN" ? "Christwood Login Required" : "Open Form"}</span>
                   <span class="text-xs text-slate-400">Posted ${escapeHtml(f.createdAt || "")}</span>
                 </div>
-                <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-1">${escapeHtml(f.title)}</h3>
+                <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-1">${escapeHtml(f.title)}</h3>
                 ${f.description ? `<p class="text-xs text-slate-600 mt-1">${escapeHtml(f.description)}</p>` : ""}
+                ${limit > 0 ? `<p class="text-[11px] font-semibold text-slate-500 mt-1">Limit: ${limit} submission${limit === 1 ? "" : "s"} per person.</p>` : ""}
               </div>
 
               ${lockedOut
                 ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">Please sign in with your Student or Staff account at the top of the page to submit this form.</div>`
-                : `<form data-ui-submit="submitTeamFormResponse" data-form-id="${escapeHtml(f.id)}" class="space-y-3">
+                : limitReached
+                  ? `<div class="p-3 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">You have reached the submission limit for this form.</div>`
+                  : `<form data-ui-submit="submitTeamFormResponse" data-form-id="${escapeHtml(f.id)}" class="space-y-3">
                     ${(f.questions || []).map((q, qIdx) => {
                       const label = typeof q === "string" ? q : q.label;
                       const type = typeof q === "string" ? "short_text" : q.type;
@@ -876,6 +1014,7 @@
                           <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">${escapeHtml(label)} ${req ? '<span class="text-rose-500">*</span>' : ""}</label>
                             <select name="q_${qIdx}" ${req ? "required" : ""} class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                              <option value="">Choose an option</option>
                               ${opts.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("")}
                             </select>
                           </div>
@@ -888,7 +1027,7 @@
                             <div class="space-y-1.5">
                               ${opts.map(o => `
                                 <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                                  <input type="radio" name="q_${qIdx}" value="${escapeHtml(o)}" ${req ? "required" : ""} class="text-forces-blue" />
+                                  <input type="radio" name="q_${qIdx}" value="${escapeHtml(o)}" ${req ? "required" : ""} class="text-christwood-blue" />
                                   <span>${escapeHtml(o)}</span>
                                 </label>
                               `).join("")}
@@ -903,7 +1042,7 @@
                             <div class="space-y-1.5">
                               ${opts.map(o => `
                                 <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                                  <input type="checkbox" name="q_${qIdx}" value="${escapeHtml(o)}" class="rounded text-forces-blue" />
+                                  <input type="checkbox" name="q_${qIdx}" value="${escapeHtml(o)}" class="rounded text-christwood-blue" />
                                   <span>${escapeHtml(o)}</span>
                                 </label>
                               `).join("")}
@@ -919,6 +1058,15 @@
                           </div>
                         `;
                       }
+                      if (type === "file") {
+                        return `
+                          <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">${escapeHtml(label)} ${req ? '<span class="text-rose-500">*</span>' : ""}</label>
+                            <input type="file" name="q_${qIdx}" accept="${FORM_FILE_ACCEPT}" ${req ? "required" : ""} class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white" />
+                            <p class="text-[11px] text-slate-500 mt-1">Photos, videos, PDFs, documents, or spreadsheets. Maximum 25 MB.</p>
+                          </div>
+                        `;
+                      }
                       return `
                         <div>
                           <label class="block text-xs font-bold text-slate-700 mb-1">${escapeHtml(label)} ${req ? '<span class="text-rose-500">*</span>' : ""}</label>
@@ -926,7 +1074,7 @@
                         </div>
                       `;
                     }).join("")}
-                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-xs transition">
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs transition">
                       Submit Response
                     </button>
                   </form>`
@@ -960,13 +1108,13 @@
       const vPane = document.getElementById("gallery-pane-videos");
       if (!pBtn || !vBtn || !pPane || !vPane) return;
       if (tab === "videos") {
-        vBtn.className = "px-4 py-1.5 rounded-lg text-xs font-bold bg-forces-blue text-white shadow-sm transition";
-        pBtn.className = "px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-forces-blue transition";
+        vBtn.className = "px-4 py-1.5 rounded-lg text-xs font-bold bg-christwood-blue text-white shadow-sm transition";
+        pBtn.className = "px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-christwood-blue transition";
         vPane.classList.remove("hidden");
         pPane.classList.add("hidden");
       } else {
-        pBtn.className = "px-4 py-1.5 rounded-lg text-xs font-bold bg-forces-blue text-white shadow-sm transition";
-        vBtn.className = "px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-forces-blue transition";
+        pBtn.className = "px-4 py-1.5 rounded-lg text-xs font-bold bg-christwood-blue text-white shadow-sm transition";
+        vBtn.className = "px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-christwood-blue transition";
         pPane.classList.remove("hidden");
         vPane.classList.add("hidden");
       }
@@ -1240,10 +1388,10 @@
       wrap.innerHTML = draftFormQuestions.map((q, idx) => {
         const hasChoices = ["dropdown", "multiple_choice", "checkboxes"].includes(q.type);
         return `
-          <div class="p-4 rounded-xl bg-white border-l-4 border-l-forces-royal border border-slate-200 shadow-sm space-y-3">
+          <div class="p-4 rounded-xl bg-white border-l-4 border-l-christwood-royal border border-slate-200 shadow-sm space-y-3">
             <div class="grid sm:grid-cols-12 gap-3 items-center">
               <div class="sm:col-span-7">
-                <input type="text" value="${escapeHtml(q.label)}" data-ui-event="input" data-ui-action="updateDraftQuestion" data-question-index="${idx}" data-question-field="label" placeholder="Question ${idx + 1} (e.g., T-Shirt Size or Parent Phone)" class="w-full px-3 py-2 rounded-lg border-b-2 border-slate-200 focus:border-forces-royal bg-slate-50 text-sm font-semibold focus:outline-none" />
+                <input type="text" value="${escapeHtml(q.label)}" data-ui-event="input" data-ui-action="updateDraftQuestion" data-question-index="${idx}" data-question-field="label" placeholder="Question ${idx + 1} (e.g., T-Shirt Size or Parent Phone)" class="w-full px-3 py-2 rounded-lg border-b-2 border-slate-200 focus:border-christwood-royal bg-slate-50 text-sm font-semibold focus:outline-none" />
               </div>
               <div class="sm:col-span-5">
                 <select data-ui-event="change" data-ui-action="updateDraftQuestion" data-question-index="${idx}" data-question-field="type" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 bg-white">
@@ -1252,6 +1400,7 @@
                   <option value="dropdown" ${q.type === "dropdown" ? "selected" : ""}>Dropdown Menu</option>
                   <option value="multiple_choice" ${q.type === "multiple_choice" ? "selected" : ""}>Multiple Choice (Single)</option>
                   <option value="checkboxes" ${q.type === "checkboxes" ? "selected" : ""}>Checkboxes (Multi-Select)</option>
+                  <option value="file" ${q.type === "file" ? "selected" : ""}>File / Media Upload</option>
                 </select>
               </div>
             </div>
@@ -1265,13 +1414,13 @@
                     <button type="button" data-ui-action="removeDraftOption" data-question-index="${idx}" data-option-index="${oIdx}" class="text-xs text-slate-400 hover:text-rose-600 px-1">✕</button>
                   </div>
                 `).join("")}
-                <button type="button" data-ui-action="addDraftOption" data-question-index="${idx}" class="text-xs font-bold text-forces-royal hover:underline">+ Add Option</button>
+                <button type="button" data-ui-action="addDraftOption" data-question-index="${idx}" class="text-xs font-bold text-christwood-royal hover:underline">+ Add Option</button>
               </div>
-            ` : `<div class="text-xs text-slate-400 italic">${q.type === "paragraph" ? "Long text answer box" : "Short text answer box"}</div>`}
+            ` : `<div class="text-xs text-slate-400 italic">${q.type === "paragraph" ? "Long text answer box" : q.type === "file" ? "File / photo / video upload (25 MB max)" : "Short text answer box"}</div>`}
 
             <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-4 text-xs">
               <label class="flex items-center gap-1.5 font-semibold text-slate-600 cursor-pointer">
-                <input type="checkbox" ${q.required ? "checked" : ""} data-ui-event="change" data-ui-action="updateDraftQuestion" data-question-index="${idx}" data-question-field="required" class="rounded text-forces-blue" />
+                <input type="checkbox" ${q.required ? "checked" : ""} data-ui-event="change" data-ui-action="updateDraftQuestion" data-question-index="${idx}" data-question-field="required" class="rounded text-christwood-blue" />
                 Required
               </label>
               <button type="button" data-ui-action="removeVisualFormQuestion" data-question-index="${idx}" class="font-bold text-rose-600 hover:underline">Delete</button>
@@ -1288,6 +1437,7 @@
       document.getElementById("new-form-title").value = form.title || "";
       document.getElementById("new-form-audience").value = form.audience || "PUBLIC";
       document.getElementById("new-form-desc").value = form.description || "";
+      document.getElementById("new-form-limit").value = String(formSubmissionLimit(form));
       document.getElementById("form-builder-heading").textContent = `Editing Form: ${form.title}`;
       document.getElementById("btn-publish-team-form").textContent = "Save Form Changes";
       document.getElementById("btn-cancel-edit-form").classList.remove("hidden");
@@ -1308,19 +1458,26 @@
       document.getElementById("new-form-title").value = "";
       document.getElementById("new-form-desc").value = "";
       document.getElementById("new-form-audience").value = "PUBLIC";
+      document.getElementById("new-form-limit").value = "0";
       document.getElementById("form-builder-heading").textContent = "Create New Team Form";
       document.getElementById("btn-publish-team-form").textContent = "Publish Form to Sport Page";
       document.getElementById("btn-cancel-edit-form").classList.add("hidden");
       resetVisualFormBuilder();
     }
 
-    function publishVisualTeamForm() {
+    async function publishVisualTeamForm() {
       const teamId = document.getElementById("admin-team-selector").value;
       const editFormId = document.getElementById("edit-form-id")?.value || "";
       const title = document.getElementById("new-form-title").value.trim();
       const audience = document.getElementById("new-form-audience").value;
       const description = document.getElementById("new-form-desc").value.trim();
+      const rawLimit = Number(document.getElementById("new-form-limit")?.value || 0);
+      const submissionLimit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(100, Math.floor(rawLimit))) : 0;
 
+      if (!currentSession || !(currentSession.role === "AD" || canStaffManageTeam(currentSession, teamId))) {
+        showToast("You are not authorized to publish forms for this program.", "error");
+        return;
+      }
       if (!title) {
         showToast("Please enter a Form Title.", "error");
         return;
@@ -1341,25 +1498,40 @@
       }
 
       const existing = editFormId ? (state.teamForms || []).find(f => f.id === editFormId) : null;
+      let savedForm = existing;
       if (existing) {
         existing.title = title;
         existing.audience = audience;
         existing.description = description;
+        existing.submissionLimit = submissionLimit;
         existing.questions = validQuestions;
       } else {
-        state.teamForms.unshift({
+        savedForm = {
           id: `form-${Date.now()}`,
           teamId,
           title,
           audience,
           description,
+          submissionLimit,
           questions: validQuestions,
           responses: [],
           createdAt: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-        });
+        };
+        state.teamForms.unshift(savedForm);
       }
 
-      persistState();
+      const cloud = await saveTeamFormToCloud(savedForm);
+      if (cloud.ok) {
+        if (cloud.form && typeof cloud.form === "object") Object.assign(savedForm, cloud.form);
+        if (typeof saveLocalCache === "function") saveLocalCache();
+      } else if (cloud.missing && currentSession.role === "AD") {
+        persistState();
+      } else {
+        if (!existing) state.teamForms = state.teamForms.filter(form => form !== savedForm);
+        showToast("Could not save the form: " + (cloud.error?.message || "the cloud connection is unavailable."), "error");
+        return;
+      }
+
       cancelEditTeamForm();
       renderAdminTeamForms();
       if (activeSportPageId === teamId) {
@@ -1397,7 +1569,7 @@
                   <tr class="hover:bg-slate-50">
                     <td class="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(r.submittedBy || "Visitor")}</td>
                     <td class="py-2.5 px-3 text-slate-500 whitespace-nowrap">${escapeHtml(r.submittedAt || "")}</td>
-                    ${qHeaders.map(h => `<td class="py-2.5 px-3 text-slate-700">${escapeHtml(r.answers?.[h] || "—")}</td>`).join("")}
+                    ${qHeaders.map(h => `<td class="py-2.5 px-3 text-slate-700">${renderFormAnswerHtml(r.answers?.[h])}</td>`).join("")}
                   </tr>
                 `).join("")}
               </tbody>
@@ -1423,13 +1595,14 @@
         <div class="p-4 rounded-xl bg-white border border-slate-200 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span class="font-bold text-sm text-forces-blue">${escapeHtml(f.title)}</span>
-              <span class="ml-2 px-2 py-0.5 rounded-full bg-sky-100 text-forces-blue text-[10px] font-bold uppercase">${f.audience === "SIGNED_IN" ? "CSW Login Only" : "Public"}</span>
+              <span class="font-bold text-sm text-christwood-blue">${escapeHtml(f.title)}</span>
+              <span class="ml-2 px-2 py-0.5 rounded-full bg-sky-100 text-christwood-blue text-[10px] font-bold uppercase">${f.audience === "SIGNED_IN" ? "Christwood Login Only" : "Public"}</span>
               <span class="ml-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">${(f.responses || []).length} Response(s)</span>
+              <span class="ml-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">${formSubmissionLimit(f) ? `Limit: ${formSubmissionLimit(f)}` : "Unlimited"}</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <button type="button" data-ui-action="openFormResultsModal" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-forces-blue text-white text-xs font-bold hover:bg-forces-royal">View Results</button>
-              <button type="button" data-ui-action="startEditTeamForm" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-sky-100 text-forces-blue text-xs font-bold hover:bg-sky-200">Edit Form</button>
+              <button type="button" data-ui-action="openFormResultsModal" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-christwood-blue text-white text-xs font-bold hover:bg-christwood-royal">View Results</button>
+              <button type="button" data-ui-action="startEditTeamForm" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold hover:bg-sky-200">Edit Form</button>
               <button type="button" data-ui-action="exportFormResponsesCsv" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Download Spreadsheet</button>
               <button type="button" data-ui-action="deleteTeamForm" data-form-id="${escapeHtml(f.id)}" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
             </div>
@@ -1438,33 +1611,111 @@
       `).join("");
     }
 
-    function submitTeamFormResponse(e, formId) {
+    async function submitTeamFormResponse(e, formId) {
       e.preventDefault();
       const form = state.teamForms.find(f => f.id === formId);
       if (!form) return;
+      if (!supabaseClient) {
+        showToast("The form could not be submitted because the cloud connection is unavailable.", "error");
+        return;
+      }
+      if (formSubmissionLimitReached(form)) {
+        showToast("You have reached the submission limit for this form.", "info");
+        return;
+      }
 
       const answers = {};
-      (form.questions || []).forEach((q, idx) => {
-        const label = typeof q === "string" ? q : q.label;
-        const type = typeof q === "string" ? "short_text" : q.type;
-        if (type === "checkboxes") {
-          const checked = [...e.target.querySelectorAll(`input[name="q_${idx}"]:checked`)].map(el => el.value);
-          answers[label] = checked.join(", ");
-        } else {
-          answers[label] = e.target.elements[`q_${idx}`]?.value || "";
+      try {
+        for (const [idx, q] of (form.questions || []).entries()) {
+          const label = typeof q === "string" ? q : q.label;
+          const type = typeof q === "string" ? "short_text" : q.type;
+          const required = typeof q === "string" ? true : q.required;
+          if (type === "checkboxes") {
+            const checked = [...e.target.querySelectorAll(`input[name="q_${idx}"]:checked`)].map(el => el.value);
+            if (required && checked.length === 0) {
+              showToast(`Please select at least one option for "${label}".`, "error");
+              return;
+            }
+            answers[label] = checked.join(", ");
+          } else if (type === "file") {
+            const file = e.target.elements[`q_${idx}`]?.files?.[0];
+            if (file) {
+              answers[label] = await uploadPublicFormFile(file, `team-forms/${form.teamId}/${form.id}`);
+            } else {
+              answers[label] = "";
+            }
+          } else {
+            answers[label] = e.target.elements[`q_${idx}`]?.value || "";
+          }
         }
-      });
+      } catch (error) {
+        showToast(error?.message || "The file could not be uploaded.", "error");
+        return;
+      }
 
-      form.responses = form.responses || [];
-      form.responses.push({
-        submittedAt: new Date().toLocaleString(),
-        submittedBy: currentSession ? `${currentSession.name} (${currentSession.email})` : "Public Visitor",
-        answers
+      const submittedBy = currentSession
+        ? `${currentSession.name || "Christwood User"} (${currentSession.email || currentSession.id || "signed in"})`
+        : "Public Visitor";
+      const { data, error } = await supabaseClient.rpc("submit_team_form_response", {
+        p_form_id: form.id,
+        p_team_id: form.teamId,
+        p_submitter_key: getFormSubmitterKey(),
+        p_submitted_by: submittedBy,
+        p_answers: answers
       });
+      if (error) {
+        const message = error.message || "The form could not be submitted.";
+        if (/submission limit/i.test(message)) {
+          setLocalFormSubmissionCount(form.id, formSubmissionLimit(form) || 1);
+        }
+        showToast(message, "error");
+        return;
+      }
 
-      persistState();
+      incrementLocalFormSubmissionCount(form.id);
+      if (data && data.remaining === 0) setLocalFormSubmissionCount(form.id, formSubmissionLimit(form));
+      if (currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, form.teamId))) {
+        form.responses = form.responses || [];
+        form.responses.push({ submittedAt: new Date().toLocaleString(), submittedBy, answers });
+        renderAdminTeamForms();
+      }
       e.target.reset();
+      if (activeSportPageId === form.teamId) {
+        const team = state.teams.find(t => t.id === form.teamId);
+        if (team) renderSportPageContent(team);
+      }
       showToast("Form submitted! Thank you.", "success");
+    }
+
+    async function loadTeamFormSubmissions() {
+      if (!supabaseClient || !currentSession || !["AD", "COACH"].includes(currentSession.role)) return false;
+      const { data, error } = await supabaseClient
+        .from("csw_team_form_submissions")
+        .select("form_id, team_id, submitted_by, answers, created_at")
+        .order("created_at", { ascending: false })
+        .limit(5000);
+      if (error) {
+        console.warn("Could not load team form submissions:", error.message);
+        return false;
+      }
+      const byForm = new Map();
+      (data || []).forEach(row => {
+        if (!byForm.has(row.form_id)) byForm.set(row.form_id, []);
+        byForm.get(row.form_id).push({
+          submittedAt: new Date(row.created_at).toLocaleString(),
+          submittedBy: row.submitted_by || "Public Visitor",
+          answers: row.answers || {}
+        });
+      });
+      (state.teamForms || []).forEach(form => {
+        form.responses = byForm.get(form.id) || [];
+      });
+      (state.archivedSports || []).forEach(archive => {
+        (archive.teamForms || []).forEach(form => {
+          form.responses = byForm.get(form.id) || [];
+        });
+      });
+      return true;
     }
 
     function exportFormResponsesCsv(formId) {
@@ -1476,7 +1727,7 @@
       const qHeaders = (form.questions || []).map(q => typeof q === "string" ? q : q.label);
       const rows = [["Submitted At", "Submitted By", ...qHeaders]];
       form.responses.forEach(r => {
-        rows.push([r.submittedAt, r.submittedBy, ...qHeaders.map(h => r.answers?.[h] || "")]);
+        rows.push([r.submittedAt, r.submittedBy, ...qHeaders.map(h => formatFormAnswerText(r.answers?.[h]))]);
       });
       const csv = rows.map(r => r.map(TeamOperationsTools.formatCsvCell).join(",")).join("\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -1490,13 +1741,43 @@
 
     async function deleteTeamForm(formId) {
       const form = state.teamForms.find(item => item.id === formId);
+      const selectedTeamId = document.getElementById("admin-team-selector")?.value || form?.teamId || "";
       if (!(await appConfirm({
         title: "Delete this form?",
         message: `Delete the form "${form?.title || "this form"}" and its responses?`,
         confirmLabel: "Delete Form"
       }))) return;
+
+      const cloud = await deleteTeamFormFromCloud(formId);
+      let needsFullStateSave = false;
+      if (!cloud.ok) {
+        if (cloud.missing && currentSession?.role === "AD") {
+          needsFullStateSave = true;
+          if (supabaseClient) {
+            const { error } = await supabaseClient
+              .from("csw_team_form_submissions")
+              .delete()
+              .eq("form_id", formId);
+            if (error) console.warn("Could not delete form responses:", error.message);
+          }
+        } else {
+          showToast("Could not delete the form: " + (cloud.error?.message || "the cloud connection is unavailable."), "error");
+          return;
+        }
+      }
+
       state.teamForms = state.teamForms.filter(f => f.id !== formId);
-      persistState();
+      try {
+        Object.keys(localStorage)
+          .filter(key => key.startsWith(`christwood-form-count:${formId}:`))
+          .forEach(key => localStorage.removeItem(key));
+      } catch {}
+      const selector = document.getElementById("admin-team-selector");
+      if (selector && selectedTeamId && [...selector.options].some(option => option.value === selectedTeamId)) {
+        selector.value = selectedTeamId;
+      }
+      if (needsFullStateSave) persistState();
+      else if (cloud.ok && typeof saveLocalCache === "function") saveLocalCache();
       renderAdminTeamForms();
       showToast("Form deleted.", "info");
     }
@@ -1537,7 +1818,7 @@
           ? "bg-red-100 text-red-800 border-red-200"
           : isHiring
             ? "bg-amber-100 text-amber-900 border-amber-200"
-            : "bg-sky-50 text-forces-royal border-sky-100";
+            : "bg-sky-50 text-christwood-royal border-sky-100";
         const cardColors = isUrgent
           ? "bg-red-50/30 border-red-300 shadow-md"
           : isHiring
@@ -1555,10 +1836,10 @@
               </div>
               <span class="text-xs font-semibold text-slate-500">${escapeHtml(a.date)}</span>
             </div>
-            <h3 class="font-display text-xl font-bold text-forces-blue uppercase leading-snug break-words">${escapeHtml(a.title)}</h3>
+            <h3 class="font-display text-xl font-bold text-christwood-blue uppercase leading-snug break-words">${escapeHtml(a.title)}</h3>
             <p class="text-sm text-slate-700 mt-2 leading-relaxed whitespace-pre-line break-words">${escapeHtml(a.body)}</p>
             ${renderAnnouncementMediaHtml(a)}
-            ${linkUrl ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex mt-4 px-4 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">${escapeHtml(a.linkText || "Learn more")} <span aria-hidden="true" class="ml-1">↗</span></a>` : ""}
+            ${linkUrl ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex mt-4 px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">${escapeHtml(a.linkText || "Learn more")} <span aria-hidden="true" class="ml-1">↗</span></a>` : ""}
           </div>
         </article>
       `;
@@ -1570,11 +1851,11 @@
       const resources = state.familyResources || {};
       const registrationUrl = safeExternalUrl(resources.registrationUrl);
       const defaultQuickLinks = [
-        { label: "Spirit Wear & Team Store", url: "https://bsnteamsports.com/shop/Y1LNNyupzX" },
-        { label: "Blue & White Club", url: "https://www.facebook.com/CSWBlueWhiteClub/timeline/" },
-        { label: "Letter Jackets (Jostens)", url: "https://www.jostens.com/apps/store/productBrowse/1032704/CHARTER-SCHOOL-OF-WILMINGTON/Letter-Jackets/1304768299/CATALOG_REPOSITORY" },
-        { label: "NFHS Learn", url: "https://www.nfhslearn.com/" },
-        { label: "Charter School of Wilmington", url: "https://www.charterschool.org/" }
+        { label: "Christwood School Website", url: "https://christwood.edu.in/" },
+        { label: "Admissions", url: "https://christwood.edu.in/admissions/" },
+        { label: "Activities & Sports", url: "https://christwood.edu.in/activities/" },
+        { label: "Transport", url: "https://christwood.edu.in/transport/" },
+        { label: "Contact the School", url: "https://christwood.edu.in/contact/" }
       ];
       const quickLinks = (Array.isArray(resources.officialLinks) ? resources.officialLinks : defaultQuickLinks)
         .map(link => ({ ...link, url: safeExternalUrl(link.url) }))
@@ -1582,47 +1863,47 @@
 
       document.getElementById("family-resources-grid").innerHTML = `
         <article class="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col">
-          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">For student-athletes &amp; families</span>
-          <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">Registration &amp; Eligibility</h3>
-          <p class="text-sm text-slate-600 mt-2 leading-relaxed">${escapeHtml(resources.registrationDescription || "Start or manage athletics registration and review current requirements.")}</p>
+          <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">For student-athletes &amp; families</span>
+          <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-2">Admissions &amp; Athletics</h3>
+          <p class="text-sm text-slate-600 mt-2 leading-relaxed">${escapeHtml(resources.registrationDescription || "Start or manage admissions and athletics enquiries with Christwood School.")}</p>
           ${registrationUrl
-            ? `<a href="${escapeHtml(registrationUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex self-start mt-5 px-4 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-sm font-bold transition">Open Athletics Registration <span aria-hidden="true" class="ml-1">↗</span></a>`
-            : `<p class="mt-4 text-sm font-semibold text-amber-800">Registration link is temporarily unavailable. Contact the Athletics Office for assistance.</p>`}
-          <p class="text-xs text-slate-500 mt-3">Check Arbiter for current registration steps, eligibility, deadlines, and approval status.</p>
-          <p class="text-xs text-slate-500 mt-3">Manage medical information through Arbiter; this app does not collect or store it.</p>
+            ? `<a href="${escapeHtml(registrationUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex self-start mt-5 px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-sm font-bold transition">Start an Admissions Enquiry <span aria-hidden="true" class="ml-1">↗</span></a>`
+            : `<p class="mt-4 text-sm font-semibold text-amber-800">Admissions link is temporarily unavailable. Contact the school office for assistance.</p>`}
+          <p class="text-xs text-slate-500 mt-3">Check the school website for current admission steps, eligibility, deadlines, and approval status.</p>
+          <p class="text-xs text-slate-500 mt-3">Manage medical information through the school office; this app does not collect or store it.</p>
         </article>
 
         <article class="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col">
-          <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Participation fees</span>
-          <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">Athletic Fees</h3>
+          <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Fees &amp; transport</span>
+          <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-2">Fees &amp; Transport</h3>
           ${resources.participationFees
             ? `<p class="text-sm text-slate-700 mt-3 whitespace-pre-line leading-relaxed">${escapeHtml(resources.participationFees)}</p>`
             : `<ul class="text-sm text-slate-700 mt-3 space-y-2 list-disc pl-5">
-                <li>$125 per sport, per season (Football is $175).</li>
-                <li>$25 discount for each additional sibling playing in the same season.</li>
-                <li>Fees apply regardless of level (varsity, JV, or freshman).</li>
+                <li>Participation fees and transport are confirmed by the school office.</li>
+                <li>Fees may vary by sport and season.</li>
+                <li>Contact the school office for current amounts and payment options.</li>
               </ul>`}
-          <p class="text-xs text-slate-500 mt-4">Contact the Athletics Office to confirm current fees, payment options, and discounts before the season starts.</p>
-          <a href="tel:+13026512100" class="inline-flex self-start mt-4 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition">Call Athletics: (302) 651-2100</a>
+          <p class="text-xs text-slate-500 mt-4">Contact the school office to confirm current fees, transport, and payment options before the season starts.</p>
+          <a href="tel:+919952001234" class="inline-flex self-start mt-4 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition">Call School Office: +91 99520 01234</a>
         </article>
 
         <article class="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm flex flex-col md:col-span-2">
           <div class="flex items-start justify-between gap-3">
             <div>
-              <span class="text-xs font-bold uppercase tracking-widest text-forces-royal">Official links</span>
-              <h3 class="font-display text-xl font-bold text-forces-blue uppercase mt-2">Athletics Quick Links</h3>
+              <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Official links</span>
+              <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-2">Family Quick Links</h3>
             </div>
             ${currentSession?.role === "AD" ? `<button type="button" onclick="openOfficialLinksEditor()" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">Edit links</button>` : ""}
           </div>
           <div class="grid sm:grid-cols-2 gap-2.5 mt-4">
             ${quickLinks.length ? quickLinks.map(link => `
-              <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 hover:border-forces-royal hover:bg-sky-50 transition">
+              <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-800 hover:border-christwood-royal hover:bg-sky-50 transition">
                 <span>${escapeHtml(link.label)}</span>
-                <span aria-hidden="true" class="text-forces-royal">↗</span>
+                <span aria-hidden="true" class="text-christwood-royal">↗</span>
               </a>
             `).join("") : `<p class="text-sm text-slate-500">No official quick links are published yet.</p>`}
           </div>
-          <p class="text-xs text-slate-500 mt-4">Registration, eligibility, physicals, and medical clearance stay in the school-approved Arbiter process. This portal does not collect medical records or payment-card data.</p>
+          <p class="text-xs text-slate-500 mt-4">Admissions, eligibility, and medical clearance are handled by the school office. This portal does not collect medical records or payment-card data.</p>
         </article>
       `;
     }
@@ -1759,7 +2040,7 @@
       if (!ann) return;
       document.getElementById("news-edit-id").value = ann.id;
       document.getElementById("news-title").value = ann.title || "";
-      document.getElementById("news-tag").value = ann.tag || "Forces Athletics";
+      document.getElementById("news-tag").value = ann.tag || "Christwood Athletics";
       document.getElementById("news-card-size").value = ann.cardSize || "standard";
       document.getElementById("news-body").value = ann.body || "";
       document.getElementById("news-link-url").value = ann.linkUrl || "";
@@ -1808,7 +2089,7 @@
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div class="flex-1 min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs font-bold text-forces-royal uppercase">${escapeHtml(a.tag)} • ${escapeHtml(a.date)}</span>
+              <span class="text-xs font-bold text-christwood-royal uppercase">${escapeHtml(a.tag)} • ${escapeHtml(a.date)}</span>
               ${a.urgent ? `<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 text-[10px] font-extrabold uppercase">Urgent Pop-Up</span>` : ""}
               ${a.pinned ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold uppercase">Pinned</span>` : ""}
               ${isAnnouncementExpired(a) ? `<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-extrabold uppercase">Expired</span>` : ""}
@@ -1826,7 +2107,7 @@
               <option value="full" ${a.cardSize === "full" ? "selected" : ""}>Full Width</option>
             </select>
             <button type="button" data-ui-action="toggleAnnouncementPin" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold hover:bg-amber-200">${a.pinned ? "Unpin" : "Pin"}</button>
-            <button type="button" data-ui-action="startEditAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-sky-100 text-forces-blue text-xs font-bold hover:bg-sky-200">Edit</button>
+            <button type="button" data-ui-action="startEditAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold hover:bg-sky-200">Edit</button>
             <button type="button" data-ui-action="deleteAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100">Delete</button>
           </div>
         </div>

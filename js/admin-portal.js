@@ -82,7 +82,7 @@
         const panel = document.getElementById(`admin-panel-${t}`);
         if (!btn || !panel) return;
         if (t === tab) {
-          btn.className = "px-4 py-2.5 rounded-xl text-sm font-bold bg-forces-blue text-white shadow-sm transition";
+          btn.className = "px-4 py-2.5 rounded-xl text-sm font-bold bg-christwood-blue text-white shadow-sm transition";
           panel.classList.remove("hidden");
         } else {
           btn.className = "px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition";
@@ -172,6 +172,7 @@
           teamId: form.teamId,
           title: form.title,
           description: form.description || "",
+          submissionLimit: Number(form.submissionLimit) || 0,
           questions: (form.questions || []).map(question => typeof question === "string" ? question : question.label || "")
         })));
       archive.announcements = [
@@ -233,7 +234,7 @@
       await archiveTeams(
         teams,
         academicYear,
-        `Archive every ${season} sport for ${academicYear}? This archives all sports in that season only; it does not archive Fall, Winter, and Spring together.`
+        `Archive every ${PortalTools.formatSeason(season)} sport for ${academicYear}? This archives all sports in that season only; it does not archive Season 1, Season 2, and Season 3 together.`
       );
     }
 
@@ -295,7 +296,7 @@
       const entries = (state.archivedSports || []).flatMap(archive =>
         (archive.teams || []).map(team => ({
           value: `${archive.id}::${team.id}`,
-          label: `${archive.academicYear} • ${archive.season} • ${team.name}`
+          label: `${archive.academicYear} • ${PortalTools.formatSeason(archive.season)} • ${team.name}`
         })));
       select.innerHTML = entries.length
         ? entries.map(entry => `<option value="${escapeHtml(entry.value)}">${escapeHtml(entry.label)}</option>`).join("")
@@ -339,7 +340,7 @@
             <label class="text-[11px] font-bold text-slate-600">Date<input data-field="date" type="date" value="${escapeHtml(game.date || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
             <label class="text-[11px] font-bold text-slate-600">Opponent<input data-field="opponent" value="${escapeHtml(game.opponent || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
             <label class="text-[11px] font-bold text-slate-600">Status<select data-field="status" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs"><option ${game.status === "Final" ? "selected" : ""}>Final</option><option ${game.status === "Upcoming" ? "selected" : ""}>Upcoming</option><option ${game.status === "Cancelled" ? "selected" : ""}>Cancelled</option><option ${game.status === "Postponed" ? "selected" : ""}>Postponed</option></select></label>
-            <label class="text-[11px] font-bold text-slate-600">Forces score<input data-field="cswScore" type="number" value="${escapeHtml(game.cswScore ?? "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
+            <label class="text-[11px] font-bold text-slate-600">Christwood score<input data-field="cswScore" type="number" value="${escapeHtml(game.cswScore ?? "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
             <label class="text-[11px] font-bold text-slate-600">Opponent score<input data-field="oppScore" type="number" value="${escapeHtml(game.oppScore ?? "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
             <label class="text-[11px] font-bold text-slate-600">Time<input data-field="time" value="${escapeHtml(game.time || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
             <label class="text-[11px] font-bold text-slate-600">Location<input data-field="location" value="${escapeHtml(game.location || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
@@ -411,7 +412,7 @@
         return { photo, row, url: row?.querySelector('[data-field="url"]').value.trim() || "" };
       });
       if (photoEdits.some(edit => !safePublicMediaUrl(edit.url))) {
-        showToast("Archived file links must point to a public Forces team-photos file.", "error");
+        showToast("Archived file links must point to a public Christwood team-photos file.", "error");
         return;
       }
       team.name = document.getElementById("archive-edit-name").value.trim();
@@ -567,7 +568,7 @@
                     <option value="large" ${sizeKey === "large" ? "selected" : ""}>Large / Wide</option>
                     <option value="full" ${sizeKey === "full" ? "selected" : ""}>Full Width</option>
                   </select>
-                ` : `<span class="px-2 py-0.5 rounded bg-sky-100 text-forces-blue font-bold text-[10px] uppercase">Video</span>`}
+                ` : `<span class="px-2 py-0.5 rounded bg-sky-100 text-christwood-blue font-bold text-[10px] uppercase">Video</span>`}
                 <button type="button" data-ui-action="deleteTeamPhoto" data-photo-id="${escapeHtml(item.id)}" data-storage-path="${escapeHtml(item.storagePath || "")}" class="text-rose-600 font-bold hover:underline">Delete</button>
               </div>
             </div>
@@ -770,7 +771,7 @@
 
     function getStorageTeamLabel(team) {
       if (!team) return "Unknown sport";
-      const detail = [team.season, team.archivedYear].filter(Boolean).join(", ");
+      const detail = [PortalTools.formatSeason(team.season), team.archivedYear].filter(Boolean).join(", ");
       return detail ? `${team.name} (${detail})` : team.name;
     }
 
@@ -870,7 +871,7 @@
           <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(getStorageMediaTypeLabel(kind))}</td>
           <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(PortalTools.formatStorageBytes(object.size))}</td>
           <td class="py-2 pr-2 whitespace-nowrap">${escapeHtml(formatStorageDate(object.updatedAt))}</td>
-          <td class="py-2 whitespace-nowrap">${kind === "file" ? "" : `<button type="button" data-ui-action="openStorageChatMedia" data-storage-path="${escapeHtml(object.path)}" data-media-type="${kind}" class="text-forces-royal font-bold hover:underline">View</button>`}</td>
+          <td class="py-2 whitespace-nowrap">${kind === "file" ? "" : `<button type="button" data-ui-action="openStorageChatMedia" data-storage-path="${escapeHtml(object.path)}" data-media-type="${kind}" class="text-christwood-royal font-bold hover:underline">View</button>`}</td>
         </tr>`;
       }).join("");
       const body = rows ? `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
@@ -888,7 +889,7 @@
           const object = chatObjectByPath.get(path);
           const kind = getStorageMediaKind(path);
           const size = object ? PortalTools.formatStorageBytes(object.size) : "Unknown size";
-          const view = kind === "file" ? "" : `<button type="button" data-ui-action="openStorageChatMedia" data-storage-path="${escapeHtml(path)}" data-media-type="${kind}" class="text-forces-royal font-bold hover:underline">View</button>`;
+          const view = kind === "file" ? "" : `<button type="button" data-ui-action="openStorageChatMedia" data-storage-path="${escapeHtml(path)}" data-media-type="${kind}" class="text-christwood-royal font-bold hover:underline">View</button>`;
           return `<div class="py-0.5"><span class="font-semibold text-slate-700 break-all">${escapeHtml(getStorageFileLabel(path))}</span> <span class="text-slate-500">${escapeHtml(getStorageMediaTypeLabel(kind))} · ${escapeHtml(size)}</span> ${view}</div>`;
         }).join("") : `<span class="text-slate-400">No media path</span>`;
         const preview = String(row.message || "")
@@ -1230,7 +1231,7 @@
         ? state.teams
         : state.teams.filter(t => canStaffManageTeam(currentSession, t.id));
 
-      const opts = allowedTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(t.season)})</option>`).join("");
+      const opts = allowedTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(PortalTools.formatSeason(t.season))})</option>`).join("");
       ["new-game-team", "prac-team-select", "attendance-summary-team", "admin-team-selector", "excusal-team-select", "admin-media-team-select"].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -1313,7 +1314,7 @@
         type: "game_added",
         game: {
           teamId,
-          teamName: team?.name || "Forces",
+          teamName: team?.name || "Christwood",
           opponent,
           date,
           time,
@@ -1325,7 +1326,7 @@
         void sendPushNotification({
           type: "game",
           teamId,
-          teamName: team?.name || "Forces",
+          teamName: team?.name || "Christwood",
           opponent,
           date,
           time,
@@ -1337,12 +1338,12 @@
 
     function downloadScheduleCsvTemplate() {
       const csv = [
-        "Team ID,Opponent,Date,Time,Home/Away,Location,Status,Forces Score,Opponent Score,Bus Time,Bus Number"
+        "Team ID,Opponent,Date,Time,Home/Away,Location,Status,Christwood Score,Opponent Score,Bus Time,Bus Number"
       ].join("\r\n");
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = "CSW_Schedule_Import_Template.csv";
+      link.download = "Christwood_Schedule_Import_Template.csv";
       link.click();
       URL.revokeObjectURL(url);
     }
@@ -1447,14 +1448,14 @@
       const headers = rows[0].map(header => header.toLowerCase().replace(/[^a-z0-9]/g, ""));
       const findColumn = (...aliases) => headers.findIndex(header => aliases.includes(header));
       const columns = {
-        team: findColumn("team", "teamid", "teamname", "forcesteam", "sport", "sportname"),
+        team: findColumn("team", "teamid", "teamname", "forcesteam", "christwoodteam", "sport", "sportname"),
         opponent: findColumn("opponent", "opponentname", "opponentschool", "school"),
         date: findColumn("date", "gamedate", "contestdate"),
         time: findColumn("time", "gametime", "contesttime"),
         homeAway: findColumn("homeaway", "homeoraway", "site", "ha"),
         location: findColumn("location", "venue", "siteaddress"),
         status: findColumn("status", "gamestatus"),
-        forcesScore: findColumn("forcesscore", "cswscore", "homescore"),
+        forcesScore: findColumn("forcesscore", "christwoodscore", "cswscore", "homescore"),
         opponentScore: findColumn("opponentscore", "awayscore"),
         busTime: findColumn("bustime", "busdeparture"),
         busNum: findColumn("busnumber", "busnum", "busnotes")
@@ -1519,7 +1520,7 @@
         if (!location) rowErrors.push("location is required");
         if (!status) rowErrors.push(`unknown status "${statusInput}"`);
         if ((forcesScoreText === "") !== (opponentScoreText === "")) rowErrors.push("enter both scores or leave both blank");
-        if (forcesScore !== null && (!Number.isInteger(forcesScore) || forcesScore < 0)) rowErrors.push("Forces Score must be a non-negative whole number");
+        if (forcesScore !== null && (!Number.isInteger(forcesScore) || forcesScore < 0)) rowErrors.push("Christwood Score must be a non-negative whole number");
         if (opponentScore !== null && (!Number.isInteger(opponentScore) || opponentScore < 0)) rowErrors.push("Opponent Score must be a non-negative whole number");
         if (status === "Final" && (forcesScore === null || opponentScore === null)) rowErrors.push("final games require both scores");
         if (rowErrors.length) {
@@ -1621,7 +1622,7 @@
           teamIds: [...new Set(importedGames.map(game => game.teamId))],
           games: importedGames.slice(0, 15).map(game => ({
             teamId: game.teamId,
-            teamName: state.teams.find(team => team.id === game.teamId)?.name || "Forces",
+            teamName: state.teams.find(team => team.id === game.teamId)?.name || "Christwood",
             opponent: game.opponent,
             date: game.date,
             time: game.time,
@@ -1643,7 +1644,7 @@
         const team = state.teams.find(t => t.id === g.teamId);
         return `
           <tr>
-            <td class="py-3 px-4 font-bold text-forces-blue">${escapeHtml(team?.name || "")}</td>
+            <td class="py-3 px-4 font-bold text-christwood-blue">${escapeHtml(team?.name || "")}</td>
             <td class="py-3 px-4">
               <div class="font-semibold">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
               <div class="text-xs text-slate-500">${escapeHtml(g.date)} • ${escapeHtml(g.time)}</div>
@@ -1707,7 +1708,7 @@
           type: "game_status",
           game: {
             teamId: game.teamId,
-            teamName: team?.name || "Forces",
+            teamName: team?.name || "Christwood",
             opponent: game.opponent,
             date: game.date,
             status: newStatus
@@ -1807,12 +1808,12 @@
           <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <span class="px-2 py-0.5 rounded bg-sky-100 text-forces-blue text-xs font-bold">${escapeHtml(team?.name || "")}</span>
+                <span class="px-2 py-0.5 rounded bg-sky-100 text-christwood-blue text-xs font-bold">${escapeHtml(team?.name || "")}</span>
                 <span class="font-bold text-sm text-slate-900 ml-2">${escapeHtml(p.date)} • ${escapeHtml(p.time)}</span>
                 <span class="text-xs text-slate-500 ml-2">(${escapeHtml(p.location)})</span>
                 <div class="flex flex-wrap items-center gap-2 mt-1">
-                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Map ↗</a>` : ""}
-                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-forces-royal hover:underline">Calendar ↗</a>` : ""}
+                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
+                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
                 </div>
               </div>
               <button type="button" data-ui-action="deletePractice" data-practice-id="${escapeHtml(p.id)}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
@@ -1840,7 +1841,7 @@
                           <label class="block text-[10px] font-bold uppercase text-slate-500">Private attendance note</label>
                           <textarea data-ui-event="input" data-ui-action="markPrivateNoteEdited" rows="2" maxlength="2000" placeholder="Staff only" class="w-full px-2 py-1.5 rounded border border-slate-300 text-xs">${escapeHtml(note)}</textarea>
                           <div class="flex justify-end">
-                            <button type="button" data-ui-action="savePrivateStudentNote" data-note-kind="attendance" data-team-id="${escapeHtml(p.teamId)}" data-practice-id="${escapeHtml(p.id)}" data-student-email="${escapeHtml(r.email)}" class="text-[10px] font-bold text-forces-royal hover:underline">Save note</button>
+                            <button type="button" data-ui-action="savePrivateStudentNote" data-note-kind="attendance" data-team-id="${escapeHtml(p.teamId)}" data-practice-id="${escapeHtml(p.id)}" data-student-email="${escapeHtml(r.email)}" class="text-[10px] font-bold text-christwood-royal hover:underline">Save note</button>
                           </div>
                         </div>
                       </div>
@@ -2165,7 +2166,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
             <div>
               <div class="font-bold text-sm text-slate-900">${escapeHtml(c.name)}</div>
-              <div class="text-xs text-forces-royal font-semibold">${escapeHtml(c.title)}</div>
+              <div class="text-xs text-christwood-royal font-semibold">${escapeHtml(c.title)}</div>
               <div class="text-[11px] text-slate-500">${escapeHtml(c.email)}</div>
             </div>
             ${c.source === "team" ? `<button type="button" data-ui-action="removeProgramCoachEntry" data-team-id="${escapeHtml(team.id)}" data-entry-index="${c.sourceIndex}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>` : `<span class="text-[10px] font-bold text-slate-400">${c.source === "staff" ? "AD Synced" : "Team Contact"}</span>`}
@@ -2214,7 +2215,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       ];
       return tabs.map(tab => {
         const isActive = tab.id === activeGroupId;
-        return `<button type="button" role="tab" aria-selected="${isActive}" data-ui-action="${action}" data-team-id="${escapeHtml(team.id)}" data-group-id="${escapeHtml(tab.id)}" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${isActive ? "bg-forces-blue text-white border-forces-blue" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"}">${escapeHtml(tab.name)} <span class="${isActive ? "text-sky-200" : "text-slate-400"}">${tab.count}</span></button>`;
+        return `<button type="button" role="tab" aria-selected="${isActive}" data-ui-action="${action}" data-team-id="${escapeHtml(team.id)}" data-group-id="${escapeHtml(tab.id)}" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition ${isActive ? "bg-christwood-blue text-white border-christwood-blue" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"}">${escapeHtml(tab.name)} <span class="${isActive ? "text-sky-200" : "text-slate-400"}">${tab.count}</span></button>`;
       }).join("");
     }
 
@@ -2271,7 +2272,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
                 <label class="block text-[10px] font-bold uppercase text-slate-500">Private coach note</label>
                 <textarea data-ui-event="input" data-ui-action="markPrivateNoteEdited" ${hasDraft ? `data-user-edited="true"` : ""} rows="2" maxlength="2000" placeholder="Staff only" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml(note)}</textarea>
                 <div class="flex justify-end">
-                  <button type="button" data-ui-action="savePrivateStudentNote" data-note-kind="roster" data-team-id="${escapeHtml(team.id)}" data-student-email="${escapeHtml(r.email)}" class="text-[10px] font-bold text-forces-royal hover:underline">Save note</button>
+                  <button type="button" data-ui-action="savePrivateStudentNote" data-note-kind="roster" data-team-id="${escapeHtml(team.id)}" data-student-email="${escapeHtml(r.email)}" class="text-[10px] font-bold text-christwood-royal hover:underline">Save note</button>
                 </div>
               </div>
             </div>
@@ -2560,8 +2561,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       renderAdminMediaManager();
       renderPublicPortal();
       e.target.reset();
-      document.getElementById("new-sport-email").value = "athletics@charterschool.org";
-      showToast(`${name} added to ${season} sports.`, "success");
+      document.getElementById("new-sport-email").value = "askus@christwood.edu.in";
+      showToast(`${name} added to ${PortalTools.formatSeason(season)} sports.`, "success");
     }
 
     function addStudentFromDirectoryToRoster(e) {
@@ -2662,7 +2663,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
       container.innerHTML = roster.map(r => `
         <label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
-          <input type="checkbox" name="excusal-stu" value="${escapeHtml(r.name)} (Gr ${escapeHtml(r.grade)})" checked class="w-4 h-4 rounded text-forces-blue" />
+          <input type="checkbox" name="excusal-stu" value="${escapeHtml(r.name)} (Gr ${escapeHtml(r.grade)})" checked class="w-4 h-4 rounded text-christwood-blue" />
           <span>${escapeHtml(r.name)} (Gr ${escapeHtml(r.grade)})</span>
         </label>
       `).join("");
@@ -2691,7 +2692,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const { data: row, error } = await supabaseClient.from("csw_excusals").insert({
         id: crypto.randomUUID(),
         team_id: teamId,
-        team_name: team?.name || "Forces Athletics",
+        team_name: team?.name || "Christwood Athletics",
         date,
         time,
         reason,
@@ -2738,13 +2739,13 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-sky-100 text-forces-blue text-xs font-bold">${escapeHtml(ex.teamName)}</span>
+              <span class="px-2 py-0.5 rounded bg-sky-100 text-christwood-blue text-xs font-bold">${escapeHtml(ex.teamName)}</span>
               <span class="font-bold text-sm text-slate-900">${escapeHtml(ex.date)} • Dismiss at ${escapeHtml(ex.time)}</span>
             </div>
             <div class="text-xs text-slate-600 mt-1">${escapeHtml(ex.reason)} • ${ex.students.length} Student(s)</div>
           </div>
           <div class="flex items-center gap-2">
-            <button type="button" data-ui-action="openPrintableExcusal" data-excusal-id="${escapeHtml(ex.id)}" class="px-3.5 py-2 rounded-xl bg-forces-blue text-white text-xs font-bold hover:bg-forces-royal">View / Print Pass</button>
+            <button type="button" data-ui-action="openPrintableExcusal" data-excusal-id="${escapeHtml(ex.id)}" class="px-3.5 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold hover:bg-christwood-royal">View / Print Pass</button>
             <button type="button" data-ui-action="deleteExcusal" data-excusal-id="${escapeHtml(ex.id)}" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">Delete</button>
           </div>
         </div>
@@ -2755,9 +2756,9 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const ex = state.excusals.find(x => x.id === id);
       if (!ex) return;
       document.getElementById("printable-excusal-sheet").innerHTML = `
-        <div class="border-b-2 border-forces-blue pb-3">
-          <div class="text-xs font-bold uppercase tracking-widest text-forces-royal">Charter School of Wilmington • Athletics Department</div>
-          <h2 class="font-display text-2xl font-bold text-forces-blue uppercase mt-1">Official Early Dismissal Pass</h2>
+        <div class="border-b-2 border-christwood-blue pb-3">
+          <div class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Christwood School • Athletics Department</div>
+          <h2 class="font-display text-2xl font-bold text-christwood-blue uppercase mt-1">Official Early Dismissal Pass</h2>
         </div>
         <div class="grid grid-cols-2 gap-3 text-sm pt-2">
           <div><span class="font-bold">Program:</span> ${escapeHtml(ex.teamName)}</div>
@@ -2798,7 +2799,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             return `
               <tr>
                 <td class="py-3 px-4 font-bold">${escapeHtml(g.date)}</td>
-                <td class="py-3 px-4 font-semibold text-forces-blue">${escapeHtml(team?.name || "")}</td>
+                <td class="py-3 px-4 font-semibold text-christwood-blue">${escapeHtml(team?.name || "")}</td>
                 <td class="py-3 px-4">@ ${escapeHtml(g.opponent)} (${escapeHtml(g.location)})</td>
                 <td class="py-3 px-4">${escapeHtml(g.time)}</td>
                 <td class="py-3 px-4 font-bold text-amber-700">${escapeHtml(g.busTime || "Not Set")}</td>
@@ -2940,14 +2941,14 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     function downloadSampleStudentCsv() {
       const sample = [
         "First Name,Last Name,Email,Grade",
-        "Jordan,Vance,jvance@charterschool.org,11",
-        "Maya,Lin,mlin@cabcalloway.redclay.k12.de.us,10"
+        "Aarav,Kumar,aarav.kumar@christwood.edu.in,11",
+        "Diya,Sharma,diya.sharma@christwood.edu.in,10"
       ].join("\n");
       const blob = new Blob([sample], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "CSW_Student_Import_Template.csv";
+      a.download = "Christwood_Student_Import_Template.csv";
       a.click();
       URL.revokeObjectURL(url);
     }
@@ -3223,7 +3224,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           <td class="py-3 px-4 text-xs font-bold">${escapeHtml(student.grade === "Graduated" || student.grade === "Archived" ? student.grade : `Grade ${student.grade}`)}</td>
           <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(teamNames.join(", ") || "None")}</td>
           <td class="py-3 px-4 text-right whitespace-nowrap space-x-3">
-            ${student.grade !== "Archived" ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(student.id)}" data-account-type="STUDENT" class="text-xs font-bold text-forces-royal hover:underline">Send Password Reset</button>` : ""}
+            ${student.grade !== "Archived" ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(student.id)}" data-account-type="STUDENT" class="text-xs font-bold text-christwood-royal hover:underline">Send Password Reset</button>` : ""}
             ${graduatedActions}
             <button type="button" data-ui-action="deleteStudentFromDirectory" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
           </td>
@@ -3243,7 +3244,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
       if (!(await requireAdPassword({
         title: "Promote all students?",
-        message: `Grades 9–11 move up one grade, and ${eligible.filter(student => String(student.grade) === "12").length} senior(s) will be marked Graduated.`,
+        message: `Grades 9–11 move up one grade, and ${eligible.filter(student => String(student.grade) === "12").length} Grade 12 student(s) will be marked Graduated.`,
         confirmLabel: "Promote Students",
         tone: "warning"
       }))) return;
@@ -3419,7 +3420,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const boxWrap = document.getElementById("staff-new-sports-checkboxes");
       boxWrap.innerHTML = state.teams.map(t => `
         <label class="flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
-          <input type="checkbox" name="staff-new-sport" value="${escapeHtml(t.id)}" onchange="updateSelectedSportsCount()" class="w-3.5 h-3.5 rounded text-forces-blue" />
+          <input type="checkbox" name="staff-new-sport" value="${escapeHtml(t.id)}" onchange="updateSelectedSportsCount()" class="w-3.5 h-3.5 rounded text-christwood-blue" />
           <span class="truncate">${escapeHtml(t.name)}</span>
         </label>
       `).join("");
@@ -3434,7 +3435,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           <tr>
             <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(u.name)}</td>
             <td class="py-3 px-4">
-              <span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-forces-blue"}">${escapeHtml(u.role)}</span>
+              <span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-christwood-blue"}">${escapeHtml(u.role)}</span>
             </td>
             <td class="py-3 px-4 text-xs text-slate-600">
               <div>${escapeHtml(u.email)}</div>
@@ -3443,7 +3444,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             <td class="py-3 px-4 text-xs text-slate-700 max-w-xs">${escapeHtml(sportNames)}</td>
             <td class="py-3 px-4 text-right whitespace-nowrap space-x-2">
               ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(u.id)}" data-account-type="STAFF" class="text-xs font-bold text-amber-700 hover:underline">Send Password Reset</button>` : ""}
-              <button type="button" data-ui-action="openEditStaffModal" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-forces-royal hover:underline">Edit Info</button>
+              <button type="button" data-ui-action="openEditStaffModal" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-christwood-royal hover:underline">Edit Info</button>
               ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="resetStaffTwoFactor" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-sky-700 hover:underline">Reset 2FA</button>` : ""}
               ${currentSession.role === "AD" ? `<button type="button" data-ui-action="deleteStaffUser" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-rose-600 hover:underline">${u.id === currentSession.id ? "Delete my account" : "Remove"}</button>` : ""}
             </td>
@@ -3494,7 +3495,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
               </td>
               <td class="py-3 px-4 text-xs">${escapeHtml(profileLabel)}</td>
               <td class="py-3 px-4 text-right">
-                ${canReset ? `<button type="button" data-ui-action="resetHealthAccountPassword" data-user-id="${escapeHtml(account.account_id)}" data-account-email="${escapeHtml(account.email)}" class="text-xs font-bold text-forces-royal hover:underline">Request reset link</button>` : `<span class="text-xs text-slate-400">Profile needs review</span>`}
+                ${canReset ? `<button type="button" data-ui-action="resetHealthAccountPassword" data-user-id="${escapeHtml(account.account_id)}" data-account-email="${escapeHtml(account.email)}" class="text-xs font-bold text-christwood-royal hover:underline">Request reset link</button>` : `<span class="text-xs text-slate-400">Profile needs review</span>`}
               </td>
             </tr>`;
         }).join("");
@@ -3639,7 +3640,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         const currentIds = getCoachTeamIds(user);
         document.getElementById("edit-staff-sports-checkboxes").innerHTML = state.teams.map(t => `
           <label class="flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
-            <input type="checkbox" name="edit-staff-sport" value="${escapeHtml(t.id)}" ${currentIds.includes(t.id) ? "checked" : ""} class="w-3.5 h-3.5 rounded text-forces-blue" />
+            <input type="checkbox" name="edit-staff-sport" value="${escapeHtml(t.id)}" ${currentIds.includes(t.id) ? "checked" : ""} class="w-3.5 h-3.5 rounded text-christwood-blue" />
             <span class="truncate">${escapeHtml(t.name)}</span>
           </label>
         `).join("");
@@ -3732,7 +3733,7 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       }
     });
     if (list.length === 0 && team.coach && team.coach !== "Coach TBD") {
-      const fallbackEmail = safeEmailAddress(team.email) || "athletics@charterschool.org";
+      const fallbackEmail = safeEmailAddress(team.email) || "askus@christwood.edu.in";
       list.push({ name: String(team.coach).trim(), title: "Head Coach", email: fallbackEmail, source: "fallback" });
     }
     return list;
@@ -3795,12 +3796,12 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       const adEmails = state.staffUsers
         .filter(u => u.role === "AD" && u.email)
         .map(u => u.email);
-      const recipients = adEmails.length > 0 ? adEmails : ["athletics@charterschool.org"];
+      const recipients = adEmails.length > 0 ? adEmails : ["askus@christwood.edu.in"];
 
       callAppsScriptBridge("schedule_alert", {
         recipients,
-        subject: `Forces Portal Alert: Student Password Changed (${studentName || studentEmail})`,
-        message: `Student-athlete ${studentName || "Unknown"} (${studentEmail}) changed their Forces Portal password (${methodLabel}) on ${timestamp}.`
+        subject: `Christwood Portal Alert: Student Password Changed (${studentName || studentEmail})`,
+        message: `Student-athlete ${studentName || "Unknown"} (${studentEmail}) changed their Christwood Portal password (${methodLabel}) on ${timestamp}.`
       });
     }
 
@@ -3953,7 +3954,7 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       const registrationUrlInput = document.getElementById("family-registration-url").value.trim();
       const registrationUrl = safeExternalUrl(registrationUrlInput);
       if (!registrationUrl) {
-        showToast("The registration website must be a valid secure web address.", "error");
+        showToast("The admissions website must be a valid secure web address.", "error");
         return;
       }
 

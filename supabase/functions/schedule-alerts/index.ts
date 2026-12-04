@@ -26,7 +26,7 @@ function jsonResponse(body: unknown, status = 200) {
 function htmlResponse(message: string, success: boolean) {
   const color = success ? "#047857" : "#b91c1c";
   return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Forces Sports Alerts</title><body style="font-family:Arial,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;color:#0f172a"><h1 style="color:${color}">Forces Sports Alerts</h1><p>${message}</p><p>You can close this page.</p></body></html>`,
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Christwood Athletics Alerts</title><body style="font-family:Arial,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;color:#0f172a"><h1 style="color:${color}">Christwood Athletics Alerts</h1><p>${message}</p><p>You can close this page.</p></body></html>`,
     { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } }
   );
 }
@@ -34,7 +34,7 @@ function htmlResponse(message: string, success: boolean) {
 function tokenActionPage(action: "confirm" | "unsubscribe") {
   const actionLabel = action === "confirm" ? "Confirm email address" : "Unsubscribe";
   return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Forces Sports Alerts</title><body style="font-family:Arial,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;color:#0f172a"><h1 style="color:#047857">Forces Sports Alerts</h1><p id="status" role="status">Select the button below to continue.</p><button id="action" type="button" style="padding:.7rem 1rem;border:0;border-radius:.5rem;background:#0b2341;color:white;font-weight:bold">${actionLabel}</button><script>const statusNode=document.getElementById("status");const actionButton=document.getElementById("action");actionButton.addEventListener("click",async()=>{const token=new URLSearchParams(location.hash.slice(1)).get("token");if(!token){statusNode.textContent="This link is invalid or expired. Request a new one from the portal.";actionButton.disabled=true;return}actionButton.disabled=true;statusNode.textContent="Updating your preference...";try{const response=await fetch(location.pathname+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"${action}",token})});const result=await response.json();if(!response.ok)throw new Error(result.error||"Request failed.");statusNode.textContent=result.message;actionButton.hidden=true}catch{statusNode.textContent="We could not update your preference. Please try again later.";actionButton.disabled=false}})</script></body></html>`,
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Christwood Athletics Alerts</title><body style="font-family:Arial,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;color:#0f172a"><h1 style="color:#047857">Christwood Athletics Alerts</h1><p id="status" role="status">Select the button below to continue.</p><button id="action" type="button" style="padding:.7rem 1rem;border:0;border-radius:.5rem;background:#0b2341;color:white;font-weight:bold">${actionLabel}</button><script>const statusNode=document.getElementById("status");const actionButton=document.getElementById("action");actionButton.addEventListener("click",async()=>{const token=new URLSearchParams(location.hash.slice(1)).get("token");if(!token){statusNode.textContent="This link is invalid or expired. Request a new one from the portal.";actionButton.disabled=true;return}actionButton.disabled=true;statusNode.textContent="Updating your preference...";try{const response=await fetch(location.pathname+location.search,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"${action}",token})});const result=await response.json();if(!response.ok)throw new Error(result.error||"Request failed.");statusNode.textContent=result.message;actionButton.hidden=true}catch{statusNode.textContent="We could not update your preference. Please try again later.";actionButton.disabled=false}})</script></body></html>`,
     { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } }
   );
 }
@@ -184,8 +184,8 @@ async function subscribe(request: Request, body: Record<string, unknown>) {
     const confirmationUrl = `${supabaseUrl}/functions/v1/schedule-alerts?action=confirm#token=${encodeURIComponent(token)}`;
     await sendEmail(
       email,
-      "Confirm Forces Sports schedule alerts",
-      `Confirm this email address to receive Forces Sports schedule updates:\n\n${confirmationUrl}\n\nThis link expires in 24 hours. If you did not request this, you can ignore this message.`
+      "Confirm Christwood Athletics schedule alerts",
+      `Confirm this email address to receive Christwood Athletics schedule updates:\n\n${confirmationUrl}\n\nThis link expires in 24 hours. If you did not request this, you can ignore this message.`
     );
   } catch (error) {
     const { error: cleanupError } = await serviceClient!
@@ -240,8 +240,8 @@ async function handleTokenAction(action: "confirm" | "unsubscribe", token: strin
   }
   return {
     message: action === "confirm"
-      ? "Your email is confirmed. You will receive Forces Sports schedule alerts."
-      : "You are unsubscribed from Forces Sports schedule alerts."
+      ? "Your email is confirmed. You will receive Christwood Athletics schedule alerts."
+      : "You are unsubscribed from Christwood Athletics schedule alerts."
   };
 }
 
@@ -259,7 +259,7 @@ function summarizeScheduleUpdate(body: Record<string, unknown>) {
     const location = cleanText(game.location || "Location to be announced", 200);
     return {
       teamIds: [teamId],
-      subject: `CSW Schedule Update: ${teamName} vs ${opponent}`,
+      subject: `Christwood Schedule Update: ${teamName} vs ${opponent}`,
       message: `New contest scheduled for ${teamName} ${homeAway === "Away" ? "@" : "vs"} ${opponent} on ${date} at ${time} (${location}).`
     };
   }
@@ -292,8 +292,8 @@ function summarizeScheduleUpdate(body: Record<string, unknown>) {
     const more = totalCount > games.length ? `\n…and ${totalCount - games.length} more contest(s).` : "";
     return {
       teamIds,
-      subject: `CSW Schedule Update: ${totalCount} contest(s) added`,
-      message: `The Forces schedule has been updated:\n${summary}${more}`
+      subject: `Christwood Schedule Update: ${totalCount} contest(s) added`,
+      message: `The Christwood schedule has been updated:\n${summary}${more}`
     };
   }
   if (type === "game_status") {
@@ -381,7 +381,7 @@ async function sendScheduleUpdate(request: Request, body: Record<string, unknown
         await sendEmail(
           subscription.email,
           update.subject,
-          `${update.message}\n\nYou are receiving this message because you confirmed Forces Sports schedule alerts.\nUnsubscribe: ${unsubscribeUrl}`
+          `${update.message}\n\nYou are receiving this message because you confirmed Christwood Athletics schedule alerts.\nUnsubscribe: ${unsubscribeUrl}`
         );
       } catch (error) {
         await serviceClient!.from("csw_schedule_alert_tokens").delete().eq("token_hash", tokenHash);

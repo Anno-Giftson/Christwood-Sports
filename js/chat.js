@@ -229,7 +229,7 @@
         return `
           <button type="button" data-ui-action="selectChatChannel" data-channel-id="${escapeHtml(c.id)}" class="w-full text-left p-3 rounded-xl border transition flex items-start justify-between gap-2 ${
             isActive
-              ? "bg-forces-blue text-white border-forces-blue shadow-sm"
+              ? "bg-christwood-blue text-white border-christwood-blue shadow-sm"
               : "bg-white hover:bg-slate-100 text-slate-800 border-slate-200"
           }">
             <div class="min-w-0">
@@ -294,7 +294,7 @@
         const snippet = String(message.text || "").replace(/\s+/g, " ").slice(0, 160);
         return `<button type="button" data-ui-action="selectChatSearchResult" data-channel-id="${escapeHtml(message.channelId)}" data-message-id="${escapeHtml(String(message.id))}" class="w-full text-left px-4 py-3 border-b border-slate-100 hover:bg-sky-50">
           <div class="flex flex-wrap items-center gap-2 text-[11px]">
-            <span class="font-bold text-forces-blue">${escapeHtml(channel?.name || "Conversation")}</span>
+            <span class="font-bold text-christwood-blue">${escapeHtml(channel?.name || "Conversation")}</span>
             <span class="text-slate-500">${escapeHtml(message.senderName || "")}</span>
             <span class="text-slate-400">${escapeHtml(message.timeLabel || "")}</span>
           </div>
@@ -312,8 +312,8 @@
           .find(element => element.dataset.chatMessageRow === String(messageId));
         if (!row) return;
         row.scrollIntoView({ behavior: "smooth", block: "center" });
-        row.classList.add("ring-2", "ring-forces-royal", "rounded-2xl");
-        setTimeout(() => row.classList.remove("ring-2", "ring-forces-royal", "rounded-2xl"), 2500);
+        row.classList.add("ring-2", "ring-christwood-royal", "rounded-2xl");
+        setTimeout(() => row.classList.remove("ring-2", "ring-christwood-royal", "rounded-2xl"), 2500);
       }, 300);
     }
 
@@ -458,7 +458,7 @@
           const n = new Notification(title, {
             body: preview,
             tag: "csw-chat-" + channelId,
-            icon: "./forces-logo.png"
+            icon: "./christwood-favicon.png"
           });
           n.onclick = () => {
             window.focus();
@@ -783,7 +783,7 @@
       if (!chatChannelRealtime) {
         try {
           chatChannelRealtime = supabaseClient
-            .channel("csw-forces-chat-messages")
+            .channel("csw-christwood-chat-messages")
             .on("postgres_changes", { event: "INSERT", schema: "public", table: "csw_chat_messages" },
               (p) => handleIncomingChatMessage(p.new))
             .on("postgres_changes", { event: "DELETE", schema: "public", table: "csw_chat_messages" },
@@ -796,7 +796,7 @@
       if (!reactionChannelRealtime && !reactionsTableMissing) {
         try {
           reactionChannelRealtime = supabaseClient
-            .channel("csw-forces-chat-reactions")
+            .channel("csw-christwood-chat-reactions")
             .on("postgres_changes", { event: "INSERT", schema: "public", table: "csw_chat_reactions" },
               (p) => handleIncomingReaction(p.new))
             .on("postgres_changes", { event: "DELETE", schema: "public", table: "csw_chat_reactions" },
@@ -1122,7 +1122,7 @@
         const roleChip = m.senderRole === "AD"
           ? `<span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">AD</span>`
           : m.senderRole === "COACH"
-            ? `<span class="px-1.5 py-0.2 rounded bg-sky-100 text-forces-blue text-[10px] font-extrabold">COACH</span>`
+            ? `<span class="px-1.5 py-0.2 rounded bg-sky-100 text-christwood-blue text-[10px] font-extrabold">COACH</span>`
             : "";
 
         const grouped = new Map();
@@ -1143,7 +1143,7 @@
             </div>
             <div class="max-w-[82%] sm:max-w-[70%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm break-words ${
               isMine
-                ? "bg-forces-blue text-white rounded-br-sm"
+                ? "bg-christwood-blue text-white rounded-br-sm"
                 : "bg-white border border-slate-200 text-slate-800 rounded-bl-sm"
             }">
               ${formatChatText(m.text)}
@@ -1212,7 +1212,7 @@
           button.setAttribute("aria-label", `${emoji}, ${list.length} reactions`);
           button.className = "px-2 py-0.5 rounded-full border text-[11px] font-semibold transition " +
             (list.some(reaction => reaction.email === myEmail)
-              ? "bg-sky-100 border-sky-300 text-forces-blue"
+              ? "bg-sky-100 border-sky-300 text-christwood-blue"
               : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100");
           button.textContent = `${emoji} ${list.length}`;
           container.append(button);
@@ -1448,7 +1448,7 @@
 
       container.innerHTML = roster.map(r => `
         <label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
-          <input type="checkbox" name="new-group-member" value="${escapeHtml(r.email)}" checked class="w-4 h-4 rounded text-forces-blue" />
+          <input type="checkbox" name="new-group-member" value="${escapeHtml(r.email)}" checked class="w-4 h-4 rounded text-christwood-blue" />
           <span>#${escapeHtml(r.number)} ${escapeHtml(r.name)} (${escapeHtml(r.email)})</span>
         </label>
       `).join("");
@@ -1530,7 +1530,7 @@
               const checked = currentMembers.includes((r.email || "").toLowerCase());
               return `
                 <label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
-                  <input type="checkbox" name="manage-group-member" value="${escapeHtml(r.email)}" ${checked ? "checked" : ""} class="w-4 h-4 rounded text-forces-blue" />
+                  <input type="checkbox" name="manage-group-member" value="${escapeHtml(r.email)}" ${checked ? "checked" : ""} class="w-4 h-4 rounded text-christwood-blue" />
                   <span>#${escapeHtml(r.number)} ${escapeHtml(r.name)}</span>
                 </label>
               `;

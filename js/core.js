@@ -35,9 +35,41 @@
       };
     }
 
+    const LEGACY_SCHOOL_SETTINGS = {
+      conferenceName: "Diamond State Conference",
+      divisionName: "Division I"
+    };
+    const LEGACY_TEAM_SENTINELS = new Set([
+      "fall-xc-b", "fall-xc-g", "fall-fh", "fall-fb", "fall-soc-b", "fall-soc-g",
+      "win-itf-b", "win-itf-g", "win-swim-b", "win-swim-g", "win-wrest",
+      "spr-base", "spr-lax-b", "spr-lax-g", "spr-soft", "spr-ten-b", "spr-ten-g",
+      "spr-otf-b", "spr-otf-g"
+    ]);
+    const CHRISTWOOD_TEAM_IDS = new Set(DEFAULT_TEAMS.map(team => team.id));
+    const LEGACY_TEAM_NAME_PATTERN = /Cross Country|Field Hockey|Wrestling|Baseball|Softball|Lacrosse|Swimming|Diving|Cheerleading|Marching Band|Crew|Soccer|Indoor Track|Outdoor Track|Tennis/i;
+    const LEGACY_BRAND_PATTERN = /Forces|Charter School of Wilmington|\bCSW\b|Diamond State|Wilmington|Delaware|forcessports/i;
+
+    function normalizeSchoolSettings(settings = {}) {
+      return {
+        conferenceName: settings.conferenceName && settings.conferenceName !== LEGACY_SCHOOL_SETTINGS.conferenceName
+          ? settings.conferenceName : DEFAULT_SCHOOL_SETTINGS.conferenceName,
+        divisionName: settings.divisionName && settings.divisionName !== LEGACY_SCHOOL_SETTINGS.divisionName
+          ? settings.divisionName : DEFAULT_SCHOOL_SETTINGS.divisionName
+      };
+    }
+
+    function isLegacyCatalog(teams) {
+      const list = Array.isArray(teams) ? teams : [];
+      return list.some(team =>
+        LEGACY_TEAM_SENTINELS.has(team?.id) ||
+        LEGACY_TEAM_NAME_PATTERN.test(String(team?.name || ""))
+      );
+    }
+
     function renderSchoolIdentity() {
-      const conference = schoolSettings.conferenceName || "Diamond State Conference";
-      const division = schoolSettings.divisionName || "Division I";
+      const settings = normalizeSchoolSettings(schoolSettings);
+      const conference = settings.conferenceName;
+      const division = settings.divisionName;
       const setText = (id, text) => {
         const el = document.getElementById(id);
         if (el) el.textContent = text;
@@ -66,10 +98,10 @@
         return false;
       }
       if (data) {
-        schoolSettings = {
-          conferenceName: data.conference_name || "Diamond State Conference",
-          divisionName: data.division_name || "Division I"
-        };
+        schoolSettings = normalizeSchoolSettings({
+          conferenceName: data.conference_name,
+          divisionName: data.division_name
+        });
       }
       renderSchoolIdentity();
       return true;
@@ -134,7 +166,8 @@
 
       if (requestId !== gameScheduleLoadRequest) return false;
       const travelByGameId = new Map(privateTravel.map(game => [String(game.id), game]));
-      state.games = (data || []).map(game => {
+      const activeTeamIds = new Set((state.teams || []).map(team => team.id));
+      state.games = (data || []).filter(game => activeTeamIds.has(game.teamId)).map(game => {
         const travel = travelByGameId.get(String(game.id));
         return {
           ...game,
@@ -172,7 +205,8 @@
           return false;
         }
 
-        const practices = (data || []).map(row => ({
+        const activeTeamIds = new Set((state.teams || []).map(team => team.id));
+        const practices = (data || []).filter(row => activeTeamIds.has(row.team_id)).map(row => ({
           id: row.id,
           teamId: row.team_id,
           date: row.practice_date,
@@ -285,6 +319,7 @@
           teamId: form.teamId,
           title: form.title || "",
           description: form.description || "",
+          submissionLimit: Number(form.submissionLimit) || 0,
           questions: (form.questions || []).map(question => typeof question === "string" ? question : question.label || "")
         })),
         announcements: (archive.announcements || []).map(item => ({
@@ -383,7 +418,7 @@
         ? "bg-rose-600 text-white border-rose-700"
         : type === "success"
           ? "bg-emerald-600 text-white border-emerald-700"
-          : "bg-forces-blue text-white border-forces-royal";
+          : "bg-christwood-blue text-white border-christwood-royal";
       el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-semibold transition-all duration-300 ${palette}`;
       el.textContent = message;
       container.appendChild(el);
@@ -660,6 +695,7 @@
     function applyLoadedPayload(payload, isRemoteMerge = false) {
       if (!payload || typeof payload !== "object") return;
       const isScopedPayload = payload.accessScope === "coach" || payload.accessScope === "student";
+      const replaceLegacyCatalog = !isScopedPayload && isLegacyCatalog(payload.teams);
       if (payload.lastUpdated) state.lastUpdated = payload.lastUpdated;
       if (Array.isArray(payload.teams) && (payload.teams.length > 0 || isScopedPayload)) {
         state.teams = payload.teams.map(t => {
@@ -681,9 +717,9 @@
           .map(announcement => announcement.id === "n-3"
             ? {
               ...announcement,
-              title: "2026–27 Athletics Registration",
-              tag: "Registration / Eligibility",
-              body: "Use the official ArbiterSports portal to register and review current deadlines and approval status."
+              title: "Christwood Admissions & Athletics",
+              tag: "Admissions / Athletics",
+              body: "Contact the school office or visit christwood.edu.in/admissions for admissions and athletics participation details."
             }
             : announcement)
           .filter(announcement => announcement.tag !== "Physicals / Medical");
@@ -737,8 +773,14 @@
       }
       if (Array.isArray(payload.teamPhotos)) state.teamPhotos = payload.teamPhotos;
       else if (isScopedPayload) state.teamPhotos = [];
-      if (Array.isArray(payload.teamForms)) state.teamForms = payload.teamForms;
-      else if (isScopedPayload) state.teamForms = [];
+      if (Array.isArray(payload.teamForms)) {
+        const responsesByForm = new Map((state.teamForms || []).map(form => [form.id, form.responses || []]));
+        state.teamForms = payload.teamForms.map(form => ({
+          ...form,
+          submissionLimit: Number(form.submissionLimit) || 0,
+          responses: responsesByForm.get(form.id) || []
+        }));
+      } else if (isScopedPayload) state.teamForms = [];
       if (Array.isArray(payload.archivedSports)) state.archivedSports = sanitizeArchivedSports(payload.archivedSports);
       else if (isScopedPayload) state.archivedSports = [];
       if (payload.webhookConfig && payload.webhookConfig.url) {
@@ -747,6 +789,22 @@
         state.webhookConfig = { ...GAS_DEFAULT };
       } else if (!state.webhookConfig || !state.webhookConfig.url) {
         state.webhookConfig = { ...GAS_DEFAULT };
+      }
+      if (replaceLegacyCatalog) {
+        state.teams = JSON.parse(JSON.stringify(DEFAULT_TEAMS));
+        state.games = (state.games || []).filter(game => CHRISTWOOD_TEAM_IDS.has(game.teamId));
+        state.practices = (state.practices || []).filter(practice => CHRISTWOOD_TEAM_IDS.has(practice.teamId));
+        state.announcements = (state.announcements || []).filter(announcement =>
+          !LEGACY_BRAND_PATTERN.test(`${announcement.title || ""} ${announcement.body || ""} ${announcement.tag || ""}`)
+        );
+        state.familyResources = JSON.parse(JSON.stringify(DEFAULT_FAMILY_RESOURCES));
+        state.teacherMailingList = [...DEFAULT_TEACHER_MAILING_LIST];
+        state.teamPhotos = (state.teamPhotos || []).filter(photo => !photo.teamId || CHRISTWOOD_TEAM_IDS.has(photo.teamId));
+        state.teamForms = (state.teamForms || []).filter(form => !form.teamId || CHRISTWOOD_TEAM_IDS.has(form.teamId));
+        state.archivedSports = [];
+        state.chatGroups = (state.chatGroups || []).filter(group =>
+          !group.teamId || CHRISTWOOD_TEAM_IDS.has(group.teamId)
+        );
       }
     }
 
@@ -905,6 +963,9 @@
         await loadSchoolSettings();
         await loadCustomPages();
         await loadPracticeOperations();
+        if (sessionData?.session && !recoveryMode && typeof loadTeamFormSubmissions === "function") {
+          await loadTeamFormSubmissions();
+        }
         gamesDataLoaded = true;
         saveLocalCache();
         renderAll();
@@ -915,7 +976,7 @@
         if (cloudPayload?.accessScope === "admin" && !recoveryMode) {
           try {
             if (!stateChannel) stateChannel = supabaseClient
-              .channel("csw-forces-realtime")
+              .channel("csw-christwood-realtime")
               .on("postgres_changes", { event: "*", schema: "public", table: cfg.tableName || "csw_forces_state" }, (change) => {
                 if (change.new && change.new.payload) {
                   const localUpdated = state.lastUpdated || 0;
@@ -972,8 +1033,11 @@
           teamChatPermissions: state.teamChatPermissions,
           teamChatSettings: state.teamChatSettings,
           teamPhotos: state.teamPhotos,
-          teamForms: state.teamForms,
-          archivedSports: state.archivedSports,
+          teamForms: (state.teamForms || []).map(({ responses, ...form }) => form),
+          archivedSports: (state.archivedSports || []).map(archive => ({
+            ...archive,
+            teamForms: (archive.teamForms || []).map(({ responses, ...form }) => form)
+          })),
           notificationLogs: state.notificationLogs,
           webhookConfig: state.webhookConfig,
         };
@@ -1264,7 +1328,7 @@
         sessionStorage.removeItem(SESSION_KEY);
         localStorage.removeItem(LOCAL_CACHE_KEY);
       } catch (e) {}
-      document.title = "Account Recovery | Forces Sports";
+      document.title = "Account Recovery | Christwood School";
       return link;
     }
 
@@ -1276,7 +1340,7 @@
       if (document.getElementById("recovery-gate")) return;
       const wrap = document.createElement("div");
       wrap.id = "recovery-gate";
-      wrap.className = "fixed inset-0 z-[60] bg-forces-navy text-white flex items-center justify-center p-6";
+      wrap.className = "fixed inset-0 z-[60] bg-christwood-navy text-white flex items-center justify-center p-6";
       wrap.innerHTML = `
         <div class="max-w-sm w-full text-center space-y-4" role="status" aria-live="polite">
           <svg class="w-9 h-9 mx-auto animate-spin text-sky-300" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -1301,11 +1365,11 @@
       wrap.className = "fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4";
       wrap.innerHTML = `
         <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200">
-          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Account Recovery</span>
-          <h3 class="font-display text-2xl font-bold text-forces-blue uppercase mb-3">This reset link cannot be used</h3>
+          <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Account Recovery</span>
+          <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase mb-3">This reset link cannot be used</h3>
           <p class="text-sm text-slate-600 mb-4">${escapeHtml(message || "The link is invalid or has expired.")}</p>
           <p class="text-xs text-slate-500 mb-5">Ask your Athletic Director to send a new password reset email. Reset links expire and can only be used once.</p>
-          <button type="button" onclick="closeRecoveryError()" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-md">Back to the public site</button>
+          <button type="button" onclick="closeRecoveryError()" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-md">Back to the public site</button>
         </div>`;
       document.body.appendChild(wrap);
     }
@@ -1491,15 +1555,15 @@
       wrap.className = "fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4";
       wrap.innerHTML = `
         <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200">
-          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">Account Recovery</span>
-          <h3 class="font-display text-2xl font-bold text-forces-blue uppercase mb-4">Set a New Password</h3>
+          <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Account Recovery</span>
+          <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase mb-4">Set a New Password</h3>
           <p class="text-sm text-slate-600 mb-4">Choose a new password for your account.</p>
           <form onsubmit="handlePasswordRecovery(event)" class="space-y-4">
             <div>
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">New Password</label>
               <input type="password" id="recovery-new-pass" required minlength="8" autocomplete="new-password" placeholder="Minimum 8 characters" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
             </div>
-            <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm transition shadow-md">Save New Password</button>
+            <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-md">Save New Password</button>
             <button type="button" onclick="cancelPasswordRecovery()" class="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-800">Cancel</button>
           </form>
         </div>`;
@@ -1778,7 +1842,7 @@
       document.getElementById("login-step-1").classList.remove("hidden");
       document.getElementById("login-step-2").classList.add("hidden");
       document.getElementById("twofa-code-input").value = "";
-      document.getElementById("twofa-target-desc").textContent = "We sent a 6-digit verification code to your CSW staff email.";
+      document.getElementById("twofa-target-desc").textContent = "We sent a 6-digit verification code to your Christwood staff email.";
       document.querySelector("#login-step-2 button[type='submit']").innerHTML = "Verify Code &amp; Enter Staff Portal";
       document.querySelector("#login-modal h3").textContent = "Staff Sign In";
       const pwEl = document.getElementById("login-password");
@@ -2213,13 +2277,13 @@
       wrap.className = "fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4";
       wrap.innerHTML = `
         <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl">
-          <span class="text-xs font-bold uppercase tracking-wider text-forces-royal">First Sign In</span>
-          <h2 class="font-display text-2xl font-bold text-forces-blue uppercase mt-1">Change Your Password</h2>
+          <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">First Sign In</span>
+          <h2 class="font-display text-2xl font-bold text-christwood-blue uppercase mt-1">Change Your Password</h2>
           <p class="text-sm text-slate-600 mt-2 mb-5">Your temporary password must be changed before you can access the student portal.</p>
           <form onsubmit="handleFirstLoginStudentPasswordChange(event)" class="space-y-3">
             <input type="password" id="first-login-current-pass" required autocomplete="current-password" placeholder="Current temporary password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
             <input type="password" id="first-login-new-pass" required minlength="8" autocomplete="new-password" placeholder="New password (min 8 characters)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-            <button type="submit" class="w-full py-3 rounded-xl bg-forces-blue hover:bg-forces-royal text-white font-bold text-sm">Save New Password</button>
+            <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm">Save New Password</button>
           </form>
         </div>`;
       document.body.appendChild(wrap);

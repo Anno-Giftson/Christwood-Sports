@@ -1,11 +1,12 @@
-const CACHE_NAME = "csw-forces-shell-v18";
+const CACHE_NAME = "christwood-shell-v23";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./css/app.css",
-  "./forces-logo.png",
-  "./forces-logo-192.png",
-  "./forces-logo-512.png",
+  "./christwood-logo.png",
+  "./christwood-logo-192.png",
+  "./christwood-logo-512.png",
+  "./christwood-favicon.png",
   "./manifest.webmanifest",
   "./js/websocket-fallback.js",
   "./js/tailwind-config.js",
@@ -106,13 +107,13 @@ self.addEventListener("push", event => {
   try {
     payload = event.data ? event.data.json() : {};
   } catch {
-    payload = { title: "Forces Sports", body: event.data ? event.data.text() : "New athletics update." };
+    payload = { title: "Christwood Athletics", body: event.data ? event.data.text() : "New athletics update." };
   }
   event.waitUntil(
-    self.registration.showNotification(payload.title || "Forces Sports", {
+    self.registration.showNotification(payload.title || "Christwood Athletics", {
       body: payload.body || "New athletics update.",
-      icon: "./forces-logo.png",
-      badge: "./forces-logo.png",
+      icon: "./christwood-favicon.png",
+      badge: "./christwood-favicon.png",
       data: {
         url: payload.url || "./",
         action: payload.action || "",

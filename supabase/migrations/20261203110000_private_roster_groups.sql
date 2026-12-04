@@ -1,4 +1,4 @@
--- Roster tabs: coaches/ADs group athletes into named tabs (e.g. Varsity, JV)
+-- Roster tabs: coaches/ADs group athletes into named tabs (e.g. Senior School, Middle School)
 -- stored as teams[].rosterGroups and teams[].roster[].groupId in the shared
 -- state payload. Tab names and assignments stay private like roster rows:
 -- they are stripped from public projections and exposed to assigned coaches
@@ -49,7 +49,7 @@ BEGIN
   WHERE id = auth.uid();
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'A Forces profile is required';
+    RAISE EXCEPTION 'A Christwood staff profile is required';
   END IF;
 
   IF v_profile.role = 'AD' THEN

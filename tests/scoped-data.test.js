@@ -52,6 +52,24 @@ test("coach payload merges existing private team data and assigned travel detail
   assert.equal(result.games[0].busTime, "3:00 PM");
 });
 
+test("coach payload keeps form submission limits and drops stored responses", () => {
+  const payload = {
+    accessScope: "coach",
+    privateTeams: [],
+    privatePractices: [],
+    privateTeamForms: [{ id: "f1", teamId: "team-a", submissionLimit: 2, responses: [{ answer: "stale" }] }],
+    privateGames: [],
+    teams: [],
+    practices: [],
+    games: [],
+    teamForms: [{ id: "f1", teamId: "team-a", submissionLimit: 2 }]
+  };
+
+  const result = mergeScopedCloudPayload(payload);
+  assert.equal(result.teamForms[0].submissionLimit, 2);
+  assert.deepEqual(result.teamForms[0].responses, []);
+});
+
 test("local cache removes roster, attendance, travel, form response, and contact data", () => {
   const cached = sanitizeLocalCachePayload({
     teams: [{ id: "team-a", rosterGroups: [{ id: "g1", name: "Varsity" }], roster: [{ email: "student@example.test", groupId: "g1" }] }],

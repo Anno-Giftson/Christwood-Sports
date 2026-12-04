@@ -8,9 +8,9 @@ const cloudinaryApiKey = Deno.env.get("CLOUDINARY_API_KEY") || "";
 const cloudinaryApiSecret = Deno.env.get("CLOUDINARY_API_SECRET") || "";
 
 const allowedFolders = new Set([
-  "forces-sports/team-photos",
-  "forces-sports/announcements",
-  "forces-sports/pages"
+  "christwood-school/team-photos",
+  "christwood-school/announcements",
+  "christwood-school/pages"
 ]);
 
 const corsHeaders = {
@@ -74,7 +74,7 @@ async function canManageMedia(userId: string) {
 }
 
 async function signUpload(body: Record<string, unknown>) {
-  const folder = cleanText(body.folder, 120) || "forces-sports/team-photos";
+  const folder = cleanText(body.folder, 120) || "christwood-school/team-photos";
   if (!allowedFolders.has(folder)) return jsonResponse({ error: "Invalid media folder." }, 400);
 
   const timestamp = Math.floor(Date.now() / 1000);

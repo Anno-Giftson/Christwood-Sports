@@ -14,12 +14,16 @@ WITH defaults AS (
   SELECT value
   FROM pg_catalog.jsonb_array_elements(
     '[
-      {"id":"fall-flag-g","name":"Girls Flag Football","season":"Fall","coach":"Coach TBD","record":"0-0","email":"","roster":[]},
-      {"id":"fall-band","name":"Marching Band","season":"Fall","coach":"Coach TBD","record":"0-0","email":"","roster":[]},
-      {"id":"fall-crew","name":"Fall Crew","season":"Fall","coach":"Coach TBD","record":"0-0","email":"","roster":[]},
-      {"id":"win-dance","name":"Dance Team","season":"Winter","coach":"Coach TBD","record":"0-0","email":"","roster":[]},
-      {"id":"win-wrest-g","name":"Girls Wrestling","season":"Winter","coach":"Coach TBD","record":"0-0","email":"","roster":[]},
-      {"id":"spr-crew","name":"Spring Crew","season":"Spring","coach":"Coach TBD","record":"0-0","email":"","roster":[]}
+      {"id":"fall-fb-b","name":"Boys Football","season":"Fall","coach":"Coach TBD","record":"0-0","email":"askus@christwood.edu.in","roster":[]},
+      {"id":"fall-fb-g","name":"Girls Football","season":"Fall","coach":"Coach TBD","record":"0-0","email":"askus@christwood.edu.in","roster":[]},
+      {"id":"win-bball-b","name":"Boys Basketball","season":"Winter","coach":"Coach TBD","record":"0-0","email":"askus@christwood.edu.in","roster":[]},
+      {"id":"win-bball-g","name":"Girls Basketball","season":"Winter","coach":"Coach TBD","record":"0-0","email":"askus@christwood.edu.in","roster":[]},
+      {"id":"win-vb-b","name":"Boys Volleyball","season":"Winter","coach":"Coach TBD","record":"0-0","email":"askus@christwood.edu.in","roster":[]},
+      {"id":"win-vb-g","name":"Girls Volleyball","season":"Winter","coach":"Coach TBD","record":"0-0","email":"askus@christwood.edu.in","roster":[]},
+      {"id":"win-arch-b","name":"Boys Archery","season":"Winter","coach":"Coach TBD","record":"0-0","email":"askus@christwood.edu.in","roster":[]},
+      {"id":"win-arch-g","name":"Girls Archery","season":"Winter","coach":"Coach TBD","record":"0-0","email":"askus@christwood.edu.in","roster":[]},
+      {"id":"spr-ath-b","name":"Boys Athletics","season":"Spring","coach":"Coach TBD","record":"0-0","email":"askus@christwood.edu.in","roster":[]},
+      {"id":"spr-ath-g","name":"Girls Athletics","season":"Spring","coach":"Coach TBD","record":"0-0","email":"askus@christwood.edu.in","roster":[]}
     ]'::jsonb
   ) AS program(value)
 ),
@@ -71,6 +75,14 @@ WHERE state_row.id = 'primary'
 
 INSERT INTO public.csw_team_program_settings (team_id, classification, team_level)
 VALUES
-  ('fall-flag-g', 'Girls', 'Varsity'),
-  ('win-wrest-g', 'Girls', 'Varsity')
+  ('fall-fb-b', 'Boys', 'Senior School'),
+  ('fall-fb-g', 'Girls', 'Senior School'),
+  ('win-bball-b', 'Boys', 'Senior School'),
+  ('win-bball-g', 'Girls', 'Senior School'),
+  ('win-vb-b', 'Boys', 'Senior School'),
+  ('win-vb-g', 'Girls', 'Senior School'),
+  ('win-arch-b', 'Boys', 'Senior School'),
+  ('win-arch-g', 'Girls', 'Senior School'),
+  ('spr-ath-b', 'Boys', 'Senior School'),
+  ('spr-ath-g', 'Girls', 'Senior School')
 ON CONFLICT (team_id) DO NOTHING;

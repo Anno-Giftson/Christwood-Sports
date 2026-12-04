@@ -165,11 +165,11 @@
       const lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//CSW Forces Athletics//Schedule Export//EN",
+        "PRODID:-//Christwood School Athletics//Schedule Export//EN",
         "CALSCALE:GREGORIAN",
         "BEGIN:VTIMEZONE",
-        "TZID:America/New_York",
-        "X-LIC-LOCATION:America/New_York",
+        "TZID:Asia/Kolkata",
+        "X-LIC-LOCATION:Asia/Kolkata",
         "BEGIN:DAYLIGHT",
         "TZOFFSETFROM:-0500",
         "TZOFFSETTO:-0400",
@@ -199,16 +199,16 @@
           start.setHours(15, 30, 0, 0);
         }
         const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
-        const summary = `${team?.name || "Forces"} ${g.homeAway === "Away" ? "@" : "vs"} ${g.opponent}`;
+        const summary = `${team?.name || "Christwood"} ${g.homeAway === "Away" ? "@" : "vs"} ${g.opponent}`;
         const description = `Status: ${g.status}${canViewGameTravelDetails(g) && g.busTime ? ` | Bus Departure: ${g.busTime}` : ""}`;
         const uid = String(g.id || crypto.randomUUID()).replace(/[^A-Za-z0-9._-]/g, "-");
 
         lines.push(
           "BEGIN:VEVENT",
-          `UID:${uid}@cswforces.org`,
+          `UID:${uid}@christwood.edu.in`,
           `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z")}`,
-          `DTSTART;TZID=America/New_York:${stampLocal(start)}`,
-          `DTEND;TZID=America/New_York:${stampLocal(end)}`,
+          `DTSTART;TZID=Asia/Kolkata:${stampLocal(start)}`,
+          `DTEND;TZID=Asia/Kolkata:${stampLocal(end)}`,
           `SUMMARY:${PortalTools.escapeIcsText(summary)}`,
           `LOCATION:${PortalTools.escapeIcsText(g.location)}`,
           `DESCRIPTION:${PortalTools.escapeIcsText(description)}`,
@@ -221,7 +221,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = options.filename || "CSW_Forces_Schedule.ics";
+      a.download = options.filename || "Christwood_Schedule.ics";
       a.click();
       URL.revokeObjectURL(url);
       showToast(`Exported ${filtered.length} game(s) to calendar file!`, "success");
@@ -235,6 +235,6 @@
         teamId,
         season: "ALL",
         status: "ALL",
-        filename: `CSW_${safeName}_Schedule.ics`
+        filename: `Christwood_${safeName}_Schedule.ics`
       });
     }

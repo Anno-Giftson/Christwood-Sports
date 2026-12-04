@@ -3,6 +3,9 @@ let pageBuilderDraft = null;
 let pageBuilderIsNew = false;
 let pageBuilderDragBlockId = null;
 
+const PAGE_FORM_FILE_ACCEPT = "image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv";
+const PAGE_FORM_FILE_MAX_BYTES = 25 * 1024 * 1024;
+
 function pageBlockTypeLabel(type) {
   return {
     heading: "Heading",
@@ -95,9 +98,10 @@ function newPageBlock(type) {
     id,
     type: "form",
     title: "Contact the Athletics Office",
-    description: "Send a question to the CSW Athletics Department.",
+    description: "Send a question to the Christwood School Athletics Department.",
     submitLabel: "Submit",
     successMessage: "Thank you! Your response was received.",
+    submissionLimit: 0,
     fields: [
       { label: "Name", type: "text", required: true, optionsText: "" },
       { label: "Email", type: "email", required: true, optionsText: "" },
@@ -164,12 +168,12 @@ function renderCustomPages() {
     grid.innerHTML = published.map(page => `
       <article class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
         <div>
-          <span class="text-[11px] font-bold uppercase tracking-wider text-forces-royal">Department Page</span>
-          <h3 class="font-display text-2xl font-bold text-forces-blue uppercase mt-1">${escapeHtml(page.title)}</h3>
-          <p class="text-sm text-slate-600 mt-2">${escapeHtml(page.summary || "Open this page for more information from CSW Athletics.")}</p>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-christwood-royal">Department Page</span>
+          <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase mt-1">${escapeHtml(page.title)}</h3>
+          <p class="text-sm text-slate-600 mt-2">${escapeHtml(page.summary || "Open this page for more information from Christwood Athletics.")}</p>
         </div>
         <div class="pt-4 mt-4 border-t border-slate-100 flex justify-end">
-          <button type="button" data-ui-action="openCustomPage" data-page-slug="${escapeHtml(page.slug)}" class="px-3.5 py-2 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-xs font-bold transition">Open Page →</button>
+          <button type="button" data-ui-action="openCustomPage" data-page-slug="${escapeHtml(page.slug)}" class="px-3.5 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">Open Page →</button>
         </div>
       </article>
     `).join("");
@@ -215,7 +219,7 @@ function openCustomPage(slug, fromHistory = false) {
   document.getElementById("custom-page-view")?.classList.remove("hidden");
   renderCustomPageView(page);
   if (!fromHistory) {
-    history.pushState({ forcesCustomPage: true, slug }, "", `#page/${encodeURIComponent(slug)}`);
+    history.pushState({ christwoodCustomPage: true, slug }, "", `#page/${encodeURIComponent(slug)}`);
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -272,10 +276,10 @@ function renderCustomPageBlock(block, page) {
     const url = safePageLink(block.url);
     if (!url) return "";
     const styleClass = {
-      primary: "bg-forces-blue text-white hover:bg-forces-royal",
-      secondary: "bg-sky-100 text-forces-blue border border-sky-200 hover:bg-sky-200",
-      outline: "bg-white text-forces-blue border border-forces-blue hover:bg-sky-50"
-    }[block.style] || "bg-forces-blue text-white hover:bg-forces-royal";
+      primary: "bg-christwood-blue text-white hover:bg-christwood-royal",
+      secondary: "bg-sky-100 text-christwood-blue border border-sky-200 hover:bg-sky-200",
+      outline: "bg-white text-christwood-blue border border-christwood-blue hover:bg-sky-50"
+    }[block.style] || "bg-christwood-blue text-white hover:bg-christwood-royal";
     const align = ["left", "center", "right"].includes(block.align) ? block.align : "left";
     return `<div style="text-align:${align}"><a href="${escapeHtml(url)}" ${url.startsWith("#") ? "" : 'target="_blank" rel="noopener noreferrer"'} class="inline-flex items-center justify-center px-5 py-3 rounded-xl text-sm font-bold transition ${styleClass}">${escapeHtml(block.label || "Learn more")}</a></div>`;
   }
@@ -301,14 +305,19 @@ function renderCustomPageBlock(block, page) {
 function renderCustomPageFormBlock(block, page) {
   const fields = Array.isArray(block.fields) ? block.fields.filter(field => String(field.label || "").trim()) : [];
   if (!fields.length) return "";
+  const limit = Number(block.submissionLimit) > 0 ? Math.min(100, Math.floor(Number(block.submissionLimit))) : 0;
+  const reached = limit > 0 && getLocalFormSubmissionCount(`${page.id}:${block.id}`) >= limit;
   return `<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-    ${block.title ? `<h3 class="font-display text-2xl font-bold text-forces-blue uppercase">${escapeHtml(block.title)}</h3>` : ""}
+    ${block.title ? `<h3 class="font-display text-2xl font-bold text-christwood-blue uppercase">${escapeHtml(block.title)}</h3>` : ""}
     ${block.description ? `<p class="text-sm text-slate-600 mt-1">${escapeHtml(block.description)}</p>` : ""}
-    <form data-ui-submit="submitCustomPageForm" data-page-id="${escapeHtml(page.id)}" data-block-id="${escapeHtml(block.id)}" class="space-y-3 mt-4">
+    ${limit > 0 ? `<p class="text-[11px] font-semibold text-slate-500 mt-1">Limit: ${limit} submission${limit === 1 ? "" : "s"} per person.</p>` : ""}
+    ${reached
+      ? `<div class="mt-4 rounded-xl border border-slate-200 bg-slate-100 p-4 text-sm font-semibold text-slate-700">You have reached the submission limit for this form.</div>`
+      : `<form data-ui-submit="submitCustomPageForm" data-page-id="${escapeHtml(page.id)}" data-block-id="${escapeHtml(block.id)}" class="space-y-3 mt-4">
       <input type="text" name="__hp" class="hidden" tabindex="-1" autocomplete="off" aria-hidden="true" />
       ${fields.map((field, index) => renderCustomPageFormField(field, index)).join("")}
-      <button type="submit" class="px-5 py-2.5 rounded-xl bg-forces-blue hover:bg-forces-royal text-white text-sm font-bold">${escapeHtml(block.submitLabel || "Submit")}</button>
-    </form>
+      <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-sm font-bold">${escapeHtml(block.submitLabel || "Submit")}</button>
+    </form>`}
   </div>`;
 }
 
@@ -329,7 +338,10 @@ function renderCustomPageFormField(field, index) {
     </select></div>`;
   }
   if (field.type === "checkbox") {
-    return `<label class="flex items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" ${common} value="Yes" class="rounded text-forces-blue" />${label}</label>`;
+    return `<label class="flex items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" ${common} value="Yes" class="rounded text-christwood-blue" />${label}</label>`;
+  }
+  if (field.type === "file") {
+    return `<div>${labelHtml}<input type="file" ${common} accept="${PAGE_FORM_FILE_ACCEPT}" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" /><p class="text-[11px] text-slate-500 mt-1">Photos, videos, PDFs, documents, or spreadsheets. Maximum 25 MB.</p></div>`;
   }
   const inputType = field.type === "email" ? "email" : field.type === "phone" ? "tel" : "text";
   return `<div>${labelHtml}<input type="${inputType}" ${common} maxlength="500" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" /></div>`;
@@ -347,32 +359,68 @@ async function submitCustomPageForm(event, target) {
 
   const page = customPages.find(item => item.id === pageId);
   const block = page?.blocks?.find(item => item.id === blockId);
+  if (!block) {
+    showToast("This form is no longer available.", "error");
+    return;
+  }
+  const limit = Number(block.submissionLimit) > 0 ? Math.min(100, Math.floor(Number(block.submissionLimit))) : 0;
+  if (limit > 0 && getLocalFormSubmissionCount(`${pageId}:${blockId}`) >= limit) {
+    showToast("You have reached the submission limit for this form.", "info");
+    return;
+  }
+
   const payload = {};
   let missing = "";
-  form.querySelectorAll("[data-field-label]").forEach(input => {
-    const label = input.dataset.fieldLabel || "Field";
-    if (input.type === "checkbox") {
-      if (input.required && !input.checked && !missing) missing = label;
-      payload[label] = input.checked ? "Yes" : "No";
-      return;
+  try {
+    for (const input of form.querySelectorAll("[data-field-label]")) {
+      const label = input.dataset.fieldLabel || "Field";
+      if (input.type === "checkbox") {
+        if (input.required && !input.checked && !missing) missing = label;
+        payload[label] = input.checked ? "Yes" : "No";
+        continue;
+      }
+      if (input.type === "file") {
+        const file = input.files?.[0];
+        if (input.required && !file && !missing) missing = label;
+        payload[label] = file
+          ? await uploadPublicFormFile(file, `page-forms/${pageId}/${blockId}`)
+          : "";
+        continue;
+      }
+      const value = String(input.value || "").trim();
+      if (input.required && !value && !missing) missing = label;
+      payload[label] = value;
     }
-    const value = String(input.value || "").trim();
-    if (input.required && !value && !missing) missing = label;
-    payload[label] = value;
-  });
+  } catch (error) {
+    showToast(error?.message || "The file could not be uploaded.", "error");
+    return;
+  }
   if (missing) {
     showToast(`Please complete the required field: ${missing}`, "error");
     return;
   }
 
-  const { error } = await supabaseClient
-    .from("csw_custom_page_submissions")
-    .insert({ page_id: pageId, block_id: blockId, payload });
+  const submittedBy = currentSession
+    ? `${currentSession.name || "Christwood User"} (${currentSession.email || currentSession.id || "signed in"})`
+    : "Public Visitor";
+  const { data, error } = await supabaseClient.rpc("submit_custom_page_form", {
+    p_page_id: pageId,
+    p_block_id: blockId,
+    p_submitter_key: getFormSubmitterKey(),
+    p_submitted_by: submittedBy,
+    p_payload: payload
+  });
   if (error) {
     console.error("Could not submit page form:", error.message);
+    if (/submission limit/i.test(error.message)) {
+      setLocalFormSubmissionCount(`${pageId}:${blockId}`, limit || 1);
+    }
     showToast("Could not submit the form: " + error.message, "error");
     return;
   }
+
+  incrementLocalFormSubmissionCount(`${pageId}:${blockId}`);
+  if (data && data.remaining === 0) setLocalFormSubmissionCount(`${pageId}:${blockId}`, limit);
 
   const success = document.createElement("div");
   success.className = "rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm font-semibold text-emerald-900";
@@ -392,7 +440,7 @@ function renderAdminPages() {
       <div>
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h3 class="font-bold text-forces-blue">${escapeHtml(page.title)}</h3>
+            <h3 class="font-bold text-christwood-blue">${escapeHtml(page.title)}</h3>
             <p class="text-[11px] text-slate-500 mt-0.5">#page/${escapeHtml(page.slug)} • ${page.blocks.length} block${page.blocks.length === 1 ? "" : "s"}</p>
           </div>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${page.status === "published" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}">${page.status}</span>
@@ -400,9 +448,9 @@ function renderAdminPages() {
         ${page.summary ? `<p class="text-xs text-slate-600 mt-2">${escapeHtml(page.summary)}</p>` : ""}
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" data-ui-action="editCustomPage" data-page-id="${escapeHtml(page.id)}" class="px-3 py-1.5 rounded-lg bg-forces-blue text-white text-xs font-bold hover:bg-forces-royal">Edit</button>
-        <button type="button" data-ui-action="previewCustomPage" data-page-id="${escapeHtml(page.id)}" class="px-3 py-1.5 rounded-lg bg-white text-forces-blue border border-slate-300 text-xs font-bold hover:bg-slate-50">Preview</button>
-        <button type="button" data-ui-action="toggleCustomPageStatus" data-page-id="${escapeHtml(page.id)}" class="px-3 py-1.5 rounded-lg bg-sky-100 text-forces-blue text-xs font-bold hover:bg-sky-200">${page.status === "published" ? "Unpublish" : "Publish"}</button>
+        <button type="button" data-ui-action="editCustomPage" data-page-id="${escapeHtml(page.id)}" class="px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-xs font-bold hover:bg-christwood-royal">Edit</button>
+        <button type="button" data-ui-action="previewCustomPage" data-page-id="${escapeHtml(page.id)}" class="px-3 py-1.5 rounded-lg bg-white text-christwood-blue border border-slate-300 text-xs font-bold hover:bg-slate-50">Preview</button>
+        <button type="button" data-ui-action="toggleCustomPageStatus" data-page-id="${escapeHtml(page.id)}" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold hover:bg-sky-200">${page.status === "published" ? "Unpublish" : "Publish"}</button>
         <button type="button" data-ui-action="openPageSubmissions" data-page-id="${escapeHtml(page.id)}" class="px-3 py-1.5 rounded-lg bg-white text-slate-700 border border-slate-300 text-xs font-bold hover:bg-slate-50">Responses</button>
         <button type="button" data-ui-action="deleteCustomPage" data-page-id="${escapeHtml(page.id)}" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold hover:bg-rose-100">Delete</button>
       </div>
@@ -532,14 +580,17 @@ function renderPageBuilderBlocks() {
       </div>
       ${pageBuilderInput(block, "description", "Description", { type: "textarea", rows: 2 })}
       ${pageBuilderInput(block, "successMessage", "Success message", { type: "textarea", rows: 2 })}
+      <div class="grid sm:grid-cols-2 gap-2">
+        ${pageBuilderInput(block, "submissionLimit", "Submissions per person (0 = unlimited)", { type: "number", placeholder: "0" })}
+      </div>
       <div class="space-y-2">
         <p class="text-xs font-bold uppercase text-slate-600">Form fields</p>
         ${fields.map((field, index) => `<div class="grid sm:grid-cols-12 gap-2 items-end rounded-lg border border-slate-200 bg-slate-50 p-2">
           <div class="sm:col-span-4">${pageBuilderInput({ id: block.id }, "label", "Label", { maxlength: 80, value: field.label }).replace('data-page-action="updateField"', `data-page-action="updateFormField" data-form-field-index="${index}"`)}</div>
-          <div class="sm:col-span-3"><label class="block text-xs font-bold uppercase text-slate-600">Type<select data-ui-event="change" data-ui-action="pageBuilderAction" data-page-action="updateFormField" data-block-id="${escapeHtml(block.id)}" data-form-field-index="${index}" data-page-field="type" class="block mt-1 w-full px-2 py-2 rounded-lg border border-slate-300 bg-white text-xs">${[{ value: "text", label: "Short text" }, { value: "email", label: "Email" }, { value: "phone", label: "Phone" }, { value: "textarea", label: "Long text" }, { value: "select", label: "Dropdown" }, { value: "checkbox", label: "Checkbox" }].map(option => `<option value="${option.value}" ${field.type === option.value ? "selected" : ""}>${option.label}</option>`).join("")}</select></label></div>
+          <div class="sm:col-span-3"><label class="block text-xs font-bold uppercase text-slate-600">Type<select data-ui-event="change" data-ui-action="pageBuilderAction" data-page-action="updateFormField" data-block-id="${escapeHtml(block.id)}" data-form-field-index="${index}" data-page-field="type" class="block mt-1 w-full px-2 py-2 rounded-lg border border-slate-300 bg-white text-xs">${[{ value: "text", label: "Short text" }, { value: "email", label: "Email" }, { value: "phone", label: "Phone" }, { value: "textarea", label: "Long text" }, { value: "select", label: "Dropdown" }, { value: "checkbox", label: "Checkbox" }, { value: "file", label: "File / Media Upload" }].map(option => `<option value="${option.value}" ${field.type === option.value ? "selected" : ""}>${option.label}</option>`).join("")}</select></label></div>
           <div class="sm:col-span-3">${pageBuilderInput({ id: block.id }, "optionsText", "Choices (comma separated)", { maxlength: 300, value: field.optionsText }).replace('data-page-action="updateField"', `data-page-action="updateFormField" data-form-field-index="${index}"`)}</div>
           <div class="sm:col-span-2 flex items-center justify-between gap-1 pb-1">
-            <label class="flex items-center gap-1 text-[11px] font-bold text-slate-600"><input type="checkbox" ${field.required ? "checked" : ""} data-ui-event="change" data-ui-action="pageBuilderAction" data-page-action="updateFormField" data-block-id="${escapeHtml(block.id)}" data-form-field-index="${index}" data-page-field="required" class="rounded text-forces-blue" />Required</label>
+            <label class="flex items-center gap-1 text-[11px] font-bold text-slate-600"><input type="checkbox" ${field.required ? "checked" : ""} data-ui-event="change" data-ui-action="pageBuilderAction" data-page-action="updateFormField" data-block-id="${escapeHtml(block.id)}" data-form-field-index="${index}" data-page-field="required" class="rounded text-christwood-blue" />Required</label>
             <button type="button" data-ui-action="pageBuilderAction" data-page-action="removeFormField" data-block-id="${escapeHtml(block.id)}" data-form-field-index="${index}" class="text-xs font-bold text-rose-600 hover:underline">✕</button>
           </div>
         </div>`).join("")}
@@ -566,12 +617,12 @@ function attachPageBuilderDragEvents() {
     });
     card.addEventListener("dragover", event => {
       event.preventDefault();
-      card.classList.add("ring-2", "ring-forces-royal");
+      card.classList.add("ring-2", "ring-christwood-royal");
     });
-    card.addEventListener("dragleave", () => card.classList.remove("ring-2", "ring-forces-royal"));
+    card.addEventListener("dragleave", () => card.classList.remove("ring-2", "ring-christwood-royal"));
     card.addEventListener("drop", event => {
       event.preventDefault();
-      card.classList.remove("ring-2", "ring-forces-royal");
+      card.classList.remove("ring-2", "ring-christwood-royal");
       reorderPageBuilderBlock(pageBuilderDragBlockId, card.dataset.pageBlock);
     });
   });
@@ -579,12 +630,12 @@ function attachPageBuilderDragEvents() {
   if (endZone) {
     endZone.addEventListener("dragover", event => {
       event.preventDefault();
-      endZone.classList.add("border-forces-royal", "text-forces-blue");
+      endZone.classList.add("border-christwood-royal", "text-christwood-blue");
     });
-    endZone.addEventListener("dragleave", () => endZone.classList.remove("border-forces-royal", "text-forces-blue"));
+    endZone.addEventListener("dragleave", () => endZone.classList.remove("border-christwood-royal", "text-christwood-blue"));
     endZone.addEventListener("drop", event => {
       event.preventDefault();
-      endZone.classList.remove("border-forces-royal", "text-forces-blue");
+      endZone.classList.remove("border-christwood-royal", "text-christwood-blue");
       movePageBuilderBlockToEnd(pageBuilderDragBlockId);
     });
   }
@@ -766,6 +817,10 @@ async function savePageBuilder() {
     return;
   }
 
+  pageBuilderDraft.blocks = pageBuilderDraft.blocks.map(block => block.type === "form"
+    ? { ...block, submissionLimit: Math.max(0, Math.min(100, Math.floor(Number(block.submissionLimit) || 0))) }
+    : block);
+
   const payload = {
     id: pageBuilderDraft.id,
     slug,
@@ -904,7 +959,7 @@ async function openPageSubmissions(pageId) {
         <tbody class="divide-y divide-slate-200">
           ${submissions.map(row => `<tr class="hover:bg-slate-50">
             <td class="py-2.5 px-3 text-slate-500 whitespace-nowrap">${escapeHtml(new Date(row.created_at).toLocaleString())}</td>
-            ${keys.map(key => `<td class="py-2.5 px-3 text-slate-700">${escapeHtml(row.payload?.[key] || "—")}</td>`).join("")}
+            ${keys.map(key => `<td class="py-2.5 px-3 text-slate-700">${renderFormAnswerHtml(row.payload?.[key])}</td>`).join("")}
           </tr>`).join("")}
         </tbody>
       </table>
@@ -930,7 +985,7 @@ async function exportPageSubmissionsCsv(pageId) {
   const csvEscape = value => `"${String(value ?? "").replace(/"/g, '""')}"`;
   const lines = [
     ["Submitted", ...keys].map(csvEscape).join(","),
-    ...rows.map(row => [new Date(row.created_at).toLocaleString(), ...keys.map(key => row.payload?.[key] || "")].map(csvEscape).join(","))
+    ...rows.map(row => [new Date(row.created_at).toLocaleString(), ...keys.map(key => formatFormAnswerText(row.payload?.[key]))].map(csvEscape).join(","))
   ];
-  downloadTextFile(`csw-page-${page.slug}-responses.csv`, lines.join("\r\n"), "text/csv;charset=utf-8");
+  downloadTextFile(`christwood-page-${page.slug}-responses.csv`, lines.join("\r\n"), "text/csv;charset=utf-8");
 }
