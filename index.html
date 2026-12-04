@@ -2301,6 +2301,9 @@
               ← Back to Sign In
             </button>
           </div>
+          <button type="button" id="btn-password-only-signin" onclick="requestPasswordOnlySignIn()" class="hidden w-full py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50">
+            Email code not arriving? Sign in with password only
+          </button>
         </form>
       </div>
     </div>
@@ -2699,6 +2702,7 @@
   <script src="./js/app-state.js"></script>
   <script src="./js/media-storage.js"></script>
   <script src="./js/recovery-link.js"></script>
+  <script src="./js/auth-policy.js"></script>
   <script src="./js/portal-tools.js"></script>
   <script>
     if (!window.PortalTools) {

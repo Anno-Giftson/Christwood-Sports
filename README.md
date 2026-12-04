@@ -102,12 +102,40 @@ Roster tabs (named groups such as Varsity or JV within a sport) are stored in th
 
 Run it in staging first. To roll back, copy rows from `legacy_archive_games_20261205` (and the matching practice/announcement archives) back into the legacy tables. Keep the archive tables until the school confirms it no longer needs the old rows. The migration is idempotent: if an archive already exists, it leaves that legacy table unchanged. Authenticated access to `roster_players` is intentionally left in place because the current roster/attendance policies and tests still use it.
 
+## Sign-in and password email delivery
+
+The portal uses Supabase Auth email for three flows: the 6-digit sign-in code, password setup for provisioned accounts, and password reset. Supabase's built-in mailer only delivers to members of the Supabase organization or project team and applies a low hourly limit. For a real school account it can fail with:
+
+```text
+Could not send email verification code: Error sending magic link email
+```
+
+That message means Supabase Auth could not hand the message to a mail provider. It is not a password error. Configure custom SMTP before provisioning staff or students:
+
+1. Verify a sending domain with an email provider such as Resend, SendGrid, or Postmark.
+2. In the Supabase Dashboard, open **Authentication → Emails → SMTP Settings**, enable custom SMTP, and enter the provider host, port, username, password, and a From address on the verified domain.
+3. In **Authentication → URL Configuration**, set the Site URL to the deployed HTTPS origin and add the same origin to the allowed Redirect URLs.
+4. Send a test message and check **Authentication → Logs** and the provider's event log. Supabase accepting the request does not prove inbox delivery.
+5. Apply the same settings to the staging and production projects, then repeat the test with a controlled inbox.
+
+Temporary workaround: add the AD's address to the Supabase organization or project team. The built-in mailer can deliver to team members, but its rate limit still applies.
+
+### Email OTP mode
+
+The browser reads `AUTH_EMAIL_OTP_MODE` from `js/app-state.js`. A deployment can override it before that script loads with `window.FORCES_AUTH_EMAIL_OTP_MODE`.
+
+- `"required"` — fail closed when the email code cannot be sent. Use this after custom SMTP is verified.
+- `"fallback"` — the shipped default. If Supabase rejects the email send after the password is verified, the app completes sign-in with that password session and shows a warning. The code screen also offers **Sign in with password only** when the code does not arrive.
+- `"disabled"` — skip the email code entirely. Use only when another second factor protects the account.
+
+Password-only fallback trades the email second factor for availability during a mail outage. Switch to `"required"` once SMTP delivery is confirmed. The fallback only helps an account that already has a working password; provisioning a new account and resetting a forgotten password still require working Supabase Auth email.
+
 ## First Athletic Director account and recovery
 
 - This application has no public first-run administrator setup. Do not add an open registration or client-side "first admin" switch.
 - For the first account, create and confirm an Auth user in the Supabase dashboard, then run `supabase/bootstrap_first_ad.sql` in the SQL Editor after replacing its email and name placeholders. It refuses to run if an AD already exists.
 - If the only AD is locked out, use Supabase's dashboard password recovery first. If that is not possible, the Supabase project owner must verify the replacement person's identity, create and confirm a replacement Auth user in the dashboard, then run `supabase/recover_ad_access.sql` with that user's email and name. This adds an AD profile without deleting the existing account; sign in and review the staff directory before removing any obsolete account.
-- ADs provision staff and student accounts through a server-side Edge Function. It creates a high-entropy password that is never shown or stored by the portal, then requests a private password setup email. Configure Supabase Auth SMTP, its Site URL, and allowed redirect URLs before provisioning real users; check Auth logs because an accepted request does not prove delivery.
+- ADs provision staff and student accounts through a server-side Edge Function. It creates a high-entropy password that is never shown or stored by the portal, then requests a private password setup email. Configure Supabase Auth SMTP, its Site URL, and allowed redirect URLs before provisioning real users (see **Sign-in and password email delivery**); check Auth logs because an accepted request does not prove delivery.
 - Never send a password, service-role key, reset token, or recovery link through chat or commit it to the repository. Account-health reporting is AD-only and never exposes passwords.
 - Destructive bulk actions, account deletions, and archive deletions ask the signed-in AD to re-enter their password. The check uses an isolated Supabase Auth client and does not start a new email 2FA flow. All confirmation prompts use the portal's own modal dialog; browser-native `confirm`, `prompt`, and `alert` popups are not used. The highest-risk actions also require typing a confirmation phrase inside that modal.
 
@@ -127,7 +155,7 @@ If a recovery link is opened in a browser where an AD is already signed in, the 
   supabase functions deploy schedule-alerts
   ```
 
-- `admin-provision-account` is separate from schedule notifications. It uses Supabase Auth to request password-setup emails; accepted requests do not guarantee delivery. Configure and test Supabase Auth SMTP, Site URL, and allowed redirects before provisioning real users.
+- `admin-provision-account` is separate from schedule notifications. It uses Supabase Auth to request password-setup emails; accepted requests do not guarantee delivery. Configure and test Supabase Auth SMTP, Site URL, and allowed redirects before provisioning real users (see **Sign-in and password email delivery**).
 - Configure schedule-alert provider secrets in the Supabase project, never in browser code:
 
   ```sh

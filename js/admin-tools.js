@@ -283,6 +283,10 @@ function renderAdminDashboard() {
       }).join("");
   }
   const attention = [];
+  const authEmailMode = typeof getEmailOtpMode === "function" ? getEmailOtpMode() : "required";
+  if (authEmailMode !== "required") {
+    attention.push(`Sign-in email verification is in "${authEmailMode}" mode. Configure Supabase Auth SMTP, then set AUTH_EMAIL_OTP_MODE to "required" in js/app-state.js.`);
+  }
   if (noRoster.length) attention.push(`${noRoster.length} program(s) have no roster: ${noRoster.slice(0, 4).map(team => team.name).join(", ")}${noRoster.length > 4 ? "…" : ""}`);
   if (noGames.length) attention.push(`${noGames.length} program(s) have no games posted: ${noGames.slice(0, 4).map(team => team.name).join(", ")}${noGames.length > 4 ? "…" : ""}`);
   if (missingDetails.length) attention.push(`${missingDetails.length} game(s) are missing a time or location.`);
