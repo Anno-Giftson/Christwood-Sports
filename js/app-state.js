@@ -10,6 +10,13 @@
       url: "https://script.google.com/macros/s/AKfycbwPjRbE3tdCPa5kdWveIK0itvOnwdp0vDTwggBxedSSOw98-wTfZqu5fLPRrg4iLkSV8g/exec"
     };
 
+    // Staff and student sign-in use a password plus a Supabase Auth email code.
+    // "required" fails closed, "fallback" completes sign-in with the verified
+    // password when Supabase cannot send the email, and "disabled" skips the
+    // code. Configure custom SMTP before choosing "required". See README.
+    const AUTH_EMAIL_OTP_MODE =
+      (typeof window !== "undefined" && window.FORCES_AUTH_EMAIL_OTP_MODE) || "fallback";
+
     const LOCAL_CACHE_KEY = "csw_forces_portal_cache_v3";
     const SESSION_KEY = "csw_forces_session_v3";
     const CHAT_READ_KEY = "csw_forces_chat_read_v1";

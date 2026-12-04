@@ -1723,7 +1723,25 @@
     let mfaVerifying = false;
     let staffLoginBusy = false;
     let studentLoginBusy = false;
+    let passwordOnlyRequested = false;
     const MFA_MAX_ATTEMPTS = 5;
+
+    const authPolicyTools = typeof AuthPolicyTools !== "undefined"
+      ? AuthPolicyTools
+      : {
+        normalizeEmailOtpMode: value => ["fallback", "disabled"].includes(String(value || "").trim().toLowerCase())
+          ? String(value).trim().toLowerCase()
+          : "required",
+        shouldSendEmailOtp: mode => mode !== "disabled",
+        canFallbackToPassword: mode => mode === "fallback",
+        isEmailDeliveryError: () => true,
+        describeEmailFailure: error => String(error?.message || error || "The email could not be sent.")
+      };
+
+    function getEmailOtpMode() {
+      const configured = typeof AUTH_EMAIL_OTP_MODE !== "undefined" ? AUTH_EMAIL_OTP_MODE : "required";
+      return authPolicyTools.normalizeEmailOtpMode(configured);
+    }
 
     function setButtonLoading(button, message) {
       if (!button) return () => {};
@@ -1754,6 +1772,9 @@
       pendingStudentLogin = false;
       activeMfaFactorId = null;
       mfaFailedAttempts = 0;
+      passwordOnlyRequested = false;
+      const passwordOnlyBtn = document.getElementById("btn-password-only-signin");
+      if (passwordOnlyBtn) passwordOnlyBtn.classList.add("hidden");
       document.getElementById("login-step-1").classList.remove("hidden");
       document.getElementById("login-step-2").classList.add("hidden");
       document.getElementById("twofa-code-input").value = "";
@@ -1795,7 +1816,7 @@
           redirectTo: window.location.origin + window.location.pathname
         });
         if (error) {
-          showToast("Could not request a password reset: " + error.message, "error");
+          showToast(authPolicyTools.describeEmailFailure(error), "error");
           return;
         }
         showToast("If an account exists for this email, a reset request was accepted. Check your inbox and spam; delivery is not confirmed.", "info");
@@ -1835,6 +1856,7 @@
         // 1. Verify staff password credentials first
         const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
         if (error) {
+          passwordOnlyRequested = false;
           showToast("Login failed: " + error.message, "error");
           return;
         }
@@ -1848,6 +1870,7 @@
           .maybeSingle();
 
         if (profileErr) {
+          passwordOnlyRequested = false;
           await abort("Could not verify your staff profile: " + profileErr.message);
           return;
         }
@@ -1866,26 +1889,52 @@
         }
 
         if (!found) {
+          passwordOnlyRequested = false;
           await abort("This account is not a staff account. Students: use Student Sign In.");
           return;
         }
 
-        // 3. Sign out the temporary password session so full login requires the Email OTP
+        const otpMode = getEmailOtpMode();
+
+        // A user who chose password-only sign-in still proved the password above.
+        if (passwordOnlyRequested) {
+          await finishStaffLogin(found, { emailVerified: false });
+          return;
+        }
+
+        // 3. When the email code is disabled, keep the verified password session.
+        if (!authPolicyTools.shouldSendEmailOtp(otpMode)) {
+          await finishStaffLogin(found, { emailVerified: false });
+          return;
+        }
+
+        // 4. Sign out the temporary password session so full login requires the Email OTP
         await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
 
-        // 4. Send 6-digit Email OTP to the verified staff email
+        // 5. Send 6-digit Email OTP to the verified staff email
         const { error: otpErr } = await supabaseClient.auth.signInWithOtp({
           email: found.email,
           options: { shouldCreateUser: false }
         });
 
         if (otpErr) {
-          showToast("Could not send email verification code: " + otpErr.message, "error");
+          console.error("Supabase Auth email send failed:", otpErr);
+          if (authPolicyTools.canFallbackToPassword(otpMode) && authPolicyTools.isEmailDeliveryError(otpErr)) {
+            const { data: retryData, error: retryError } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
+            if (!retryError && retryData?.user?.id === found.id) {
+              await finishStaffLogin(found, { emailVerified: false });
+              return;
+            }
+            console.error("Password-only fallback failed:", retryError);
+          }
+          showToast(authPolicyTools.describeEmailFailure(otpErr), "error");
           return;
         }
 
         pending2faUser = found;
         mfaFailedAttempts = 0;
+        const passwordOnlyBtn = document.getElementById("btn-password-only-signin");
+        if (passwordOnlyBtn) passwordOnlyBtn.classList.toggle("hidden", !authPolicyTools.canFallbackToPassword(otpMode));
         document.getElementById("login-step-1").classList.add("hidden");
         document.getElementById("login-step-2").classList.remove("hidden");
         document.getElementById("twofa-target-desc").textContent =
@@ -1911,13 +1960,73 @@
           options: { shouldCreateUser: false }
         });
         if (error) {
-          showToast("Resend failed: " + error.message, "error");
+          showToast(authPolicyTools.describeEmailFailure(error), "error");
         } else {
           showToast("A new verification code was requested for " + pending2faUser.email + ". Check inbox and spam; delivery is not confirmed.", "info");
         }
       } finally {
         setTimeout(() => { if (btn) btn.disabled = false; }, 4000);
       }
+    }
+
+    function requestPasswordOnlySignIn() {
+      returnToSignIn();
+      passwordOnlyRequested = true;
+      showToast("Enter your password to sign in without an email code.", "info");
+    }
+
+    async function finishStaffLogin(user, { emailVerified = false } = {}) {
+      passwordOnlyRequested = false;
+      const staySignedIn = document.getElementById("staff-stay-signed-in").checked;
+      saveSession({
+        id: user.id,
+        role: user.role,
+        name: user.name,
+        email: user.email,
+        assignedTeamIds: getCoachTeamIds(user)
+      }, staySignedIn);
+      await initSupabaseCloudSync();
+      closeModal("login-modal");
+      closeModal("student-login-modal");
+      resetStaffLoginModal();
+      await initChatSession(false);
+      switchMainView("admin");
+      if (emailVerified) {
+        showToast(`Email verified! Welcome back, ${currentSession.name}.`, "success");
+      } else {
+        showToast("Signed in with your password only because email verification is unavailable. Ask an Athletic Director to configure Supabase Auth SMTP.", "error");
+      }
+    }
+
+    async function finishStudentLogin(user, { emailVerified = false } = {}) {
+      passwordOnlyRequested = false;
+      const staySignedIn = document.getElementById("stu-stay-signed-in").checked;
+      saveSession({
+        id: user.id,
+        role: "STUDENT",
+        name: user.name,
+        email: user.email,
+        assignedTeamIds: [],
+        grade: user.grade,
+        mustChangePassword: user.mustChangePassword
+      }, staySignedIn);
+      await initSupabaseCloudSync();
+      closeModal("login-modal");
+      closeModal("student-login-modal");
+      resetStaffLoginModal();
+      await initChatSession(false);
+      if (currentSession.mustChangePassword) {
+        openMandatoryStudentPasswordModal();
+        showToast(emailVerified
+          ? "Email verified. Set a new password before using the student portal."
+          : "Signed in with your password only. Set a new password before using the student portal.", "info");
+        return;
+      }
+      switchMainView("student");
+      showToast(emailVerified
+        ? `Email verified! Welcome back, ${currentSession.name}.`
+        : `Signed in with your password only. Welcome, ${currentSession.name}.`,
+        emailVerified ? "success" : "info");
     }
 
     async function verify2faCode(e) {
@@ -1967,32 +2076,11 @@
           return;
         }
         const isStudent = pendingStudentLogin;
-        const staySignedIn = isStudent
-          ? document.getElementById("stu-stay-signed-in").checked
-          : document.getElementById("staff-stay-signed-in").checked;
-        const session = {
-          id: verifiedUser.id,
-          role: verifiedUser.role,
-          name: verifiedUser.name,
-          email: verifiedUser.email,
-          assignedTeamIds: getCoachTeamIds(verifiedUser)
-        };
         if (isStudent) {
-          session.grade = verifiedUser.grade;
-          session.mustChangePassword = verifiedUser.mustChangePassword;
+          await finishStudentLogin(verifiedUser, { emailVerified: true });
+        } else {
+          await finishStaffLogin(verifiedUser, { emailVerified: true });
         }
-        saveSession(session, staySignedIn);
-        await initSupabaseCloudSync();
-        closeModal("login-modal");
-        resetStaffLoginModal();
-        await initChatSession(false);
-        if (isStudent && currentSession.mustChangePassword) {
-          openMandatoryStudentPasswordModal();
-          showToast("Email verified. Set a new password before using the student portal.", "info");
-          return;
-        }
-        switchMainView(isStudent ? "student" : "admin");
-        showToast(`Email verified! Welcome back, ${currentSession.name}.`, "success");
       } catch (err) {
         console.error("Email OTP verify error:", err);
         showToast("Verification error: " + (err.message || err), "error");
@@ -2003,6 +2091,7 @@
     }
 
     function openStudentLoginModal() {
+      passwordOnlyRequested = false;
       document.getElementById("student-login-modal").classList.remove("hidden");
     }
 
@@ -2028,6 +2117,7 @@
 
         const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
         if (error || !data?.user) {
+          passwordOnlyRequested = false;
           showToast("Login failed: " + (error?.message || "Could not verify this account."), "error");
           return;
         }
@@ -2038,6 +2128,7 @@
           .eq("id", data.user.id)
           .maybeSingle();
         if (profileError || !profile || profile.role !== "STUDENT" || String(profile.grade).toLowerCase() === "archived") {
+          passwordOnlyRequested = false;
           await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
           showToast(profileError
             ? "Could not verify your student profile: " + profileError.message
@@ -2056,6 +2147,12 @@
         };
         document.getElementById("stu-login-pass").value = "";
 
+        const otpMode = getEmailOtpMode();
+        if (passwordOnlyRequested || !authPolicyTools.shouldSendEmailOtp(otpMode)) {
+          await finishStudentLogin(stu, { emailVerified: false });
+          return;
+        }
+
         const { error: signOutError } = await supabaseClient.auth.signOut({ scope: "local" });
         if (signOutError) {
           showToast("Could not safely finish sign-in. Please try again.", "error");
@@ -2066,12 +2163,23 @@
           options: { shouldCreateUser: false }
         });
         if (otpError) {
-          showToast("Could not send student verification code: " + otpError.message, "error");
+          console.error("Supabase Auth student email send failed:", otpError);
+          if (authPolicyTools.canFallbackToPassword(otpMode) && authPolicyTools.isEmailDeliveryError(otpError)) {
+            const { data: retryData, error: retryError } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
+            if (!retryError && retryData?.user?.id === stu.id) {
+              await finishStudentLogin(stu, { emailVerified: false });
+              return;
+            }
+            console.error("Password-only student fallback failed:", retryError);
+          }
+          showToast(authPolicyTools.describeEmailFailure(otpError), "error");
           return;
         }
         pending2faUser = stu;
         pendingStudentLogin = true;
         mfaFailedAttempts = 0;
+        const passwordOnlyBtn = document.getElementById("btn-password-only-signin");
+        if (passwordOnlyBtn) passwordOnlyBtn.classList.toggle("hidden", !authPolicyTools.canFallbackToPassword(otpMode));
         document.getElementById("twofa-target-desc").textContent =
           `We sent a 6-digit verification code to ${stu.email}. Enter it below to complete student sign-in:`;
         document.querySelector("#login-step-2 button[type='submit']").innerHTML = "Verify Code &amp; Enter Student Portal";
