@@ -125,6 +125,9 @@
       initSupabaseCloudSync().finally(() => {
         finalizeRecoveryLanding();
         if (typeof handlePushLanding === "function") handlePushLanding();
+        if (typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.restoreAttendanceKiosk) {
+          AdvancedFeatures.restoreAttendanceKiosk().catch(() => {});
+        }
       }).catch(() => {});
       validateRestoredSession();
       if (recoveryLink && !recoveryLink.hasError) {

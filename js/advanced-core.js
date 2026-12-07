@@ -97,9 +97,14 @@
     attendanceLockActive: false,
     attendanceHiddenAt: 0,
     attendanceExitPromptOpen: false,
+    attendanceKioskStorageKey: "christwood_attendance_kiosk_v1",
+    attendanceCrossTabKey: "christwood_attendance_kiosk_active_v1",
+    attendanceKioskTabKey: "christwood_attendance_kiosk_tab_v1",
+    attendanceRestoreInFlight: false,
     offlineQueueKey: "christwood_attendance_queue_v1"
   };
   AF.state = afState;
+  let kioskHeartbeatTimer = null;
 
   function loadPreferences() {
     if (!supabaseClient || !currentSession) return Promise.resolve(afState.preferences);
@@ -434,6 +439,13 @@
       AF.renderAll();
     }
     window.addEventListener("hashchange", routeAttendanceCheckin);
+    if (readKioskStorage(afState.attendanceKioskStorageKey)) {
+      showAttendanceRestoreOverlay();
+      setTimeout(() => {
+        if (!afState.attendanceKioskActive) hideAttendanceRestoreOverlay();
+      }, 10000);
+    }
+    restoreAttendanceKiosk().catch(() => {});
     routeAttendanceCheckin();
     setInterval(() => {
       if (currentSession && document.visibilityState === "visible") loadNotifications();
@@ -446,10 +458,27 @@
       if (document.hidden) {
         afState.attendanceHiddenAt = Date.now();
       } else if (afState.attendanceHiddenAt) {
+        const awayMs = Date.now() - afState.attendanceHiddenAt;
         afState.attendanceHiddenAt = 0;
-        toast("Attendance mode is still locked. Enter the coach/AD password to exit.", "info");
+        if (afState.attendanceKioskActive && awayMs > 1000) {
+          showAttendanceLockScreen();
+        } else {
+          toast("Attendance mode is still locked. Enter the coach/AD password to exit.", "info");
+        }
       }
     });
+    document.addEventListener("fullscreenchange", () => {
+      if (!afState.attendanceLockActive) return;
+      if (!document.fullscreenElement) {
+        toast("Full screen exited. Attendance mode is still locked.", "info");
+        enterKioskFullscreen();
+      }
+    });
+    window.addEventListener("storage", event => {
+      if (event.key === afState.attendanceCrossTabKey) checkCrossTabLock();
+    });
+    setInterval(checkCrossTabLock, 10000);
+    checkCrossTabLock();
     window.addEventListener("beforeunload", event => {
       if (!afState.attendanceLockActive) return;
       event.preventDefault();
@@ -921,10 +950,13 @@
 
   function closeKioskOverlay() {
     $("attendance-kiosk")?.remove();
+    $("attendance-lock-screen")?.remove();
     afState.attendanceKioskActive = false;
     afState.attendanceLockActive = false;
     afState.attendanceSession = null;
     afState.attendanceSessionData = null;
+    stopKioskHeartbeat();
+    clearPersistedAttendanceKiosk();
     history.replaceState({ ...(history.state || {}), christwoodAttendance: false }, "", `${location.pathname}${location.search}${location.hash.replace(/^#attendance=.*$/, "")}`);
   }
 
@@ -1000,28 +1032,246 @@
   }
   AF.renderAttendanceKiosk = renderAttendanceKiosk;
 
+  function readKioskStorage(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+  function writeKioskStorage(key, value) {
+    try { localStorage.setItem(key, value); } catch {}
+  }
+  function removeKioskStorage(key) {
+    try { localStorage.removeItem(key); } catch {}
+  }
+  function readKioskTabToken() {
+    try { return sessionStorage.getItem(afState.attendanceKioskTabKey) || ""; } catch { return ""; }
+  }
+  function writeKioskTabToken(token) {
+    try { sessionStorage.setItem(afState.attendanceKioskTabKey, token); } catch {}
+  }
+  function removeKioskTabToken() {
+    try { sessionStorage.removeItem(afState.attendanceKioskTabKey); } catch {}
+  }
+
+  function persistAttendanceKiosk() {
+    if (!afState.attendanceKioskActive || !afState.attendanceSession?.token) return;
+    const payload = {
+      id: afState.attendanceSession.id || afState.attendanceSessionData?.id || "",
+      token: afState.attendanceSession.token,
+      teamId: afState.attendanceSession.teamId || afState.attendanceSessionData?.teamId || "",
+      practiceId: afState.attendanceSessionData?.practiceId || null,
+      gameId: afState.attendanceSessionData?.gameId || null,
+      lock: afState.attendanceLockActive,
+      savedAt: Date.now()
+    };
+    writeKioskStorage(afState.attendanceKioskStorageKey, JSON.stringify(payload));
+    writeKioskTabToken(payload.token);
+  }
+
+  function clearPersistedAttendanceKiosk() {
+    removeKioskStorage(afState.attendanceKioskStorageKey);
+    removeKioskStorage(afState.attendanceCrossTabKey);
+    removeKioskTabToken();
+  }
+
+  function startKioskHeartbeat() {
+    if (!afState.attendanceKioskActive || !afState.attendanceLockActive) return;
+    if (kioskHeartbeatTimer) clearInterval(kioskHeartbeatTimer);
+    const beat = () => {
+      if (!afState.attendanceKioskActive || !afState.attendanceLockActive || !afState.attendanceSession?.token) return;
+      writeKioskStorage(afState.attendanceCrossTabKey, JSON.stringify({ token: afState.attendanceSession.token, at: Date.now() }));
+    };
+    beat();
+    kioskHeartbeatTimer = setInterval(beat, 5000);
+  }
+  function stopKioskHeartbeat() {
+    if (kioskHeartbeatTimer) clearInterval(kioskHeartbeatTimer);
+    kioskHeartbeatTimer = null;
+  }
+
+  function showCrossTabLock() {
+    if (document.getElementById("attendance-cross-tab-lock")) return;
+    const overlay = document.createElement("div");
+    overlay.id = "attendance-cross-tab-lock";
+    overlay.className = "fixed inset-0 z-[300] bg-slate-950 text-white flex items-center justify-center p-6";
+    overlay.innerHTML = `
+      <div class="max-w-md w-full rounded-2xl border border-white/15 bg-white/5 p-6 text-center">
+        <div class="text-[11px] font-bold uppercase tracking-widest text-sky-300">Attendance Mode Active</div>
+        <h2 class="font-display text-2xl font-bold uppercase mt-2">This Device Is In Use</h2>
+        <p class="text-sm text-slate-300 mt-2">Attendance mode is locked in another tab. Return to that tab and ask the coach or AD to exit attendance mode before using the portal here.</p>
+        <button type="button" onclick="AdvancedFeatures.checkAttendanceCrossTab()" class="mt-4 px-4 py-2 rounded-xl bg-white/10 border border-white/20 text-white text-xs font-bold">Check Again</button>
+      </div>`;
+    document.body.appendChild(overlay);
+  }
+  function hideCrossTabLock() {
+    document.getElementById("attendance-cross-tab-lock")?.remove();
+  }
+  function checkCrossTabLock() {
+    if (afState.attendanceKioskActive && afState.attendanceLockActive) { hideCrossTabLock(); return; }
+    const raw = readKioskStorage(afState.attendanceCrossTabKey);
+    if (!raw) { hideCrossTabLock(); return; }
+    let data;
+    try { data = JSON.parse(raw); } catch { hideCrossTabLock(); return; }
+    const fresh = data?.at && Date.now() - data.at < 30000;
+    const thisTabToken = readKioskTabToken();
+    if (fresh && data.token && data.token !== thisTabToken) showCrossTabLock();
+    else hideCrossTabLock();
+  }
+  AF.checkAttendanceCrossTab = checkCrossTabLock;
+
+  let kioskFullscreenRetry = false;
+  function enterKioskFullscreen() {
+    if (!afState.attendanceLockActive || document.fullscreenElement) return;
+    const el = document.documentElement;
+    if (!el.requestFullscreen) return;
+    el.requestFullscreen({ navigationUI: "hide" }).catch(() => {
+      if (kioskFullscreenRetry) return;
+      kioskFullscreenRetry = true;
+      const once = () => {
+        kioskFullscreenRetry = false;
+        document.removeEventListener("pointerdown", once, true);
+        if (afState.attendanceLockActive && !document.fullscreenElement) {
+          el.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+        }
+      };
+      document.addEventListener("pointerdown", once, true);
+    });
+  }
+
+  function showAttendanceRestoreOverlay() {
+    if (document.getElementById("attendance-restore-overlay")) return;
+    const overlay = document.createElement("div");
+    overlay.id = "attendance-restore-overlay";
+    overlay.className = "fixed inset-0 z-[250] bg-slate-950 text-white flex items-center justify-center p-6";
+    overlay.innerHTML = `
+      <div class="text-center">
+        <div class="text-[11px] font-bold uppercase tracking-widest text-sky-300">Attendance Mode</div>
+        <h2 class="font-display text-2xl font-bold uppercase mt-2">Restoring Locked Attendance</h2>
+        <p class="text-sm text-slate-300 mt-2">Please wait...</p>
+      </div>`;
+    document.body.appendChild(overlay);
+  }
+  function hideAttendanceRestoreOverlay() {
+    document.getElementById("attendance-restore-overlay")?.remove();
+  }
+
+  function showAttendanceLockScreen() {
+    if (!afState.attendanceLockActive || !afState.attendanceKioskActive) return;
+    if (document.getElementById("attendance-lock-screen")) return;
+    const overlay = document.createElement("div");
+    overlay.id = "attendance-lock-screen";
+    overlay.className = "fixed inset-0 z-[230] bg-slate-950/95 backdrop-blur flex items-center justify-center p-4";
+    overlay.innerHTML = `
+      <div class="bg-white rounded-2xl p-5 max-w-sm w-full">
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Attendance Mode Locked</h2>
+        <p class="text-xs text-slate-500 mt-1">Enter the signed-in coach or AD password to resume attendance.</p>
+        <form onsubmit="AdvancedFeatures.verifyAttendanceResume(event)" class="space-y-3 mt-4">
+          <input id="attendance-resume-password" type="password" required autocomplete="current-password" placeholder="Coach / AD password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-christwood-blue text-white text-xs font-bold">Resume Attendance</button>
+        </form>
+      </div>`;
+    document.body.appendChild(overlay);
+    setTimeout(() => $("attendance-resume-password")?.focus(), 50);
+  }
+
+  AF.verifyAttendanceResume = async function (event) {
+    event.preventDefault();
+    const password = $("attendance-resume-password")?.value || "";
+    if (!password) return;
+    if (!currentSession?.email) return toast("The signed-in account has no email address.", "error");
+    const isolated = window.supabase.createClient(supabaseUrl(), state.supabaseConfig.anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+    const { error } = await isolated.auth.signInWithPassword({ email: currentSession.email, password });
+    if (error) {
+      toast("Password not accepted. Attendance mode remains locked.", "error");
+      return;
+    }
+    await isolated.auth.signOut({ scope: "local" }).catch(() => {});
+    $("attendance-lock-screen")?.remove();
+    toast("Attendance mode resumed.", "success");
+  };
+
+  async function restoreAttendanceKiosk() {
+    if (afState.attendanceKioskActive || afState.attendanceRestoreInFlight) return false;
+    afState.attendanceRestoreInFlight = true;
+    try {
+      return await restoreAttendanceKioskInner();
+    } finally {
+      afState.attendanceRestoreInFlight = false;
+    }
+  }
+
+  async function restoreAttendanceKioskInner() {
+    const raw = readKioskStorage(afState.attendanceKioskStorageKey);
+    if (!raw) { hideAttendanceRestoreOverlay(); return false; }
+    let saved;
+    try { saved = JSON.parse(raw); } catch { clearPersistedAttendanceKiosk(); hideAttendanceRestoreOverlay(); return false; }
+    if (!saved?.token || !saved?.teamId) { clearPersistedAttendanceKiosk(); hideAttendanceRestoreOverlay(); return false; }
+    if (!currentSession) return false;
+    if (!["AD", "COACH"].includes(currentSession.role)) {
+      clearPersistedAttendanceKiosk();
+      hideAttendanceRestoreOverlay();
+      return false;
+    }
+    if (!(await waitForSupabaseClient())) return false;
+    const { data, error } = await supabaseClient.rpc("get_attendance_session", { p_token: saved.token });
+    if (error || !data?.isOpen) {
+      clearPersistedAttendanceKiosk();
+      hideAttendanceRestoreOverlay();
+      return false;
+    }
+    afState.attendanceSession = {
+      id: saved.id || data.id,
+      token: saved.token,
+      teamId: saved.teamId || data.teamId
+    };
+    afState.attendanceSessionData = data;
+    afState.attendanceKioskActive = true;
+    afState.attendanceLockActive = saved.lock !== false && data.kioskLock !== false;
+    hideAttendanceRestoreOverlay();
+    persistAttendanceKiosk();
+    renderAttendanceKiosk();
+    if (afState.attendanceLockActive) {
+      activateKioskLock();
+      enterKioskFullscreen();
+      showAttendanceLockScreen();
+      toast("Attendance mode restored and still locked. Enter the coach/AD password to resume.", "info");
+    } else {
+      toast("Attendance mode restored.", "info");
+    }
+    return true;
+  }
+  AF.restoreAttendanceKiosk = restoreAttendanceKiosk;
+
+  AF.clearAttendanceKiosk = function () {
+    closeKioskOverlay();
+    deactivateKioskLock();
+  };
+
   function activateKioskLock() {
     if (!afState.attendanceLockActive) return;
     history.pushState({ ...(history.state || {}), christwoodAttendance: true }, "", location.href);
     document.addEventListener("click", kioskClickGuard, true);
     document.addEventListener("keydown", kioskKeyGuard, true);
     window.addEventListener("popstate", kioskPopGuard);
+    startKioskHeartbeat();
   }
   function deactivateKioskLock() {
     afState.attendanceLockActive = false;
     document.removeEventListener("click", kioskClickGuard, true);
     document.removeEventListener("keydown", kioskKeyGuard, true);
     window.removeEventListener("popstate", kioskPopGuard);
+    stopKioskHeartbeat();
+    clearPersistedAttendanceKiosk();
   }
   function kioskClickGuard(event) {
     if (!afState.attendanceLockActive) return;
-    if (event.target.closest("#attendance-kiosk, #attendance-password-modal, #attendance-qr-modal")) return;
+    if (event.target.closest("#attendance-kiosk, #attendance-password-modal, #attendance-qr-modal, #attendance-lock-screen, #attendance-cross-tab-lock")) return;
     event.preventDefault();
     event.stopPropagation();
   }
   function kioskKeyGuard(event) {
     if (!afState.attendanceLockActive) return;
-    if (event.target.closest("#attendance-kiosk, #attendance-password-modal, #attendance-qr-modal")) return;
+    if (event.target.closest("#attendance-kiosk, #attendance-password-modal, #attendance-qr-modal, #attendance-lock-screen, #attendance-cross-tab-lock")) return;
     if (["Escape", "F5", "F11"].includes(event.key) || (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       event.stopPropagation();
@@ -1046,8 +1296,12 @@
     afState.attendanceKioskActive = true;
     afState.attendanceLockActive = afState.preferences.attendance_lock !== false;
     await AF.refreshAttendanceSession();
+    persistAttendanceKiosk();
     renderAttendanceKiosk();
-    if (afState.attendanceLockActive) activateKioskLock();
+    if (afState.attendanceLockActive) {
+      activateKioskLock();
+      enterKioskFullscreen();
+    }
     toast("Attendance mode started. The page and tab lock is on.", "success");
   };
 

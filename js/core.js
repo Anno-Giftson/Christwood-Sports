@@ -1485,6 +1485,7 @@
 
     function logoutUser(message = "Signed out safely.") {
       if (typeof clearPushSubscriptionOnLogout === "function") clearPushSubscriptionOnLogout();
+      if (window.AdvancedFeatures?.clearAttendanceKiosk) window.AdvancedFeatures.clearAttendanceKiosk();
       currentSession = null;
       stopStateRealtime();
       if (typeof clearPrivateCoachNotes === "function") clearPrivateCoachNotes();
