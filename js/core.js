@@ -1734,7 +1734,7 @@
       mobChat.classList.add("inline-flex");
 
       if (currentSession.role === "PARENT") {
-        roleLabel.textContent = `Parent: ${currentSession.name}`;
+        if (roleLabel) roleLabel.textContent = `Parent: ${currentSession.name}`;
         navChat.classList.add("hidden");
         navChat.classList.remove("inline-flex");
         mobChat.classList.add("hidden");
@@ -1748,9 +1748,9 @@
         mobStudent.onclick = () => switchMainView("parent");
         const navStudentLabel = navStudent.querySelector("span");
         if (navStudentLabel) navStudentLabel.textContent = "My Family";
-        mobStudent.textContent = "My Family";
+        if (mobStudent) mobStudent.textContent = "My Family";
       } else if (currentSession.role === "STUDENT") {
-        roleLabel.textContent = `Student: ${currentSession.name}`;
+        if (roleLabel) roleLabel.textContent = `Student: ${currentSession.name}`;
         navStudent.classList.remove("hidden");
         navStudent.classList.add("inline-flex");
         mobStudent.classList.remove("hidden");
@@ -1760,13 +1760,13 @@
         mobStudent.onclick = () => switchMainView("student");
         const navStudentLabel = navStudent.querySelector("span");
         if (navStudentLabel) navStudentLabel.textContent = "My Sports";
-        mobStudent.textContent = "My Sports";
+        if (mobStudent) mobStudent.textContent = "My Sports";
       } else {
-        roleLabel.textContent = `${currentSession.role === "AD" ? "Athletic Director" : "Coach"}: ${currentSession.name}`;
+        if (roleLabel) roleLabel.textContent = `${currentSession.role === "AD" ? "Athletic Director" : "Coach"}: ${currentSession.name}`;
         navAdmin.classList.remove("hidden");
         navAdmin.classList.add("inline-flex");
         mobAdmin.classList.remove("hidden");
-        navAdminLabel.textContent = currentSession.role === "AD" ? "AD Admin Center" : "Coach Portal";
+        if (navAdminLabel) navAdminLabel.textContent = currentSession.role === "AD" ? "AD Admin Center" : "Coach Portal";
         navStudent.classList.add("hidden");
         mobStudent.classList.add("hidden");
         navChat.classList.remove("hidden");

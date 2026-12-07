@@ -137,6 +137,7 @@
     localStorage.setItem("christwood_language", lang);
     document.documentElement.lang = lang;
     document.querySelectorAll("[data-i18n-en]").forEach(element => {
+      if (element.children.length) return;
       const english = element.getAttribute("data-i18n-en");
       element.textContent = lang === "ta" ? (translations[english] || english) : english;
     });
@@ -159,13 +160,14 @@
       });
     });
     document.querySelectorAll("header nav button, #mobile-menu button").forEach(button => {
+      if (button.children.length) return;
       const text = button.textContent.trim();
       if (text && translations[text] && !button.hasAttribute("data-i18n-en")) {
         button.setAttribute("data-i18n-en", text);
       }
     });
     document.querySelectorAll("h1, h2, h3, p, button").forEach(element => {
-      if (element.children.length > 1) return;
+      if (element.children.length) return;
       const text = element.textContent.trim();
       if (text && translations[text] && !element.hasAttribute("data-i18n-en")) {
         element.setAttribute("data-i18n-en", text);
