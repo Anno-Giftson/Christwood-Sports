@@ -162,7 +162,10 @@ body.attendance-route-active > header,
 body.attendance-route-active > main,
 body.attendance-route-active > footer,
 body.attendance-route-active > #urgent-weather-banner,
-body.attendance-route-active > #top-utility-bar {
+body.attendance-route-active > #top-utility-bar,
+body.attendance-route-active > #volunteer-section,
+body.attendance-route-active > #photo-submissions-section,
+body.attendance-route-active > #honors-section {
   display: none !important;
 }
 
@@ -174,7 +177,10 @@ body:has(#attendance-checkin-view:not(.hidden)) > header,
 body:has(#attendance-checkin-view:not(.hidden)) > main,
 body:has(#attendance-checkin-view:not(.hidden)) > footer,
 body:has(#attendance-checkin-view:not(.hidden)) > #urgent-weather-banner,
-body:has(#attendance-checkin-view:not(.hidden)) > #top-utility-bar {
+body:has(#attendance-checkin-view:not(.hidden)) > #top-utility-bar,
+body:has(#attendance-checkin-view:not(.hidden)) > #volunteer-section,
+body:has(#attendance-checkin-view:not(.hidden)) > #photo-submissions-section,
+body:has(#attendance-checkin-view:not(.hidden)) > #honors-section {
   display: none !important;
 }
 
