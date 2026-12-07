@@ -323,6 +323,9 @@
               <p id="attendance-checkin-message" class="text-sm text-slate-600 mt-1">Checking the session...</p>
             </div>
             <div id="attendance-checkin-content" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm"></div>
+            <div class="text-center">
+              <button type="button" onclick="AdvancedFeatures.leaveAttendanceLink()" class="text-xs font-bold text-christwood-blue underline underline-offset-2">Back to portal</button>
+            </div>
           </div>
         </section>
       `);
@@ -958,6 +961,7 @@
     stopKioskHeartbeat();
     clearPersistedAttendanceKiosk();
     history.replaceState({ ...(history.state || {}), christwoodAttendance: false }, "", `${location.pathname}${location.search}${location.hash.replace(/^#attendance=.*$/, "")}`);
+    routeAttendanceCheckin();
   }
 
   function attendanceRoster() {
@@ -1514,6 +1518,7 @@
     const view = $("attendance-checkin-view");
     if (!view) return;
     if (!match) {
+      document.body.classList.remove("attendance-route-active");
       view.classList.add("hidden");
       const publicView = $("public-view");
       if (publicView && !document.querySelector("#sport-detail-view:not(.hidden), #custom-page-view:not(.hidden), #team-chat-view:not(.hidden), #student-portal-view:not(.hidden), #admin-view:not(.hidden), #parent-portal-view:not(.hidden)")) {
@@ -1521,12 +1526,18 @@
       }
       return;
     }
+    document.body.classList.add("attendance-route-active");
     ["public-view", "sport-detail-view", "custom-page-view", "team-chat-view", "student-portal-view", "admin-view", "parent-portal-view"].forEach(id => $(id)?.classList.add("hidden"));
     view.classList.remove("hidden");
     window.scrollTo(0, 0);
     renderAttendanceCheckinPage(decodeURIComponent(match[1]));
   }
   AF.routeAttendanceCheckin = routeAttendanceCheckin;
+
+  AF.leaveAttendanceLink = function () {
+    history.replaceState(null, "", `${location.pathname}${location.search}`);
+    routeAttendanceCheckin();
+  };
 
   async function waitForSupabaseClient(timeoutMs = 10000) {
     const startedAt = Date.now();
