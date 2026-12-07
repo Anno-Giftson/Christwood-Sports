@@ -164,7 +164,7 @@
     if (!button) return;
     const unread = afState.notifications.filter(item => !item.read_at).length;
     button.classList.toggle("hidden", !currentSession);
-    button.innerHTML = `🔔 Alerts${unread ? ` <span class="ml-1 px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">${unread}</span>` : ""}`;
+    button.innerHTML = `🔔 Notifications${unread ? ` <span class="ml-1 px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">${unread}</span>` : ""}`;
     const panel = $("notification-panel");
     if (!panel) return;
     if (!afState.notificationsOpen) {
