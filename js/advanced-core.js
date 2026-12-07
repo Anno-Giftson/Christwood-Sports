@@ -1312,25 +1312,37 @@
 
     const signedInRole = currentSession?.role || "";
     const signedInEmail = String(currentSession?.email || "").toLowerCase();
-    const signedInStudent = signedInRole === "STUDENT" && signedInEmail;
+    const signedInStaff = ["AD", "COACH"].includes(signedInRole);
+    const signedInStudent = signedInRole === "STUDENT" && Boolean(signedInEmail);
     const checked = new Set((data.checkins || []).map(item => String(item.email || "").toLowerCase()));
     const roster = data.roster || [];
     const ownRow = roster.find(player => String(player.email || "").toLowerCase() === signedInEmail);
 
     if (message) {
       if (!data.isOpen) message.textContent = "This attendance session is closed.";
-      else if (!signedInStudent) message.textContent = "Sign in with your student account to check in.";
+      else if (!currentSession) message.textContent = "Sign in with your student or staff account to check in.";
+      else if (signedInStaff) message.textContent = "Tap an athlete to check them in.";
+      else if (!signedInStudent) message.textContent = "Only students and staff can check in from this link.";
       else if (!ownRow) message.textContent = "Your account is not on this roster.";
       else message.textContent = "Tap your name to check in.";
     }
 
-    const signInNotice = !signedInStudent
-      ? `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-          <strong>Sign-in required.</strong> Only signed-in students can check off attendance from this link.
-          ${data.isOpen ? `<button type="button" onclick="openStudentLoginModal()" class="ml-1 font-bold underline">Student sign in</button>` : ""}
-          <div class="mt-1 text-amber-800">Coaches and ADs can check in athletes from Attendance Mode on their own device.</div>
-        </div>`
-      : "";
+    let signInNotice = "";
+    if (!currentSession) {
+      signInNotice = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <strong>Sign-in required.</strong> Signed-out visitors cannot check off attendance.
+          ${data.isOpen ? `<button type="button" onclick="openStudentLoginModal()" class="ml-1 font-bold underline">Student sign in</button>
+          <button type="button" onclick="openLoginModal()" class="ml-1 font-bold underline">Staff sign in</button>` : ""}
+        </div>`;
+    } else if (!signedInStaff && !signedInStudent) {
+      signInNotice = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <strong>Only students and staff can check in.</strong> Ask a coach or AD for help with this roster.
+        </div>`;
+    } else if (signedInStudent && !ownRow) {
+      signInNotice = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <strong>Your account is not on this roster.</strong> Ask a coach or AD to add you before checking in.
+        </div>`;
+    }
 
     content.innerHTML = `
       <div class="text-xs text-slate-500 mb-3">${esc((state.teams || []).find(team => team.id === data.teamId)?.name || "Christwood Athletics")}</div>
@@ -1340,8 +1352,9 @@
           const playerEmail = String(player.email || "").toLowerCase();
           const isChecked = checked.has(playerEmail);
           const isSelf = signedInStudent && playerEmail === signedInEmail;
-          const canCheckIn = data.isOpen && isSelf && !isChecked;
-          const canUndo = data.isOpen && isSelf && isChecked;
+          const canAct = data.isOpen && (signedInStaff || isSelf);
+          const canCheckIn = canAct && !isChecked;
+          const canUndo = canAct && isChecked;
           const action = canCheckIn
             ? `onclick="AdvancedFeatures.publicAttendanceCheckIn('${esc(token)}', '${esc(player.email)}')"`
             : (canUndo ? `onclick="AdvancedFeatures.publicAttendanceCheckOut('${esc(token)}', '${esc(player.email)}')"` : "disabled");
@@ -1359,10 +1372,11 @@
   }
 
   AF.publicAttendanceCheckIn = async function (token, email) {
+    const method = ["AD", "COACH"].includes(currentSession?.role) ? "staff" : "qr";
     const { data, error } = await supabaseClient.rpc("attendance_check_in", {
       p_token: token,
       p_student_email: email,
-      p_method: "qr"
+      p_method: method
     });
     if (error) return toast("Could not check in: " + error.message, "error");
     toast(`${data?.name || "Athlete"} checked in.`, "success");
