@@ -22,6 +22,9 @@
   const afState = AF.state;
 
   const adminTabs = [
+    { id: "notifications", label: "Notification Center", adOnly: true },
+    { id: "dataquality", label: "Data Quality", adOnly: true },
+    { id: "rollover", label: "Season Rollover", adOnly: true },
     { id: "forms", label: "Forms", adOnly: false },
     { id: "attendance", label: "Attendance", adOnly: false },
     { id: "gameday", label: "Game Day", adOnly: false },
@@ -53,27 +56,18 @@
   }
 
   AF.injectAdminTabs = function () {
-    const tabBar = $("admintab-dashboard")?.parentElement;
     const adminView = $("admin-view");
-    if (!tabBar || !adminView) return;
+    const panelHost = $("admin-panels") || adminView;
+    if (!adminView || !panelHost) return;
     adminTabs.forEach(tab => {
-      if (!$( `admintab-${tab.id}`)) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.id = `admintab-${tab.id}`;
-        button.className = "px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition";
-        button.textContent = tab.label;
-        button.onclick = () => switchAdminTab(tab.id);
-        if (tab.adOnly) button.classList.add("hidden");
-        tabBar.appendChild(button);
-      }
       if (!$(`admin-panel-${tab.id}`)) {
         const section = document.createElement("div");
         section.id = `admin-panel-${tab.id}`;
         section.className = "hidden space-y-6";
-        adminView.appendChild(section);
+        panelHost.appendChild(section);
       }
     });
+    if (typeof window.renderAdminNav === "function") window.renderAdminNav();
   };
 
   AF.onAdminTab = function (tab) {
@@ -86,6 +80,9 @@
     const panelElement = $(`admin-panel-${tab}`);
     if (panelElement) panelElement.classList.remove("hidden");
     const renderers = {
+      notifications: () => window.AdminProductivity?.renderNotificationCenter(),
+      dataquality: () => window.AdminProductivity?.renderDataQualityPanel(),
+      rollover: () => window.AdminProductivity?.renderRolloverPanel(),
       forms: renderFormsPanel,
       attendance: renderAttendancePanel,
       gameday: renderGameDayPanel,
@@ -107,9 +104,9 @@
     if (!adminView || adminView.classList.contains("hidden")) return;
     adminTabs.forEach(tab => {
       const panelElement = $(`admin-panel-${tab.id}`);
-      const button = $(`admintab-${tab.id}`);
-      if (button) button.classList.toggle("hidden", tab.adOnly && !isAd());
-      if (panelElement && !panelElement.classList.contains("hidden")) {
+      if (!panelElement) return;
+      if (tab.adOnly && !isAd()) panelElement.classList.add("hidden");
+      if (!panelElement.classList.contains("hidden")) {
         const renderers = {
           forms: renderFormsPanel,
           attendance: renderAttendancePanel,
@@ -126,6 +123,7 @@
         renderers[tab.id]?.();
       }
     });
+    if (typeof window.renderAdminNav === "function") window.renderAdminNav();
   };
 
   // ---------- Forms review, duplication, templates ----------
@@ -358,6 +356,13 @@
     const target = $("admin-panel-attendance");
     if (!target) return;
     const practiceOptions = (state.practices || []).filter(item => canManage(item.teamId)).slice(0, 100);
+    let queued = 0;
+    try {
+      const queue = JSON.parse(localStorage.getItem(afState.offlineQueueKey) || "[]");
+      queued = Array.isArray(queue) ? queue.length : 0;
+    } catch {
+      queued = 0;
+    }
     target.innerHTML = panel("Attendance Mode", "Turn this device into a check-in kiosk. Students can tap their name, or scan the QR code on their own phone.", `
       <div class="grid md:grid-cols-3 gap-3">
         <label class="text-xs font-bold uppercase text-slate-600">Sport
@@ -381,8 +386,26 @@
         <label class="flex items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" id="af-attendance-lock" ${afState.preferences.attendance_lock !== false ? "checked" : ""} class="rounded" /> Lock page and tab switching until a coach/AD password is entered</label>
       </div>
       <p class="text-[11px] text-slate-500 mt-3">The browser cannot block the operating system's app switcher, but this mode blocks portal navigation, browser back, and page unload. Switching away is detected and the device stays locked.</p>
+      <div class="mt-4 rounded-xl border ${queued ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-slate-50"} p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-bold uppercase text-slate-600">Offline check-in queue</div>
+            <div class="text-sm text-slate-700 mt-1"><strong>${queued}</strong> check-in${queued === 1 ? "" : "s"} waiting to sync · ${navigator.onLine ? "Online" : "Offline"}</div>
+          </div>
+          <button type="button" onclick="AdvancedFeatures.syncOfflineAttendance()" ${queued ? "" : "disabled"} class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold disabled:opacity-50">Sync Now</button>
+        </div>
+      </div>
     `);
   }
+
+  AF.syncOfflineAttendance = async function () {
+    if (!AF.flushAttendanceQueue) return toast("Offline sync is unavailable.", "error");
+    const result = await AF.flushAttendanceQueue();
+    if (!result || !result.synced) {
+      toast(result?.remaining ? "Still offline; check-ins remain queued." : "No queued check-ins to sync.", "info");
+    }
+    renderAttendancePanel();
+  };
 
   AF.startAttendanceFromPanel = function () {
     const teamId = $("af-attendance-team")?.value;
@@ -1141,12 +1164,22 @@
         <button type="submit" class="sm:col-span-5 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Create Parent Account</button>
       </form>
       <p class="text-[11px] text-slate-500 mt-2">The parent receives a private password setup email. Configure Supabase Auth SMTP before creating real accounts.</p>
-      <div class="space-y-3 mt-5">
+      <div class="flex flex-wrap items-center gap-2 mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <label class="flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" onchange="AdvancedFeatures.toggleAllParentSelection(this.checked)" class="rounded" /> Select all</label>
+        <span id="parent-selection-count" class="text-xs font-bold text-slate-500">0 selected</span>
+        <button type="button" onclick="AdvancedFeatures.bulkParentAction('reset')" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">Send Password Setup</button>
+        <button type="button" onclick="AdvancedFeatures.bulkParentAction('unlink')" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold">Remove Links</button>
+        <button type="button" onclick="AdvancedFeatures.bulkParentAction('delete')" class="px-3 py-1.5 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold">Delete Accounts</button>
+      </div>
+      <div class="space-y-3 mt-3">
         ${profiles.length ? profiles.map(profile => {
           const parentLinks = links.filter(link => link.parent_id === profile.id);
           return `<div class="rounded-xl border border-slate-200 p-4">
             <div class="flex flex-wrap items-start justify-between gap-2">
-              <div><div class="font-bold text-slate-900">${esc(profile.full_name)}</div><div class="text-[11px] text-slate-500">${esc(profile.email)}${profile.phone ? ` · ${esc(profile.phone)}` : ""}</div></div>
+              <div class="flex items-start gap-3">
+                <input type="checkbox" class="parent-select-checkbox mt-1 rounded" value="${esc(profile.id)}" onchange="AdvancedFeatures.updateParentSelectionCount()" aria-label="Select ${esc(profile.full_name)}" />
+                <div><div class="font-bold text-slate-900">${esc(profile.full_name)}</div><div class="text-[11px] text-slate-500">${esc(profile.email)}${profile.phone ? ` · ${esc(profile.phone)}` : ""}</div></div>
+              </div>
               <button type="button" onclick="AdvancedFeatures.removeParentLink('${esc(profile.id)}')" class="text-xs text-rose-600">Remove all links</button>
             </div>
             <div class="flex flex-wrap gap-2 mt-2">${parentLinks.map(link => `<span class="px-2 py-1 rounded-full bg-sky-100 text-christwood-blue text-[11px] font-bold">${esc(link.student_email)}</span>`).join("") || `<span class="text-[11px] text-slate-500">No students linked.</span>`}</div>
@@ -1154,6 +1187,7 @@
         }).join("") : `<p class="text-sm text-slate-500">No parent accounts yet.</p>`}
       </div>
     `);
+    AF.updateParentSelectionCount();
   }
   AF.renderParentsPanel = renderParentsPanel;
 
@@ -1183,6 +1217,85 @@
     const { error } = await supabaseClient.from("csw_parent_links").delete().eq("parent_id", parentId);
     if (error) return toast("Could not remove links: " + error.message, "error");
     renderParentsPanel();
+  };
+
+  AF.getSelectedParentIds = function () {
+    return [...document.querySelectorAll(".parent-select-checkbox:checked")].map(input => input.value);
+  };
+
+  AF.updateParentSelectionCount = function () {
+    const count = AF.getSelectedParentIds().length;
+    const label = document.getElementById("parent-selection-count");
+    if (label) label.textContent = `${count} selected`;
+  };
+
+  AF.toggleAllParentSelection = function (checked) {
+    document.querySelectorAll(".parent-select-checkbox").forEach(input => {
+      input.checked = checked;
+    });
+    AF.updateParentSelectionCount();
+  };
+
+  AF.bulkParentAction = async function (action) {
+    if (!isAd()) return toast("Only an Athletic Director can manage parent accounts.", "error");
+    const ids = AF.getSelectedParentIds();
+    if (!ids.length) return toast("Select at least one parent account.", "error");
+    const { data: profiles, error: profileError } = await supabaseClient
+      .from("csw_parent_profiles").select("id,email,full_name").in("id", ids);
+    if (profileError) return toast("Could not load selected parents: " + profileError.message, "error");
+    const selected = profiles || [];
+
+    if (action === "reset") {
+      if (!(await appConfirm({
+        title: "Send password setup emails?",
+        message: `Send a password setup email to ${selected.length} selected parent account(s)?`,
+        confirmLabel: "Send Emails",
+        tone: "warning"
+      }))) return;
+      let accepted = 0;
+      let failed = 0;
+      for (const profile of selected) {
+        const { error } = await supabaseClient.auth.resetPasswordForEmail(profile.email, {
+          redirectTo: window.location.origin + window.location.pathname
+        });
+        if (error) failed++;
+        else accepted++;
+      }
+      toast(`Password setup requested for ${accepted} parent(s)${failed ? `; ${failed} failed` : ""}.`, failed ? "error" : "success");
+      return;
+    }
+
+    if (action === "unlink") {
+      if (!(await appConfirm({
+        title: "Remove selected parent links?",
+        message: `Remove all student links from ${selected.length} selected parent account(s)? The logins remain active.`,
+        confirmLabel: "Remove Links"
+      }))) return;
+      const { error } = await supabaseClient.from("csw_parent_links").delete().in("parent_id", ids);
+      if (error) return toast("Could not remove parent links: " + error.message, "error");
+      toast(`Removed student links for ${selected.length} parent(s).`, "success");
+      renderParentsPanel();
+      return;
+    }
+
+    if (action === "delete") {
+      if (typeof requireAdPassword !== "function") return toast("AD password verification is unavailable.", "error");
+      const names = selected.slice(0, 6).map(profile => profile.full_name || profile.email).join(", ");
+      if (!(await requireAdPassword({
+        title: "Delete selected parent accounts?",
+        message: `Permanently delete ${selected.length} parent account(s): ${names}${selected.length > 6 ? "…" : ""}. Their student links and Auth logins will also be removed.`,
+        confirmLabel: "Delete Parent Accounts"
+      }))) return;
+      let deleted = 0;
+      const failures = [];
+      for (const profile of selected) {
+        const { error } = await supabaseClient.rpc("admin_delete_user", { target_id: profile.id });
+        if (error) failures.push(profile.email);
+        else deleted++;
+      }
+      toast(`Deleted ${deleted} parent account(s)${failures.length ? `; failed: ${failures.join(", ")}` : ""}.`, failures.length ? "error" : "success");
+      renderParentsPanel();
+    }
   };
 
   // ---------- Family photo moderation ----------

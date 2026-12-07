@@ -32,7 +32,7 @@
 
     function registerPortalServiceWorker() {
       if (!("serviceWorker" in navigator) || !/^https?:$/.test(window.location.protocol)) return;
-      navigator.serviceWorker.register("./sw.js").catch(error => {
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(error => {
         console.warn("Service worker registration failed:", error);
       });
     }

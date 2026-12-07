@@ -11,7 +11,8 @@ const {
   shouldSendEmailOtp,
   canFallbackToPassword,
   isEmailDeliveryError,
-  describeEmailFailure
+  describeEmailFailure,
+  validatePassword
 } = globalThis.AuthPolicyTools;
 
 test("unknown email OTP modes fail closed", () => {
@@ -50,6 +51,16 @@ test("email failure guidance names the SMTP fix", () => {
   assert.match(message, /Error sending magic link email/);
   assert.match(message, /SMTP/);
   assert.match(message, /Athletic Director/);
+});
+
+test("password validation enforces the Supabase policy", () => {
+  assert.equal(validatePassword("Aa1!aaaa"), "");
+  assert.match(validatePassword("Aa1!aaa"), /at least 8 characters/);
+  assert.match(validatePassword("AA1!AAAA"), /lowercase letter/);
+  assert.match(validatePassword("aa1!aaaa"), /uppercase letter/);
+  assert.match(validatePassword("Aaa!aaaa"), /number/);
+  assert.match(validatePassword("Aa11aaaa"), /symbol/);
+  assert.match(validatePassword(""), /at least 8 characters/);
 });
 
 test("the shipped default email OTP mode is valid", () => {

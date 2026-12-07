@@ -1194,7 +1194,9 @@
     }
     localStorage.setItem(afState.offlineQueueKey, JSON.stringify(remaining));
     if (remaining.length !== queue.length) toast("Offline attendance synced.", "success");
+    return { synced: queue.length - remaining.length, remaining: remaining.length };
   }
+  AF.flushAttendanceQueue = flushAttendanceQueue;
 
   AF.openAttendanceQr = function () {
     const token = afState.attendanceSession?.token;

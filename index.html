@@ -882,11 +882,11 @@
       <div>
         <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Account Security</span>
         <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Reset Portal Password</h2>
-        <p class="text-xs text-slate-500 mt-0.5">Update your student login password. The Athletic Director will be notified of the change.</p>
+        <p class="text-xs text-slate-500 mt-0.5">Update your student login password. Use at least 8 characters with lowercase, uppercase, number, and symbol. The Athletic Director will be notified of the change.</p>
       </div>
       <form onsubmit="handleStudentSelfPasswordReset(event)" class="flex flex-wrap items-center gap-2.5">
         <input type="password" id="stu-current-self-pass" required autocomplete="current-password" placeholder="Current password" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input type="password" id="stu-new-self-pass" required minlength="8" placeholder="New password (min 8 chars)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input type="password" id="stu-new-self-pass" required minlength="8" placeholder="New password" title="At least 8 characters with lowercase, uppercase, number, and symbol." class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
         <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition shrink-0">
           Update Password
         </button>
@@ -947,35 +947,51 @@
       <div>
         <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">My Staff Account</span>
         <h2 class="font-display text-lg font-bold text-christwood-blue uppercase">Change My Portal Password</h2>
+        <p class="text-xs text-slate-500 mt-0.5">Use at least 8 characters with lowercase, uppercase, number, and symbol.</p>
       </div>
       <form onsubmit="handleStaffSelfPasswordReset(event)" class="flex flex-wrap items-center gap-2.5">
         <input type="password" id="staff-current-self-pass" required autocomplete="current-password" placeholder="Current password" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input type="password" id="staff-new-self-pass" required minlength="8" placeholder="New password (min 8 chars)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input type="password" id="staff-new-self-pass" required minlength="8" placeholder="New password" title="At least 8 characters with lowercase, uppercase, number, and symbol." class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
         <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition shrink-0">
           Update My Password
         </button>
       </form>
     </div>
     
-    <!-- Admin Sub-Navigation Tabs -->
-    <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-4 mb-8">
-      <button onclick="switchAdminTab('dashboard')" id="admintab-dashboard" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Dashboard</button>
-      <button onclick="switchAdminTab('games')" id="admintab-games" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-christwood-blue text-white shadow-sm transition">Schedules &amp; Scores</button>
-      <button onclick="switchAdminTab('practices')" id="admintab-practices" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Practices &amp; Attendance</button>
-      <button onclick="switchAdminTab('teams')" id="admintab-teams" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Programs &amp; Rosters</button>
-      <button onclick="switchAdminTab('students')" id="admintab-students" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Student Directory</button>
-      <button onclick="switchAdminTab('staff')" id="admintab-staff" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Staff Accounts</button>
-      <button onclick="switchAdminTab('media')" id="admintab-media" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Photos &amp; Media</button>
-      <button onclick="switchAdminTab('news')" id="admintab-news" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Announcements</button>
-      <button onclick="switchAdminTab('pages')" id="admintab-pages" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Pages</button>
-      <button onclick="switchAdminTab('excusals')" id="admintab-excusals" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Class Excusals</button>
-      <button onclick="switchAdminTab('operations')" id="admintab-operations" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Bus &amp; Weather</button>
-      <button onclick="switchAdminTab('archives')" id="admintab-archives" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition">Archives</button>
-    </div>
+    <!-- Admin Sub-Navigation -->
+    <div class="grid gap-6 lg:grid-cols-[248px_minmax(0,1fr)] lg:items-start">
+      <aside class="lg:sticky lg:top-24">
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Admin Sections</p>
+            <p class="mt-1 text-[11px] text-slate-500">Choose a group, then a section.</p>
+          </div>
+          <nav id="admin-nav" class="max-h-[calc(100vh-12rem)] overflow-y-auto p-2" aria-label="Admin sections"></nav>
+        </div>
+      </aside>
 
+      <div id="admin-panels" class="min-w-0 space-y-6">
     <!-- TAB 0: AD Dashboard -->
     <div id="admin-panel-dashboard" class="hidden space-y-6">
       <div id="admin-dashboard-kpis" class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Quick Actions</h3>
+            <p class="text-xs text-slate-500 mt-1">Jump straight to the task. Press <kbd class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold">Ctrl/Cmd + K</kbd> to search everything.</p>
+          </div>
+          <button type="button" onclick="AdminProductivity.openCommandPalette()" class="px-3 py-2 rounded-lg bg-slate-100 text-xs font-bold text-slate-700">Open Command Palette</button>
+        </div>
+        <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
+          <button type="button" onclick="AdminProductivity.quickAction('add-contest')" class="text-left rounded-xl border border-slate-200 p-3 hover:bg-sky-50"><span class="block text-sm font-bold text-slate-800">Add a contest</span><span class="block text-[11px] text-slate-500">Schedules &amp; Scores</span></button>
+          <button type="button" onclick="AdminProductivity.quickAction('register-student')" class="text-left rounded-xl border border-slate-200 p-3 hover:bg-sky-50"><span class="block text-sm font-bold text-slate-800">Register a student</span><span class="block text-[11px] text-slate-500">Student Directory</span></button>
+          <button type="button" onclick="AdminProductivity.quickAction('send-announcement')" class="text-left rounded-xl border border-slate-200 p-3 hover:bg-sky-50"><span class="block text-sm font-bold text-slate-800">Publish an announcement</span><span class="block text-[11px] text-slate-500">Announcements</span></button>
+          <button type="button" onclick="AdminProductivity.quickAction('import-roster')" class="text-left rounded-xl border border-slate-200 p-3 hover:bg-sky-50"><span class="block text-sm font-bold text-slate-800">Import a roster</span><span class="block text-[11px] text-slate-500">Spreadsheet upload</span></button>
+          <button type="button" onclick="AdminProductivity.quickAction('review-forms')" class="text-left rounded-xl border border-slate-200 p-3 hover:bg-sky-50"><span class="block text-sm font-bold text-slate-800">Review forms</span><span class="block text-[11px] text-slate-500">Open responses</span></button>
+          <button type="button" onclick="AdminProductivity.quickAction('review-photos')" class="text-left rounded-xl border border-slate-200 p-3 hover:bg-sky-50"><span class="block text-sm font-bold text-slate-800">Review photos</span><span class="block text-[11px] text-slate-500">Family submissions</span></button>
+        </div>
+      </div>
 
       <div class="grid lg:grid-cols-2 gap-6">
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
@@ -1003,9 +1019,28 @@
         <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div>
             <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Audit Log</h3>
-            <p class="text-xs text-slate-500 mt-1">Recent changes recorded in the portal.</p>
+            <p class="text-xs text-slate-500 mt-1">Recent changes recorded in the portal. Filter the rows or export a CSV for your records.</p>
           </div>
-          <button type="button" onclick="refreshAuditLog()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Refresh</button>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="exportAuditLogCsv()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Export CSV</button>
+            <button type="button" onclick="refreshAuditLog()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Refresh</button>
+          </div>
+        </div>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-3">
+          <label class="text-[11px] font-bold uppercase text-slate-600">Action
+            <select id="audit-action-filter" onchange="refreshAuditLog()" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal">
+              <option value="">All actions</option><option value="INSERT">Insert</option><option value="UPDATE">Update</option><option value="DELETE">Delete</option>
+            </select>
+          </label>
+          <label class="text-[11px] font-bold uppercase text-slate-600">Entity contains
+            <input id="audit-entity-filter" type="search" onchange="refreshAuditLog()" placeholder="e.g., csw_profiles" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal" />
+          </label>
+          <label class="text-[11px] font-bold uppercase text-slate-600">From
+            <input id="audit-from-filter" type="date" onchange="refreshAuditLog()" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal" />
+          </label>
+          <label class="text-[11px] font-bold uppercase text-slate-600">To
+            <input id="audit-to-filter" type="date" onchange="refreshAuditLog()" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal" />
+          </label>
         </div>
         <div id="admin-audit-log"></div>
       </div>
@@ -1677,7 +1712,10 @@
 
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-4">Registered Student-Athletes</h3>
-        <div class="flex flex-wrap items-center gap-3 mb-4">
+        <div class="flex flex-wrap items-center gap-3 mb-3">
+          <label class="text-xs font-bold text-slate-600">Search
+            <input id="student-search" type="search" oninput="renderStudentDirectoryTable()" placeholder="Name or email" class="ml-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal" />
+          </label>
           <label class="text-xs font-bold text-slate-600">Grade
             <select id="student-grade-filter" onchange="renderStudentDirectoryTable()" class="ml-1 px-3 py-2 rounded-lg border border-slate-300 bg-white">
               <option value="ALL">All grades</option>
@@ -1694,6 +1732,16 @@
             </select>
           </label>
           <button type="button" onclick="promoteStudentGrades()" class="ml-auto px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Promote All Students</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <label class="text-xs font-bold text-slate-600">Saved views
+            <select id="student-saved-view-select" onchange="applyStudentView(this.value)" class="ml-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal">
+              <option value="">Choose a saved view</option>
+            </select>
+          </label>
+          <input id="student-view-name" type="text" maxlength="60" placeholder="View name" class="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          <button type="button" onclick="saveStudentView()" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold">Save Current View</button>
+          <button type="button" onclick="deleteStudentView()" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold">Delete</button>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
@@ -2106,11 +2154,19 @@
 
       <!-- Authorized Staff Directory -->
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-4">Authorized Staff Directory</h3>
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Authorized Staff Directory</h3>
+        <div class="flex flex-wrap items-center gap-2 mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <label class="flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" id="staff-select-all" onchange="toggleAllStaffSelection(this.checked)" class="rounded" /> Select all</label>
+          <span id="staff-selection-count" class="text-xs font-bold text-slate-500">0 selected</span>
+          <button type="button" onclick="bulkResetStaffPasswords()" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">Send Password Reset</button>
+          <button type="button" onclick="bulkResetStaffTwoFactor()" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold">Reset 2FA</button>
+          <button type="button" onclick="bulkDeleteStaffAccounts()" class="px-3 py-1.5 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold">Remove Selected</button>
+        </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
             <thead>
               <tr class="bg-slate-100 border-b border-slate-200 text-xs font-bold uppercase text-slate-600">
+                <th class="py-3 px-4 w-10"></th>
                 <th class="py-3 px-4">Name</th>
                 <th class="py-3 px-4">Role</th>
                 <th class="py-3 px-4">Email &amp; 2FA Phone</th>
@@ -2159,6 +2215,8 @@
         <div class="text-xs text-slate-600">Schedule alerts require a confirmed subscriber. Roster and class-excusal messages are sent through the school's messaging service. Delivery is not guaranteed.</div>
           </div>
         </div>
+      </div>
+    </div>
       </div>
     </div>
   </section>
@@ -2767,6 +2825,7 @@
   <script src="./js/chat.js"></script>
   <script src="./js/admin-portal.js"></script>
   <script src="./js/page-builder.js"></script>
+  <script src="./js/admin-productivity.js"></script>
   <script src="./js/admin-tools.js"></script>
   <script src="./js/chat-archive.js"></script>
   <script src="./js/push-notifications.js"></script>

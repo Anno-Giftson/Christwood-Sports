@@ -7,6 +7,159 @@
     let storageCleanupScan = null;
     let storageCleanupBusy = false;
 
+    const ADMIN_NAV_GROUPS = [
+      { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
+      { id: "people", label: "People", tabs: ["students", "staff", "parents", "volunteers"] },
+      { id: "programs", label: "Programs & Teams", tabs: ["teams", "tryouts", "teamops", "honors"] },
+      { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "excusals", "operations"] },
+      { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
+      { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "dataquality", "rollover"] }
+    ];
+
+    const ADMIN_TAB_META = {
+      dashboard: { label: "Dashboard", adOnly: true },
+      notifications: { label: "Notification Center", adOnly: true },
+      dataquality: { label: "Data Quality", adOnly: true },
+      rollover: { label: "Season Rollover", adOnly: true },
+      students: { label: "Student Directory", adOnly: true },
+      staff: { label: "Staff Accounts", adOnly: true },
+      parents: { label: "Parents", adOnly: true },
+      volunteers: { label: "Volunteers", adOnly: false },
+      teams: { label: "Programs & Rosters", adOnly: false },
+      tryouts: { label: "Tryouts", adOnly: false },
+      teamops: { label: "Team Ops", adOnly: false },
+      honors: { label: "Honors", adOnly: true },
+      games: { label: "Schedules & Scores", adOnly: false },
+      practices: { label: "Practices & Attendance", adOnly: false },
+      attendance: { label: "Attendance", adOnly: false },
+      gameday: { label: "Game Day", adOnly: false },
+      excusals: { label: "Class Excusals", adOnly: false },
+      operations: { label: "Bus & Weather", adOnly: true },
+      news: { label: "Announcements", adOnly: true },
+      pages: { label: "Pages", adOnly: true },
+      media: { label: "Photos & Media", adOnly: false },
+      photos: { label: "Photos", adOnly: false },
+      forms: { label: "Forms", adOnly: false },
+      facilities: { label: "Facilities", adOnly: false },
+      archives: { label: "Archives", adOnly: true },
+      settings: { label: "Settings", adOnly: false }
+    };
+
+    function getActiveAdminTab() {
+      const host = document.getElementById("admin-panels") || document.getElementById("admin-view");
+      if (!host) return "games";
+      for (const panel of host.children) {
+        if (panel.id?.startsWith("admin-panel-") && !panel.classList.contains("hidden")) {
+          return panel.id.slice("admin-panel-".length);
+        }
+      }
+      return "games";
+    }
+
+    function adminPinStorageKey() {
+      return `christwood-admin-pins:${currentSession?.id || "guest"}`;
+    }
+
+    function getPinnedAdminTabs() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(adminPinStorageKey()) || "[]");
+        if (!Array.isArray(parsed)) return [];
+        return [...new Set(parsed.filter(tab => typeof tab === "string" && ADMIN_TAB_META[tab]))];
+      } catch {
+        return [];
+      }
+    }
+
+    function isAdminTabAllowed(tab, isAd) {
+      const meta = ADMIN_TAB_META[tab];
+      return Boolean(meta) && (!meta.adOnly || isAd);
+    }
+
+    function renderAdminNavItem(tab, activeTab, pinned) {
+      const meta = ADMIN_TAB_META[tab];
+      if (!meta) return "";
+      const isPinned = pinned || getPinnedAdminTabs().includes(tab);
+      return `
+        <div class="admin-nav-item-wrap">
+          <button type="button" data-admin-tab="${tab}" onclick="switchAdminTab('${tab}')"
+            class="admin-nav-item ${tab === activeTab ? "is-active" : ""}">
+            <span>${escapeHtml(meta.label)}</span>
+          </button>
+          <button type="button" class="admin-nav-pin ${isPinned ? "is-pinned" : ""}" data-pin-tab="${tab}"
+            onclick="togglePinnedAdminTab('${tab}')" aria-label="${isPinned ? "Unpin" : "Pin"} ${escapeHtml(meta.label)}"
+            title="${isPinned ? "Unpin" : "Pin"} ${escapeHtml(meta.label)}">${isPinned ? "★" : "☆"}</button>
+        </div>`;
+    }
+
+    function renderAdminNav() {
+      const nav = document.getElementById("admin-nav");
+      if (!nav) return;
+      const isAd = currentSession?.role === "AD";
+      const activeTab = getActiveAdminTab();
+      const pinnedTabs = getPinnedAdminTabs().filter(tab => isAdminTabAllowed(tab, isAd));
+      const pinnedHtml = pinnedTabs.length ? `
+        <div class="admin-nav-pinned">
+          <p class="admin-nav-pinned-label">Pinned</p>
+          ${pinnedTabs.map(tab => renderAdminNavItem(tab, activeTab, true)).join("")}
+        </div>` : "";
+      const groupHtml = ADMIN_NAV_GROUPS.map(group => {
+        const tabs = group.tabs.filter(tab => isAdminTabAllowed(tab, isAd));
+        if (!tabs.length) return "";
+        const open = tabs.includes(activeTab);
+        return `
+          <details class="admin-nav-group" data-admin-group="${escapeHtml(group.id)}" ${open ? "open" : ""}>
+            <summary class="admin-nav-group-summary">
+              <span>${escapeHtml(group.label)}</span>
+              <span class="admin-nav-group-count">${tabs.length}</span>
+            </summary>
+            <div class="admin-nav-items">
+              ${tabs.map(tab => renderAdminNavItem(tab, activeTab, false)).join("")}
+            </div>
+          </details>`;
+      }).join("");
+      nav.innerHTML = pinnedHtml + groupHtml || `<p class="px-3 py-2 text-xs text-slate-500">No sections available.</p>`;
+      if (!nav.querySelector("details[open]")) {
+        nav.querySelector("details[data-admin-group]")?.setAttribute("open", "");
+      }
+      nav.querySelectorAll("details[data-admin-group]").forEach(details => {
+        details.addEventListener("toggle", () => {
+          if (!details.open) return;
+          nav.querySelectorAll("details[data-admin-group]").forEach(other => {
+            if (other !== details) other.open = false;
+          });
+        });
+      });
+    }
+
+    function togglePinnedAdminTab(tab) {
+      if (!ADMIN_TAB_META[tab]) return;
+      const pinned = getPinnedAdminTabs();
+      const next = pinned.includes(tab) ? pinned.filter(item => item !== tab) : [...pinned, tab];
+      localStorage.setItem(adminPinStorageKey(), JSON.stringify(next));
+      renderAdminNav();
+      setAdminNavActive(getActiveAdminTab());
+      showToast(next.includes(tab) ? `${ADMIN_TAB_META[tab].label} pinned.` : `${ADMIN_TAB_META[tab].label} unpinned.`, "info");
+    }
+
+    window.getAdminNavConfig = () => ({ groups: ADMIN_NAV_GROUPS, meta: ADMIN_TAB_META });
+    window.togglePinnedAdminTab = togglePinnedAdminTab;
+
+    function setAdminNavActive(tab) {
+      const nav = document.getElementById("admin-nav");
+      if (!nav) return;
+      nav.querySelectorAll("[data-admin-tab]").forEach(button => {
+        button.classList.toggle("is-active", button.dataset.adminTab === tab);
+      });
+      const activeButton = nav.querySelector(`details[data-admin-group] [data-admin-tab="${tab}"]`) ||
+        nav.querySelector(`[data-admin-tab="${tab}"]`);
+      const activeGroup = activeButton?.closest("details[data-admin-group]");
+      if (activeGroup) {
+        nav.querySelectorAll("details[data-admin-group]").forEach(details => {
+          details.open = details === activeGroup;
+        });
+      }
+    }
+
     function renderAdminPortal() {
       if (!currentSession) return;
       const isAd = currentSession.role === "AD";
@@ -23,22 +176,19 @@
         ? "Full Department Access • All Sports Programs"
         : `Assigned Programs: ${coachTeamNames.join(", ") || "None"}`;
 
-      ["dashboard", "operations", "students", "news", "archives", "staff", "pages"].forEach(tab => {
-        const btn = document.getElementById(`admintab-${tab}`);
-        if (btn) btn.classList.toggle("hidden", !isAd);
-      });
       if (!isAd) {
-        ["dashboard", "operations", "students", "news", "archives", "staff", "pages"].forEach(tab => {
+        ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "honors"].forEach(tab => {
           document.getElementById(`admin-panel-${tab}`)?.classList.add("hidden");
         });
         ["admin-dashboard-kpis", "admin-dashboard-upcoming", "admin-dashboard-attention", "admin-notification-log", "admin-audit-log"].forEach(id => {
           const element = document.getElementById(id);
           if (element) element.innerHTML = "";
         });
-        const visibleAllowedTab = ["games", "practices", "teams", "excusals", "media"]
+        const visibleAllowedTab = ["games", "practices", "teams", "excusals", "media", "forms", "attendance", "gameday", "tryouts", "teamops", "volunteers", "facilities", "photos", "settings"]
           .find(tab => !document.getElementById(`admin-panel-${tab}`)?.classList.contains("hidden"));
         if (!visibleAllowedTab) switchAdminTab("games");
       }
+      renderAdminNav();
       document.getElementById("admin-season-archive-card")?.classList.toggle("hidden", !isAd);
       document.getElementById("schedule-csv-import-panel")?.classList.toggle("hidden", !isAd);
       document.getElementById("add-sport-details")?.classList.toggle("hidden", !isAd);
@@ -58,6 +208,7 @@
         renderArchiveEditorOptions();
         renderOperationsTab();
         renderStudentDirectoryTable();
+        renderStudentViews();
         renderAdminNews();
         renderFamilyResourcesEditor();
         renderStaffDirectory();
@@ -71,25 +222,21 @@
     }
 
     function switchAdminTab(tab) {
-      if (["dashboard", "operations", "students", "news", "archives", "staff", "pages"].includes(tab) &&
-          (!currentSession || currentSession.role !== "AD")) {
+      const adOnlyTabs = ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "honors"];
+      if (adOnlyTabs.includes(tab) && (!currentSession || currentSession.role !== "AD")) {
         showToast("Only an Athletic Director can access this section.", "error");
         return;
       }
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
-      const allTabs = ["dashboard", "games", "practices", "teams", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", ...extraTabs];
+      const allTabs = ["dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", ...extraTabs];
       allTabs.forEach(t => {
-        const btn = document.getElementById(`admintab-${t}`);
         const panel = document.getElementById(`admin-panel-${t}`);
-        if (!btn || !panel) return;
-        if (t === tab) {
-          btn.className = "px-4 py-2.5 rounded-xl text-sm font-bold bg-christwood-blue text-white shadow-sm transition";
-          panel.classList.remove("hidden");
-        } else {
-          btn.className = "px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition";
-          panel.classList.add("hidden");
-        }
+        if (!panel) return;
+        panel.classList.toggle("hidden", t !== tab);
       });
+      const nav = document.getElementById("admin-nav");
+      if (nav && !nav.children.length) renderAdminNav();
+      setAdminNavActive(tab);
       if (tab === "media") renderAdminMediaManager();
       if (tab === "pages") renderAdminPages();
       if (tab === "archives") {
@@ -1645,7 +1792,7 @@
       document.getElementById("admin-games-tbody").innerHTML = allowedGames.map(g => {
         const team = state.teams.find(t => t.id === g.teamId);
         return `
-          <tr>
+          <tr data-game-id="${escapeHtml(g.id)}">
             <td class="py-3 px-4 font-bold text-christwood-blue">${escapeHtml(team?.name || "")}</td>
             <td class="py-3 px-4">
               <div class="font-semibold">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
@@ -3322,6 +3469,80 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       if (deleteArchivedBtn) deleteArchivedBtn.disabled = archived === 0;
     }
 
+    function studentViewStorageKey() {
+      return `christwood-student-views:${currentSession?.id || "guest"}`;
+    }
+
+    function getStudentViews() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(studentViewStorageKey()) || "[]");
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(view => view && typeof view.id === "string" && typeof view.name === "string");
+      } catch {
+        return [];
+      }
+    }
+
+    function renderStudentViews() {
+      const select = document.getElementById("student-saved-view-select");
+      if (!select) return;
+      const current = select.value;
+      const views = getStudentViews();
+      select.innerHTML = `<option value="">Choose a saved view</option>` + views.map(view =>
+        `<option value="${escapeHtml(view.id)}">${escapeHtml(view.name)}</option>`
+      ).join("");
+      if (views.some(view => view.id === current)) select.value = current;
+    }
+
+    function applyStudentView(viewId) {
+      const view = getStudentViews().find(item => item.id === viewId);
+      if (!view) return;
+      const grade = document.getElementById("student-grade-filter");
+      const order = document.getElementById("student-order");
+      const search = document.getElementById("student-search");
+      if (grade) grade.value = view.grade || "ALL";
+      if (order) order.value = view.order || "name-asc";
+      if (search) search.value = view.search || "";
+      renderStudentDirectoryTable();
+      showToast(`Applied saved view "${view.name}".`, "info");
+    }
+
+    function saveStudentView() {
+      const nameInput = document.getElementById("student-view-name");
+      const name = String(nameInput?.value || "").trim();
+      if (!name) {
+        showToast("Enter a name for this view first.", "error");
+        nameInput?.focus();
+        return;
+      }
+      const views = getStudentViews().filter(view => view.name.toLowerCase() !== name.toLowerCase());
+      views.unshift({
+        id: `view-${Date.now()}`,
+        name: name.slice(0, 60),
+        grade: document.getElementById("student-grade-filter")?.value || "ALL",
+        order: document.getElementById("student-order")?.value || "name-asc",
+        search: document.getElementById("student-search")?.value || ""
+      });
+      localStorage.setItem(studentViewStorageKey(), JSON.stringify(views.slice(0, 20)));
+      if (nameInput) nameInput.value = "";
+      renderStudentViews();
+      showToast(`Saved view "${name}".`, "success");
+    }
+
+    function deleteStudentView() {
+      const select = document.getElementById("student-saved-view-select");
+      const viewId = select?.value;
+      if (!viewId) {
+        showToast("Choose a saved view to delete.", "error");
+        return;
+      }
+      const views = getStudentViews();
+      const view = views.find(item => item.id === viewId);
+      localStorage.setItem(studentViewStorageKey(), JSON.stringify(views.filter(item => item.id !== viewId)));
+      renderStudentViews();
+      showToast(`Deleted saved view "${view?.name || "view"}".`, "info");
+    }
+
     function renderStudentDirectoryTable() {
       renderAdPasswordResetAlerts();
       updateGraduationBulkCounts();
@@ -3330,8 +3551,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       if (!tbody) return;
       const gradeFilter = document.getElementById("student-grade-filter")?.value || "ALL";
       const order = document.getElementById("student-order")?.value || "name-asc";
+      const search = String(document.getElementById("student-search")?.value || "").trim().toLowerCase();
       const students = state.studentDirectory
         .filter(student => gradeFilter === "ALL" || String(student.grade) === gradeFilter)
+        .filter(student => !search || `${student.name || ""} ${student.email || ""}`.toLowerCase().includes(search))
         .slice()
         .sort((a, b) => {
           if (order.startsWith("grade")) {
@@ -3344,7 +3567,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         });
 
       if (students.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-6 px-4 text-xs text-slate-500 text-center">No students match this grade selection.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="py-6 px-4 text-xs text-slate-500 text-center">No students match the current search and grade selection.</td></tr>`;
         return;
       }
 
@@ -3370,25 +3593,25 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }).join("");
     }
 
-    async function promoteStudentGrades() {
+    async function promoteStudentGrades(options = {}) {
       if (!currentSession || currentSession.role !== "AD") {
         showToast("Only an Athletic Director can promote students.", "error");
-        return;
+        return { updated: 0, failures: [] };
       }
       const eligible = state.studentDirectory.filter(student => ["9", "10", "11", "12"].includes(String(student.grade)));
       if (!eligible.length) {
         showToast("There are no grade 9–12 students to promote.", "info");
-        return;
+        return { updated: 0, failures: [] };
       }
-      if (!(await requireAdPassword({
+      if (!options.skipConfirm && !(await requireAdPassword({
         title: "Promote all students?",
         message: `Grades 9–11 move up one grade, and ${eligible.filter(student => String(student.grade) === "12").length} Grade 12 student(s) will be marked Graduated.`,
         confirmLabel: "Promote Students",
         tone: "warning"
-      }))) return;
+      }))) return { updated: 0, failures: [] };
       if (!supabaseClient) {
         showToast("The portal cannot be reached right now; no student grades were changed.", "error");
-        return;
+        return { updated: 0, failures: [] };
       }
 
       let updated = 0;
@@ -3425,6 +3648,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       } else {
         showToast(`Promoted ${updated} students; grade 12 students are now Graduated.`, "success");
       }
+      return { updated, failures };
     }
 
     async function archiveStudentAccount(studentId) {
@@ -3456,38 +3680,40 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       showToast(`${student.name}'s account has been archived.`, "success");
     }
 
-    async function archiveAllGraduatedStudents() {
+    async function archiveAllGraduatedStudents(options = {}) {
       if (!currentSession || currentSession.role !== "AD") {
         showToast("Only an Athletic Director can archive student accounts.", "error");
-        return;
+        return { archived: 0 };
       }
       const graduated = state.studentDirectory.filter(student => String(student.grade) === "Graduated");
       if (!graduated.length) {
         showToast("There are no Graduated student accounts to archive.", "info");
-        return;
+        return { archived: 0 };
       }
       if (!supabaseClient) {
         showToast("The portal cannot be reached right now; no accounts were archived.", "error");
-        return;
+        return { archived: 0 };
       }
-      if (!(await requireAdPassword({
+      if (!options.skipConfirm && !(await requireAdPassword({
         title: "Archive all graduated seniors?",
         message: `This marks ${graduated.length} Graduated student account(s) as Archived. Profiles and history are kept, but sign-in is blocked.`,
         confirmLabel: "Archive All Graduated",
         tone: "warning"
-      }))) return;
+      }))) return { archived: 0 };
 
       const { data, error } = await supabaseClient.rpc("admin_archive_graduated_students");
       if (error) {
         showToast("Could not archive the graduated accounts: " + error.message, "error");
-        return;
+        return { archived: 0 };
       }
       const ids = new Set(graduated.map(student => student.id));
       state.studentDirectory.forEach(student => {
         if (ids.has(student.id)) student.grade = "Archived";
       });
       renderStudentDirectoryTable();
-      showToast(`Archived ${data?.archived ?? graduated.length} graduated account(s).`, "success");
+      const archived = data?.archived ?? graduated.length;
+      showToast(`Archived ${archived} graduated account(s).`, "success");
+      return { archived };
     }
 
     async function deleteStudentsByStatus(status) {
@@ -3647,7 +3873,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           ? "All Sports Programs (Full Department)"
           : state.teams.filter(t => ids.includes(t.id)).map(t => t.name).join(", ") || "None Assigned";
         return `
-          <tr>
+          <tr data-staff-id="${escapeHtml(u.id)}">
+            <td class="py-3 px-4"><input type="checkbox" class="staff-select-checkbox rounded" value="${escapeHtml(u.id)}" onchange="updateStaffSelectionCount()" aria-label="Select ${escapeHtml(u.name)}" /></td>
             <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(u.name)}</td>
             <td class="py-3 px-4">
               <span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-christwood-blue"}">${escapeHtml(u.role)}</span>
@@ -3666,6 +3893,115 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           </tr>
         `;
       }).join("");
+      updateStaffSelectionCount();
+    }
+
+    function getSelectedStaffIds() {
+      return [...document.querySelectorAll(".staff-select-checkbox:checked")].map(input => input.value);
+    }
+
+    function updateStaffSelectionCount() {
+      const count = getSelectedStaffIds().length;
+      const label = document.getElementById("staff-selection-count");
+      if (label) label.textContent = `${count} selected`;
+      const selectAll = document.getElementById("staff-select-all");
+      const boxes = [...document.querySelectorAll(".staff-select-checkbox")];
+      if (selectAll) {
+        selectAll.checked = boxes.length > 0 && boxes.every(input => input.checked);
+        selectAll.indeterminate = count > 0 && count < boxes.length;
+      }
+    }
+
+    function toggleAllStaffSelection(checked) {
+      document.querySelectorAll(".staff-select-checkbox").forEach(input => {
+        input.checked = checked;
+      });
+      updateStaffSelectionCount();
+    }
+
+    async function bulkResetStaffPasswords() {
+      if (!currentSession || currentSession.role !== "AD" || !supabaseClient) return;
+      const ids = getSelectedStaffIds().filter(id => id !== currentSession.id);
+      if (!ids.length) {
+        showToast("Select at least one other staff account.", "error");
+        return;
+      }
+      if (!(await requireAdPassword({
+        title: "Send password reset emails?",
+        message: `Send a password reset email to ${ids.length} selected staff account(s)?`,
+        confirmLabel: "Send Reset Emails",
+        tone: "warning"
+      }))) return;
+      let accepted = 0;
+      let failed = 0;
+      for (const id of ids) {
+        const staff = state.staffUsers.find(user => user.id === id);
+        if (!staff?.email) { failed++; continue; }
+        const { error } = await supabaseClient.auth.resetPasswordForEmail(staff.email, {
+          redirectTo: window.location.origin + window.location.pathname
+        });
+        if (error) failed++;
+        else accepted++;
+      }
+      showToast(`Password reset requested for ${accepted} account(s)${failed ? `; ${failed} failed` : ""}.`, failed ? "error" : "success");
+    }
+
+    async function bulkResetStaffTwoFactor() {
+      if (!currentSession || currentSession.role !== "AD" || !supabaseClient) return;
+      const ids = getSelectedStaffIds().filter(id => id !== currentSession.id);
+      if (!ids.length) {
+        showToast("Select at least one other staff account.", "error");
+        return;
+      }
+      if (!(await requireAdPassword({
+        title: "Reset email verification?",
+        message: `Reset email OTP verification for ${ids.length} selected staff account(s)? They will verify again at next sign-in.`,
+        confirmLabel: "Reset Verification",
+        tone: "warning"
+      }))) return;
+      let updated = 0;
+      let failed = 0;
+      for (const id of ids) {
+        const { error } = await supabaseClient.rpc("admin_reset_mfa", { target_id: id });
+        if (error) failed++;
+        else updated++;
+      }
+      showToast(`Reset verification for ${updated} account(s)${failed ? `; ${failed} failed` : ""}.`, failed ? "error" : "success");
+    }
+
+    async function bulkDeleteStaffAccounts() {
+      if (!currentSession || currentSession.role !== "AD" || !supabaseClient) return;
+      const ids = getSelectedStaffIds().filter(id => id !== currentSession.id);
+      if (!ids.length) {
+        showToast("Select at least one other staff account. Your own account cannot be removed in a bulk action.", "error");
+        return;
+      }
+      const names = ids.map(id => state.staffUsers.find(user => user.id === id)?.name || id);
+      if (!(await requireAdPassword({
+        title: "Remove selected staff accounts?",
+        message: `Remove ${ids.length} staff account(s): ${names.slice(0, 6).join(", ")}${names.length > 6 ? "…" : ""}. They will lose portal access.`,
+        confirmLabel: "Remove Staff Accounts"
+      }))) return;
+      let removed = 0;
+      const failures = [];
+      for (const id of ids) {
+        const { error } = await supabaseClient.rpc("admin_delete_user", { target_id: id });
+        if (error) {
+          failures.push(state.staffUsers.find(user => user.id === id)?.email || id);
+          continue;
+        }
+        state.staffUsers = state.staffUsers.filter(user => user.id !== id);
+        removed++;
+      }
+      if (removed) {
+        persistState();
+        renderStaffDirectory();
+      }
+      if (failures.length) {
+        showToast(`Removed ${removed} staff account(s). Could not remove: ${failures.join(", ")}.`, "error");
+      } else {
+        showToast(`Removed ${removed} staff account(s).`, "success");
+      }
     }
 
     async function refreshAccountHealth() {
@@ -4025,13 +4361,23 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       if (!currentSession || currentSession.role !== "STUDENT") return;
       const currentPassword = document.getElementById("stu-current-self-pass").value;
       const newPassword = document.getElementById("stu-new-self-pass").value;
-      const passwordError = await verifyCurrentPassword(currentSession.email, currentPassword);
+      const passwordError = AuthPolicyTools.validatePassword(newPassword);
       if (passwordError) {
         showToast(passwordError, "error");
         return;
       }
+      if (newPassword === currentPassword) {
+        showToast("The new password must be different from the current password.", "error");
+        return;
+      }
+      const currentPasswordError = await verifyCurrentPassword(currentSession.email, currentPassword);
+      if (currentPasswordError) {
+        showToast(currentPasswordError, "error");
+        return;
+      }
       const { error } = await supabaseClient.auth.updateUser({
         password: newPassword,
+        current_password: currentPassword,
         data: { must_change_password: false }
       });
       if (error) {
@@ -4052,12 +4398,24 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       if (!currentSession || currentSession.role === "STUDENT") return;
       const currentPassword = document.getElementById("staff-current-self-pass").value;
       const newPassword = document.getElementById("staff-new-self-pass").value;
-      const passwordError = await verifyCurrentPassword(currentSession.email, currentPassword);
+      const passwordError = AuthPolicyTools.validatePassword(newPassword);
       if (passwordError) {
         showToast(passwordError, "error");
         return;
       }
-      const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
+      if (newPassword === currentPassword) {
+        showToast("The new password must be different from the current password.", "error");
+        return;
+      }
+      const currentPasswordError = await verifyCurrentPassword(currentSession.email, currentPassword);
+      if (currentPasswordError) {
+        showToast(currentPasswordError, "error");
+        return;
+      }
+      const { error } = await supabaseClient.auth.updateUser({
+        password: newPassword,
+        current_password: currentPassword
+      });
       if (error) {
         showToast("Could not update password: " + error.message, "error");
         return;

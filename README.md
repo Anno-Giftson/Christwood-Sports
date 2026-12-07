@@ -89,9 +89,9 @@ The new schedule privacy and practice/attendance migrations are additive and are
 
 Roster tabs (named groups such as Senior School or Middle School within a sport) are stored in the shared state payload as `teams[].rosterGroups` and `teams[].roster[].groupId`. Until `20261203110000_private_roster_groups.sql` is applied, ADs see tabs but coaches' scoped state will not include them; the migration also keeps tab names out of the public projection. Coaches cannot write the shared state row directly, so roster and tab edits by coaches are saved through `save_csw_team_roster` (`20261203113000_save_team_roster.sql`), which only accepts the coach's assigned teams and rejects saves based on an outdated `teams[].rosterVersion` (a trigger bumps it whenever a team's roster or tabs change).
 
-`20261202100500_private_public_rosters.sql` is idempotent. It drops and recreates its `roster_players` policy and conditionally renames the base state functions, so it is safe to re-run after a partial failure. If the SQL editor reports that the policy already exists, run the current version of the file rather than the older one.
+`20261201173312_private_public_rosters.sql` is idempotent. It drops and recreates its `roster_players` policy and conditionally renames the base state functions, so it is safe to re-run after a partial failure. If the SQL editor reports that the policy already exists, run the current version of the file rather than the older one.
 
-`20261204120000_add_pinned_announcements_to_public_state.sql` adds the `pinned` boolean to the sanitized public announcement projection. It runs after the roster and travel sanitizers, so only the pin flag is exposed; the rest of the stored announcement payload stays private.
+`20261204130000_add_pinned_announcements_to_public_state.sql` adds the `pinned` boolean to the sanitized public announcement projection. It runs after the roster and travel sanitizers, so only the pin flag is exposed; the rest of the stored announcement payload stays private. `20261209170000_restore_public_extras_in_public_state.sql` keeps the honors and ticket/booster/spirit-wear links in the same projection after later migrations replaced `get_public_forces_state()`.
 
 `20261207120000_allow_cloudinary_public_media.sql` lets the public projection keep team-photo and announcement media URLs that point at the configured Cloudinary cloud, alongside the existing Supabase `team-photos` URLs. It does not change private chat media, which stays in Supabase Storage.
 
@@ -165,11 +165,11 @@ If a recovery link is opened in a browser where an AD is already signed in, the 
 ## Schedule email alerts
 
 - Public schedule-alert signup uses the `schedule-alerts` Supabase Edge Function. Subscribers receive nothing until they confirm their email; each alert includes an unsubscribe link.
-- In the connected project, the client-privilege and account-health migrations are applied, and `admin-provision-account` is deployed with JWT verification. The schedule-alert schema migration and `schedule-alerts` function are intentionally pending until an email provider and verified sender are chosen.
-- For a future staging deployment, apply the schedule-alert migration after review, then deploy the relevant function:
+- In the connected project, the client-privilege, account-health, and schedule-alert schema migrations are applied. `admin-provision-account` is deployed with JWT verification. `schedule-alerts`, `calendar-feed`, and `weekly-digest` are deployed; schedule email delivery stays disabled until the provider secrets below are set.
+- For a future staging deployment, apply the schedule-alert migration after review, then deploy the relevant functions:
 
   ```sh
-  supabase functions deploy schedule-alerts
+  supabase functions deploy schedule-alerts calendar-feed weekly-digest
   ```
 
 - `admin-provision-account` is separate from schedule notifications. It returns a temporary password to the AD for new student accounts and also uses Supabase Auth to request password-setup emails; accepted requests do not guarantee delivery. Configure and test Supabase Auth SMTP, Site URL, and allowed redirects before relying on email (see **Sign-in and password email delivery**).

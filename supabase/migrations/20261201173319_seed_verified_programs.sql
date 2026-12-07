@@ -1,0 +1,4 @@
+-- This migration was applied before the repository tracked migration history.
+-- It seeded six legacy programs that are no longer part of the current catalog.
+-- The current program seed lives in 20261202101500_seed_verified_programs.sql.
+-- Intentionally left as a no-op so a fresh rebuild does not reintroduce obsolete teams.

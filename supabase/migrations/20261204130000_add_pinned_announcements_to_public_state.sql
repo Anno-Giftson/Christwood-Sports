@@ -1,6 +1,7 @@
 -- Pinned announcements are part of the public news ordering. The public
 -- sanitizer whitelists fields, so add the flag after sanitizing rather than
 -- exposing the raw stored payload.
+
 CREATE OR REPLACE FUNCTION public.csw_add_announcement_pins(p_payload jsonb)
 RETURNS jsonb
 LANGUAGE sql
@@ -53,9 +54,11 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $function$
-  SELECT public.csw_add_announcement_pins(
-    public.csw_strip_rosters_from_public_state(
-      public.get_public_forces_state_with_rosters()
+  SELECT public.csw_add_public_extras(
+    public.csw_add_announcement_pins(
+      public.csw_strip_rosters_from_public_state(
+        public.get_public_forces_state_with_rosters()
+      )
     )
   );
 $function$;

@@ -1623,12 +1623,21 @@
     }
 
     async function verifyCurrentPassword(email, password) {
-      if (!email || !password || !window.supabase) return "Enter your current password to continue.";
+      if (!password || !window.supabase) return "Enter your current password to continue.";
       try {
+        if (!email && supabaseClient) {
+          const { data } = await supabaseClient.auth.getUser();
+          email = data?.user?.email || "";
+        }
+        if (!email) return "Enter your current password to continue.";
         const verifier = createIsolatedAuthClient();
         const { error } = await verifier.auth.signInWithPassword({ email, password });
         await verifier.auth.signOut({ scope: "local" });
-        return error ? "The current password is incorrect." : "";
+        if (!error) return "";
+        if (/rate limit|too many/i.test(error.message || "")) {
+          return "Too many password attempts. Wait a moment and try again.";
+        }
+        return "The current password is incorrect.";
       } catch (error) {
         console.error("Could not verify the current password:", error);
         return "Could not verify the current password. Check your connection and try again.";
@@ -1638,7 +1647,8 @@
     async function handlePasswordRecovery(e) {
       e.preventDefault();
       const pw = document.getElementById("recovery-new-pass").value;
-      if (pw.length < 8) { showToast("Password must be at least 8 characters.", "error"); return; }
+      const passwordError = AuthPolicyTools.validatePassword(pw);
+      if (passwordError) { showToast(passwordError, "error"); return; }
       try {
         const { data: userData } = await supabaseClient.auth.getUser();
         const recoveryEmail = (userData?.user?.email || "").toLowerCase();
@@ -2362,7 +2372,8 @@
           <p class="text-sm text-slate-600 mt-2 mb-5">Your temporary password must be changed before you can access the student portal.</p>
           <form onsubmit="handleFirstLoginStudentPasswordChange(event)" class="space-y-3">
             <input type="password" id="first-login-current-pass" required autocomplete="current-password" placeholder="Current temporary password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-            <input type="password" id="first-login-new-pass" required minlength="8" autocomplete="new-password" placeholder="New password (min 8 characters)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="password" id="first-login-new-pass" required minlength="8" autocomplete="new-password" placeholder="New password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <p class="text-[11px] text-slate-500">Use at least 8 characters with a lowercase letter, an uppercase letter, a number, and a symbol.</p>
             <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm">Save New Password</button>
           </form>
         </div>`;
@@ -2377,17 +2388,23 @@
       }
       const oldPassword = document.getElementById("first-login-current-pass").value;
       const newPassword = document.getElementById("first-login-new-pass").value;
-      if (newPassword.length < 8) {
-        showToast("New password must be at least 8 characters.", "error");
-        return;
-      }
-      const passwordError = await verifyCurrentPassword(currentSession.email, oldPassword);
+      const passwordError = AuthPolicyTools.validatePassword(newPassword);
       if (passwordError) {
         showToast(passwordError, "error");
         return;
       }
+      if (newPassword === oldPassword) {
+        showToast("The new password must be different from the temporary password.", "error");
+        return;
+      }
+      const currentPasswordError = await verifyCurrentPassword(currentSession.email, oldPassword);
+      if (currentPasswordError) {
+        showToast(currentPasswordError, "error");
+        return;
+      }
       const { error } = await supabaseClient.auth.updateUser({
         password: newPassword,
+        current_password: oldPassword,
         data: { must_change_password: false }
       });
       if (error) {

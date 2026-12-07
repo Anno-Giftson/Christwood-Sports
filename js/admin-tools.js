@@ -336,6 +336,8 @@ async function clearNotificationLog() {
   showToast("Notification log cleared.", "info");
 }
 
+let lastAuditRows = [];
+
 async function refreshAuditLog() {
   const target = document.getElementById("admin-audit-log");
   if (!target || !currentSession || currentSession.role !== "AD") return;
@@ -344,22 +346,32 @@ async function refreshAuditLog() {
     return;
   }
   target.innerHTML = `<p class="text-xs text-slate-500">Loading audit entries...</p>`;
-  const { data, error } = await supabaseClient
+  const action = document.getElementById("audit-action-filter")?.value || "";
+  const entity = document.getElementById("audit-entity-filter")?.value.trim() || "";
+  const from = document.getElementById("audit-from-filter")?.value || "";
+  const to = document.getElementById("audit-to-filter")?.value || "";
+  let query = supabaseClient
     .from("csw_audit_log")
     .select("id,actor_id,action,entity,record_id,team_id,occurred_at")
     .order("occurred_at", { ascending: false })
-    .limit(50);
+    .limit(200);
+  if (action) query = query.eq("action", action);
+  if (entity) query = query.ilike("entity", `%${entity.replace(/[%_]/g, "\\$&")}%`);
+  if (from) query = query.gte("occurred_at", `${from}T00:00:00`);
+  if (to) query = query.lte("occurred_at", `${to}T23:59:59.999`);
+  const { data, error } = await query;
   if (error) {
     target.innerHTML = `<p class="text-xs text-rose-700">Could not load the audit log: ${escapeHtml(error.message)}</p>`;
     return;
   }
-  if (!data || data.length === 0) {
-    target.innerHTML = `<p class="text-xs text-slate-500">No audit entries have been recorded yet.</p>`;
+  lastAuditRows = data || [];
+  if (!lastAuditRows.length) {
+    target.innerHTML = `<p class="text-xs text-slate-500">No audit entries match the current filters.</p>`;
     return;
   }
   target.innerHTML = `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
     <thead><tr class="border-b border-slate-200 text-[10px] uppercase text-slate-500"><th class="py-1.5 pr-2">When</th><th class="py-1.5 pr-2">Actor</th><th class="py-1.5 pr-2">Action</th><th class="py-1.5 pr-2">Entity</th><th class="py-1.5 pr-2">Record</th><th class="py-1.5">Team</th></tr></thead>
-    <tbody>${data.map(row => {
+    <tbody>${lastAuditRows.map(row => {
       const actor = state.staffUsers.find(user => user.id === row.actor_id);
       const team = state.teams.find(item => item.id === row.team_id);
       return `<tr class="border-b border-slate-100 align-top">
@@ -371,6 +383,35 @@ async function refreshAuditLog() {
         <td class="py-2">${escapeHtml(team?.name || row.team_id || "—")}</td>
       </tr>`;
     }).join("")}</tbody></table></div>`;
+}
+
+function exportAuditLogCsv() {
+  if (!lastAuditRows.length) {
+    showToast("There are no audit log rows to export.", "info");
+    return;
+  }
+  const csvCell = value => {
+    let text = String(value ?? "");
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+  const rows = [
+    ["When", "Actor", "Actor Email", "Action", "Entity", "Record", "Team"],
+    ...lastAuditRows.map(row => {
+      const actor = state.staffUsers.find(user => user.id === row.actor_id);
+      const team = state.teams.find(item => item.id === row.team_id);
+      return [
+        row.occurred_at,
+        actor?.name || "System or deleted account",
+        actor?.email || "",
+        row.action,
+        row.entity,
+        row.record_id || "",
+        team?.name || row.team_id || ""
+      ];
+    })
+  ];
+  downloadTextFile("christwood-audit-log.csv", rows.map(row => row.map(csvCell).join(",")).join("\r\n"), "text/csv;charset=utf-8");
 }
 
 function toggleAnnouncementPin(announcementId) {
