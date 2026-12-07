@@ -87,7 +87,7 @@ BEGIN
   WHERE team_id = p_team_id
     AND closed_at IS NULL;
 
-  v_token := pg_catalog.encode(pg_catalog.gen_random_bytes(18), 'hex');
+  v_token := pg_catalog.encode(extensions.gen_random_bytes(18), 'hex');
 
   INSERT INTO public.csw_attendance_sessions (
     team_id, practice_id, game_id, token, opened_by, kiosk_lock
@@ -408,8 +408,8 @@ BEGIN
   )
   VALUES (
     p_game_id, p_team_id,
-    pg_catalog.least(999, pg_catalog.greatest(0, COALESCE(p_home_score, 0))),
-    pg_catalog.least(999, pg_catalog.greatest(0, COALESCE(p_away_score, 0))),
+    least(999, greatest(0, COALESCE(p_home_score, 0))),
+    least(999, greatest(0, COALESCE(p_away_score, 0))),
     pg_catalog.left(COALESCE(p_period, ''), 40),
     pg_catalog.left(COALESCE(p_clock, ''), 20),
     COALESCE(p_is_live, true),
@@ -456,7 +456,7 @@ BEGIN
 
   UPDATE public.csw_games
   SET status = 'Final', score_us = v_live.home_score, score_them = v_live.away_score
-  WHERE id = p_game_id AND team_id = v_live.team_id;
+  WHERE id::text = p_game_id AND team_id = v_live.team_id;
 
   UPDATE public.csw_live_games
   SET is_live = false, updated_at = pg_catalog.now()

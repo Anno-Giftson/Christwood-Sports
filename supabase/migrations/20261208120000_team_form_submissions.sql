@@ -317,7 +317,7 @@ BEGIN
 
   v_limit := CASE
     WHEN COALESCE(v_form ->> 'submissionLimit', '') ~ '^[0-9]+$'
-      THEN pg_catalog.least(100, (v_form ->> 'submissionLimit')::numeric)::integer
+      THEN least(100, (v_form ->> 'submissionLimit')::numeric)::integer
     ELSE 0
   END;
 
@@ -345,7 +345,7 @@ BEGIN
   RETURN pg_catalog.jsonb_build_object(
     'id', v_id,
     'submittedAt', v_created_at,
-    'remaining', CASE WHEN v_limit = 0 THEN NULL ELSE pg_catalog.greatest(0, v_limit - v_count - 1) END
+    'remaining', CASE WHEN v_limit = 0 THEN NULL ELSE greatest(0, v_limit - v_count - 1) END
   );
 END;
 $function$;
@@ -365,6 +365,7 @@ ON public.csw_custom_page_submissions (page_id, block_id, submitter_key);
 REVOKE INSERT ON TABLE public.csw_custom_page_submissions FROM anon, authenticated;
 
 DROP POLICY IF EXISTS "Visitors submit published page forms" ON public.csw_custom_page_submissions;
+DROP POLICY IF EXISTS "Page form submissions insert" ON public.csw_custom_page_submissions;
 -- INSERT is revoked from API roles; the published-page check lives in
 -- submit_custom_page_form. This policy lets that SECURITY DEFINER RPC insert.
 CREATE POLICY "Page form submissions insert"
@@ -433,7 +434,7 @@ BEGIN
 
   v_limit := CASE
     WHEN COALESCE(v_block ->> 'submissionLimit', '') ~ '^[0-9]+$'
-      THEN pg_catalog.least(100, (v_block ->> 'submissionLimit')::numeric)::integer
+      THEN least(100, (v_block ->> 'submissionLimit')::numeric)::integer
     ELSE 0
   END;
 
@@ -461,7 +462,7 @@ BEGIN
   RETURN pg_catalog.jsonb_build_object(
     'id', v_id,
     'submittedAt', v_created_at,
-    'remaining', CASE WHEN v_limit = 0 THEN NULL ELSE pg_catalog.greatest(0, v_limit - v_count - 1) END
+    'remaining', CASE WHEN v_limit = 0 THEN NULL ELSE greatest(0, v_limit - v_count - 1) END
   );
 END;
 $function$;
@@ -499,7 +500,7 @@ BEGIN
     RAISE EXCEPTION 'The form details are invalid.' USING ERRCODE = 'P0001';
   END IF;
 
-  v_id := pg_catalog.left(pg_catalog.nullif(pg_catalog.btrim(p_form ->> 'id'), ''), 100);
+  v_id := pg_catalog.left(nullif(pg_catalog.btrim(p_form ->> 'id'), ''), 100);
   IF v_id IS NULL THEN
     RAISE EXCEPTION 'The form could not be found.' USING ERRCODE = 'P0001';
   END IF;
@@ -514,7 +515,7 @@ BEGIN
     RAISE EXCEPTION 'The submission limit must be a whole number.' USING ERRCODE = 'P0001';
   END IF;
   v_limit := CASE WHEN COALESCE(p_form ->> 'submissionLimit', '') ~ '^[0-9]+$'
-    THEN pg_catalog.least(100, (p_form ->> 'submissionLimit')::numeric)::integer ELSE 0 END;
+    THEN least(100, (p_form ->> 'submissionLimit')::numeric)::integer ELSE 0 END;
 
   SELECT payload INTO v_payload FROM public.csw_forces_state WHERE id = 'primary';
   IF v_payload IS NULL THEN
@@ -542,13 +543,13 @@ BEGIN
     'submissionLimit', v_limit,
     'questions', p_form -> 'questions',
     'createdAt', COALESCE(
-      pg_catalog.nullif(p_form ->> 'createdAt', ''),
+      nullif(p_form ->> 'createdAt', ''),
       v_existing ->> 'createdAt',
       pg_catalog.to_char(pg_catalog.now(), 'Mon DD, YYYY')
     )
   );
 
-  SELECT pg_catalog.coalesce(
+  SELECT coalesce(
     pg_catalog.jsonb_agg(CASE WHEN item.value ->> 'id' = v_id THEN v_form ELSE item.value END),
     '[]'::jsonb
   )
@@ -619,7 +620,7 @@ BEGIN
     RAISE EXCEPTION 'You can only manage forms for your assigned sports.' USING ERRCODE = '42501';
   END IF;
 
-  SELECT pg_catalog.coalesce(pg_catalog.jsonb_agg(item.value), '[]'::jsonb)
+  SELECT coalesce(pg_catalog.jsonb_agg(item.value), '[]'::jsonb)
   INTO v_forms
   FROM pg_catalog.jsonb_array_elements(
     CASE WHEN pg_catalog.jsonb_typeof(v_payload -> 'teamForms') = 'array'

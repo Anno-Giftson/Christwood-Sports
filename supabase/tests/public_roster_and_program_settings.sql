@@ -55,10 +55,14 @@ BEGIN
     SELECT count(*)
     FROM pg_catalog.jsonb_array_elements(COALESCE(v_public_state -> 'teams', '[]'::jsonb)) AS team(value)
     WHERE team.value ->> 'id' IN (
-      'fall-flag-g', 'fall-band', 'fall-crew', 'win-dance', 'win-wrest-g', 'spr-crew'
+      'fall-fb-b', 'fall-fb-g',
+      'win-bball-b', 'win-bball-g',
+      'win-vb-b', 'win-vb-g',
+      'win-arch-b', 'win-arch-g',
+      'spr-ath-b', 'spr-ath-g'
     )
-  ) <> 6 THEN
-    RAISE EXCEPTION 'The six verified missing programs were not all seeded';
+  ) <> 10 THEN
+    RAISE EXCEPTION 'The seeded athletics programs were not all present';
   END IF;
 
   IF EXISTS (

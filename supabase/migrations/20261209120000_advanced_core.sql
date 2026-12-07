@@ -435,12 +435,12 @@ BEGIN
 
   v_limit := CASE
     WHEN COALESCE(v_form ->> 'submissionLimit', '') ~ '^[0-9]+$'
-      THEN pg_catalog.least(100, (v_form ->> 'submissionLimit')::numeric)::integer
+      THEN least(100, (v_form ->> 'submissionLimit')::numeric)::integer
     ELSE 0
   END;
   v_total_limit := CASE
     WHEN COALESCE(v_form ->> 'totalLimit', '') ~ '^[0-9]+$'
-      THEN pg_catalog.least(5000, (v_form ->> 'totalLimit')::numeric)::integer
+      THEN least(5000, (v_form ->> 'totalLimit')::numeric)::integer
     ELSE 0
   END;
 
@@ -489,8 +489,8 @@ BEGIN
   RETURN pg_catalog.jsonb_build_object(
     'id', v_id,
     'submittedAt', v_created_at,
-    'remaining', CASE WHEN v_limit = 0 THEN NULL ELSE pg_catalog.greatest(0, v_limit - v_count - 1) END,
-    'totalRemaining', CASE WHEN v_total_limit = 0 THEN NULL ELSE pg_catalog.greatest(0, v_total_limit - v_total_count - 1) END
+    'remaining', CASE WHEN v_limit = 0 THEN NULL ELSE greatest(0, v_limit - v_count - 1) END,
+    'totalRemaining', CASE WHEN v_total_limit = 0 THEN NULL ELSE greatest(0, v_total_limit - v_total_count - 1) END
   );
 END;
 $function$;
@@ -585,12 +585,12 @@ BEGIN
 
   v_limit := CASE
     WHEN COALESCE(v_block ->> 'submissionLimit', '') ~ '^[0-9]+$'
-      THEN pg_catalog.least(100, (v_block ->> 'submissionLimit')::numeric)::integer
+      THEN least(100, (v_block ->> 'submissionLimit')::numeric)::integer
     ELSE 0
   END;
   v_total_limit := CASE
     WHEN COALESCE(v_block ->> 'totalLimit', '') ~ '^[0-9]+$'
-      THEN pg_catalog.least(5000, (v_block ->> 'totalLimit')::numeric)::integer
+      THEN least(5000, (v_block ->> 'totalLimit')::numeric)::integer
     ELSE 0
   END;
 
@@ -639,8 +639,8 @@ BEGIN
   RETURN pg_catalog.jsonb_build_object(
     'id', v_id,
     'submittedAt', v_created_at,
-    'remaining', CASE WHEN v_limit = 0 THEN NULL ELSE pg_catalog.greatest(0, v_limit - v_count - 1) END,
-    'totalRemaining', CASE WHEN v_total_limit = 0 THEN NULL ELSE pg_catalog.greatest(0, v_total_limit - v_total_count - 1) END
+    'remaining', CASE WHEN v_limit = 0 THEN NULL ELSE greatest(0, v_limit - v_count - 1) END,
+    'totalRemaining', CASE WHEN v_total_limit = 0 THEN NULL ELSE greatest(0, v_total_limit - v_total_count - 1) END
   );
 END;
 $function$;
@@ -679,7 +679,7 @@ BEGIN
     RAISE EXCEPTION 'The form details are invalid.' USING ERRCODE = 'P0001';
   END IF;
 
-  v_id := pg_catalog.left(pg_catalog.nullif(pg_catalog.btrim(p_form ->> 'id'), ''), 100);
+  v_id := pg_catalog.left(nullif(pg_catalog.btrim(p_form ->> 'id'), ''), 100);
   IF v_id IS NULL THEN
     RAISE EXCEPTION 'The form could not be found.' USING ERRCODE = 'P0001';
   END IF;
@@ -697,9 +697,9 @@ BEGIN
     RAISE EXCEPTION 'The total submission limit must be a whole number.' USING ERRCODE = 'P0001';
   END IF;
   v_limit := CASE WHEN COALESCE(p_form ->> 'submissionLimit', '') ~ '^[0-9]+$'
-    THEN pg_catalog.least(100, (p_form ->> 'submissionLimit')::numeric)::integer ELSE 0 END;
+    THEN least(100, (p_form ->> 'submissionLimit')::numeric)::integer ELSE 0 END;
   v_total_limit := CASE WHEN COALESCE(p_form ->> 'totalLimit', '') ~ '^[0-9]+$'
-    THEN pg_catalog.least(5000, (p_form ->> 'totalLimit')::numeric)::integer ELSE 0 END;
+    THEN least(5000, (p_form ->> 'totalLimit')::numeric)::integer ELSE 0 END;
 
   SELECT payload INTO v_payload FROM public.csw_forces_state WHERE id = 'primary';
   IF v_payload IS NULL THEN
@@ -731,13 +731,13 @@ BEGIN
     'privateUploads', COALESCE((p_form ->> 'privateUploads')::boolean, false),
     'questions', p_form -> 'questions',
     'createdAt', COALESCE(
-      pg_catalog.nullif(p_form ->> 'createdAt', ''),
+      nullif(p_form ->> 'createdAt', ''),
       v_existing ->> 'createdAt',
       pg_catalog.to_char(pg_catalog.now(), 'Mon DD, YYYY')
     )
   );
 
-  SELECT pg_catalog.coalesce(
+  SELECT coalesce(
     pg_catalog.jsonb_agg(CASE WHEN item.value ->> 'id' = v_id THEN v_form ELSE item.value END),
     '[]'::jsonb
   )
@@ -981,7 +981,7 @@ BEGIN
   ) AS game(value)
   WHERE state_row.id = 'primary'
     AND game.value ->> 'teamId' = ANY(v_team_ids)
-    AND (game.value ->> 'date')::date BETWEEN pg_catalog.current_date AND pg_catalog.current_date + 7;
+    AND (game.value ->> 'date')::date BETWEEN current_date AND current_date + 7;
 
   SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
     'id', practice.value ->> 'id',
@@ -998,7 +998,7 @@ BEGIN
   ) AS practice(value)
   WHERE state_row.id = 'primary'
     AND practice.value ->> 'teamId' = ANY(v_team_ids)
-    AND (practice.value ->> 'date')::date BETWEEN pg_catalog.current_date AND pg_catalog.current_date + 7;
+    AND (practice.value ->> 'date')::date BETWEEN current_date AND current_date + 7;
 
   SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
     'id', form.value ->> 'id',
