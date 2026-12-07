@@ -80,7 +80,7 @@
 
   const afState = {
     initialized: false,
-    preferences: { notification_preferences: {}, attendance_lock: true, language: "en" },
+    preferences: { notification_preferences: {}, attendance_lock: true },
     notifications: [],
     notificationsOpen: false,
     parentDashboard: null,
@@ -97,99 +97,23 @@
     attendanceLockActive: false,
     attendanceHiddenAt: 0,
     attendanceExitPromptOpen: false,
-    language: localStorage.getItem("christwood_language") || "en",
     offlineQueueKey: "christwood_attendance_queue_v1"
   };
   AF.state = afState;
 
-  const translations = {
-    "Schedules & Scores": "அட்டவணை & முடிவுகள்",
-    "Calendar": "நாட்காட்டி",
-    "Teams & Rosters": "அணிகள் & வீரர்கள்",
-    "News": "செய்திகள்",
-    "Families": "குடும்பங்கள்",
-    "Facilities": "வசதிகள்",
-    "Pages": "பக்கங்கள்",
-    "Team Chat": "அணி அரட்டை",
-    "My Sports": "என் விளையாட்டு",
-    "Admin Center": "நிர்வாக மையம்",
-    "Student Login": "மாணவர் உள்நுழைவு",
-    "Staff Login": "பணியாளர் உள்நுழைவு",
-    "Parent Login": "பெற்றோர் உள்நுழைவு",
-    "Search the portal": "தளத்தில் தேடு",
-    "Home of Christwood Athletics": "கிறிஸ்ட்வுட் தடகளத்தின் இல்லம்",
-    "Excellence in Academics & Athletics": "கல்வி & தடகளத்தில் சிறந்து விளங்குதல்",
-    "View Game Schedules": "ஆட்ட அட்டவணைகளைப் பார்க்க",
-    "Browse Sports Programs": "விளையாட்டு திட்டங்களைப் பார்க்க",
-    "Admissions & Forms": "சேர்க்கை & படிவங்கள்",
-    "Schedule Alerts": "அட்டவணை எச்சரிக்கைகள்",
-    "Live Now": "நேரலை",
-    "Live Scoreboard": "நேரலை புள்ளிப் பலகை",
-    "Family Photos": "குடும்ப புகைப்படங்கள்",
-    "Volunteer & Transport": "தன்னார்வம் & போக்குவரத்து",
-    "Alumni & Hall of Fame": "முன்னாள் மாணவர்கள் & புகழ்பெற்றவர்கள்",
-    "This Week": "இந்த வாரம்"
-  };
-
-  function applyLanguage(language) {
-    const lang = language === "ta" ? "ta" : "en";
-    afState.language = lang;
-    localStorage.setItem("christwood_language", lang);
-    document.documentElement.lang = lang;
-    document.querySelectorAll("[data-i18n-en]").forEach(element => {
-      if (element.children.length) return;
-      const english = element.getAttribute("data-i18n-en");
-      element.textContent = lang === "ta" ? (translations[english] || english) : english;
-    });
-    const toggle = $("btn-language-toggle");
-    if (toggle) toggle.textContent = lang === "ta" ? "English" : "தமிழ்";
-  }
-  AF.applyLanguage = applyLanguage;
-
-  function markStaticTranslations() {
-    const selectors = [
-      "#btn-open-student-login", "#btn-open-login", "#btn-open-parent-login",
-      "#nav-team-chat-btn span:not(#nav-chat-unread-badge)", "#nav-student-btn span",
-      "#nav-admin-label", "#mobile-chat-btn span:first-child", "#mobile-student-btn",
-      "#mobile-admin-btn"
-    ];
-    selectors.forEach(selector => {
-      document.querySelectorAll(selector).forEach(element => {
-        const text = element.textContent.trim();
-        if (text && !element.hasAttribute("data-i18n-en")) element.setAttribute("data-i18n-en", text);
-      });
-    });
-    document.querySelectorAll("header nav button, #mobile-menu button").forEach(button => {
-      if (button.children.length) return;
-      const text = button.textContent.trim();
-      if (text && translations[text] && !button.hasAttribute("data-i18n-en")) {
-        button.setAttribute("data-i18n-en", text);
-      }
-    });
-    document.querySelectorAll("h1, h2, h3, p, button").forEach(element => {
-      if (element.children.length) return;
-      const text = element.textContent.trim();
-      if (text && translations[text] && !element.hasAttribute("data-i18n-en")) {
-        element.setAttribute("data-i18n-en", text);
-      }
-    });
-  }
-
   function loadPreferences() {
     if (!supabaseClient || !currentSession) return Promise.resolve(afState.preferences);
     return supabaseClient.from("csw_user_preferences")
-      .select("notification_preferences, attendance_lock, language")
+      .select("notification_preferences, attendance_lock")
       .eq("user_id", currentSession.id)
       .maybeSingle()
       .then(({ data }) => {
         if (data) {
           afState.preferences = {
             notification_preferences: data.notification_preferences || {},
-            attendance_lock: data.attendance_lock !== false,
-            language: data.language === "ta" ? "ta" : "en"
+            attendance_lock: data.attendance_lock !== false
           };
         }
-        applyLanguage(afState.preferences.language || afState.language);
         return afState.preferences;
       })
       .catch(() => afState.preferences);
@@ -206,14 +130,12 @@
       user_id: currentSession.id,
       notification_preferences: afState.preferences.notification_preferences || {},
       attendance_lock: afState.preferences.attendance_lock !== false,
-      language: afState.preferences.language === "ta" ? "ta" : "en",
       updated_at: new Date().toISOString()
     }, { onConflict: "user_id" });
     if (error) {
       toast("Could not save settings: " + error.message, "error");
       return false;
     }
-    applyLanguage(afState.preferences.language);
     return true;
   }
   AF.savePreferences = savePreferences;
@@ -330,15 +252,6 @@
       bell.className = "hidden text-sky-200 hover:text-white font-semibold transition";
       bell.onclick = AF.toggleNotifications;
       utility.insertBefore(bell, $("btn-push-alerts"));
-    }
-    if (utility && !$("btn-language-toggle")) {
-      const language = document.createElement("button");
-      language.id = "btn-language-toggle";
-      language.type = "button";
-      language.className = "text-sky-200 hover:text-white font-semibold transition";
-      language.textContent = afState.language === "ta" ? "English" : "தமிழ்";
-      language.onclick = () => applyLanguage(afState.language === "ta" ? "en" : "ta");
-      utility.insertBefore(language, $("btn-notifications"));
     }
 
     if (!$("notification-panel")) {
@@ -514,8 +427,6 @@
     injectShell();
     injectPublicSections();
     if (typeof AF.injectAdminTabs === "function") AF.injectAdminTabs();
-    markStaticTranslations();
-    applyLanguage(afState.language);
     fillTeamSelect($("photo-submission-team"));
     if (currentSession) {
       await loadPreferences();

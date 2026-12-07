@@ -1400,7 +1400,7 @@
     const prefs = AF.state.preferences.notification_preferences || {};
     const retention = isAd() && supabaseClient ? (await supabaseClient.rpc("get_csw_retention_stats")).data || {} : null;
     const digest = await AF.loadWeeklyDigest();
-    target.innerHTML = panel("Notification & Device Settings", "Control alerts, attendance lock behavior, language, and data retention.", `
+    target.innerHTML = panel("Notification & Device Settings", "Control alerts, attendance lock behavior, and data retention.", `
       <div class="grid md:grid-cols-2 gap-4">
         <div class="rounded-xl border border-slate-200 p-4">
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Notifications</h3>
@@ -1423,12 +1423,6 @@
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Attendance Lock</h3>
           <label class="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" id="af-attendance-lock-setting" ${AF.state.preferences.attendance_lock !== false ? "checked" : ""} class="rounded mt-0.5" /> Lock portal navigation, browser back, and page unload while attendance mode is open. A coach/AD password is required to exit.</label>
           <p class="text-[11px] text-slate-500 mt-2">The operating system's app switcher cannot be blocked by a web page. Switching away is detected and the device stays locked when you return.</p>
-          <label class="block mt-4 text-xs font-bold uppercase text-slate-600">Language
-            <select id="af-language-setting" class="block mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
-              <option value="en" ${AF.state.preferences.language !== "ta" ? "selected" : ""}>English</option>
-              <option value="ta" ${AF.state.preferences.language === "ta" ? "selected" : ""}>தமிழ்</option>
-            </select>
-          </label>
           <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Settings</button>
         </div>
       </div>
@@ -1470,8 +1464,7 @@
     prefs.quietStart = $("af-quiet-start")?.value || "21:00";
     prefs.quietEnd = $("af-quiet-end")?.value || "07:00";
     const attendanceLock = $("af-attendance-lock-setting")?.checked !== false;
-    const language = $("af-language-setting")?.value === "ta" ? "ta" : "en";
-    const ok = await AF.savePreferences({ notification_preferences: prefs, attendance_lock: attendanceLock, language });
+    const ok = await AF.savePreferences({ notification_preferences: prefs, attendance_lock: attendanceLock });
     if (ok) toast("Settings saved.", "success");
   };
 
