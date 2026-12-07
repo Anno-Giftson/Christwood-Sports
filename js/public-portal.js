@@ -362,7 +362,8 @@
       contentBox.classList.remove("hidden");
 
       document.getElementById("student-my-teams-grid").innerHTML = myTeams.map(t => {
-        const me = (t.roster || []).find(r => (r.email || "").toLowerCase() === currentSession.email.toLowerCase());
+        const me = (t.roster || []).find(r => (r.email || "").toLowerCase() === currentSession.email.toLowerCase())
+          || (state.studentRosters || []).find(r => r.teamId === t.id);
         return `
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
             <div class="flex items-center justify-between">

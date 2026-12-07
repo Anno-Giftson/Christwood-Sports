@@ -791,6 +791,8 @@
       } else if (isScopedPayload) state.teamChatSettings = {};
       if (Array.isArray(payload.studentTeamIds)) state.studentTeamIds = payload.studentTeamIds;
       else if (isScopedPayload) state.studentTeamIds = [];
+      if (Array.isArray(payload.studentRosters)) state.studentRosters = payload.studentRosters;
+      else if (isScopedPayload) state.studentRosters = [];
       if (Array.isArray(payload.chatMessages)) {
         const mergedMsgs = isRemoteMerge ? mergeById(state.chatMessages, payload.chatMessages) : payload.chatMessages;
         mergedMsgs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
@@ -860,6 +862,7 @@
       state.teamChatPermissions = {};
       state.teamChatSettings = {};
       state.studentTeamIds = [];
+      state.studentRosters = [];
       state.webhookConfig = { ...GAS_DEFAULT };
       practiceOperationsLoadedKey = null;
       practiceOperationsLoadRequest += 1;

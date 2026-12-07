@@ -27,6 +27,7 @@
         teamForms: stripForms(archive.teamForms)
       })),
       teamForms: stripForms(payload.teamForms),
+      studentRosters: [],
       alertSubscribers: [],
       teacherMailingList: [],
       teamChatPermissions: {},

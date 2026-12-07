@@ -70,6 +70,7 @@
       staffUsers: [],
       studentDirectory: [],
       studentTeamIds: [],
+      studentRosters: [],
       passwordResetLogs: [],
       notificationLogs: [],
       teacherMailingList: [...DEFAULT_TEACHER_MAILING_LIST],
