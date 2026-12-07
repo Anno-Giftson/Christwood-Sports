@@ -34,7 +34,7 @@ BEGIN
     RAISE EXCEPTION 'Sign in to check in.' USING ERRCODE = '42501';
   END IF;
 
-  SELECT role, lower(email) INTO v_actor_role, v_actor_email
+  SELECT role, COALESCE(lower(email), '') INTO v_actor_role, v_actor_email
   FROM public.csw_profiles
   WHERE id = v_actor_id;
   IF v_actor_role IS NULL THEN
@@ -127,7 +127,7 @@ BEGIN
     RAISE EXCEPTION 'Sign in to change attendance.' USING ERRCODE = '42501';
   END IF;
 
-  SELECT role, lower(email) INTO v_actor_role, v_actor_email
+  SELECT role, COALESCE(lower(email), '') INTO v_actor_role, v_actor_email
   FROM public.csw_profiles
   WHERE id = v_actor_id;
   IF v_actor_role IS NULL THEN
