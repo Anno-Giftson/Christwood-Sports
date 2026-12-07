@@ -1,0 +1,1427 @@
+// Advanced admin/coach panels. Loaded after advanced-core.js.
+(function () {
+  "use strict";
+  const AF = window.AdvancedFeatures;
+  if (!AF) return;
+  const $ = id => document.getElementById(id);
+  const esc = value => (typeof escapeHtml === "function"
+    ? escapeHtml(value)
+    : String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])));
+  const toast = (message, tone = "info") => (typeof showToast === "function" ? showToast(message, tone) : console.log(message));
+  const isAd = () => currentSession?.role === "AD";
+  const isStaff = () => currentSession?.role === "AD" || currentSession?.role === "COACH";
+  const canManage = teamId => isAd() || (typeof canStaffManageTeam === "function" && canStaffManageTeam(currentSession, teamId));
+  const teams = () => (state.teams || []);
+  const teamName = teamId => teams().find(team => team.id === teamId)?.name || teamId || "Program";
+  const formatDate = value => {
+    if (!value) return "";
+    const date = new Date(String(value).length === 10 ? `${value}T12:00:00` : value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  };
+  const selectedTeam = () => $("af-team-selector")?.value || teams()[0]?.id || "";
+  const afState = AF.state;
+
+  const adminTabs = [
+    { id: "forms", label: "Forms", adOnly: false },
+    { id: "attendance", label: "Attendance", adOnly: false },
+    { id: "gameday", label: "Game Day", adOnly: false },
+    { id: "tryouts", label: "Tryouts", adOnly: false },
+    { id: "teamops", label: "Team Ops", adOnly: false },
+    { id: "volunteers", label: "Volunteers", adOnly: false },
+    { id: "facilities", label: "Facilities", adOnly: false },
+    { id: "parents", label: "Parents", adOnly: true },
+    { id: "photos", label: "Photos", adOnly: false },
+    { id: "honors", label: "Honors", adOnly: true },
+    { id: "settings", label: "Settings", adOnly: false }
+  ];
+  AF.adminTabIds = () => adminTabs.map(tab => tab.id);
+
+  function panel(title, subtitle, body) {
+    return `<div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div>
+          <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">${esc(title)}</h2>
+          <p class="text-xs text-slate-500 mt-1">${esc(subtitle)}</p>
+        </div>
+      </div>
+      ${body}
+    </div>`;
+  }
+
+  function teamOptions(includeAll = false) {
+    return `${includeAll ? `<option value="">All sports</option>` : ""}${teams().map(team => `<option value="${esc(team.id)}">${esc(team.name)}</option>`).join("")}`;
+  }
+
+  AF.injectAdminTabs = function () {
+    const tabBar = $("admintab-dashboard")?.parentElement;
+    const adminView = $("admin-view");
+    if (!tabBar || !adminView) return;
+    adminTabs.forEach(tab => {
+      if (!$( `admintab-${tab.id}`)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.id = `admintab-${tab.id}`;
+        button.className = "px-4 py-2.5 rounded-xl text-sm font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition";
+        button.textContent = tab.label;
+        button.onclick = () => switchAdminTab(tab.id);
+        if (tab.adOnly) button.classList.add("hidden");
+        tabBar.appendChild(button);
+      }
+      if (!$(`admin-panel-${tab.id}`)) {
+        const section = document.createElement("div");
+        section.id = `admin-panel-${tab.id}`;
+        section.className = "hidden space-y-6";
+        adminView.appendChild(section);
+      }
+    });
+  };
+
+  AF.onAdminTab = function (tab) {
+    if (!adminTabs.some(item => item.id === tab)) return;
+    const config = adminTabs.find(item => item.id === tab);
+    if (config?.adOnly && !isAd()) {
+      toast("Only an Athletic Director can access this section.", "error");
+      return;
+    }
+    const panelElement = $(`admin-panel-${tab}`);
+    if (panelElement) panelElement.classList.remove("hidden");
+    const renderers = {
+      forms: renderFormsPanel,
+      attendance: renderAttendancePanel,
+      gameday: renderGameDayPanel,
+      tryouts: renderTryoutsPanel,
+      teamops: renderTeamOpsPanel,
+      volunteers: renderVolunteersPanel,
+      facilities: renderFacilitiesPanel,
+      parents: renderParentsPanel,
+      photos: renderPhotosPanel,
+      honors: renderHonorsPanel,
+      settings: renderSettingsPanel
+    };
+    renderers[tab]?.();
+  };
+
+  AF.renderAdminExtras = function () {
+    AF.injectAdminTabs();
+    const adminView = $("admin-view");
+    if (!adminView || adminView.classList.contains("hidden")) return;
+    adminTabs.forEach(tab => {
+      const panelElement = $(`admin-panel-${tab.id}`);
+      const button = $(`admintab-${tab.id}`);
+      if (button) button.classList.toggle("hidden", tab.adOnly && !isAd());
+      if (panelElement && !panelElement.classList.contains("hidden")) {
+        const renderers = {
+          forms: renderFormsPanel,
+          attendance: renderAttendancePanel,
+          gameday: renderGameDayPanel,
+          tryouts: renderTryoutsPanel,
+          teamops: renderTeamOpsPanel,
+          volunteers: renderVolunteersPanel,
+          facilities: renderFacilitiesPanel,
+          parents: renderParentsPanel,
+          photos: renderPhotosPanel,
+          honors: renderHonorsPanel,
+          settings: renderSettingsPanel
+        };
+        renderers[tab.id]?.();
+      }
+    });
+  };
+
+  // ---------- Forms review, duplication, templates ----------
+  function allowedForms() {
+    return (state.teamForms || []).filter(form => canManage(form.teamId));
+  }
+
+  async function renderFormsPanel() {
+    const target = $("admin-panel-forms");
+    if (!target) return;
+    target.innerHTML = `<p class="text-sm text-slate-500">Loading forms...</p>`;
+    const forms = allowedForms();
+    const templates = await loadFormTemplates();
+    target.innerHTML = panel("Forms & Response Review", "Review submissions, set deadlines and total caps, duplicate forms, and save reusable templates.", `
+      <div class="flex flex-wrap items-end gap-2 mb-4">
+        <label class="text-xs font-bold uppercase text-slate-600">Program
+          <select id="af-form-team" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 text-xs">${teamOptions()}</select>
+        </label>
+        <button type="button" onclick="AdvancedFeatures.openNewFormFromTemplate()" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">New Form from Template</button>
+      </div>
+      <div class="space-y-3">
+        ${forms.length ? forms.map(form => {
+          const responses = form.responses || [];
+          const open = responses.filter(item => !item.status || item.status === "new" || item.status === "in_review").length;
+          const approved = responses.filter(item => item.status === "approved").length;
+          return `<div class="rounded-xl border border-slate-200 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-christwood-royal">${esc(teamName(form.teamId))}</div>
+                <div class="font-bold text-slate-900">${esc(form.title)}</div>
+                <div class="text-[11px] text-slate-500 mt-1">${responses.length} response(s) · ${open} open · ${approved} approved${form.totalLimit ? ` · cap ${form.totalLimit}` : ""}${form.closesAt ? ` · closes ${esc(formatDate(form.closesAt))}` : ""}</div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="AdvancedFeatures.openFormReview('${esc(form.id)}')" class="px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-xs font-bold">Review</button>
+                <button type="button" onclick="AdvancedFeatures.duplicateTeamForm('${esc(form.id)}')" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold">Duplicate</button>
+                <button type="button" onclick="AdvancedFeatures.saveFormAsTemplate('${esc(form.id)}')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">Save as Template</button>
+              </div>
+            </div>
+          </div>`;
+        }).join("") : `<p class="text-sm text-slate-500">No forms are available for your assigned sports.</p>`}
+      </div>
+      <div class="mt-6">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Saved Templates</h3>
+        <div class="grid md:grid-cols-2 gap-3">
+          ${templates.length ? templates.map(template => `<div class="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-3">
+            <div>
+              <div class="font-bold text-sm text-slate-900">${esc(template.name)}</div>
+              <div class="text-[11px] text-slate-500">${(template.questions || []).length} question(s)${template.team_id ? ` · ${esc(teamName(template.team_id))}` : ""}</div>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="AdvancedFeatures.createFormFromTemplate('${esc(template.id)}')" class="px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-xs font-bold">Use</button>
+              <button type="button" onclick="AdvancedFeatures.deleteFormTemplate('${esc(template.id)}')" class="text-xs font-bold text-rose-600">Delete</button>
+            </div>
+          </div>`).join("") : `<p class="text-xs text-slate-500">No saved templates yet.</p>`}
+        </div>
+      </div>
+    `);
+  }
+
+  async function loadFormTemplates() {
+    if (!supabaseClient) return [];
+    const { data, error } = await supabaseClient.from("csw_form_templates")
+      .select("id, team_id, name, description, questions, is_shared, created_by, created_at")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) {
+      console.warn("Could not load form templates:", error.message);
+      return [];
+    }
+    return data || [];
+  }
+
+  AF.duplicateTeamForm = async function (formId) {
+    const form = (state.teamForms || []).find(item => item.id === formId);
+    if (!form || !canManage(form.teamId)) return;
+    const copy = {
+      ...JSON.parse(JSON.stringify(form)),
+      id: `form-${Date.now()}`,
+      title: `${form.title} (Copy)`,
+      responses: [],
+      createdAt: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    };
+    const cloud = await saveTeamFormToCloud(copy);
+    if (!cloud.ok) return toast("Could not duplicate the form: " + (cloud.error?.message || "cloud unavailable."), "error");
+    state.teamForms.unshift(copy);
+    if (typeof saveLocalCache === "function") saveLocalCache();
+    toast("Form duplicated.", "success");
+    renderFormsPanel();
+  };
+
+  AF.saveFormAsTemplate = async function (formId) {
+    const form = (state.teamForms || []).find(item => item.id === formId);
+    if (!form || !supabaseClient) return;
+    const name = await AdvancedFeatures.askText({
+      title: "Save Form Template",
+      label: "Template name",
+      value: `${form.title} Template`
+    });
+    if (!name) return;
+    const { error } = await supabaseClient.from("csw_form_templates").insert({
+      team_id: form.teamId,
+      name: name.trim().slice(0, 120),
+      description: form.description || "",
+      questions: form.questions || [],
+      created_by: currentSession.id
+    });
+    if (error) return toast("Could not save template: " + error.message, "error");
+    toast("Form saved as a template.", "success");
+    renderFormsPanel();
+  };
+
+  AF.createFormFromTemplate = async function (templateId) {
+    const templates = await loadFormTemplates();
+    const template = templates.find(item => item.id === templateId);
+    if (!template) return toast("Template not found.", "error");
+    const teamId = $("af-form-team")?.value || selectedTeam();
+    const form = {
+      id: `form-${Date.now()}`,
+      teamId,
+      title: template.name,
+      audience: "PUBLIC",
+      description: template.description || "",
+      submissionLimit: 0,
+      totalLimit: 0,
+      opensAt: "",
+      closesAt: "",
+      privateUploads: false,
+      questions: template.questions || [],
+      responses: [],
+      createdAt: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    };
+    const cloud = await saveTeamFormToCloud(form);
+    if (!cloud.ok) return toast("Could not create the form: " + (cloud.error?.message || "cloud unavailable."), "error");
+    state.teamForms.unshift(form);
+    if (typeof saveLocalCache === "function") saveLocalCache();
+    toast("Form created from template. Edit it in Programs & Rosters.", "success");
+    renderFormsPanel();
+  };
+
+  AF.deleteFormTemplate = async function (templateId) {
+    if (!supabaseClient || !(await appConfirm({ title: "Delete template?", message: "Delete this saved form template?", confirmLabel: "Delete" }))) return;
+    const { error } = await supabaseClient.from("csw_form_templates").delete().eq("id", templateId);
+    if (error) return toast("Could not delete template: " + error.message, "error");
+    renderFormsPanel();
+  };
+
+  AF.openNewFormFromTemplate = async function () {
+    const templates = await loadFormTemplates();
+    if (!templates.length) return toast("No saved templates yet.", "info");
+    const templateId = await AdvancedFeatures.askText({
+      title: "New Form From Template",
+      label: "Choose a template",
+      options: templates.map(template => ({ value: template.id, label: template.name }))
+    });
+    if (!templateId) return;
+    AF.createFormFromTemplate(templateId);
+  };
+
+  AF.openFormReview = function (formId) {
+    const form = (state.teamForms || []).find(item => item.id === formId);
+    if (!form) return;
+    const responses = form.responses || [];
+    const questions = (form.questions || []).map(question => typeof question === "string" ? question : question.label);
+    const body = `
+      <div class="space-y-3">
+        ${responses.length ? responses.map((response, index) => {
+          const id = response.id || "";
+          const status = response.status || "new";
+          return `<div class="rounded-xl border border-slate-200 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div class="font-bold text-sm text-slate-900">${esc(response.submittedBy || "Visitor")}</div>
+                <div class="text-[11px] text-slate-500">${esc(response.submittedAt || "")}</div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="af-review-status-${esc(id || index)}" class="px-2 py-1 rounded-lg border border-slate-300 text-[11px] font-bold">
+                  ${[["new", "New"], ["in_review", "In review"], ["approved", "Approved"], ["needs_info", "Needs info"], ["denied", "Denied"]].map(([value, label]) => `<option value="${value}" ${status === value ? "selected" : ""}>${label}</option>`).join("")}
+                </select>
+                <button type="button" onclick="AdvancedFeatures.saveFormReview('${esc(formId)}', '${esc(id)}', '${esc(id || index)}')" class="px-3 py-1 rounded-lg bg-christwood-blue text-white text-[11px] font-bold">Save Review</button>
+              </div>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-2 mt-3">
+              ${questions.map(question => `<div class="text-xs"><span class="font-bold text-slate-600">${esc(question)}:</span> <span class="text-slate-800">${esc(response.answers?.[question] || "")}</span></div>`).join("")}
+            </div>
+            <div class="grid sm:grid-cols-2 gap-2 mt-3">
+              <input id="af-review-notes-${esc(id || index)}" value="${esc(response.reviewNotes || "")}" maxlength="2000" placeholder="Internal review notes" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <input id="af-review-followup-${esc(id || index)}" type="datetime-local" value="${esc(response.followUpAt ? String(response.followUpAt).slice(0, 16) : "")}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+          </div>`;
+        }).join("") : `<p class="text-sm text-slate-500">No responses yet.</p>`}
+      </div>`;
+    const modal = document.createElement("div");
+    modal.id = "af-form-review-modal";
+    modal.className = "fixed inset-0 z-[120] bg-slate-900/60 p-4 overflow-y-auto";
+    modal.innerHTML = `<div class="max-w-4xl mx-auto bg-white rounded-2xl p-5 shadow-2xl my-8">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div><h2 class="font-display text-2xl font-bold text-christwood-blue uppercase">${esc(form.title)}</h2><p class="text-xs text-slate-500">Review responses and keep internal notes. Notes are never shown publicly.</p></div>
+        <button type="button" onclick="document.getElementById('af-form-review-modal').remove()" class="text-slate-400 text-2xl">&times;</button>
+      </div>
+      ${body}
+    </div>`;
+    document.body.appendChild(modal);
+  };
+
+  AF.saveFormReview = async function (formId, responseId, index) {
+    if (!supabaseClient || !responseId) return toast("This response has no database ID.", "error");
+    const status = $(`af-review-status-${index}`)?.value || "new";
+    const notes = $(`af-review-notes-${index}`)?.value.trim() || "";
+    const followUp = $(`af-review-followup-${index}`)?.value || null;
+    const { error } = await supabaseClient.from("csw_team_form_submissions").update({
+      status,
+      review_notes: notes || null,
+      follow_up_at: followUp ? new Date(followUp).toISOString() : null,
+      reviewer_id: currentSession.id,
+      reviewed_at: new Date().toISOString()
+    }).eq("id", responseId);
+    if (error) return toast("Could not save review: " + error.message, "error");
+    const form = (state.teamForms || []).find(item => item.id === formId);
+    const response = (form?.responses || []).find(item => item.id === responseId);
+    if (response) {
+      response.status = status;
+      response.reviewNotes = notes;
+      response.followUpAt = followUp;
+    }
+    toast("Review saved.", "success");
+  };
+
+  // ---------- Attendance mode ----------
+  async function renderAttendancePanel() {
+    const target = $("admin-panel-attendance");
+    if (!target) return;
+    const practiceOptions = (state.practices || []).filter(item => canManage(item.teamId)).slice(0, 100);
+    target.innerHTML = panel("Attendance Mode", "Turn this device into a check-in kiosk. Students can tap their name, or scan the QR code on their own phone.", `
+      <div class="grid md:grid-cols-3 gap-3">
+        <label class="text-xs font-bold uppercase text-slate-600">Sport
+          <select id="af-attendance-team" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">${teamOptions()}</select>
+        </label>
+        <label class="text-xs font-bold uppercase text-slate-600">Practice (optional)
+          <select id="af-attendance-practice" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+            <option value="">No linked practice</option>
+            ${practiceOptions.map(item => `<option value="${esc(item.id)}" data-team="${esc(item.teamId)}">${esc(teamName(item.teamId))} · ${esc(formatDate(item.date))}</option>`).join("")}
+          </select>
+        </label>
+        <label class="text-xs font-bold uppercase text-slate-600">Contest (optional)
+          <select id="af-attendance-game" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+            <option value="">No linked contest</option>
+            ${(state.games || []).filter(item => canManage(item.teamId)).slice(0, 100).map(item => `<option value="${esc(item.id)}" data-team="${esc(item.teamId)}">${esc(teamName(item.teamId))} · ${esc(item.opponent)} · ${esc(formatDate(item.date))}</option>`).join("")}
+          </select>
+        </label>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 mt-4">
+        <button type="button" onclick="AdvancedFeatures.startAttendanceFromPanel()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">Start Attendance Mode</button>
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" id="af-attendance-lock" ${afState.preferences.attendance_lock !== false ? "checked" : ""} class="rounded" /> Lock page and tab switching until a coach/AD password is entered</label>
+      </div>
+      <p class="text-[11px] text-slate-500 mt-3">The browser cannot block the operating system's app switcher, but this mode blocks portal navigation, browser back, and page unload. Switching away is detected and the device stays locked.</p>
+    `);
+  }
+
+  AF.startAttendanceFromPanel = function () {
+    const teamId = $("af-attendance-team")?.value;
+    const practiceId = $("af-attendance-practice")?.value || "";
+    const gameId = $("af-attendance-game")?.value || "";
+    const lock = $("af-attendance-lock")?.checked !== false;
+    afState.preferences.attendance_lock = lock;
+    AF.savePreferences({ attendance_lock: lock });
+    AF.startAttendanceMode(teamId, practiceId, gameId);
+  };
+
+  // ---------- Game-day live scoring ----------
+  async function renderGameDayPanel() {
+    const target = $("admin-panel-gameday");
+    if (!target) return;
+    const games = (state.games || []).filter(game => canManage(game.teamId)).slice(0, 100);
+    const { data: liveRows } = await supabaseClient.from("csw_live_games").select("*").eq("is_live", true).order("updated_at", { ascending: false });
+    target.innerHTML = panel("Game Day Live Scoring", "Update the score from the sideline. The public site shows a live card until you finalize the contest.", `
+      <div class="grid md:grid-cols-2 gap-3">
+        <label class="text-xs font-bold uppercase text-slate-600">Contest
+          <select id="af-live-game" onchange="AdvancedFeatures.loadLiveGameForm()" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+            <option value="">Choose a contest</option>
+            ${games.map(game => `<option value="${esc(game.id)}">${esc(teamName(game.teamId))} ${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent)} · ${esc(formatDate(game.date))}</option>`).join("")}
+          </select>
+        </label>
+        <div class="text-xs text-slate-500 self-end">${liveRows?.length ? `${liveRows.length} live contest(s)` : "No live contests"}</div>
+      </div>
+      <div id="af-live-score-form" class="mt-4 grid sm:grid-cols-4 gap-3"></div>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button type="button" onclick="AdvancedFeatures.saveLiveScore()" class="px-4 py-2.5 rounded-xl bg-christwood-blue text-white text-sm font-bold">Update Live Score</button>
+        <button type="button" onclick="AdvancedFeatures.finalizeLiveScore()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold">Finalize &amp; Post Result</button>
+      </div>
+      <div class="mt-5">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Currently Live</h3>
+        <div class="space-y-2">
+          ${(liveRows || []).length ? liveRows.map(row => `<div class="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-3">
+            <div><div class="font-bold text-sm">${esc(teamName(row.team_id))}</div><div class="text-[11px] text-slate-500">${esc(row.period || "")} ${esc(row.clock || "")}</div></div>
+            <div class="font-display text-xl font-bold">${row.home_score} – ${row.away_score}</div>
+          </div>`).join("") : `<p class="text-xs text-slate-500">Nothing is live right now.</p>`}
+        </div>
+      </div>
+    `);
+  }
+
+  AF.loadLiveGameForm = function () {
+    const gameId = $("af-live-game")?.value;
+    const form = $("af-live-score-form");
+    if (!form) return;
+    if (!gameId) {
+      form.innerHTML = "";
+      return;
+    }
+    const game = (state.games || []).find(item => String(item.id) === String(gameId));
+    form.innerHTML = `
+      <label class="text-xs font-bold uppercase text-slate-600">Christwood
+        <input id="af-live-home" type="number" min="0" max="999" value="${Number(game?.cswScore) || 0}" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-lg font-bold text-center" />
+      </label>
+      <label class="text-xs font-bold uppercase text-slate-600">Opponent
+        <input id="af-live-away" type="number" min="0" max="999" value="${Number(game?.oppScore) || 0}" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-lg font-bold text-center" />
+      </label>
+      <label class="text-xs font-bold uppercase text-slate-600">Period / Half
+        <input id="af-live-period" maxlength="40" placeholder="e.g. 2nd Half" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+      </label>
+      <label class="text-xs font-bold uppercase text-slate-600">Clock / Note
+        <input id="af-live-clock" maxlength="20" placeholder="e.g. 12:40" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+      </label>`;
+  };
+
+  AF.saveLiveScore = async function () {
+    const gameId = $("af-live-game")?.value;
+    const game = (state.games || []).find(item => String(item.id) === String(gameId));
+    if (!game) return toast("Choose a contest.", "error");
+    const { error } = await supabaseClient.rpc("upsert_live_game", {
+      p_game_id: game.id,
+      p_team_id: game.teamId,
+      p_home_score: Number($("af-live-home")?.value || 0),
+      p_away_score: Number($("af-live-away")?.value || 0),
+      p_period: $("af-live-period")?.value || "",
+      p_clock: $("af-live-clock")?.value || "",
+      p_is_live: true,
+      p_note: ""
+    });
+    if (error) return toast("Could not update the live score: " + error.message, "error");
+    toast("Live score updated.", "success");
+    renderGameDayPanel();
+    AF.loadLiveGames(true);
+  };
+
+  AF.finalizeLiveScore = async function () {
+    const gameId = $("af-live-game")?.value;
+    if (!gameId) return toast("Choose a contest.", "error");
+    if (!(await appConfirm({ title: "Finalize this contest?", message: "This posts the score as final on the public site and stops the live card.", confirmLabel: "Finalize" }))) return;
+    await AF.saveLiveScore();
+    const { error } = await supabaseClient.rpc("finalize_live_game", { p_game_id: gameId });
+    if (error) return toast("Could not finalize: " + error.message, "error");
+    const game = (state.games || []).find(item => String(item.id) === String(gameId));
+    if (game) {
+      game.status = "Final";
+      game.cswScore = Number($("af-live-home")?.value || 0);
+      game.oppScore = Number($("af-live-away")?.value || 0);
+    }
+    toast("Contest finalized.", "success");
+    renderGameDayPanel();
+    if (typeof renderPublicPortal === "function") renderPublicPortal();
+    AF.loadLiveGames(true);
+  };
+
+  // ---------- Tryout templates and evaluations ----------
+  const builtInTryoutTemplates = {
+    general: {
+      name: "General Athletic Evaluation",
+      criteria: [
+        { key: "athleticism", label: "Athleticism / movement", max: 5, weight: 1 },
+        { key: "skill", label: "Sport skill", max: 5, weight: 1 },
+        { key: "game_iq", label: "Game awareness", max: 5, weight: 1 },
+        { key: "coachability", label: "Coachability", max: 5, weight: 1 },
+        { key: "effort", label: "Effort / attitude", max: 5, weight: 1 }
+      ]
+    },
+    football: {
+      name: "Football Tryout",
+      criteria: [
+        { key: "first_touch", label: "First touch", max: 5, weight: 1 },
+        { key: "passing", label: "Passing", max: 5, weight: 1 },
+        { key: "movement", label: "Movement off the ball", max: 5, weight: 1 },
+        { key: "defending", label: "Defending", max: 5, weight: 1 },
+        { key: "fitness", label: "Fitness", max: 5, weight: 1 }
+      ]
+    },
+    basketball: {
+      name: "Basketball Tryout",
+      criteria: [
+        { key: "shooting", label: "Shooting", max: 5, weight: 1 },
+        { key: "ball_handling", label: "Ball handling", max: 5, weight: 1 },
+        { key: "defense", label: "Defense", max: 5, weight: 1 },
+        { key: "decision", label: "Decision making", max: 5, weight: 1 },
+        { key: "athleticism", label: "Athleticism", max: 5, weight: 1 }
+      ]
+    },
+    volleyball: {
+      name: "Volleyball Tryout",
+      criteria: [
+        { key: "serve", label: "Serve", max: 5, weight: 1 },
+        { key: "pass", label: "Pass / receive", max: 5, weight: 1 },
+        { key: "attack", label: "Attack", max: 5, weight: 1 },
+        { key: "block", label: "Block / defense", max: 5, weight: 1 },
+        { key: "communication", label: "Communication", max: 5, weight: 1 }
+      ]
+    },
+    archery: {
+      name: "Archery Tryout",
+      criteria: [
+        { key: "form", label: "Form / technique", max: 5, weight: 1 },
+        { key: "accuracy", label: "Accuracy", max: 5, weight: 1 },
+        { key: "consistency", label: "Consistency", max: 5, weight: 1 },
+        { key: "safety", label: "Safety habits", max: 5, weight: 1 },
+        { key: "focus", label: "Focus / composure", max: 5, weight: 1 }
+      ]
+    },
+    athletics: {
+      name: "Track & Field Tryout",
+      criteria: [
+        { key: "speed", label: "Speed", max: 5, weight: 1 },
+        { key: "endurance", label: "Endurance", max: 5, weight: 1 },
+        { key: "technique", label: "Event technique", max: 5, weight: 1 },
+        { key: "strength", label: "Strength / power", max: 5, weight: 1 },
+        { key: "coachability", label: "Coachability", max: 5, weight: 1 }
+      ]
+    }
+  };
+
+  function builtInTemplateKeyForTeam(teamId) {
+    const name = teamName(teamId).toLowerCase();
+    if (name.includes("football")) return "football";
+    if (name.includes("basketball")) return "basketball";
+    if (name.includes("volleyball")) return "volleyball";
+    if (name.includes("archery")) return "archery";
+    if (name.includes("athletics")) return "athletics";
+    return "general";
+  }
+
+  async function loadTryoutTemplates(teamId) {
+    const rows = [];
+    Object.entries(builtInTryoutTemplates).forEach(([key, value]) => {
+      rows.push({ id: `builtin:${key}`, name: value.name, criteria: value.criteria, builtin: true });
+    });
+    if (!supabaseClient) return rows;
+    const { data } = await supabaseClient.from("csw_tryout_templates")
+      .select("id, team_id, name, criteria, is_shared, created_by")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    (data || []).forEach(row => rows.push({ ...row, builtin: false }));
+    return rows;
+  }
+
+  async function renderTryoutsPanel() {
+    const target = $("admin-panel-tryouts");
+    if (!target) return;
+    const teamId = $("af-tryout-team")?.value || selectedTeam();
+    const templates = await loadTryoutTemplates(teamId);
+    const selectedTemplateId = $("af-tryout-template")?.value || `builtin:${builtInTemplateKeyForTeam(teamId)}`;
+    const template = templates.find(item => item.id === selectedTemplateId) || templates[0];
+    let evaluations = [];
+    if (supabaseClient) {
+      const query = supabaseClient.from("csw_tryout_evaluations")
+        .select("id, team_id, template_id, student_email, student_name, scores, notes, status, updated_at")
+        .eq("team_id", teamId)
+        .order("updated_at", { ascending: false })
+        .limit(200);
+      const { data } = await query;
+      evaluations = (data || []).filter(row => !template?.builtin ? row.template_id === template?.id : !row.template_id);
+    }
+    const criteria = template?.criteria || builtInTryoutTemplates.general.criteria;
+    const scoreFor = (evaluation, key) => Number(evaluation.scores?.[key] || 0);
+    const weighted = evaluation => {
+      const totalWeight = criteria.reduce((sum, item) => sum + (Number(item.weight) || 1), 0) || 1;
+      return criteria.reduce((sum, item) => sum + scoreFor(evaluation, item.key) * (Number(item.weight) || 1), 0) / totalWeight;
+    };
+    target.innerHTML = panel("Tryout Evaluation", "Choose a template, edit the rubric, score candidates, and mark selections. Selections are private to staff.", `
+      <div class="grid md:grid-cols-3 gap-3">
+        <label class="text-xs font-bold uppercase text-slate-600">Sport
+          <select id="af-tryout-team" onchange="AdvancedFeatures.renderTryoutsPanel()" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">${teamOptions()}</select>
+        </label>
+        <label class="text-xs font-bold uppercase text-slate-600">Template
+          <select id="af-tryout-template" onchange="AdvancedFeatures.renderTryoutsPanel()" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+            ${templates.map(item => `<option value="${esc(item.id)}" ${item.id === template?.id ? "selected" : ""}>${esc(item.name)}${item.builtin ? " (built-in)" : ""}</option>`).join("")}
+          </select>
+        </label>
+        <div class="flex items-end gap-2">
+          <button type="button" onclick="AdvancedFeatures.editTryoutTemplate('${esc(template?.id || "")}')" class="px-3 py-2.5 rounded-xl bg-sky-100 text-christwood-blue text-xs font-bold">Edit Template</button>
+          <button type="button" onclick="AdvancedFeatures.newTryoutTemplate()" class="px-3 py-2.5 rounded-xl bg-christwood-blue text-white text-xs font-bold">New Template</button>
+        </div>
+      </div>
+
+      <form onsubmit="AdvancedFeatures.addTryoutCandidate(event)" class="grid sm:grid-cols-4 gap-2 mt-4">
+        <input name="name" required maxlength="200" placeholder="Candidate name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="email" type="email" required maxlength="320" placeholder="Student email" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Add Candidate</button>
+      </form>
+
+      <div class="overflow-x-auto mt-5 border border-slate-200 rounded-xl">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-100 text-[10px] uppercase text-slate-600">
+            <tr><th class="p-2">Candidate</th>${criteria.map(item => `<th class="p-2">${esc(item.label)}</th>`).join("")}<th class="p-2">Avg</th><th class="p-2">Status</th><th class="p-2">Save</th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            ${evaluations.length ? evaluations.map(evaluation => `<tr>
+              <td class="p-2 min-w-[10rem]"><div class="font-bold text-slate-900">${esc(evaluation.student_name || evaluation.student_email)}</div><div class="text-[10px] text-slate-500">${esc(evaluation.student_email)}</div></td>
+              ${criteria.map(item => `<td class="p-2"><input id="af-score-${esc(evaluation.id)}-${esc(item.key)}" type="number" min="0" max="${Number(item.max) || 5}" step="0.5" value="${scoreFor(evaluation, item.key)}" class="w-16 px-2 py-1 rounded-lg border border-slate-300 text-center font-bold" /></td>`).join("")}
+              <td class="p-2 font-bold">${weighted(evaluation).toFixed(2)}</td>
+              <td class="p-2"><select id="af-tryout-status-${esc(evaluation.id)}" class="px-2 py-1 rounded-lg border border-slate-300 text-[11px] font-bold">
+                ${[["pending", "Pending"], ["selected", "Selected"], ["waitlist", "Waitlist"], ["not_selected", "Not selected"]].map(([value, label]) => `<option value="${value}" ${evaluation.status === value ? "selected" : ""}>${label}</option>`).join("")}
+              </select></td>
+              <td class="p-2"><button type="button" onclick="AdvancedFeatures.saveTryoutEvaluation('${esc(evaluation.id)}')" class="px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-[11px] font-bold">Save</button></td>
+            </tr>`).join("") : `<tr><td colspan="${criteria.length + 4}" class="p-4 text-slate-500">No candidates yet. Add a candidate above.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+      <div class="mt-3 flex gap-2">
+        <button type="button" onclick="AdvancedFeatures.exportTryoutsCsv()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Export CSV</button>
+      </div>
+    `);
+  }
+  AF.renderTryoutsPanel = renderTryoutsPanel;
+
+  AF.addTryoutCandidate = async function (event) {
+    event.preventDefault();
+    const teamId = $("af-tryout-team")?.value;
+    const templateValue = $("af-tryout-template")?.value || "";
+    const templateId = templateValue.startsWith("builtin:") ? null : templateValue;
+    const form = event.target;
+    const { error } = await supabaseClient.from("csw_tryout_evaluations").insert({
+      team_id: teamId,
+      template_id: templateId,
+      student_email: form.elements.email.value.trim().toLowerCase(),
+      student_name: form.elements.name.value.trim(),
+      evaluator_id: currentSession.id,
+      scores: {},
+      status: "pending"
+    });
+    if (error) return toast("Could not add candidate: " + error.message, "error");
+    form.reset();
+    renderTryoutsPanel();
+  };
+
+  AF.saveTryoutEvaluation = async function (id) {
+    const teamId = $("af-tryout-team")?.value;
+    const templates = await loadTryoutTemplates(teamId);
+    const templateValue = $("af-tryout-template")?.value || "";
+    const template = templates.find(item => item.id === templateValue);
+    const criteria = template?.criteria || builtInTryoutTemplates.general.criteria;
+    const scores = {};
+    criteria.forEach(item => {
+      const value = Number($(`af-score-${id}-${item.key}`)?.value || 0);
+      scores[item.key] = Math.max(0, Math.min(Number(item.max) || 5, value));
+    });
+    const { error } = await supabaseClient.from("csw_tryout_evaluations").update({
+      scores,
+      status: $(`af-tryout-status-${id}`)?.value || "pending",
+      updated_at: new Date().toISOString()
+    }).eq("id", id);
+    if (error) return toast("Could not save evaluation: " + error.message, "error");
+    toast("Evaluation saved.", "success");
+    renderTryoutsPanel();
+  };
+
+  AF.editTryoutTemplate = async function (templateId) {
+    const teamId = $("af-tryout-team")?.value || selectedTeam();
+    const templates = await loadTryoutTemplates(teamId);
+    const template = templates.find(item => item.id === templateId);
+    const criteria = template?.criteria || builtInTryoutTemplates.general.criteria;
+    const name = await AdvancedFeatures.askText({
+      title: "Tryout Template",
+      label: "Template name",
+      value: template?.name || "Custom Tryout Template"
+    });
+    if (!name) return;
+    const criteriaText = await AdvancedFeatures.askText({
+      title: "Evaluation Criteria",
+      label: "One criterion per line: label | max | weight",
+      multiline: true,
+      value: criteria.map(item => `${item.label} | ${item.max} | ${item.weight}`).join("\n")
+    });
+    if (!criteriaText) return;
+    const parsed = criteriaText.split("\n").map((line, index) => {
+      const [label, max, weight] = line.split("|").map(value => value.trim());
+      if (!label) return null;
+      return {
+        key: `criterion_${index}_${label.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 24)}`,
+        label: label.slice(0, 80),
+        max: Number(max) || 5,
+        weight: Number(weight) || 1
+      };
+    }).filter(Boolean);
+    if (!parsed.length) return toast("Add at least one criterion.", "error");
+    if (template && !template.builtin) {
+      const { error } = await supabaseClient.from("csw_tryout_templates").update({
+        name: name.trim(), criteria: parsed, updated_at: new Date().toISOString()
+      }).eq("id", template.id);
+      if (error) return toast("Could not update template: " + error.message, "error");
+    } else {
+      const { error } = await supabaseClient.from("csw_tryout_templates").insert({
+        team_id: teamId,
+        name: name.trim(),
+        criteria: parsed,
+        created_by: currentSession.id
+      });
+      if (error) return toast("Could not create template: " + error.message, "error");
+    }
+    toast("Tryout template saved.", "success");
+    renderTryoutsPanel();
+  };
+
+  AF.newTryoutTemplate = function () {
+    AF.editTryoutTemplate("");
+  };
+
+  AF.exportTryoutsCsv = async function () {
+    const teamId = $("af-tryout-team")?.value;
+    const { data } = await supabaseClient.from("csw_tryout_evaluations")
+      .select("student_name, student_email, scores, notes, status, updated_at")
+      .eq("team_id", teamId);
+    if (!data?.length) return toast("No evaluations to export.", "info");
+    const rows = [["Name", "Email", "Scores", "Status", "Updated"]];
+    data.forEach(row => rows.push([row.student_name, row.student_email, JSON.stringify(row.scores || {}), row.status, row.updated_at]));
+    const csv = rows.map(row => row.map(value => `"${String(value ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "Christwood_Tryout_Evaluations.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // ---------- Team operations: stats, practice plans, equipment, awards ----------
+  function statTemplateFor(teamId) {
+    const name = teamName(teamId).toLowerCase();
+    if (name.includes("football")) return [
+      { key: "goals", label: "Goals" }, { key: "assists", label: "Assists" },
+      { key: "saves", label: "Saves" }, { key: "tackles", label: "Tackles" }
+    ];
+    if (name.includes("basketball")) return [
+      { key: "points", label: "Points" }, { key: "rebounds", label: "Rebounds" },
+      { key: "assists", label: "Assists" }, { key: "steals", label: "Steals" }
+    ];
+    if (name.includes("volleyball")) return [
+      { key: "kills", label: "Kills" }, { key: "aces", label: "Aces" },
+      { key: "blocks", label: "Blocks" }, { key: "digs", label: "Digs" }
+    ];
+    if (name.includes("archery")) return [
+      { key: "score", label: "Score" }, { key: "bullseyes", label: "Bullseyes" }
+    ];
+    return [
+      { key: "personal_best", label: "Personal best" }, { key: "events", label: "Events" }
+    ];
+  }
+
+  async function renderTeamOpsPanel() {
+    const target = $("admin-panel-teamops");
+    if (!target) return;
+    const teamId = $("af-ops-team")?.value || selectedTeam();
+    const statsTemplate = statTemplateFor(teamId);
+    const team = teams().find(item => item.id === teamId);
+    const roster = team?.roster || [];
+    const [statsResult, plansResult, equipmentResult, awardsResult] = await Promise.all([
+      supabaseClient.from("csw_player_stats").select("*").eq("team_id", teamId),
+      supabaseClient.from("csw_practice_plans").select("*").eq("team_id", teamId).order("plan_date", { ascending: false }).limit(30),
+      supabaseClient.from("csw_equipment").select("*").eq("team_id", teamId).order("updated_at", { ascending: false }).limit(100),
+      supabaseClient.from("csw_awards").select("*").eq("team_id", teamId).order("award_year", { ascending: false }).limit(100)
+    ]);
+    const stats = statsResult.data || [];
+    const plans = plansResult.data || [];
+    const equipment = equipmentResult.data || [];
+    const awards = awardsResult.data || [];
+    const statFor = (email, key) => stats.find(row => String(row.student_email).toLowerCase() === String(email).toLowerCase())?.stats?.[key] ?? "";
+    target.innerHTML = panel("Team Operations", "Player stats, practice plans, equipment, and awards for the selected program.", `
+      <label class="text-xs font-bold uppercase text-slate-600">Sport
+        <select id="af-ops-team" onchange="AdvancedFeatures.renderTeamOpsPanel()" class="block mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm">${teamOptions()}</select>
+      </label>
+
+      <div class="mt-6">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Player Stats</h3>
+        <div class="overflow-x-auto mt-2 border border-slate-200 rounded-xl">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Athlete</th>${statsTemplate.map(item => `<th class="p-2">${esc(item.label)}</th>`).join("")}</tr></thead>
+            <tbody class="divide-y divide-slate-200">
+              ${roster.length ? roster.map(player => `<tr>
+                <td class="p-2"><div class="font-bold">${esc(player.name || player.email)}</div><div class="text-[10px] text-slate-500">${esc(player.email)}</div></td>
+                ${statsTemplate.map(item => `<td class="p-2"><input id="af-stat-${esc(player.email)}-${esc(item.key)}" type="number" min="0" step="0.1" value="${esc(statFor(player.email, item.key))}" class="w-20 px-2 py-1 rounded-lg border border-slate-300 text-center" /></td>`).join("")}
+              </tr>`).join("") : `<tr><td colspan="${statsTemplate.length + 1}" class="p-4 text-slate-500">Add athletes to the roster first.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <button type="button" onclick="AdvancedFeatures.savePlayerStats()" class="mt-3 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Stats</button>
+      </div>
+
+      <div class="mt-6 grid lg:grid-cols-2 gap-4">
+        <div>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Practice Plans</h3>
+          <form onsubmit="AdvancedFeatures.savePracticePlan(event)" class="grid sm:grid-cols-2 gap-2 mt-2">
+            <input name="title" required maxlength="160" placeholder="Session title" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="date" type="date" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="focus" maxlength="500" placeholder="Focus" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <textarea name="drills" rows="3" placeholder="Drills, one per line" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+            <textarea name="notes" rows="2" placeholder="Notes" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+            <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Save Plan</button>
+          </form>
+          <div class="space-y-2 mt-3">${plans.map(plan => `<div class="rounded-xl border border-slate-200 p-3"><div class="flex justify-between gap-2"><div class="font-bold text-sm">${esc(plan.title)}</div><button type="button" onclick="AdvancedFeatures.deletePracticePlan('${esc(plan.id)}')" class="text-xs text-rose-600">Delete</button></div><div class="text-[11px] text-slate-500">${esc(formatDate(plan.plan_date))}${plan.focus ? ` · ${esc(plan.focus)}` : ""}</div>${(plan.drills || []).length ? `<ul class="list-disc pl-4 mt-1 text-xs text-slate-700">${plan.drills.map(drill => `<li>${esc(drill)}</li>`).join("")}</ul>` : ""}</div>`).join("") || `<p class="text-xs text-slate-500">No plans yet.</p>`}</div>
+        </div>
+
+        <div>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Equipment &amp; Jerseys</h3>
+          <form onsubmit="AdvancedFeatures.saveEquipment(event)" class="grid sm:grid-cols-2 gap-2 mt-2">
+            <input name="name" required maxlength="160" placeholder="Item name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="category" maxlength="80" placeholder="Category" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="size" maxlength="80" placeholder="Size" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="quantity" type="number" min="0" value="1" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="assigned_to" maxlength="200" placeholder="Assigned to" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <select name="status" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="available">Available</option><option value="checked_out">Checked out</option><option value="maintenance">Maintenance</option><option value="retired">Retired</option></select>
+            <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Add Equipment</button>
+          </form>
+          <div class="space-y-2 mt-3">${equipment.map(item => `<div class="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2"><div><div class="font-bold text-sm">${esc(item.name)}</div><div class="text-[11px] text-slate-500">${esc(item.category || "")}${item.size ? ` · ${esc(item.size)}` : ""} · Qty ${item.quantity} · ${esc(item.status)}${item.assigned_to ? ` · ${esc(item.assigned_to)}` : ""}</div></div><button type="button" onclick="AdvancedFeatures.deleteEquipment('${esc(item.id)}')" class="text-xs text-rose-600">Delete</button></div>`).join("") || `<p class="text-xs text-slate-500">No equipment yet.</p>`}</div>
+        </div>
+      </div>
+
+      <div class="mt-6">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Awards &amp; Varsity Letters</h3>
+        <form onsubmit="AdvancedFeatures.saveAward(event)" class="grid sm:grid-cols-5 gap-2 mt-2">
+          <input name="student_name" required maxlength="200" placeholder="Athlete name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="student_email" type="email" maxlength="320" placeholder="Email (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="award" required maxlength="160" placeholder="Award" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="season" maxlength="80" placeholder="Season" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="year" type="number" min="1900" max="2200" value="${new Date().getFullYear()}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="notes" maxlength="2000" placeholder="Notes" class="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Add Award</button>
+        </form>
+        <div class="space-y-2 mt-3">${awards.map(award => `<div class="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2"><div><div class="font-bold text-sm">${esc(award.student_name)} · ${esc(award.award)}</div><div class="text-[11px] text-slate-500">${award.award_year}${award.season ? ` · ${esc(award.season)}` : ""}</div></div><button type="button" onclick="AdvancedFeatures.deleteAward('${esc(award.id)}')" class="text-xs text-rose-600">Delete</button></div>`).join("") || `<p class="text-xs text-slate-500">No awards yet.</p>`}</div>
+      </div>
+    `);
+  }
+  AF.renderTeamOpsPanel = renderTeamOpsPanel;
+
+  AF.savePlayerStats = async function () {
+    const teamId = $("af-ops-team")?.value;
+    const team = teams().find(item => item.id === teamId);
+    const template = statTemplateFor(teamId);
+    const rows = (team?.roster || []).map(player => {
+      const stats = {};
+      template.forEach(item => {
+        const value = $(`af-stat-${player.email}-${item.key}`)?.value;
+        stats[item.key] = value === "" ? 0 : Number(value) || 0;
+      });
+      return {
+        team_id: teamId,
+        game_id: "",
+        student_email: player.email,
+        student_name: player.name,
+        stats,
+        updated_by: currentSession.id,
+        updated_at: new Date().toISOString()
+      };
+    }).filter(row => row.student_email);
+    if (!rows.length) return toast("No roster athletes to save.", "info");
+    const { error } = await supabaseClient.from("csw_player_stats").upsert(rows, { onConflict: "team_id,game_id,student_email" });
+    if (error) return toast("Could not save stats: " + error.message, "error");
+    toast("Player stats saved.", "success");
+  };
+
+  AF.savePracticePlan = async function (event) {
+    event.preventDefault();
+    const teamId = $("af-ops-team")?.value;
+    const form = event.target;
+    const drills = form.elements.drills.value.split("\n").map(item => item.trim()).filter(Boolean).slice(0, 40);
+    const { error } = await supabaseClient.from("csw_practice_plans").insert({
+      team_id: teamId,
+      title: form.elements.title.value.trim(),
+      plan_date: form.elements.date.value,
+      focus: form.elements.focus.value.trim(),
+      drills,
+      notes: form.elements.notes.value.trim(),
+      created_by: currentSession.id
+    });
+    if (error) return toast("Could not save practice plan: " + error.message, "error");
+    form.reset();
+    renderTeamOpsPanel();
+  };
+
+  AF.deletePracticePlan = async function (id) {
+    if (!(await appConfirm({ title: "Delete practice plan?", message: "Delete this practice plan?", confirmLabel: "Delete" }))) return;
+    await supabaseClient.from("csw_practice_plans").delete().eq("id", id);
+    renderTeamOpsPanel();
+  };
+
+  AF.saveEquipment = async function (event) {
+    event.preventDefault();
+    const teamId = $("af-ops-team")?.value;
+    const form = event.target;
+    const { error } = await supabaseClient.from("csw_equipment").insert({
+      team_id: teamId,
+      name: form.elements.name.value.trim(),
+      category: form.elements.category.value.trim(),
+      size: form.elements.size.value.trim(),
+      quantity: Number(form.elements.quantity.value) || 0,
+      assigned_to: form.elements.assigned_to.value.trim(),
+      status: form.elements.status.value,
+      updated_by: currentSession.id
+    });
+    if (error) return toast("Could not add equipment: " + error.message, "error");
+    form.reset();
+    renderTeamOpsPanel();
+  };
+
+  AF.deleteEquipment = async function (id) {
+    if (!(await appConfirm({ title: "Delete equipment?", message: "Delete this equipment record?", confirmLabel: "Delete" }))) return;
+    await supabaseClient.from("csw_equipment").delete().eq("id", id);
+    renderTeamOpsPanel();
+  };
+
+  AF.saveAward = async function (event) {
+    event.preventDefault();
+    const teamId = $("af-ops-team")?.value;
+    const form = event.target;
+    const { error } = await supabaseClient.from("csw_awards").insert({
+      team_id: teamId,
+      student_name: form.elements.student_name.value.trim(),
+      student_email: form.elements.student_email.value.trim().toLowerCase(),
+      award: form.elements.award.value.trim(),
+      season: form.elements.season.value.trim(),
+      award_year: Number(form.elements.year.value) || new Date().getFullYear(),
+      notes: form.elements.notes.value.trim()
+    });
+    if (error) return toast("Could not add award: " + error.message, "error");
+    form.reset();
+    renderTeamOpsPanel();
+  };
+
+  AF.deleteAward = async function (id) {
+    if (!(await appConfirm({ title: "Delete award?", message: "Delete this award record?", confirmLabel: "Delete" }))) return;
+    await supabaseClient.from("csw_awards").delete().eq("id", id);
+    renderTeamOpsPanel();
+  };
+
+  // ---------- Volunteers and transport ----------
+  async function renderVolunteersPanel() {
+    const target = $("admin-panel-volunteers");
+    if (!target) return;
+    const [eventsResult, signupsResult] = await Promise.all([
+      supabaseClient.from("csw_volunteer_events").select("*").order("event_date", { ascending: false }).limit(100),
+      supabaseClient.from("csw_volunteer_signups").select("*").order("created_at", { ascending: false }).limit(500)
+    ]);
+    const events = (eventsResult.data || []).filter(event => canManage(event.team_id));
+    const signups = (signupsResult.data || []).filter(signup => canManage(signup.team_id));
+    target.innerHTML = panel("Volunteers & Transport", "Post snack, gate, carpool, and travel needs. Confirm or decline family signups.", `
+      <form onsubmit="AdvancedFeatures.saveVolunteerEvent(event)" class="grid sm:grid-cols-6 gap-2">
+        <select name="team_id" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${teamOptions()}</select>
+        <input name="title" required maxlength="160" placeholder="Event title" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="date" type="date" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="location" maxlength="500" placeholder="Location" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="roles" maxlength="500" placeholder="Roles, comma separated" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="notes" maxlength="2000" placeholder="Notes" class="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Post Event</button>
+      </form>
+      <div class="space-y-3 mt-5">
+        ${events.length ? events.map(event => {
+          const eventSignups = signups.filter(signup => signup.event_id === event.id);
+          return `<div class="rounded-xl border border-slate-200 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div><div class="text-[10px] font-bold uppercase tracking-wider text-christwood-royal">${esc(teamName(event.team_id))}</div><div class="font-bold text-slate-900">${esc(event.title)}</div><div class="text-[11px] text-slate-500">${esc(formatDate(event.event_date))}${event.location ? ` · ${esc(event.location)}` : ""}</div></div>
+              <button type="button" onclick="AdvancedFeatures.deleteVolunteerEvent('${esc(event.id)}')" class="text-xs text-rose-600">Delete</button>
+            </div>
+            <div class="mt-3 space-y-2">
+              ${eventSignups.length ? eventSignups.map(signup => `<div class="rounded-lg bg-slate-50 p-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div><span class="font-bold">${esc(signup.name)}</span> · ${esc(signup.email)}${signup.phone ? ` · ${esc(signup.phone)}` : ""}${signup.role ? ` · ${esc(signup.role)}` : ""}</div>
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${signup.status === "confirmed" ? "bg-emerald-100 text-emerald-800" : signup.status === "declined" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}">${esc(signup.status)}</span>
+                  <button type="button" onclick="AdvancedFeatures.setVolunteerSignupStatus('${esc(signup.id)}', 'confirmed')" class="text-emerald-700 font-bold">Confirm</button>
+                  <button type="button" onclick="AdvancedFeatures.setVolunteerSignupStatus('${esc(signup.id)}', 'declined')" class="text-rose-600 font-bold">Decline</button>
+                </div>
+              </div>`).join("") : `<p class="text-[11px] text-slate-500">No signups yet.</p>`}
+            </div>
+          </div>`;
+        }).join("") : `<p class="text-sm text-slate-500">No volunteer events posted.</p>`}
+      </div>
+    `);
+  }
+  AF.renderVolunteersPanel = renderVolunteersPanel;
+
+  AF.saveVolunteerEvent = async function (event) {
+    event.preventDefault();
+    const form = event.target;
+    const roles = form.elements.roles.value.split(",").map(item => item.trim()).filter(Boolean).slice(0, 20);
+    const { error } = await supabaseClient.from("csw_volunteer_events").insert({
+      team_id: form.elements.team_id.value,
+      title: form.elements.title.value.trim(),
+      event_date: form.elements.date.value,
+      location: form.elements.location.value.trim(),
+      roles,
+      notes: form.elements.notes.value.trim(),
+      created_by: currentSession.id
+    });
+    if (error) return toast("Could not post volunteer event: " + error.message, "error");
+    form.reset();
+    renderVolunteersPanel();
+  };
+
+  AF.setVolunteerSignupStatus = async function (id, status) {
+    const { error } = await supabaseClient.from("csw_volunteer_signups").update({ status }).eq("id", id);
+    if (error) return toast("Could not update signup: " + error.message, "error");
+    renderVolunteersPanel();
+  };
+
+  AF.deleteVolunteerEvent = async function (id) {
+    if (!(await appConfirm({ title: "Delete volunteer event?", message: "Delete this event and its signups?", confirmLabel: "Delete" }))) return;
+    await supabaseClient.from("csw_volunteer_events").delete().eq("id", id);
+    renderVolunteersPanel();
+  };
+
+  // ---------- Facilities ----------
+  async function renderFacilitiesPanel() {
+    const target = $("admin-panel-facilities");
+    if (!target) return;
+    const [facilitiesResult, bookingsResult] = await Promise.all([
+      supabaseClient.from("csw_facilities").select("*").order("name").limit(100),
+      supabaseClient.from("csw_facility_bookings").select("*").order("starts_at", { ascending: true }).limit(200)
+    ]);
+    const facilities = facilitiesResult.data || [];
+    const bookings = (bookingsResult.data || []).filter(booking => canManage(booking.team_id));
+    target.innerHTML = panel("Facilities & Field Bookings", "Block gym, field, and court time. Approved bookings cannot overlap.", `
+      ${isAd() ? `<form onsubmit="AdvancedFeatures.saveFacility(event)" class="grid sm:grid-cols-5 gap-2">
+        <input name="name" required maxlength="160" placeholder="Facility name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="location" maxlength="500" placeholder="Location" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="capacity" type="number" min="0" placeholder="Capacity" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="description" maxlength="2000" placeholder="Description" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <button type="submit" class="sm:col-span-5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Add Facility</button>
+      </form>` : ""}
+      <form onsubmit="AdvancedFeatures.saveFacilityBooking(event)" class="grid sm:grid-cols-6 gap-2 mt-4">
+        <select name="facility_id" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${facilities.map(facility => `<option value="${esc(facility.id)}">${esc(facility.name)}</option>`).join("")}</select>
+        <select name="team_id" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${teamOptions()}</select>
+        <input name="title" required maxlength="160" placeholder="Booking title" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="starts_at" type="datetime-local" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="ends_at" type="datetime-local" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Request</button>
+      </form>
+      <div class="space-y-2 mt-5">
+        ${bookings.length ? bookings.map(booking => {
+          const facility = facilities.find(item => item.id === booking.facility_id);
+          return `<div class="rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2">
+            <div><div class="font-bold text-sm">${esc(booking.title)}</div><div class="text-[11px] text-slate-500">${esc(facility?.name || "Facility")} · ${esc(teamName(booking.team_id))} · ${esc(formatDate(booking.starts_at))} ${new Date(booking.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}–${new Date(booking.ends_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div></div>
+            <div class="flex items-center gap-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${booking.status === "approved" ? "bg-emerald-100 text-emerald-800" : booking.status === "cancelled" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}">${esc(booking.status)}</span>
+              ${booking.status !== "approved" ? `<button type="button" onclick="AdvancedFeatures.setFacilityBookingStatus('${esc(booking.id)}', 'approved')" class="text-xs font-bold text-emerald-700">Approve</button>` : ""}
+              ${booking.status !== "cancelled" ? `<button type="button" onclick="AdvancedFeatures.setFacilityBookingStatus('${esc(booking.id)}', 'cancelled')" class="text-xs font-bold text-rose-600">Cancel</button>` : ""}
+            </div>
+          </div>`;
+        }).join("") : `<p class="text-sm text-slate-500">No facility bookings yet.</p>`}
+      </div>
+    `);
+  }
+  AF.renderFacilitiesPanel = renderFacilitiesPanel;
+
+  AF.saveFacility = async function (event) {
+    event.preventDefault();
+    const form = event.target;
+    const { error } = await supabaseClient.from("csw_facilities").insert({
+      name: form.elements.name.value.trim(),
+      location: form.elements.location.value.trim(),
+      capacity: form.elements.capacity.value ? Number(form.elements.capacity.value) : null,
+      description: form.elements.description.value.trim()
+    });
+    if (error) return toast("Could not add facility: " + error.message, "error");
+    form.reset();
+    renderFacilitiesPanel();
+  };
+
+  AF.saveFacilityBooking = async function (event) {
+    event.preventDefault();
+    const form = event.target;
+    const startsAt = new Date(form.elements.starts_at.value);
+    const endsAt = new Date(form.elements.ends_at.value);
+    if (!(endsAt > startsAt)) return toast("The end time must be after the start time.", "error");
+    const { error } = await supabaseClient.from("csw_facility_bookings").insert({
+      facility_id: form.elements.facility_id.value,
+      team_id: form.elements.team_id.value,
+      title: form.elements.title.value.trim(),
+      starts_at: startsAt.toISOString(),
+      ends_at: endsAt.toISOString(),
+      status: isAd() ? "approved" : "pending",
+      requested_by: currentSession.id
+    });
+    if (error) return toast("Could not book facility: " + error.message, "error");
+    form.reset();
+    renderFacilitiesPanel();
+  };
+
+  AF.setFacilityBookingStatus = async function (id, status) {
+    const { error } = await supabaseClient.from("csw_facility_bookings").update({ status }).eq("id", id);
+    if (error) return toast("Could not update booking: " + error.message, "error");
+    renderFacilitiesPanel();
+  };
+
+  // ---------- Parent accounts ----------
+  async function renderParentsPanel() {
+    const target = $("admin-panel-parents");
+    if (!target || !isAd()) return;
+    const [profilesResult, linksResult] = await Promise.all([
+      supabaseClient.from("csw_parent_profiles").select("id,email,full_name,phone,created_at").order("created_at", { ascending: false }).limit(200),
+      supabaseClient.from("csw_parent_links").select("id,parent_id,student_email,relationship,created_at").order("created_at", { ascending: false }).limit(500)
+    ]);
+    const profiles = profilesResult.data || [];
+    const links = linksResult.data || [];
+    target.innerHTML = panel("Parent & Guardian Accounts", "Create a parent login and link it to one or more student emails. Parents see schedules, forms, and attendance only.", `
+      <form onsubmit="AdvancedFeatures.inviteParent(event)" class="grid sm:grid-cols-5 gap-2">
+        <input name="fullName" required maxlength="200" placeholder="Parent name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="email" type="email" required maxlength="320" placeholder="Parent email" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="phone" maxlength="100" placeholder="Phone" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="studentEmails" required maxlength="1000" placeholder="Student email(s), comma separated" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <button type="submit" class="sm:col-span-5 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Create Parent Account</button>
+      </form>
+      <p class="text-[11px] text-slate-500 mt-2">The parent receives a private password setup email. Configure Supabase Auth SMTP before creating real accounts.</p>
+      <div class="space-y-3 mt-5">
+        ${profiles.length ? profiles.map(profile => {
+          const parentLinks = links.filter(link => link.parent_id === profile.id);
+          return `<div class="rounded-xl border border-slate-200 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div><div class="font-bold text-slate-900">${esc(profile.full_name)}</div><div class="text-[11px] text-slate-500">${esc(profile.email)}${profile.phone ? ` · ${esc(profile.phone)}` : ""}</div></div>
+              <button type="button" onclick="AdvancedFeatures.removeParentLink('${esc(profile.id)}')" class="text-xs text-rose-600">Remove all links</button>
+            </div>
+            <div class="flex flex-wrap gap-2 mt-2">${parentLinks.map(link => `<span class="px-2 py-1 rounded-full bg-sky-100 text-christwood-blue text-[11px] font-bold">${esc(link.student_email)}</span>`).join("") || `<span class="text-[11px] text-slate-500">No students linked.</span>`}</div>
+          </div>`;
+        }).join("") : `<p class="text-sm text-slate-500">No parent accounts yet.</p>`}
+      </div>
+    `);
+  }
+  AF.renderParentsPanel = renderParentsPanel;
+
+  AF.inviteParent = async function (event) {
+    event.preventDefault();
+    const form = event.target;
+    const studentEmails = form.elements.studentEmails.value.split(",").map(item => item.trim().toLowerCase()).filter(Boolean);
+    if (!studentEmails.length) return toast("Add at least one student email.", "error");
+    const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+      body: {
+        role: "PARENT",
+        email: form.elements.email.value.trim().toLowerCase(),
+        fullName: form.elements.fullName.value.trim(),
+        phone: form.elements.phone.value.trim(),
+        studentEmails
+      }
+    });
+    if (error) return toast("Could not create parent account: " + (data?.error || error.message), "error");
+    if (data?.error) return toast(data.error, "error");
+    form.reset();
+    toast(data?.message || "Parent account created.", "success");
+    renderParentsPanel();
+  };
+
+  AF.removeParentLink = async function (parentId) {
+    if (!(await appConfirm({ title: "Remove parent links?", message: "Remove all student links from this parent account? The login remains active.", confirmLabel: "Remove Links" }))) return;
+    const { error } = await supabaseClient.from("csw_parent_links").delete().eq("parent_id", parentId);
+    if (error) return toast("Could not remove links: " + error.message, "error");
+    renderParentsPanel();
+  };
+
+  // ---------- Family photo moderation ----------
+  async function renderPhotosPanel() {
+    const target = $("admin-panel-photos");
+    if (!target) return;
+    const { data } = await supabaseClient.from("csw_photo_submissions").select("*").order("created_at", { ascending: false }).limit(200);
+    const photos = (data || []).filter(photo => canManage(photo.team_id));
+    target.innerHTML = panel("Family Photo Submissions", "Approve or reject photos before they appear on the public site.", `
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        ${photos.length ? photos.map(photo => {
+          const url = `${state.supabaseConfig.url}/storage/v1/object/public/photo-submissions/${String(photo.storage_path).split("/").map(encodeURIComponent).join("/")}`;
+          return `<div class="rounded-xl border border-slate-200 overflow-hidden">
+            ${photo.media_type === "video" ? `<video src="${esc(url)}" controls class="w-full h-36 object-cover bg-slate-900"></video>` : `<img src="${esc(url)}" alt="" class="w-full h-36 object-cover" />`}
+            <div class="p-3">
+              <div class="text-[10px] font-bold uppercase text-christwood-royal">${esc(teamName(photo.team_id))} · ${esc(photo.status)}</div>
+              <div class="text-xs text-slate-700 mt-1">${esc(photo.caption || "No caption")}</div>
+              <div class="text-[10px] text-slate-500 mt-1">${esc(photo.submitted_by || "")}</div>
+              <div class="flex flex-wrap gap-2 mt-2">
+                ${photo.status !== "approved" ? `<button type="button" onclick="AdvancedFeatures.setPhotoStatus('${esc(photo.id)}', 'approved')" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Approve</button>` : ""}
+                ${photo.status !== "rejected" ? `<button type="button" onclick="AdvancedFeatures.setPhotoStatus('${esc(photo.id)}', 'rejected')" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-bold">Reject</button>` : ""}
+                <button type="button" onclick="AdvancedFeatures.deletePhotoSubmission('${esc(photo.id)}')" class="text-[10px] font-bold text-rose-600">Delete</button>
+              </div>
+            </div>
+          </div>`;
+        }).join("") : `<p class="text-sm text-slate-500">No family photo submissions yet.</p>`}
+      </div>
+    `);
+  }
+  AF.renderPhotosPanel = renderPhotosPanel;
+
+  AF.setPhotoStatus = async function (id, status) {
+    const { error } = await supabaseClient.from("csw_photo_submissions").update({
+      status, reviewed_by: currentSession.id, reviewed_at: new Date().toISOString()
+    }).eq("id", id);
+    if (error) return toast("Could not update photo: " + error.message, "error");
+    renderPhotosPanel();
+    AF.loadPublicExtras(true);
+  };
+
+  AF.deletePhotoSubmission = async function (id) {
+    if (!(await appConfirm({ title: "Delete photo?", message: "Delete this submission and its file?", confirmLabel: "Delete" }))) return;
+    const { data } = await supabaseClient.from("csw_photo_submissions").select("storage_path").eq("id", id).maybeSingle();
+    if (data?.storage_path) await supabaseClient.storage.from("photo-submissions").remove([data.storage_path]);
+    await supabaseClient.from("csw_photo_submissions").delete().eq("id", id);
+    renderPhotosPanel();
+    AF.loadPublicExtras(true);
+  };
+
+  // ---------- Alumni and Hall of Fame ----------
+  async function renderHonorsPanel() {
+    const target = $("admin-panel-honors");
+    if (!target || !isAd()) return;
+    const { data } = await supabaseClient.from("csw_alumni_honors").select("*").order("graduation_year", { ascending: false }).limit(200);
+    const honors = data || [];
+    target.innerHTML = panel("Alumni & Hall of Fame", "Add alumni, team honors, and legacy recognition for the public honors page.", `
+      <form onsubmit="AdvancedFeatures.saveAlumniHonor(event)" class="grid sm:grid-cols-6 gap-2">
+        <input name="name" required maxlength="200" placeholder="Name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="year" type="number" min="1900" max="2200" placeholder="Graduation year" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="sport" maxlength="160" placeholder="Sport" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="honor" maxlength="300" placeholder="Honor" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="photo" maxlength="2000" placeholder="Photo URL (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <textarea name="bio" maxlength="4000" rows="2" placeholder="Bio" class="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Add</button>
+      </form>
+      <div class="space-y-2 mt-4">
+        ${honors.length ? honors.map(item => `<div class="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2"><div><div class="font-bold text-sm">${esc(item.name)}</div><div class="text-[11px] text-slate-500">${item.graduation_year || ""}${item.sport ? ` · ${esc(item.sport)}` : ""}${item.honor ? ` · ${esc(item.honor)}` : ""}</div></div><button type="button" onclick="AdvancedFeatures.deleteAlumniHonor('${esc(item.id)}')" class="text-xs text-rose-600">Delete</button></div>`).join("") : `<p class="text-sm text-slate-500">No alumni honors yet.</p>`}
+      </div>
+    `);
+  }
+  AF.renderHonorsPanel = renderHonorsPanel;
+
+  AF.saveAlumniHonor = async function (event) {
+    event.preventDefault();
+    const form = event.target;
+    const { error } = await supabaseClient.from("csw_alumni_honors").insert({
+      name: form.elements.name.value.trim(),
+      graduation_year: form.elements.year.value ? Number(form.elements.year.value) : null,
+      sport: form.elements.sport.value.trim(),
+      honor: form.elements.honor.value.trim(),
+      photo_url: form.elements.photo.value.trim(),
+      bio: form.elements.bio.value.trim()
+    });
+    if (error) return toast("Could not add honor: " + error.message, "error");
+    form.reset();
+    renderHonorsPanel();
+    AF.loadPublicExtras(true);
+  };
+
+  AF.deleteAlumniHonor = async function (id) {
+    if (!(await appConfirm({ title: "Delete honor?", message: "Delete this alumni honor?", confirmLabel: "Delete" }))) return;
+    await supabaseClient.from("csw_alumni_honors").delete().eq("id", id);
+    renderHonorsPanel();
+    AF.loadPublicExtras(true);
+  };
+
+  // ---------- Settings, retention, audit ----------
+  async function renderSettingsPanel() {
+    const target = $("admin-panel-settings");
+    if (!target) return;
+    await AF.loadPreferences();
+    const prefs = AF.state.preferences.notification_preferences || {};
+    const retention = isAd() && supabaseClient ? (await supabaseClient.rpc("get_csw_retention_stats")).data || {} : null;
+    const digest = await AF.loadWeeklyDigest();
+    target.innerHTML = panel("Notification & Device Settings", "Control alerts, attendance lock behavior, language, and data retention.", `
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="rounded-xl border border-slate-200 p-4">
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Notifications</h3>
+          <div class="space-y-2 text-xs text-slate-700">
+            ${[["schedule", "Schedule changes"], ["scores", "Final scores"], ["forms", "New form responses"], ["chat", "Team chat"], ["volunteer", "Volunteer needs"]].map(([key, label]) => `<label class="flex items-center gap-2"><input type="checkbox" data-pref="${key}" ${prefs[key] !== false ? "checked" : ""} class="rounded" /> ${label}</label>`).join("")}
+            <label class="block pt-2 font-bold uppercase text-slate-600">Digest
+              <select id="af-digest-frequency" class="block mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                <option value="instant" ${prefs.digest === "instant" ? "selected" : ""}>Instant</option>
+                <option value="weekly" ${prefs.digest === "weekly" || !prefs.digest ? "selected" : ""}>Weekly</option>
+                <option value="off" ${prefs.digest === "off" ? "selected" : ""}>Off</option>
+              </select>
+            </label>
+            <div class="grid grid-cols-2 gap-2 pt-2">
+              <label class="font-bold uppercase text-slate-600">Quiet from<input id="af-quiet-start" type="time" value="${esc(prefs.quietStart || "21:00")}" class="block mt-1 w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs" /></label>
+              <label class="font-bold uppercase text-slate-600">Quiet until<input id="af-quiet-end" type="time" value="${esc(prefs.quietEnd || "07:00")}" class="block mt-1 w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs" /></label>
+            </div>
+          </div>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-4">
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Attendance Lock</h3>
+          <label class="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" id="af-attendance-lock-setting" ${AF.state.preferences.attendance_lock !== false ? "checked" : ""} class="rounded mt-0.5" /> Lock portal navigation, browser back, and page unload while attendance mode is open. A coach/AD password is required to exit.</label>
+          <p class="text-[11px] text-slate-500 mt-2">The operating system's app switcher cannot be blocked by a web page. Switching away is detected and the device stays locked when you return.</p>
+          <label class="block mt-4 text-xs font-bold uppercase text-slate-600">Language
+            <select id="af-language-setting" class="block mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+              <option value="en" ${AF.state.preferences.language !== "ta" ? "selected" : ""}>English</option>
+              <option value="ta" ${AF.state.preferences.language === "ta" ? "selected" : ""}>தமிழ்</option>
+            </select>
+          </label>
+          <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Settings</button>
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-slate-200 p-4 mt-4">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">This Week's Digest</h3>
+        <div class="text-xs text-slate-700 space-y-1">
+          <div><span class="font-bold">${digest?.games?.length || 0}</span> contest(s), <span class="font-bold">${digest?.practices?.length || 0}</span> practice(s), <span class="font-bold">${digest?.forms?.length || 0}</span> open form(s).</div>
+          ${(digest?.games || []).slice(0, 5).map(game => `<div>• ${esc(teamName(game.teamId))} ${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent || "Opponent")} · ${esc(formatDate(game.date))}</div>`).join("")}
+        </div>
+      </div>
+
+      ${isAd() ? `<div class="rounded-xl border border-slate-200 p-4 mt-4">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Retention &amp; Audit</h3>
+        <div class="grid sm:grid-cols-3 gap-2 text-xs text-slate-700">
+          <div class="rounded-lg bg-slate-50 p-2"><div class="font-bold">${retention?.formSubmissionsOlderThanYear ?? "-"}</div><div>form responses older than 1 year</div></div>
+          <div class="rounded-lg bg-slate-50 p-2"><div class="font-bold">${retention?.chatMessagesOlderThanYear ?? "-"}</div><div>chat messages older than 1 year</div></div>
+          <div class="rounded-lg bg-slate-50 p-2"><div class="font-bold">${retention?.auditRowsOlderThanYear ?? "-"}</div><div>audit rows older than 1 year</div></div>
+        </div>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button type="button" onclick="AdvancedFeatures.purgeOldForms()" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Purge Form Responses Older Than 1 Year</button>
+          <button type="button" onclick="AdvancedFeatures.purgeReadNotifications()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Clear Read Notifications</button>
+          <button type="button" onclick="AdvancedFeatures.exportAuditCsv()" class="px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Export Audit CSV</button>
+        </div>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <input id="af-audit-filter" placeholder="Filter audit by action, entity, or record" class="flex-1 min-w-[12rem] px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <button type="button" onclick="AdvancedFeatures.filterAudit()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Filter</button>
+        </div>
+        <div id="af-audit-results" class="mt-3"></div>
+      </div>` : ""}
+    `);
+  }
+  AF.renderSettingsPanel = renderSettingsPanel;
+
+  AF.saveSettings = async function () {
+    const prefs = { ...(AF.state.preferences.notification_preferences || {}) };
+    document.querySelectorAll("[data-pref]").forEach(input => { prefs[input.getAttribute("data-pref")] = input.checked; });
+    prefs.digest = $("af-digest-frequency")?.value || "weekly";
+    prefs.quietStart = $("af-quiet-start")?.value || "21:00";
+    prefs.quietEnd = $("af-quiet-end")?.value || "07:00";
+    const attendanceLock = $("af-attendance-lock-setting")?.checked !== false;
+    const language = $("af-language-setting")?.value === "ta" ? "ta" : "en";
+    const ok = await AF.savePreferences({ notification_preferences: prefs, attendance_lock: attendanceLock, language });
+    if (ok) toast("Settings saved.", "success");
+  };
+
+  AF.loadWeeklyDigest = async function () {
+    if (!supabaseClient || !currentSession) return null;
+    const { data, error } = await supabaseClient.rpc("get_csw_weekly_digest");
+    if (error) {
+      console.warn("Could not load weekly digest:", error.message);
+      return null;
+    }
+    return data || {};
+  };
+
+  AF.purgeOldForms = async function () {
+    if (!isAd()) return;
+    if (!(await appConfirm({ title: "Purge old form responses?", message: "Delete team form responses older than one year? This cannot be undone.", confirmLabel: "Purge Responses", tone: "warning" }))) return;
+    const cutoff = new Date();
+    cutoff.setFullYear(cutoff.getFullYear() - 1);
+    const { data, error } = await supabaseClient.rpc("purge_old_form_submissions", { p_before: cutoff.toISOString() });
+    if (error) return toast("Could not purge responses: " + error.message, "error");
+    toast(`${data || 0} response(s) purged.`, "success");
+    renderSettingsPanel();
+  };
+
+  AF.purgeReadNotifications = async function () {
+    const { data, error } = await supabaseClient.rpc("purge_read_notifications");
+    if (error) return toast("Could not clear notifications: " + error.message, "error");
+    toast(`${data || 0} read notification(s) cleared.`, "success");
+    AF.loadNotifications();
+  };
+
+  AF.filterAudit = async function () {
+    const target = $("af-audit-results");
+    if (!target || !isAd()) return;
+    const filter = ($("af-audit-filter")?.value || "").trim();
+    let query = supabaseClient.from("csw_audit_log")
+      .select("id,actor_id,action,entity,record_id,team_id,occurred_at")
+      .order("occurred_at", { ascending: false })
+      .limit(100);
+    if (filter) query = query.or(`action.ilike.%${filter}%,entity.ilike.%${filter}%,record_id.ilike.%${filter}%`);
+    const { data, error } = await query;
+    if (error) {
+      target.innerHTML = `<p class="text-xs text-rose-700">${esc(error.message)}</p>`;
+      return;
+    }
+    target.innerHTML = `<div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="text-[10px] uppercase text-slate-500"><tr><th class="py-1 pr-2">When</th><th class="py-1 pr-2">Action</th><th class="py-1 pr-2">Entity</th><th class="py-1">Record</th></tr></thead><tbody>${(data || []).map(row => `<tr class="border-t border-slate-100"><td class="py-1 pr-2">${esc(formatDate(row.occurred_at))}</td><td class="py-1 pr-2">${esc(row.action)}</td><td class="py-1 pr-2">${esc(row.entity)}</td><td class="py-1">${esc(row.record_id || "")}</td></tr>`).join("") || `<tr><td colspan="4" class="py-2 text-slate-500">No matching entries.</td></tr>`}</tbody></table></div>`;
+  };
+
+  AF.exportAuditCsv = async function () {
+    if (!isAd()) return;
+    const { data, error } = await supabaseClient.from("csw_audit_log")
+      .select("occurred_at,actor_id,action,entity,record_id,team_id")
+      .order("occurred_at", { ascending: false })
+      .limit(1000);
+    if (error) return toast("Could not export audit log: " + error.message, "error");
+    const rows = [["Occurred At", "Actor", "Action", "Entity", "Record", "Team"]];
+    (data || []).forEach(row => rows.push([row.occurred_at, row.actor_id, row.action, row.entity, row.record_id, row.team_id]));
+    const csv = rows.map(row => row.map(value => `"${String(value ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "Christwood_Audit_Log.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+})();

@@ -3,8 +3,8 @@ const CLOUDINARY_MEDIA_CONFIG = {
   uploadFunction: "cloudinary-media"
 };
 
-if (typeof window !== "undefined" && (window.CHRISTWOOD_CLOUDINARY_MEDIA_CONFIG || window.FORCES_CLOUDINARY_MEDIA_CONFIG)) {
-  Object.assign(CLOUDINARY_MEDIA_CONFIG, window.CHRISTWOOD_CLOUDINARY_MEDIA_CONFIG || window.FORCES_CLOUDINARY_MEDIA_CONFIG);
+if (typeof window !== "undefined" && window.CHRISTWOOD_CLOUDINARY_MEDIA_CONFIG) {
+  Object.assign(CLOUDINARY_MEDIA_CONFIG, window.CHRISTWOOD_CLOUDINARY_MEDIA_CONFIG);
 }
 
 function isCloudinaryMediaConfigured() {

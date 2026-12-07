@@ -15,7 +15,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
 
-type AccountRole = "AD" | "COACH" | "STUDENT";
+type AccountRole = "AD" | "COACH" | "STUDENT" | "PARENT";
 
 function jsonResponse(body: unknown, status = 200) {
   return Response.json(body, { status, headers: corsHeaders });
@@ -39,7 +39,7 @@ function requiredText(value: unknown, maxLength: number) {
 }
 
 function isAccountRole(value: unknown): value is AccountRole {
-  return value === "AD" || value === "COACH" || value === "STUDENT";
+  return value === "AD" || value === "COACH" || value === "STUDENT" || value === "PARENT";
 }
 
 async function provisionAccount(request: Request, body: Record<string, unknown>) {
@@ -94,63 +94,118 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
   if ((role === "AD" || role === "COACH") && !phone) {
     return jsonResponse({ error: "Enter a staff contact phone number." }, 400);
   }
+  const rawStudentEmails = body.studentEmails ?? [];
+  if (!Array.isArray(rawStudentEmails) || rawStudentEmails.some(email => !validEmail(email))) {
+    return jsonResponse({ error: "Enter valid linked student emails." }, 400);
+  }
+  const studentEmails = [...new Set(rawStudentEmails.map(email => String(email).trim().toLowerCase()))];
+  if (studentEmails.length > 20) {
+    return jsonResponse({ error: "Link no more than 20 student emails." }, 400);
+  }
+  if (role === "PARENT" && studentEmails.length === 0) {
+    return jsonResponse({ error: "Link at least one student email to the parent account." }, 400);
+  }
+  if (role !== "PARENT" && studentEmails.length > 0) {
+    return jsonResponse({ error: "Only parent accounts can link students." }, 400);
+  }
 
-  const { data: created, error: createError } = await serviceClient!.auth.admin.createUser({
-    email,
-    password: randomPassword(),
-    email_confirm: true,
-    user_metadata: role === "STUDENT" ? { must_change_password: true } : {}
-  });
-
-  let accountId = created?.user?.id;
-  if (createError) {
-    if (!/already registered|already exists/i.test(createError.message)) {
-      return jsonResponse({ error: "Could not create the Auth account: " + createError.message }, 400);
-    }
-
-    const { data: relinkedId, error: relinkError } = role === "STUDENT"
-      ? await userClient.rpc("admin_relink_student", {
-        target_email: email,
-        full_name: fullName,
-        stu_grade: grade
-      })
-      : await userClient.rpc("admin_relink_staff", {
-        target_email: email,
-        full_name: fullName,
-        staff_role: role,
-        staff_phone: phone,
-        staff_team_ids: teamIds
+  let accountId: string | undefined;
+  if (role === "PARENT") {
+    const { data: existingParent } = await serviceClient!
+      .from("csw_parent_profiles")
+      .select("id,email")
+      .eq("email", email)
+      .maybeSingle();
+    accountId = existingParent?.id;
+    if (!accountId) {
+      const { data: created, error: createError } = await serviceClient!.auth.admin.createUser({
+        email,
+        password: randomPassword(),
+        email_confirm: true
       });
-    if (relinkError || !relinkedId) {
-      return jsonResponse({
-        error: "The email is already registered but could not be safely linked to this role: " +
-          (relinkError?.message || "No matching Auth account was found.")
-      }, 409);
+      if (createError || !created?.user?.id) {
+        return jsonResponse({ error: "Could not create the parent Auth account: " + (createError?.message || "no account returned.") }, 400);
+      }
+      accountId = created.user.id;
     }
-    accountId = relinkedId;
-  } else if (!accountId) {
-    return jsonResponse({ error: "Supabase did not return the new Auth account." }, 500);
-  } else {
-    const profile = {
+    const { error: profileError } = await serviceClient!.from("csw_parent_profiles").upsert({
       id: accountId,
       email,
       full_name: fullName,
-      role,
-      phone: phone || null,
-      team_id: role === "COACH" ? teamIds[0] : null,
-      assigned_team_ids: role === "COACH" ? teamIds : [],
-      grade: role === "STUDENT" ? grade : null
-    };
-    const { error: profileError } = await serviceClient!.from("csw_profiles").insert(profile);
+      phone: phone || null
+    }, { onConflict: "id" });
     if (profileError) {
-      const { error: deleteError } = await serviceClient!.auth.admin.deleteUser(accountId);
-      if (deleteError) {
-        console.error("Could not clean up an Auth account after profile creation failed.");
-        return jsonResponse({
-          error: "Profile creation failed and the new Auth account could not be removed. Review Account Health before retrying."
-        }, 500);
+      return jsonResponse({ error: "Could not create the parent profile: " + profileError.message }, 400);
+    }
+    const links = studentEmails.map(studentEmail => ({
+      parent_id: accountId,
+      student_email: studentEmail,
+      relationship: "Guardian"
+    }));
+    const { error: linkError } = await serviceClient!.from("csw_parent_links").upsert(links, {
+      onConflict: "parent_id,student_email"
+    });
+    if (linkError) {
+      return jsonResponse({ error: "Parent profile created, but student links failed: " + linkError.message }, 400);
+    }
+  } else {
+    const { data: created, error: createError } = await serviceClient!.auth.admin.createUser({
+      email,
+      password: randomPassword(),
+      email_confirm: true,
+      user_metadata: role === "STUDENT" ? { must_change_password: true } : {}
+    });
+
+    accountId = created?.user?.id;
+    if (createError) {
+      if (!/already registered|already exists/i.test(createError.message)) {
+        return jsonResponse({ error: "Could not create the Auth account: " + createError.message }, 400);
       }
-      return jsonResponse({ error: "Could not create the portal profile: " + profileError.message }, 400);
+
+      const { data: relinkedId, error: relinkError } = role === "STUDENT"
+        ? await userClient.rpc("admin_relink_student", {
+          target_email: email,
+          full_name: fullName,
+          stu_grade: grade
+        })
+        : await userClient.rpc("admin_relink_staff", {
+          target_email: email,
+          full_name: fullName,
+          staff_role: role,
+          staff_phone: phone,
+          staff_team_ids: teamIds
+        });
+      if (relinkError || !relinkedId) {
+        return jsonResponse({
+          error: "The email is already registered but could not be safely linked to this role: " +
+            (relinkError?.message || "No matching Auth account was found.")
+        }, 409);
+      }
+      accountId = relinkedId;
+    } else if (!accountId) {
+      return jsonResponse({ error: "Supabase did not return the new Auth account." }, 500);
+    } else {
+      const profile = {
+        id: accountId,
+        email,
+        full_name: fullName,
+        role,
+        phone: phone || null,
+        team_id: role === "COACH" ? teamIds[0] : null,
+        assigned_team_ids: role === "COACH" ? teamIds : [],
+        grade: role === "STUDENT" ? grade : null
+      };
+      const { error: profileError } = await serviceClient!.from("csw_profiles").insert(profile);
+      if (profileError) {
+        const { error: deleteError } = await serviceClient!.auth.admin.deleteUser(accountId);
+        if (deleteError) {
+          console.error("Could not clean up an Auth account after profile creation failed.");
+          return jsonResponse({
+            error: "Profile creation failed and the new Auth account could not be removed. Review Account Health before retrying."
+          }, 500);
+        }
+        return jsonResponse({ error: "Could not create the portal profile: " + profileError.message }, 400);
+      }
     }
   }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = "christwood-shell-v23";
+const CACHE_NAME = "christwood-shell-v25";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -29,6 +29,8 @@ const SHELL_ASSETS = [
   "./js/admin-tools.js",
   "./js/chat-archive.js",
   "./js/push-notifications.js",
+  "./js/advanced-core.js",
+  "./js/advanced-admin.js",
   "./js/app-init.js"
 ];
 
@@ -143,7 +145,7 @@ self.addEventListener("notificationclick", event => {
       });
       if (existing) {
         existing.postMessage({
-          type: "CSW_PUSH_OPEN",
+          type: "CHRISTWOOD_PUSH_OPEN",
           action: event.notification.data?.action || "",
           channelId: event.notification.data?.channelId || ""
         });

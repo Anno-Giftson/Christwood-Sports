@@ -47,7 +47,7 @@
     ]);
     const CHRISTWOOD_TEAM_IDS = new Set(DEFAULT_TEAMS.map(team => team.id));
     const LEGACY_TEAM_NAME_PATTERN = /Cross Country|Field Hockey|Wrestling|Baseball|Softball|Lacrosse|Swimming|Diving|Cheerleading|Marching Band|Crew|Soccer|Indoor Track|Outdoor Track|Tennis/i;
-    const LEGACY_BRAND_PATTERN = /Forces|Charter School of Wilmington|\bCSW\b|Diamond State|Wilmington|Delaware|forcessports/i;
+    const LEGACY_SCHOOL_BRAND_PATTERN = /Charter School of Wilmington|\bCSW\b|Diamond State|Wilmington|Delaware/i;
 
     function normalizeSchoolSettings(settings = {}) {
       return {
@@ -666,10 +666,34 @@
       }
     }
 
+    let sectionScrollToken = 0;
+
     function scrollToSection(id) {
+      const token = ++sectionScrollToken;
       setTimeout(() => {
+        if (token !== sectionScrollToken) return;
         const el = document.getElementById(id);
-        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (!el) return;
+        const header = document.querySelector("header.sticky");
+        const offset = (header?.getBoundingClientRect().height || 0) + 16;
+        const start = window.scrollY;
+        const target = Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset);
+        const distance = target - start;
+        if (Math.abs(distance) < 4) return;
+        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+          window.scrollTo(0, target);
+          return;
+        }
+        const duration = Math.min(1500, Math.max(850, Math.abs(distance) * 0.6));
+        const startedAt = performance.now();
+        const ease = value => value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
+        const step = now => {
+          if (token !== sectionScrollToken) return;
+          const progress = Math.min(1, (now - startedAt) / duration);
+          window.scrollTo(0, start + distance * ease(progress));
+          if (progress < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
       }, 60);
     }
 
@@ -795,7 +819,7 @@
         state.games = (state.games || []).filter(game => CHRISTWOOD_TEAM_IDS.has(game.teamId));
         state.practices = (state.practices || []).filter(practice => CHRISTWOOD_TEAM_IDS.has(practice.teamId));
         state.announcements = (state.announcements || []).filter(announcement =>
-          !LEGACY_BRAND_PATTERN.test(`${announcement.title || ""} ${announcement.body || ""} ${announcement.tag || ""}`)
+          !LEGACY_SCHOOL_BRAND_PATTERN.test(`${announcement.title || ""} ${announcement.body || ""} ${announcement.tag || ""}`)
         );
         state.familyResources = JSON.parse(JSON.stringify(DEFAULT_FAMILY_RESOURCES));
         state.teacherMailingList = [...DEFAULT_TEACHER_MAILING_LIST];
@@ -1263,6 +1287,8 @@
       return {
         id: sessionObj.id,
         role: sessionObj.role,
+        name: sessionObj.name || "",
+        email: sessionObj.email || "",
         assignedTeamIds: Array.isArray(sessionObj.assignedTeamIds) ? [...sessionObj.assignedTeamIds] : [],
         grade: sessionObj.grade,
         mustChangePassword: sessionObj.mustChangePassword === true
@@ -1500,6 +1526,22 @@
         }
         const authUser = sessData.session.user;
         if (authUser?.email) currentSession.email = authUser.email;
+        if (currentSession.role === "PARENT") {
+          const { data: parentProfile, error: parentError } = await supabaseClient
+            .from("csw_parent_profiles")
+            .select("id,email,full_name")
+            .eq("id", currentSession.id)
+            .maybeSingle();
+          if (parentError || !parentProfile) {
+            logoutUser("Your parent access could not be verified. Please sign in again.");
+            return;
+          }
+          currentSession.name = parentProfile.full_name;
+          currentSession.email = parentProfile.email;
+          updateAuthUI();
+          renderAll();
+          return;
+        }
         if (["AD", "COACH", "STUDENT"].includes(currentSession.role)) {
           const { data: profile, error: profileError } = await supabaseClient
             .from("csw_profiles")
@@ -1638,6 +1680,7 @@
       const roleLabel = document.getElementById("auth-role-label");
       const btnStaffLogin = document.getElementById("btn-open-login");
       const btnStudentLogin = document.getElementById("btn-open-student-login");
+      const btnParentLogin = document.getElementById("btn-open-parent-login");
       const stuDivider = document.getElementById("student-nav-divider");
       const btnLogout = document.getElementById("btn-logout");
       const btnPushAlerts = document.getElementById("btn-push-alerts");
@@ -1655,6 +1698,7 @@
         badge.classList.remove("inline-flex");
         btnStaffLogin.classList.remove("hidden");
         btnStudentLogin.classList.remove("hidden");
+        btnParentLogin?.classList.remove("hidden");
         stuDivider.classList.remove("hidden");
         btnLogout.classList.add("hidden");
         btnPushAlerts?.classList.add("hidden");
@@ -1678,6 +1722,7 @@
       badge.classList.add("inline-flex");
       btnStaffLogin.classList.add("hidden");
       btnStudentLogin.classList.add("hidden");
+      btnParentLogin?.classList.add("hidden");
       stuDivider.classList.add("hidden");
       btnLogout.classList.remove("hidden");
       btnPushAlerts?.classList.remove("hidden");
@@ -1688,13 +1733,34 @@
       mobChat.classList.remove("hidden");
       mobChat.classList.add("inline-flex");
 
-      if (currentSession.role === "STUDENT") {
+      if (currentSession.role === "PARENT") {
+        roleLabel.textContent = `Parent: ${currentSession.name}`;
+        navChat.classList.add("hidden");
+        navChat.classList.remove("inline-flex");
+        mobChat.classList.add("hidden");
+        mobChat.classList.remove("inline-flex");
+        navAdmin.classList.add("hidden");
+        mobAdmin.classList.add("hidden");
+        navStudent.classList.remove("hidden");
+        navStudent.classList.add("inline-flex");
+        mobStudent.classList.remove("hidden");
+        navStudent.onclick = () => switchMainView("parent");
+        mobStudent.onclick = () => switchMainView("parent");
+        const navStudentLabel = navStudent.querySelector("span");
+        if (navStudentLabel) navStudentLabel.textContent = "My Family";
+        mobStudent.textContent = "My Family";
+      } else if (currentSession.role === "STUDENT") {
         roleLabel.textContent = `Student: ${currentSession.name}`;
         navStudent.classList.remove("hidden");
         navStudent.classList.add("inline-flex");
         mobStudent.classList.remove("hidden");
         navAdmin.classList.add("hidden");
         mobAdmin.classList.add("hidden");
+        navStudent.onclick = () => switchMainView("student");
+        mobStudent.onclick = () => switchMainView("student");
+        const navStudentLabel = navStudent.querySelector("span");
+        if (navStudentLabel) navStudentLabel.textContent = "My Sports";
+        mobStudent.textContent = "My Sports";
       } else {
         roleLabel.textContent = `${currentSession.role === "AD" ? "Athletic Director" : "Coach"}: ${currentSession.name}`;
         navAdmin.classList.remove("hidden");
@@ -1703,6 +1769,10 @@
         navAdminLabel.textContent = currentSession.role === "AD" ? "AD Admin Center" : "Coach Portal";
         navStudent.classList.add("hidden");
         mobStudent.classList.add("hidden");
+        navChat.classList.remove("hidden");
+        navChat.classList.add("inline-flex");
+        mobChat.classList.remove("hidden");
+        mobChat.classList.add("inline-flex");
       }
       updateUnreadChatBadges();
       if (activeSportPageId) {
@@ -1732,6 +1802,7 @@
       const customView = document.getElementById("custom-page-view");
       const chat = document.getElementById("team-chat-view");
       const stu = document.getElementById("student-portal-view");
+      const parent = document.getElementById("parent-portal-view");
       const adm = document.getElementById("admin-view");
 
       if (activeCustomPageSlug) {
@@ -1746,16 +1817,24 @@
       customView?.classList.add("hidden");
       chat.classList.add("hidden");
       stu.classList.add("hidden");
+      parent?.classList.add("hidden");
       adm.classList.add("hidden");
 
       if (view === "chat") {
-        if (!currentSession) {
+        if (!currentSession || currentSession.role === "PARENT") {
           showToast("Please sign in as a Coach, AD, or Student-Athlete to access Team Chat.", "error");
           pub.classList.remove("hidden");
           return;
         }
         chat.classList.remove("hidden");
         renderTeamChatHub();
+      } else if (view === "parent") {
+        if (!currentSession || currentSession.role !== "PARENT") {
+          pub.classList.remove("hidden");
+          return;
+        }
+        parent?.classList.remove("hidden");
+        if (typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.renderParentPortal) AdvancedFeatures.renderParentPortal();
       } else if (view === "student") {
         if (!currentSession || currentSession.role !== "STUDENT") {
           pub.classList.remove("hidden");

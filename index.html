@@ -10,8 +10,8 @@
   <meta property="og:title" content="Christwood School Athletics | Chennai" />
   <meta property="og:description" content="Official schedules, rosters, news, and team resources for Christwood School athletics in Chennai." />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://anno-giftson.github.io/Forces-Sports/" />
-  <meta property="og:image" content="https://anno-giftson.github.io/Forces-Sports/christwood-logo.png" />
+  <meta property="og:url" content="https://christwood.edu.in/" />
+  <meta property="og:image" content="https://cwbeta.in/wp-content/uploads/2019/07/CW-Master-Logo.png" />
   <meta property="og:image:alt" content="Christwood School logo" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="Christwood School Athletics" />
@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="./css/app.css">
 </head>
 <body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-christwood-royal selection:text-white">
+  <a href="#public-view" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[300] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-christwood-blue focus:text-white focus:font-bold">Skip to main content</a>
 
   <div id="app-loading-indicator" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2 rounded-full bg-christwood-navy px-4 py-2 text-sm font-semibold text-white shadow-lg" role="status" aria-live="polite" aria-atomic="true">
     <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -1414,7 +1415,24 @@
                 <input type="number" id="new-form-limit" min="0" max="100" step="1" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white" />
                 <p class="text-[11px] text-slate-500 mt-1">Use 0 for unlimited. A limit of 1 allows one response per person.</p>
               </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Total Submission Cap</label>
+                <input type="number" id="new-form-total-limit" min="0" max="5000" step="1" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white" />
+                <p class="text-[11px] text-slate-500 mt-1">Use 0 for unlimited. Good for trips, uniforms, or limited seats.</p>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Opens At (optional)</label>
+                <input type="datetime-local" id="new-form-opens-at" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Closes At (optional)</label>
+                <input type="datetime-local" id="new-form-closes-at" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white" />
+              </div>
             </div>
+            <label class="flex items-start gap-2 text-xs font-semibold text-slate-700">
+              <input type="checkbox" id="new-form-private-uploads" class="mt-0.5 rounded text-christwood-blue" />
+              Store uploaded files in the private bucket (recommended for consent forms and documents). Staff must sign in to open them.
+            </label>
 
             <!-- Visual Question Cards Container -->
             <div id="visual-form-questions-builder" class="space-y-3"></div>
@@ -2728,6 +2746,8 @@
   <script src="./js/admin-tools.js"></script>
   <script src="./js/chat-archive.js"></script>
   <script src="./js/push-notifications.js"></script>
+  <script src="./js/advanced-core.js"></script>
+  <script src="./js/advanced-admin.js"></script>
   <script src="./js/app-init.js"></script>
 </body>
 </html>

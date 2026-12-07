@@ -1,0 +1,1358 @@
+// Advanced portal features: parent accounts, notifications, attendance mode,
+// live scores, public extras, and calendar feeds.
+(function () {
+  "use strict";
+
+  const AF = window.AdvancedFeatures = window.AdvancedFeatures || {};
+  const $ = id => document.getElementById(id);
+  const esc = value => (typeof escapeHtml === "function"
+    ? escapeHtml(value)
+    : String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])));
+  const toast = (message, tone = "info") => {
+    if (typeof showToast === "function") showToast(message, tone);
+    else console[tone === "error" ? "error" : "log"](message);
+  };
+  const confirmDialog = options => (typeof appConfirm === "function"
+    ? appConfirm(options)
+    : Promise.resolve(false));
+
+  const askText = options => new Promise(resolve => {
+    const overlay = document.createElement("div");
+    overlay.className = "fixed inset-0 z-[90] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4";
+    const inputHtml = options.options
+      ? `<select id="af-ask-text-field" class="mt-1 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">${options.options.map(option => {
+          const value = typeof option === "string" ? option : option.value;
+          const label = typeof option === "string" ? option : option.label;
+          return `<option value="${esc(value)}">${esc(label)}</option>`;
+        }).join("")}</select>`
+      : options.multiline
+        ? `<textarea id="af-ask-text-field" rows="6" class="mt-1 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono">${esc(options.value || "")}</textarea>`
+        : `<input id="af-ask-text-field" type="text" value="${esc(options.value || "")}" placeholder="${esc(options.placeholder || "")}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />`;
+    overlay.innerHTML = `
+      <div role="dialog" aria-modal="true" aria-labelledby="af-ask-text-title" class="w-full max-w-lg bg-white rounded-2xl shadow-2xl p-5 sm:p-6">
+        <h2 id="af-ask-text-title" class="font-display text-xl font-bold text-christwood-blue uppercase">${esc(options.title || "Enter a value")}</h2>
+        <label class="block mt-4 text-[11px] font-bold uppercase tracking-wider text-slate-600">${esc(options.label || "Value")}
+          ${inputHtml}
+        </label>
+        <div class="mt-5 flex justify-end gap-2">
+          <button type="button" data-af-ask-cancel class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 text-sm font-semibold">Cancel</button>
+          <button type="button" data-af-ask-save class="px-4 py-2.5 rounded-xl bg-christwood-blue text-white text-sm font-bold">Save</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const field = $("af-ask-text-field");
+    const close = value => {
+      document.removeEventListener("keydown", onKey);
+      overlay.remove();
+      resolve(value);
+    };
+    const onKey = event => { if (event.key === "Escape") close(null); };
+    overlay.querySelector("[data-af-ask-cancel]")?.addEventListener("click", () => close(null));
+    overlay.querySelector("[data-af-ask-save]")?.addEventListener("click", () => {
+      const value = String(field?.value || "").trim();
+      if (!value) { field?.focus(); return; }
+      close(value);
+    });
+    overlay.addEventListener("click", event => { if (event.target === overlay) close(null); });
+    document.addEventListener("keydown", onKey);
+    setTimeout(() => { field?.focus(); field?.select?.(); }, 30);
+  });
+  AF.askText = askText;
+  const role = () => currentSession?.role || "";
+  const isStaff = () => role() === "AD" || role() === "COACH";
+  const isAd = () => role() === "AD";
+  const canManage = teamId => {
+    if (isAd()) return true;
+    return typeof canStaffManageTeam === "function" && canStaffManageTeam(currentSession, teamId);
+  };
+  const supabaseUrl = () => state?.supabaseConfig?.url || SUPABASE_DEFAULT.url;
+  const publicPhotoUrl = path => `${supabaseUrl()}/storage/v1/object/public/photo-submissions/${String(path || "").split("/").map(encodeURIComponent).join("/")}`;
+  const formatDate = value => {
+    if (!value) return "";
+    const date = new Date(String(value).length === 10 ? `${value}T12:00:00` : value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  };
+  const formatDateTime = value => {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  };
+
+  const afState = {
+    initialized: false,
+    preferences: { notification_preferences: {}, attendance_lock: true, language: "en" },
+    notifications: [],
+    notificationsOpen: false,
+    parentDashboard: null,
+    parentDashboardUserId: "",
+    liveGames: [],
+    liveLoadedAt: 0,
+    volunteerEvents: [],
+    photoSubmissions: [],
+    alumniHonors: [],
+    awards: [],
+    attendanceSession: null,
+    attendanceSessionData: null,
+    attendanceKioskActive: false,
+    attendanceLockActive: false,
+    attendanceHiddenAt: 0,
+    attendanceExitPromptOpen: false,
+    language: localStorage.getItem("christwood_language") || "en",
+    offlineQueueKey: "christwood_attendance_queue_v1"
+  };
+  AF.state = afState;
+
+  const translations = {
+    "Schedules & Scores": "அட்டவணை & முடிவுகள்",
+    "Calendar": "நாட்காட்டி",
+    "Teams & Rosters": "அணிகள் & வீரர்கள்",
+    "News": "செய்திகள்",
+    "Families": "குடும்பங்கள்",
+    "Facilities": "வசதிகள்",
+    "Pages": "பக்கங்கள்",
+    "Team Chat": "அணி அரட்டை",
+    "My Sports": "என் விளையாட்டு",
+    "Admin Center": "நிர்வாக மையம்",
+    "Student Login": "மாணவர் உள்நுழைவு",
+    "Staff Login": "பணியாளர் உள்நுழைவு",
+    "Parent Login": "பெற்றோர் உள்நுழைவு",
+    "Search the portal": "தளத்தில் தேடு",
+    "Home of Christwood Athletics": "கிறிஸ்ட்வுட் தடகளத்தின் இல்லம்",
+    "Excellence in Academics & Athletics": "கல்வி & தடகளத்தில் சிறந்து விளங்குதல்",
+    "View Game Schedules": "ஆட்ட அட்டவணைகளைப் பார்க்க",
+    "Browse Sports Programs": "விளையாட்டு திட்டங்களைப் பார்க்க",
+    "Admissions & Forms": "சேர்க்கை & படிவங்கள்",
+    "Schedule Alerts": "அட்டவணை எச்சரிக்கைகள்",
+    "Live Now": "நேரலை",
+    "Live Scoreboard": "நேரலை புள்ளிப் பலகை",
+    "Family Photos": "குடும்ப புகைப்படங்கள்",
+    "Volunteer & Transport": "தன்னார்வம் & போக்குவரத்து",
+    "Alumni & Hall of Fame": "முன்னாள் மாணவர்கள் & புகழ்பெற்றவர்கள்",
+    "This Week": "இந்த வாரம்"
+  };
+
+  function applyLanguage(language) {
+    const lang = language === "ta" ? "ta" : "en";
+    afState.language = lang;
+    localStorage.setItem("christwood_language", lang);
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-i18n-en]").forEach(element => {
+      const english = element.getAttribute("data-i18n-en");
+      element.textContent = lang === "ta" ? (translations[english] || english) : english;
+    });
+    const toggle = $("btn-language-toggle");
+    if (toggle) toggle.textContent = lang === "ta" ? "English" : "தமிழ்";
+  }
+  AF.applyLanguage = applyLanguage;
+
+  function markStaticTranslations() {
+    const selectors = [
+      "#btn-open-student-login", "#btn-open-login", "#btn-open-parent-login",
+      "#nav-team-chat-btn span:not(#nav-chat-unread-badge)", "#nav-student-btn span",
+      "#nav-admin-label", "#mobile-chat-btn span:first-child", "#mobile-student-btn",
+      "#mobile-admin-btn"
+    ];
+    selectors.forEach(selector => {
+      document.querySelectorAll(selector).forEach(element => {
+        const text = element.textContent.trim();
+        if (text && !element.hasAttribute("data-i18n-en")) element.setAttribute("data-i18n-en", text);
+      });
+    });
+    document.querySelectorAll("header nav button, #mobile-menu button").forEach(button => {
+      const text = button.textContent.trim();
+      if (text && translations[text] && !button.hasAttribute("data-i18n-en")) {
+        button.setAttribute("data-i18n-en", text);
+      }
+    });
+    document.querySelectorAll("h1, h2, h3, p, button").forEach(element => {
+      if (element.children.length > 1) return;
+      const text = element.textContent.trim();
+      if (text && translations[text] && !element.hasAttribute("data-i18n-en")) {
+        element.setAttribute("data-i18n-en", text);
+      }
+    });
+  }
+
+  function loadPreferences() {
+    if (!supabaseClient || !currentSession) return Promise.resolve(afState.preferences);
+    return supabaseClient.from("csw_user_preferences")
+      .select("notification_preferences, attendance_lock, language")
+      .eq("user_id", currentSession.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data) {
+          afState.preferences = {
+            notification_preferences: data.notification_preferences || {},
+            attendance_lock: data.attendance_lock !== false,
+            language: data.language === "ta" ? "ta" : "en"
+          };
+        }
+        applyLanguage(afState.preferences.language || afState.language);
+        return afState.preferences;
+      })
+      .catch(() => afState.preferences);
+  }
+  AF.loadPreferences = loadPreferences;
+
+  async function savePreferences(patch) {
+    if (!supabaseClient || !currentSession) {
+      toast("Sign in to save your settings.", "error");
+      return false;
+    }
+    afState.preferences = { ...afState.preferences, ...patch };
+    const { error } = await supabaseClient.from("csw_user_preferences").upsert({
+      user_id: currentSession.id,
+      notification_preferences: afState.preferences.notification_preferences || {},
+      attendance_lock: afState.preferences.attendance_lock !== false,
+      language: afState.preferences.language === "ta" ? "ta" : "en",
+      updated_at: new Date().toISOString()
+    }, { onConflict: "user_id" });
+    if (error) {
+      toast("Could not save settings: " + error.message, "error");
+      return false;
+    }
+    applyLanguage(afState.preferences.language);
+    return true;
+  }
+  AF.savePreferences = savePreferences;
+
+  async function loadNotifications() {
+    if (!supabaseClient || !currentSession) {
+      afState.notifications = [];
+      renderNotificationBell();
+      return;
+    }
+    const { data, error } = await supabaseClient.from("csw_user_notifications")
+      .select("id, kind, title, body, link, read_at, created_at")
+      .order("created_at", { ascending: false })
+      .limit(30);
+    if (error) {
+      console.warn("Could not load notifications:", error.message);
+      return;
+    }
+    afState.notifications = data || [];
+    renderNotificationBell();
+  }
+  AF.loadNotifications = loadNotifications;
+
+  function renderNotificationBell() {
+    const button = $("btn-notifications");
+    if (!button) return;
+    const unread = afState.notifications.filter(item => !item.read_at).length;
+    button.classList.toggle("hidden", !currentSession);
+    button.innerHTML = `🔔 Alerts${unread ? ` <span class="ml-1 px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">${unread}</span>` : ""}`;
+    const panel = $("notification-panel");
+    if (!panel) return;
+    if (!afState.notificationsOpen) {
+      panel.classList.add("hidden");
+      return;
+    }
+    panel.classList.remove("hidden");
+    panel.innerHTML = `
+      <div class="flex items-center justify-between gap-3 pb-2 border-b border-slate-200">
+        <span class="font-bold text-christwood-blue text-sm">Notifications</span>
+        <button type="button" onclick="AdvancedFeatures.markAllNotificationsRead()" class="text-[11px] font-bold text-christwood-royal hover:underline">Mark all read</button>
+      </div>
+      <div class="max-h-80 overflow-y-auto divide-y divide-slate-100">
+        ${afState.notifications.length ? afState.notifications.map(item => `
+          <button type="button" onclick="AdvancedFeatures.openNotification('${esc(item.id)}')" class="w-full text-left py-2.5 hover:bg-slate-50 px-1 ${item.read_at ? "opacity-70" : ""}">
+            <div class="flex items-start gap-2">
+              <span class="mt-1 w-2 h-2 rounded-full ${item.read_at ? "bg-slate-300" : "bg-red-500"} shrink-0"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-900">${esc(item.title)}</div>
+                <div class="text-[11px] text-slate-600 mt-0.5">${esc(item.body || "")}</div>
+                <div class="text-[10px] text-slate-400 mt-1">${esc(formatDateTime(item.created_at))}</div>
+              </div>
+            </div>
+          </button>
+        `).join("") : `<p class="text-xs text-slate-500 py-4 text-center">No notifications yet.</p>`}
+      </div>`;
+  }
+  AF.renderNotificationBell = renderNotificationBell;
+
+  AF.toggleNotifications = function () {
+    afState.notificationsOpen = !afState.notificationsOpen;
+    renderNotificationBell();
+    if (afState.notificationsOpen) loadNotifications();
+  };
+
+  AF.markAllNotificationsRead = async function () {
+    if (!supabaseClient || !currentSession) return;
+    const ids = afState.notifications.filter(item => !item.read_at).map(item => item.id);
+    if (ids.length) {
+      await supabaseClient.from("csw_user_notifications")
+        .update({ read_at: new Date().toISOString() })
+        .in("id", ids);
+    }
+    await loadNotifications();
+  };
+
+  AF.openNotification = async function (id) {
+    const item = afState.notifications.find(notification => notification.id === id);
+    if (!item) return;
+    if (!item.read_at && supabaseClient) {
+      await supabaseClient.from("csw_user_notifications")
+        .update({ read_at: new Date().toISOString() })
+        .eq("id", id);
+      item.read_at = new Date().toISOString();
+      renderNotificationBell();
+    }
+    afState.notificationsOpen = false;
+    renderNotificationBell();
+    if (item.link) {
+      if (/^https?:\/\//i.test(item.link)) window.location.href = item.link;
+      else if (item.link.startsWith("#")) window.location.hash = item.link.slice(1);
+      else if (isStaff() && /form=/.test(item.link)) {
+        if (typeof switchMainView === "function") switchMainView("admin");
+        if (typeof switchAdminTab === "function") switchAdminTab("forms");
+      }
+    }
+  };
+
+  function injectShell() {
+    const utility = $("btn-open-student-login")?.parentElement;
+    if (utility && !$("btn-open-parent-login")) {
+      const parentButton = document.createElement("button");
+      parentButton.id = "btn-open-parent-login";
+      parentButton.type = "button";
+      parentButton.className = "text-sky-200 hover:text-white font-semibold transition flex items-center gap-1";
+      parentButton.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg><span>Parent Login</span>`;
+      parentButton.onclick = AF.openParentLoginModal;
+      if (currentSession) parentButton.classList.add("hidden");
+      utility.insertBefore(parentButton, $("student-nav-divider"));
+    }
+    if (utility && !$("btn-notifications")) {
+      const bell = document.createElement("button");
+      bell.id = "btn-notifications";
+      bell.type = "button";
+      bell.className = "hidden text-sky-200 hover:text-white font-semibold transition";
+      bell.onclick = AF.toggleNotifications;
+      utility.insertBefore(bell, $("btn-push-alerts"));
+    }
+    if (utility && !$("btn-language-toggle")) {
+      const language = document.createElement("button");
+      language.id = "btn-language-toggle";
+      language.type = "button";
+      language.className = "text-sky-200 hover:text-white font-semibold transition";
+      language.textContent = afState.language === "ta" ? "English" : "தமிழ்";
+      language.onclick = () => applyLanguage(afState.language === "ta" ? "en" : "ta");
+      utility.insertBefore(language, $("btn-notifications"));
+    }
+
+    if (!$("notification-panel")) {
+      document.body.insertAdjacentHTML("beforeend", `
+        <div id="notification-panel" class="hidden fixed right-4 top-20 z-[90] w-[22rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl"></div>
+      `);
+    }
+
+    if (!$("parent-login-modal")) {
+      document.body.insertAdjacentHTML("beforeend", `
+        <div id="parent-login-modal" class="hidden fixed inset-0 z-[80] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Family Access</span>
+                <h2 class="font-display text-2xl font-bold text-christwood-blue uppercase">Parent / Guardian Login</h2>
+                <p class="text-xs text-slate-500 mt-1">View your child's teams, schedules, forms, and attendance.</p>
+              </div>
+              <button type="button" onclick="document.getElementById('parent-login-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 text-xl leading-none" aria-label="Close">&times;</button>
+            </div>
+            <form onsubmit="AdvancedFeatures.handleParentLogin(event)" class="space-y-3 mt-5">
+              <label class="block text-xs font-bold uppercase text-slate-600">Email
+                <input id="parent-login-email" type="email" required autocomplete="email" class="mt-1 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </label>
+              <label class="block text-xs font-bold uppercase text-slate-600">Password
+                <input id="parent-login-password" type="password" required autocomplete="current-password" class="mt-1 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </label>
+              <button type="submit" class="w-full px-4 py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm">Sign In</button>
+              <p class="text-[11px] text-slate-500">Parent accounts are created by the Athletic Director. Contact the school office if you need access.</p>
+            </form>
+          </div>
+        </div>
+      `);
+    }
+
+    if (!$("parent-portal-view")) {
+      const studentView = $("student-portal-view");
+      if (studentView) {
+        studentView.insertAdjacentHTML("afterend", `
+          <section id="parent-portal-view" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 mb-8 border-b border-slate-200">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800">Parent / Guardian</span>
+                  <span id="parent-portal-email" class="text-xs text-slate-500 font-medium"></span>
+                </div>
+                <h1 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">My Family's Athletics</h1>
+              </div>
+              <button onclick="switchMainView('public')" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">← Public Portal</button>
+            </div>
+            <div id="parent-dashboard-content" class="space-y-8"><p class="text-sm text-slate-500">Loading family dashboard...</p></div>
+          </section>
+        `);
+      }
+    }
+
+    if (!$("attendance-checkin-view")) {
+      document.body.insertAdjacentHTML("beforeend", `
+        <section id="attendance-checkin-view" class="hidden min-h-screen bg-slate-50 py-8 px-4">
+          <div class="max-w-xl mx-auto space-y-4">
+            <div class="text-center">
+              <div class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Christwood Athletics</div>
+              <h1 class="font-display text-3xl font-bold text-christwood-blue uppercase mt-1">Attendance Check-In</h1>
+              <p id="attendance-checkin-message" class="text-sm text-slate-600 mt-1">Checking the session...</p>
+            </div>
+            <div id="attendance-checkin-content" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm"></div>
+          </div>
+        </section>
+      `);
+    }
+    if (currentSession && typeof updateAuthUI === "function") updateAuthUI();
+  }
+
+  function injectPublicSections() {
+    const schedules = $("schedules-section");
+    if (schedules && !$("live-section")) {
+      schedules.insertAdjacentHTML("beforebegin", `
+        <section id="live-section" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10">
+          <div class="rounded-2xl bg-christwood-navy text-white p-5 sm:p-6 shadow-xl border border-slate-700">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
+                <h2 class="font-display text-xl font-bold uppercase tracking-wide">Live Now</h2>
+              </div>
+              <span class="text-xs text-sky-200">Game-day updates</span>
+            </div>
+            <div id="live-games-list" class="mt-4 grid sm:grid-cols-2 gap-3"></div>
+          </div>
+        </section>
+      `);
+    }
+
+    const calendar = $("calendar-section");
+    if (calendar && !$("calendar-tools-card")) {
+      calendar.insertAdjacentHTML("beforeend", `
+        <div id="calendar-tools-card" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+          <div class="rounded-2xl border border-sky-200 bg-sky-50 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Subscribe to the Calendar</h3>
+              <p class="text-xs text-slate-600 mt-1 max-w-2xl">Add all Christwood contests and practices to Google Calendar, Apple Calendar, or Outlook. The feed updates when the schedule changes.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="AdvancedFeatures.downloadCalendarIcs()" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Download .ICS</button>
+              <button type="button" onclick="AdvancedFeatures.copyCalendarFeedUrl()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-bold">Copy Subscribe URL</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    const footer = document.querySelector("footer");
+    if (footer && !$("volunteer-section")) {
+      footer.insertAdjacentHTML("beforebegin", `
+        <section id="volunteer-section" class="py-12 sm:py-16 bg-white border-t border-slate-200">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-end justify-between gap-4 mb-5">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Families</span>
+                <h2 class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase">Volunteer &amp; Transport</h2>
+                <p class="text-sm text-slate-600 mt-1">Sign up for snacks, gate duty, carpool, or travel support.</p>
+              </div>
+            </div>
+            <div id="volunteer-events-list" class="grid md:grid-cols-2 gap-4"></div>
+          </div>
+        </section>
+
+        <section id="photo-submissions-section" class="py-12 sm:py-16 bg-slate-50 border-t border-slate-200">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-5">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Game Day</span>
+                <h2 class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase">Family Photos</h2>
+                <p class="text-sm text-slate-600 mt-1">Share a photo from a game or practice. The Athletics office reviews every upload before it appears.</p>
+              </div>
+              <form onsubmit="AdvancedFeatures.handlePhotoSubmission(event)" class="flex flex-wrap items-end gap-2 bg-white border border-slate-200 rounded-2xl p-3">
+                <label class="text-[11px] font-bold uppercase text-slate-600">Sport
+                  <select id="photo-submission-team" required class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 text-xs"></select>
+                </label>
+                <label class="text-[11px] font-bold uppercase text-slate-600">Photo
+                  <input id="photo-submission-file" type="file" accept="image/*,video/mp4,video/quicktime" required class="block mt-1 text-xs" />
+                </label>
+                <label class="text-[11px] font-bold uppercase text-slate-600">Caption
+                  <input id="photo-submission-caption" maxlength="500" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 text-xs" placeholder="Optional caption" />
+                </label>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Submit for Review</button>
+              </form>
+            </div>
+            <div id="approved-photos-list" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+          </div>
+        </section>
+
+        <section id="honors-section" class="py-12 sm:py-16 bg-christwood-navy text-white">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <span class="text-xs font-bold uppercase tracking-wider text-sky-300">Legacy</span>
+            <h2 class="font-display text-2xl sm:text-3xl font-bold uppercase">Alumni &amp; Hall of Fame</h2>
+            <p class="text-sm text-slate-300 mt-1 max-w-2xl">Celebrating Christwood athletes, teams, and the people who built the program.</p>
+            <div id="honors-list" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mt-6"></div>
+          </div>
+        </section>
+      `);
+    }
+  }
+
+  function fillTeamSelect(select, includeAll = false) {
+    if (!select) return;
+    const teams = state?.teams || [];
+    select.innerHTML = `${includeAll ? `<option value="">All sports</option>` : ""}${teams.map(team => `<option value="${esc(team.id)}">${esc(team.name)}</option>`).join("")}`;
+  }
+
+  AF.init = async function () {
+    if (afState.initialized) return;
+    afState.initialized = true;
+    injectShell();
+    injectPublicSections();
+    if (typeof AF.injectAdminTabs === "function") AF.injectAdminTabs();
+    markStaticTranslations();
+    applyLanguage(afState.language);
+    fillTeamSelect($("photo-submission-team"));
+    if (currentSession) {
+      await loadPreferences();
+      await loadNotifications();
+      AF.renderAll();
+    }
+    window.addEventListener("hashchange", routeAttendanceCheckin);
+    routeAttendanceCheckin();
+    setInterval(() => {
+      if (currentSession && document.visibilityState === "visible") loadNotifications();
+    }, 60 * 1000);
+    setInterval(() => {
+      if (document.visibilityState === "visible" && !$("live-section")?.classList.contains("hidden")) loadLiveGames();
+    }, 30 * 1000);
+    document.addEventListener("visibilitychange", () => {
+      if (!afState.attendanceLockActive) return;
+      if (document.hidden) {
+        afState.attendanceHiddenAt = Date.now();
+      } else if (afState.attendanceHiddenAt) {
+        afState.attendanceHiddenAt = 0;
+        toast("Attendance mode is still locked. Enter the coach/AD password to exit.", "info");
+      }
+    });
+    window.addEventListener("beforeunload", event => {
+      if (!afState.attendanceLockActive) return;
+      event.preventDefault();
+      event.returnValue = "";
+    });
+    window.addEventListener("online", flushAttendanceQueue);
+  };
+
+  let liveGamesLoadedAt = 0;
+  async function loadLiveGames(force = false) {
+    if (!supabaseClient) return;
+    if (!force && Date.now() - liveGamesLoadedAt < 15_000) return;
+    liveGamesLoadedAt = Date.now();
+    const { data, error } = await supabaseClient.from("csw_live_games")
+      .select("game_id, team_id, home_score, away_score, period, clock, note, updated_at")
+      .eq("is_live", true)
+      .order("updated_at", { ascending: false })
+      .limit(12);
+    if (error) {
+      console.warn("Could not load live games:", error.message);
+      return;
+    }
+    afState.liveGames = data || [];
+    renderLiveGames();
+  }
+  AF.loadLiveGames = loadLiveGames;
+
+  function renderLiveGames() {
+    const section = $("live-section");
+    const list = $("live-games-list");
+    if (!section || !list) return;
+    if (!afState.liveGames.length) {
+      section.classList.add("hidden");
+      return;
+    }
+    section.classList.remove("hidden");
+    list.innerHTML = afState.liveGames.map(game => {
+      const team = (state.teams || []).find(item => item.id === game.team_id);
+      const contest = (state.games || []).find(item => String(item.id) === String(game.game_id));
+      return `
+        <div class="rounded-xl bg-white/10 border border-white/15 p-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-red-200">● Live</span>
+            <span class="text-[11px] text-sky-200">${esc(game.period || "In progress")}${game.clock ? ` · ${esc(game.clock)}` : ""}</span>
+          </div>
+          <div class="mt-2 text-sm font-bold text-white">${esc(team?.name || "Christwood")}</div>
+          <div class="text-xs text-slate-300">${contest ? `${contest.homeAway === "Away" ? "@" : "vs"} ${esc(contest.opponent)}` : "Contest"}</div>
+          <div class="mt-3 flex items-center justify-between">
+            <div class="font-display text-3xl font-bold">${Number(game.home_score) || 0}</div>
+            <div class="text-xs uppercase tracking-wider text-slate-300">Score</div>
+            <div class="font-display text-3xl font-bold">${Number(game.away_score) || 0}</div>
+          </div>
+          ${game.note ? `<div class="mt-2 text-[11px] text-sky-100">${esc(game.note)}</div>` : ""}
+        </div>`;
+    }).join("");
+  }
+  AF.renderLiveGames = renderLiveGames;
+
+  let publicExtrasLoadedAt = 0;
+  async function loadPublicExtras(force = false) {
+    if (!supabaseClient) return;
+    if (!force && Date.now() - publicExtrasLoadedAt < 60_000) return;
+    publicExtrasLoadedAt = Date.now();
+    const [eventsResult, photosResult, honorsResult, awardsResult] = await Promise.all([
+      supabaseClient.from("csw_volunteer_events")
+        .select("id, team_id, title, event_date, location, roles, notes")
+        .gte("event_date", new Date().toISOString().slice(0, 10))
+        .order("event_date", { ascending: true })
+        .limit(20),
+      supabaseClient.from("csw_photo_submissions")
+        .select("id, team_id, storage_path, caption, media_type, created_at")
+        .eq("status", "approved")
+        .order("created_at", { ascending: false })
+        .limit(24),
+      supabaseClient.from("csw_alumni_honors")
+        .select("id, name, graduation_year, sport, honor, bio, photo_url")
+        .order("graduation_year", { ascending: false })
+        .limit(24),
+      supabaseClient.from("csw_awards")
+        .select("id, team_id, student_name, award, season, award_year, notes")
+        .order("award_year", { ascending: false })
+        .limit(40)
+    ]);
+    afState.volunteerEvents = eventsResult.data || [];
+    afState.photoSubmissions = photosResult.data || [];
+    afState.alumniHonors = honorsResult.data || [];
+    afState.awards = awardsResult.data || [];
+    renderVolunteerEvents();
+    renderApprovedPhotos();
+    renderHonors();
+  }
+  AF.loadPublicExtras = loadPublicExtras;
+
+  function renderVolunteerEvents() {
+    const list = $("volunteer-events-list");
+    if (!list) return;
+    if (!afState.volunteerEvents.length) {
+      list.innerHTML = `<p class="text-sm text-slate-500">No volunteer events are posted right now. Check back soon.</p>`;
+      return;
+    }
+    list.innerHTML = afState.volunteerEvents.map(event => {
+      const team = (state.teams || []).find(item => item.id === event.team_id);
+      const roles = Array.isArray(event.roles) ? event.roles.filter(Boolean) : [];
+      return `
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-christwood-royal">${esc(team?.name || "Athletics")}</span>
+              <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mt-1">${esc(event.title)}</h3>
+              <p class="text-xs text-slate-500 mt-1">${esc(formatDate(event.event_date))}${event.location ? ` · ${esc(event.location)}` : ""}</p>
+            </div>
+          </div>
+          ${event.notes ? `<p class="text-xs text-slate-600 mt-3">${esc(event.notes)}</p>` : ""}
+          <form onsubmit="AdvancedFeatures.submitVolunteerSignup(event, '${esc(event.id)}')" class="grid sm:grid-cols-2 gap-2 mt-4">
+            <input name="name" required maxlength="160" placeholder="Your name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="email" type="email" required maxlength="320" placeholder="Email" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="phone" maxlength="100" placeholder="Phone (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <select name="role" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">
+              <option value="">Choose a role</option>
+              ${roles.map(roleName => `<option value="${esc(roleName)}">${esc(roleName)}</option>`).join("")}
+            </select>
+            <input name="notes" maxlength="1000" placeholder="Notes (optional)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <button type="submit" class="sm:col-span-2 px-4 py-2.5 rounded-xl bg-christwood-blue text-white text-xs font-bold">Sign Up</button>
+          </form>
+        </div>`;
+    }).join("");
+  }
+
+  AF.submitVolunteerSignup = async function (event, eventId) {
+    event.preventDefault();
+    if (!supabaseClient) return toast("The portal is not connected right now.", "error");
+    const form = event.target;
+    const volunteerEvent = afState.volunteerEvents.find(item => item.id === eventId);
+    if (!volunteerEvent) return toast("This volunteer event is no longer available.", "error");
+    const payload = {
+      event_id: eventId,
+      team_id: volunteerEvent.team_id,
+      name: form.elements.name.value.trim(),
+      email: form.elements.email.value.trim().toLowerCase(),
+      phone: form.elements.phone.value.trim(),
+      role: form.elements.role.value,
+      notes: form.elements.notes.value.trim(),
+      status: "pending"
+    };
+    const { error } = await supabaseClient.from("csw_volunteer_signups").insert(payload);
+    if (error) return toast("Could not sign up: " + error.message, "error");
+    form.reset();
+    toast("Thanks! The Athletics office will confirm your volunteer spot.", "success");
+  };
+
+  function renderApprovedPhotos() {
+    const list = $("approved-photos-list");
+    if (!list) return;
+    if (!afState.photoSubmissions.length) {
+      list.innerHTML = `<p class="text-sm text-slate-500">Approved family photos will appear here.</p>`;
+      return;
+    }
+    list.innerHTML = afState.photoSubmissions.map(photo => {
+      const team = (state.teams || []).find(item => item.id === photo.team_id);
+      const url = publicPhotoUrl(photo.storage_path);
+      return `
+        <figure class="rounded-2xl overflow-hidden bg-white border border-slate-200 shadow-sm">
+          ${photo.media_type === "video"
+            ? `<video src="${esc(url)}" controls preload="metadata" class="w-full h-40 object-cover bg-slate-900"></video>`
+            : `<img src="${esc(url)}" alt="${esc(photo.caption || "Christwood athletics photo")}" loading="lazy" class="w-full h-40 object-cover" />`}
+          <figcaption class="p-3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-christwood-royal">${esc(team?.name || "Athletics")}</div>
+            ${photo.caption ? `<div class="text-xs text-slate-700 mt-1">${esc(photo.caption)}</div>` : ""}
+          </figcaption>
+        </figure>`;
+    }).join("");
+  }
+
+  AF.handlePhotoSubmission = async function (event) {
+    event.preventDefault();
+    if (!supabaseClient) return toast("The portal is not connected right now.", "error");
+    const teamId = $("photo-submission-team")?.value;
+    const file = $("photo-submission-file")?.files?.[0];
+    if (!teamId || !file) return toast("Choose a sport and a photo or video.", "error");
+    if (file.size > 25 * 1024 * 1024) return toast("Choose a file smaller than 25 MB.", "error");
+    const extension = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 6);
+    const path = `${teamId}/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${extension}`;
+    const upload = await supabaseClient.storage.from("photo-submissions").upload(path, file, { contentType: file.type, upsert: false });
+    if (upload.error) return toast("Could not upload the file: " + upload.error.message, "error");
+    const { error } = await supabaseClient.from("csw_photo_submissions").insert({
+      team_id: teamId,
+      storage_path: path,
+      caption: $("photo-submission-caption")?.value.trim() || "",
+      media_type: file.type.startsWith("video/") ? "video" : "image",
+      submitted_by: currentSession?.name || "Family submission",
+      status: "pending"
+    });
+    if (error) return toast("Could not submit the photo: " + error.message, "error");
+    event.target.reset();
+    fillTeamSelect($("photo-submission-team"));
+    toast("Photo submitted for review. Thank you!", "success");
+  };
+
+  function renderHonors() {
+    const list = $("honors-list");
+    if (!list) return;
+    const honors = afState.alumniHonors || [];
+    const awards = afState.awards || [];
+    if (!honors.length && !awards.length) {
+      list.innerHTML = `<p class="text-sm text-slate-300">Honors and alumni recognition will appear here.</p>`;
+      return;
+    }
+    const cards = [
+      ...honors.map(item => ({
+        title: item.name,
+        subtitle: [item.graduation_year, item.sport].filter(Boolean).join(" · "),
+        detail: item.honor || item.bio || "",
+        photo: item.photo_url || ""
+      })),
+      ...awards.map(item => ({
+        title: item.student_name,
+        subtitle: [item.award_year, item.season].filter(Boolean).join(" · "),
+        detail: `${item.award}${item.notes ? ` — ${item.notes}` : ""}`,
+        photo: ""
+      }))
+    ].slice(0, 30);
+    list.innerHTML = cards.map(card => `
+      <div class="rounded-2xl bg-white/10 border border-white/15 p-4 flex gap-3">
+        ${card.photo ? `<img src="${esc(card.photo)}" alt="" class="w-14 h-14 rounded-xl object-cover bg-white/10" />` : `<div class="w-14 h-14 rounded-xl bg-white/10 flex items-center justify-center text-2xl">🏅</div>`}
+        <div>
+          <div class="font-bold text-white">${esc(card.title)}</div>
+          <div class="text-[11px] text-sky-200 mt-0.5">${esc(card.subtitle)}</div>
+          ${card.detail ? `<div class="text-xs text-slate-300 mt-1">${esc(card.detail)}</div>` : ""}
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function icsEscape(value) {
+    return String(value || "").replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+  }
+
+  function buildIcs(teamId = "") {
+    const now = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+    const events = [];
+    (state.games || []).filter(game => !teamId || game.teamId === teamId).forEach(game => {
+      const team = (state.teams || []).find(item => item.id === game.teamId);
+      const date = String(game.date || "").replace(/-/g, "");
+      const time = String(game.time || "").match(/^(\d{1,2}):(\d{2})/);
+      if (!date) return;
+      const start = time ? `${date}T${time[1].padStart(2, "0")}${time[2]}00` : `${date}T090000`;
+      const end = `${date}T${time ? String(Math.min(23, Number(time[1]) + 2)).padStart(2, "0") : "11"}${time ? time[2] : "00"}00`;
+      events.push([
+        "BEGIN:VEVENT",
+        `UID:game-${icsEscape(game.id)}@christwood-athletics`,
+        `DTSTAMP:${now}`,
+        `DTSTART:${start}`,
+        `DTEND:${end}`,
+        `SUMMARY:${icsEscape(`${team?.name || "Christwood"} ${game.homeAway === "Away" ? "@" : "vs"} ${game.opponent || "Opponent"}`)}`,
+        `LOCATION:${icsEscape(game.location || "Christwood School")}`,
+        `DESCRIPTION:${icsEscape(`${game.status || "Upcoming"}${game.time ? ` · ${game.time}` : ""}`)}`,
+        "END:VEVENT"
+      ].join("\r\n"));
+    });
+    (state.practices || []).filter(practice => !teamId || practice.teamId === teamId).forEach(practice => {
+      const team = (state.teams || []).find(item => item.id === practice.teamId);
+      const date = String(practice.date || "").replace(/-/g, "");
+      const time = String(practice.time || "").match(/^(\d{1,2}):(\d{2})/);
+      if (!date) return;
+      const start = time ? `${date}T${time[1].padStart(2, "0")}${time[2]}00` : `${date}T160000`;
+      const end = `${date}T${time ? String(Math.min(23, Number(time[1]) + 2)).padStart(2, "0") : "18"}${time ? time[2] : "00"}00`;
+      events.push([
+        "BEGIN:VEVENT",
+        `UID:practice-${icsEscape(practice.id)}@christwood-athletics`,
+        `DTSTAMP:${now}`,
+        `DTSTART:${start}`,
+        `DTEND:${end}`,
+        `SUMMARY:${icsEscape(`${team?.name || "Christwood"} practice`)}`,
+        `LOCATION:${icsEscape(practice.location || "Christwood School")}`,
+        "END:VEVENT"
+      ].join("\r\n"));
+    });
+    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Christwood School//Athletics//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Christwood Athletics", ...events, "END:VCALENDAR"].join("\r\n");
+  }
+
+  AF.downloadCalendarIcs = function () {
+    const blob = new Blob([buildIcs()], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "Christwood_Athletics.ics";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  AF.copyCalendarFeedUrl = async function () {
+    const feed = `${supabaseUrl()}/functions/v1/calendar-feed`;
+    try {
+      await navigator.clipboard.writeText(feed);
+      toast("Calendar subscribe URL copied.", "success");
+    } catch {
+      try {
+        await navigator.clipboard.writeText(feed);
+        toast("Calendar subscribe URL copied.", "success");
+      } catch {
+        toast(feed, "info");
+      }
+    }
+  };
+
+
+  AF.openPrivateFormFile = async function (path) {
+    if (!supabaseClient || !path) return;
+    const { data, error } = await supabaseClient.storage.from("form-private-uploads").createSignedUrl(path, 3600);
+    if (error || !data?.signedUrl) return toast("Could not open the private file: " + (error?.message || "permission denied."), "error");
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  };
+
+  AF.openParentLoginModal = function () {
+    $("parent-login-modal")?.classList.remove("hidden");
+    setTimeout(() => $("parent-login-email")?.focus(), 50);
+  };
+
+  AF.handleParentLogin = async function (event) {
+    event.preventDefault();
+    if (!supabaseClient) return toast("The portal is not connected right now.", "error");
+    const email = $("parent-login-email")?.value.trim().toLowerCase();
+    const password = $("parent-login-password")?.value || "";
+    const button = event.target.querySelector('button[type="submit"]');
+    if (button) { button.disabled = true; button.textContent = "Signing in..."; }
+    try {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error || !data?.user) {
+        toast("Parent sign-in failed: " + (error?.message || "check your email and password."), "error");
+        return;
+      }
+      const { data: profile, error: profileError } = await supabaseClient
+        .from("csw_parent_profiles")
+        .select("id,email,full_name,phone")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (profileError || !profile) {
+        await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+        toast("This account is not a parent account. Contact the Athletics office.", "error");
+        return;
+      }
+      saveSession({
+        id: profile.id,
+        role: "PARENT",
+        name: profile.full_name,
+        email: profile.email,
+        assignedTeamIds: []
+      }, true);
+      $("parent-login-modal")?.classList.add("hidden");
+      $("parent-login-password").value = "";
+      await loadPreferences();
+      await loadNotifications();
+      switchMainView("parent");
+      toast(`Welcome, ${profile.full_name}.`, "success");
+    } finally {
+      if (button) { button.disabled = false; button.textContent = "Sign In"; }
+    }
+  };
+
+  async function loadParentDashboard(force = false) {
+    if (!supabaseClient || role() !== "PARENT") return null;
+    if (!force && afState.parentDashboard && afState.parentDashboardUserId === currentSession?.id) {
+      return afState.parentDashboard;
+    }
+    const { data, error } = await supabaseClient.rpc("get_csw_parent_dashboard");
+    if (error) {
+      toast("Could not load the family dashboard: " + error.message, "error");
+      return null;
+    }
+    afState.parentDashboard = data || {};
+    afState.parentDashboardUserId = currentSession?.id || "";
+    return afState.parentDashboard;
+  }
+  AF.loadParentDashboard = loadParentDashboard;
+
+  function attendanceSummaryFor(studentEmail, rows) {
+    const summary = { Present: 0, Tardy: 0, Excused: 0, Absent: 0 };
+    (rows || []).filter(row => String(row.studentEmail || "").toLowerCase() === String(studentEmail || "").toLowerCase())
+      .forEach(row => { if (summary[row.status] !== undefined) summary[row.status] += 1; });
+    return summary;
+  }
+
+  async function renderParentPortal() {
+    if (role() !== "PARENT") return;
+    const target = $("parent-dashboard-content");
+    const emailLabel = $("parent-portal-email");
+    if (emailLabel) emailLabel.textContent = currentSession?.email || "";
+    if (!target) return;
+    target.innerHTML = `<p class="text-sm text-slate-500">Loading family dashboard...</p>`;
+    const dashboard = await loadParentDashboard();
+    if (!dashboard) {
+      target.innerHTML = `<div class="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">The family dashboard could not load. Ask the Athletics office to confirm your parent account is linked to your child's student email.</div>`;
+      return;
+    }
+    const teams = dashboard.teams || [];
+    const games = (dashboard.games || []).filter(game => String(game.date || "") >= new Date().toISOString().slice(0, 10)).slice(0, 8);
+    const practices = (dashboard.practices || []).filter(item => String(item.date || "") >= new Date().toISOString().slice(0, 10)).slice(0, 8);
+    const forms = dashboard.forms || [];
+    const attendance = dashboard.attendance || [];
+    const students = dashboard.students || [];
+    target.innerHTML = `
+      <div class="grid md:grid-cols-3 gap-4">
+        ${students.map(student => {
+          const summary = attendanceSummaryFor(student.email, attendance);
+          return `<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-christwood-royal">Student-Athlete</div>
+            <h2 class="font-display text-xl font-bold text-christwood-blue mt-1">${esc(student.name)}</h2>
+            <p class="text-xs text-slate-500">${esc(student.email)}${student.grade ? ` · Grade ${esc(student.grade)}` : ""}</p>
+            <div class="grid grid-cols-4 gap-2 mt-4 text-center">
+              ${["Present", "Tardy", "Excused", "Absent"].map(status => `
+                <div class="rounded-xl bg-slate-50 p-2">
+                  <div class="font-bold text-slate-900">${summary[status] || 0}</div>
+                  <div class="text-[9px] uppercase tracking-wide text-slate-500">${status}</div>
+                </div>`).join("")}
+            </div>
+          </div>`;
+        }).join("") || `<div class="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800 md:col-span-3">No students are linked to this parent account yet. Contact the Athletics office.</div>`}
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-6">
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Upcoming Games</h3>
+          <div class="space-y-3">
+            ${games.length ? games.map(game => {
+              const team = teams.find(item => item.id === game.teamId);
+              return `<div class="rounded-xl border border-slate-200 p-3">
+                <div class="text-xs font-bold text-christwood-royal">${esc(team?.name || "Christwood")}</div>
+                <div class="font-semibold text-slate-900 mt-0.5">${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent || "Opponent")}</div>
+                <div class="text-xs text-slate-500 mt-0.5">${esc(formatDate(game.date))}${game.time ? ` · ${esc(game.time)}` : ""}${game.location ? ` · ${esc(game.location)}` : ""}</div>
+              </div>`;
+            }).join("") : `<p class="text-sm text-slate-500">No upcoming games posted.</p>`}
+          </div>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Upcoming Practices</h3>
+          <div class="space-y-3">
+            ${practices.length ? practices.map(item => {
+              const team = teams.find(entry => entry.id === item.teamId);
+              return `<div class="rounded-xl border border-slate-200 p-3">
+                <div class="text-xs font-bold text-christwood-royal">${esc(team?.name || "Christwood")}</div>
+                <div class="font-semibold text-slate-900 mt-0.5">${esc(formatDate(item.date))}${item.time ? ` · ${esc(item.time)}` : ""}</div>
+                <div class="text-xs text-slate-500 mt-0.5">${esc(item.location || "Location to be announced")}</div>
+              </div>`;
+            }).join("") : `<p class="text-sm text-slate-500">No upcoming practices posted.</p>`}
+          </div>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Forms &amp; Family Actions</h3>
+        <p class="text-xs text-slate-500 mb-4">Open a team page to submit a form or review team information.</p>
+        <div class="grid md:grid-cols-2 gap-3">
+          ${forms.length ? forms.map(form => {
+            const team = teams.find(item => item.id === form.teamId);
+            return `<div class="rounded-xl border border-slate-200 p-4 flex items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-bold text-christwood-royal">${esc(team?.name || "Team")}</div>
+                <div class="font-semibold text-slate-900">${esc(form.title || "Team form")}</div>
+                ${form.closesAt ? `<div class="text-[11px] text-slate-500 mt-0.5">Closes ${esc(formatDateTime(form.closesAt))}</div>` : ""}
+              </div>
+              <button type="button" onclick="openSportPage('${esc(form.teamId)}', 'forms')" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold shrink-0">Open</button>
+            </div>`;
+          }).join("") : `<p class="text-sm text-slate-500">No active forms for your child's teams.</p>`}
+        </div>
+      </div>
+    `;
+  }
+  AF.renderParentPortal = renderParentPortal;
+
+  function closeKioskOverlay() {
+    $("attendance-kiosk")?.remove();
+    afState.attendanceKioskActive = false;
+    afState.attendanceLockActive = false;
+    afState.attendanceSession = null;
+    afState.attendanceSessionData = null;
+    history.replaceState({ ...(history.state || {}), christwoodAttendance: false }, "", `${location.pathname}${location.search}${location.hash.replace(/^#attendance=.*$/, "")}`);
+  }
+
+  function attendanceRoster() {
+    const teamId = afState.attendanceSession?.teamId || afState.attendanceSessionData?.teamId;
+    const team = (state.teams || []).find(item => item.id === teamId);
+    const rpcRoster = afState.attendanceSessionData?.roster || [];
+    return (team?.roster || []).map(player => ({
+      name: player.name,
+      email: String(player.email || "").toLowerCase(),
+      number: player.number,
+      position: player.position
+    })).filter(player => player.email).length
+      ? (team.roster || []).map(player => ({ name: player.name, email: String(player.email || "").toLowerCase(), number: player.number, position: player.position })).filter(player => player.email)
+      : rpcRoster;
+  }
+
+  function attendanceCheckinSet() {
+    return new Set((afState.attendanceSessionData?.checkins || []).map(item => String(item.email || "").toLowerCase()));
+  }
+
+  function renderAttendanceKiosk() {
+    if (!afState.attendanceKioskActive) return;
+    const session = afState.attendanceSession;
+    if (!session) return;
+    const roster = attendanceRoster();
+    const checked = attendanceCheckinSet();
+    const token = session.token;
+    const link = `${location.origin}${location.pathname}#attendance=${encodeURIComponent(token)}`;
+    let overlay = $("attendance-kiosk");
+    if (!overlay) {
+      document.body.insertAdjacentHTML("beforeend", `<div id="attendance-kiosk" class="fixed inset-0 z-[200] bg-slate-950 text-white overflow-y-auto"></div>`);
+      overlay = $("attendance-kiosk");
+    }
+    overlay.innerHTML = `
+      <div class="max-w-3xl mx-auto px-4 py-8">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-widest text-sky-300">Attendance Mode${afState.attendanceLockActive ? " · Locked" : ""}</div>
+            <h1 class="font-display text-3xl font-bold uppercase mt-1">${esc((state.teams || []).find(team => team.id === session.teamId)?.name || "Christwood Athletics")}</h1>
+            <p class="text-sm text-slate-300 mt-1">Tap each athlete as they arrive. ${afState.attendanceLockActive ? "Ask a coach or AD to enter their password to exit." : "Lock is off for this session."}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="AdvancedFeatures.openAttendanceQr()" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">Show QR</button>
+            <button type="button" onclick="AdvancedFeatures.applyAttendanceAndExit()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Apply &amp; Exit</button>
+            <button type="button" onclick="AdvancedFeatures.requestAttendanceExit()" class="px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white text-xs font-bold">Exit</button>
+          </div>
+        </div>
+        <div class="mt-5 rounded-2xl bg-white/10 border border-white/15 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span>${roster.length} athlete(s) on roster</span>
+            <span class="text-emerald-300 font-bold">${checked.size} checked in</span>
+          </div>
+          <div class="mt-3 grid sm:grid-cols-2 gap-2">
+            ${roster.map(player => {
+              const isChecked = checked.has(player.email);
+              return `<button type="button" onclick="AdvancedFeatures.attendanceKioskCheckIn('${esc(player.email)}')" class="w-full text-left rounded-xl border ${isChecked ? "border-emerald-400 bg-emerald-500/20" : "border-white/15 bg-white/5 hover:bg-white/10"} p-3 transition">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <div class="font-bold">${esc(player.name || player.email)}</div>
+                    <div class="text-[11px] text-slate-300">${player.number ? `#${esc(player.number)}` : ""}${player.position ? ` · ${esc(player.position)}` : ""}</div>
+                  </div>
+                  <span class="text-lg">${isChecked ? "✓" : "○"}</span>
+                </div>
+              </button>`;
+            }).join("") || `<p class="text-sm text-slate-300">No roster is available for this sport.</p>`}
+          </div>
+        </div>
+        <div class="mt-4 rounded-2xl bg-white/5 border border-white/10 p-4 text-xs text-slate-300">
+          QR check-in link: <a class="text-sky-300 underline break-all" href="${esc(link)}">${esc(link)}</a>
+        </div>
+      </div>`;
+  }
+  AF.renderAttendanceKiosk = renderAttendanceKiosk;
+
+  function activateKioskLock() {
+    if (!afState.attendanceLockActive) return;
+    history.pushState({ ...(history.state || {}), christwoodAttendance: true }, "", location.href);
+    document.addEventListener("click", kioskClickGuard, true);
+    document.addEventListener("keydown", kioskKeyGuard, true);
+    window.addEventListener("popstate", kioskPopGuard);
+  }
+  function deactivateKioskLock() {
+    afState.attendanceLockActive = false;
+    document.removeEventListener("click", kioskClickGuard, true);
+    document.removeEventListener("keydown", kioskKeyGuard, true);
+    window.removeEventListener("popstate", kioskPopGuard);
+  }
+  function kioskClickGuard(event) {
+    if (!afState.attendanceLockActive) return;
+    if (event.target.closest("#attendance-kiosk, #attendance-password-modal")) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  function kioskKeyGuard(event) {
+    if (!afState.attendanceLockActive) return;
+    if (event.target.closest("#attendance-kiosk, #attendance-password-modal")) return;
+    if (["Escape", "F5", "F11"].includes(event.key) || (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+  function kioskPopGuard() {
+    if (!afState.attendanceLockActive) return;
+    history.pushState({ ...(history.state || {}), christwoodAttendance: true }, "", location.href);
+  }
+
+  AF.startAttendanceMode = async function (teamId, practiceId = "", gameId = "") {
+    if (!supabaseClient) return toast("The portal is not connected right now.", "error");
+    if (!teamId) return toast("Choose a sport.", "error");
+    const { data, error } = await supabaseClient.rpc("open_attendance_session", {
+      p_team_id: teamId,
+      p_practice_id: practiceId || null,
+      p_game_id: gameId || null,
+      p_kiosk_lock: afState.preferences.attendance_lock !== false
+    });
+    if (error) return toast("Could not start attendance mode: " + error.message, "error");
+    afState.attendanceSession = { ...data, teamId };
+    afState.attendanceKioskActive = true;
+    afState.attendanceLockActive = afState.preferences.attendance_lock !== false;
+    await AF.refreshAttendanceSession();
+    renderAttendanceKiosk();
+    if (afState.attendanceLockActive) activateKioskLock();
+    toast("Attendance mode started. The page and tab lock is on.", "success");
+  };
+
+  AF.refreshAttendanceSession = async function () {
+    if (!supabaseClient || !afState.attendanceSession?.token) return null;
+    const { data, error } = await supabaseClient.rpc("get_attendance_session", { p_token: afState.attendanceSession.token });
+    if (error) {
+      toast("Could not refresh attendance: " + error.message, "error");
+      return null;
+    }
+    afState.attendanceSessionData = data;
+    return data;
+  };
+
+  AF.attendanceKioskCheckIn = async function (email) {
+    await AF.attendanceCheckIn(email, "kiosk");
+  };
+
+  AF.attendanceCheckIn = async function (email, method = "kiosk") {
+    const token = afState.attendanceSession?.token || afState.attendanceSessionData?.token;
+    if (!token) return toast("Attendance session not found.", "error");
+    if (!navigator.onLine) {
+      const queue = JSON.parse(localStorage.getItem(afState.offlineQueueKey) || "[]");
+      queue.push({ token, email, method, at: Date.now() });
+      localStorage.setItem(afState.offlineQueueKey, JSON.stringify(queue.slice(-500)));
+      afState.attendanceSessionData = afState.attendanceSessionData || {};
+      afState.attendanceSessionData.checkins = [...(afState.attendanceSessionData.checkins || []), { email, method, checkedInAt: new Date().toISOString() }];
+      renderAttendanceKiosk();
+      toast("Offline: check-in saved on this device and will sync when the connection returns.", "info");
+      return;
+    }
+    const { data, error } = await supabaseClient.rpc("attendance_check_in", {
+      p_token: token,
+      p_student_email: email,
+      p_method: method
+    });
+    if (error) return toast("Could not check in: " + error.message, "error");
+    await AF.refreshAttendanceSession();
+    renderAttendanceKiosk();
+    if (data?.already) toast(`${data.name || "Athlete"} was already checked in.`, "info");
+    else toast(`${data?.name || "Athlete"} checked in.`, "success");
+  };
+
+  async function flushAttendanceQueue() {
+    const queue = JSON.parse(localStorage.getItem(afState.offlineQueueKey) || "[]");
+    if (!queue.length || !supabaseClient) return;
+    const remaining = [];
+    for (const item of queue) {
+      const { error } = await supabaseClient.rpc("attendance_check_in", {
+        p_token: item.token,
+        p_student_email: item.email,
+        p_method: item.method
+      });
+      if (error) remaining.push(item);
+    }
+    localStorage.setItem(afState.offlineQueueKey, JSON.stringify(remaining));
+    if (remaining.length !== queue.length) toast("Offline attendance synced.", "success");
+  }
+
+  AF.openAttendanceQr = function () {
+    const token = afState.attendanceSession?.token;
+    if (!token) return;
+    const link = `${location.origin}${location.pathname}#attendance=${encodeURIComponent(token)}`;
+    const modal = document.createElement("div");
+    modal.id = "attendance-qr-modal";
+    modal.className = "fixed inset-0 z-[210] bg-slate-950/80 flex items-center justify-center p-4";
+    modal.innerHTML = `
+      <div class="bg-white rounded-2xl p-5 max-w-sm w-full text-center">
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Scan to Check In</h2>
+        <p class="text-xs text-slate-500 mt-1">Students with phones can scan this code and check off their name.</p>
+        <img src="https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(link)}" alt="Attendance check-in QR code" class="mx-auto my-4 rounded-xl border border-slate-200" />
+        <div class="text-[10px] text-slate-500 break-all">${esc(link)}</div>
+        <button type="button" onclick="document.getElementById('attendance-qr-modal').remove()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Close</button>
+      </div>`;
+    document.body.appendChild(modal);
+  };
+
+  function promptAttendancePassword(callback) {
+    if (afState.attendanceExitPromptOpen) return;
+    afState.attendanceExitPromptOpen = true;
+    const modal = document.createElement("div");
+    modal.id = "attendance-password-modal";
+    modal.className = "fixed inset-0 z-[220] bg-slate-950/80 flex items-center justify-center p-4";
+    modal.innerHTML = `
+      <div class="bg-white rounded-2xl p-5 max-w-sm w-full">
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Exit Attendance Mode</h2>
+        <p class="text-xs text-slate-500 mt-1">Enter the signed-in coach or AD password to unlock this device.</p>
+        <form onsubmit="AdvancedFeatures.verifyAttendanceExit(event)" class="space-y-3 mt-4">
+          <input id="attendance-exit-password" type="password" required autocomplete="current-password" placeholder="Coach / AD password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <div class="flex gap-2">
+            <button type="button" onclick="document.getElementById('attendance-password-modal').remove(); AdvancedFeatures.state.attendanceExitPromptOpen = false;" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+            <button type="submit" class="flex-1 px-4 py-2.5 rounded-xl bg-christwood-blue text-white text-xs font-bold">Unlock</button>
+          </div>
+        </form>
+      </div>`;
+    document.body.appendChild(modal);
+    setTimeout(() => $("attendance-exit-password")?.focus(), 50);
+    afState.attendanceExitCallback = callback;
+  }
+
+  AF.requestAttendanceExit = function () {
+    if (!afState.attendanceLockActive) {
+      closeKioskOverlay();
+      deactivateKioskLock();
+      return;
+    }
+    promptAttendancePassword(() => {
+      closeKioskOverlay();
+      deactivateKioskLock();
+      toast("Attendance mode unlocked.", "success");
+    });
+  };
+
+  AF.verifyAttendanceExit = async function (event) {
+    event.preventDefault();
+    const password = $("attendance-exit-password")?.value || "";
+    if (!password) return;
+    if (!currentSession?.email) return toast("The signed-in account has no email address.", "error");
+    const isolated = window.supabase.createClient(supabaseUrl(), state.supabaseConfig.anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+    const { error } = await isolated.auth.signInWithPassword({ email: currentSession.email, password });
+    if (error) {
+      toast("Password not accepted. Attendance mode remains locked.", "error");
+      return;
+    }
+    await isolated.auth.signOut({ scope: "local" }).catch(() => {});
+    $("attendance-password-modal")?.remove();
+    afState.attendanceExitPromptOpen = false;
+    const callback = afState.attendanceExitCallback;
+    afState.attendanceExitCallback = null;
+    if (callback) callback();
+  };
+
+  AF.applyAttendanceAndExit = async function () {
+    if (!afState.attendanceSession?.id) return;
+    const { data, error } = await supabaseClient.rpc("apply_attendance_session", { p_session_id: afState.attendanceSession.id });
+    if (error) toast("Attendance was not applied: " + error.message, "error");
+    else toast(`${data || 0} practice attendance record(s) updated.`, "success");
+    await supabaseClient.rpc("close_attendance_session", { p_session_id: afState.attendanceSession.id });
+    AF.requestAttendanceExit();
+  };
+
+  function routeAttendanceCheckin() {
+    if (afState.attendanceKioskActive) return;
+    const match = location.hash.match(/^#attendance=(.+)$/);
+    const view = $("attendance-checkin-view");
+    if (!view) return;
+    if (!match) {
+      view.classList.add("hidden");
+      const publicView = $("public-view");
+      if (publicView && !document.querySelector("#sport-detail-view:not(.hidden), #custom-page-view:not(.hidden), #team-chat-view:not(.hidden), #student-portal-view:not(.hidden), #admin-view:not(.hidden), #parent-portal-view:not(.hidden)")) {
+        publicView.classList.remove("hidden");
+      }
+      return;
+    }
+    ["public-view", "sport-detail-view", "custom-page-view", "team-chat-view", "student-portal-view", "admin-view", "parent-portal-view"].forEach(id => $(id)?.classList.add("hidden"));
+    view.classList.remove("hidden");
+    renderAttendanceCheckinPage(decodeURIComponent(match[1]));
+  }
+
+  async function renderAttendanceCheckinPage(token) {
+    const message = $("attendance-checkin-message");
+    const content = $("attendance-checkin-content");
+    if (!content) return;
+    content.innerHTML = `<p class="text-sm text-slate-500">Loading roster...</p>`;
+    const { data, error } = await supabaseClient.rpc("get_attendance_session", { p_token: token });
+    if (error) {
+      if (message) message.textContent = "This attendance link is not available.";
+      content.innerHTML = `<p class="text-sm text-rose-700">${esc(error.message)}</p>`;
+      return;
+    }
+    if (message) message.textContent = data.isOpen ? "Tap your name to check in." : "This attendance session is closed.";
+    const checked = new Set((data.checkins || []).map(item => String(item.email || "").toLowerCase()));
+    content.innerHTML = `
+      <div class="text-xs text-slate-500 mb-3">${esc((state.teams || []).find(team => team.id === data.teamId)?.name || "Christwood Athletics")}</div>
+      <div class="space-y-2">
+        ${(data.roster || []).map(player => {
+          const isChecked = checked.has(String(player.email || "").toLowerCase());
+          return `<button type="button" ${data.isOpen && !isChecked ? `onclick="AdvancedFeatures.publicAttendanceCheckIn('${esc(token)}', '${esc(player.email)}')"` : "disabled"} class="w-full text-left rounded-xl border ${isChecked ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-white"} p-3 ${data.isOpen && !isChecked ? "hover:bg-sky-50" : "opacity-80"}">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="font-bold text-slate-900">${esc(player.name || player.email)}</div>
+                <div class="text-[11px] text-slate-500">${player.number ? `#${esc(player.number)}` : ""}${player.position ? ` · ${esc(player.position)}` : ""}</div>
+              </div>
+              <span class="text-lg">${isChecked ? "✓" : "○"}</span>
+            </div>
+          </button>`;
+        }).join("")}
+      </div>`;
+  }
+
+  AF.publicAttendanceCheckIn = async function (token, email) {
+    const { data, error } = await supabaseClient.rpc("attendance_check_in", {
+      p_token: token,
+      p_student_email: email,
+      p_method: "qr"
+    });
+    if (error) return toast("Could not check in: " + error.message, "error");
+    toast(`${data?.name || "Athlete"} checked in.`, "success");
+    renderAttendanceCheckinPage(token);
+  };
+
+  AF.renderAll = function () {
+    renderNotificationBell();
+    if (role() === "PARENT") renderParentPortal();
+    if (isStaff()) {
+      loadLiveGames();
+      if (typeof AF.renderAdminExtras === "function") AF.renderAdminExtras();
+    }
+    if (!$("public-view")?.classList.contains("hidden")) {
+      loadLiveGames();
+      loadPublicExtras();
+    }
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => AF.init());
+  else AF.init();
+})();
+
+

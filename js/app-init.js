@@ -17,8 +17,13 @@
       if (currentSession) {
         if (!document.getElementById("team-chat-view").classList.contains("hidden")) renderTeamChatHub();
         if (!document.getElementById("student-portal-view").classList.contains("hidden")) renderStudentPortal();
+        if (!document.getElementById("parent-portal-view")?.classList.contains("hidden") &&
+            typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.renderParentPortal) {
+          AdvancedFeatures.renderParentPortal();
+        }
         if (!document.getElementById("admin-view").classList.contains("hidden")) renderAdminPortal();
       }
+      if (typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.renderAll) AdvancedFeatures.renderAll();
     }
 
     let lastUserActivityAt = Date.now();

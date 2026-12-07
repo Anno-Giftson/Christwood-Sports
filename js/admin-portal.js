@@ -76,7 +76,8 @@
         showToast("Only an Athletic Director can access this section.", "error");
         return;
       }
-      const allTabs = ["dashboard", "games", "practices", "teams", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff"];
+      const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
+      const allTabs = ["dashboard", "games", "practices", "teams", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", ...extraTabs];
       allTabs.forEach(t => {
         const btn = document.getElementById(`admintab-${t}`);
         const panel = document.getElementById(`admin-panel-${t}`);
@@ -97,6 +98,7 @@
       }
       if (tab === "staff") refreshAccountHealth();
       if (tab === "dashboard" && typeof renderAdminDashboard === "function") renderAdminDashboard();
+      if (window.AdvancedFeatures?.onAdminTab) window.AdvancedFeatures.onAdminTab(tab);
     }
 
     function getArchivedTeamSnapshot(team) {

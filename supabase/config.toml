@@ -9,3 +9,9 @@ verify_jwt = true
 
 [functions.cloudinary-media]
 verify_jwt = true
+
+[functions.calendar-feed]
+verify_jwt = false
+
+[functions.weekly-digest]
+verify_jwt = false

@@ -20,23 +20,27 @@
       return currentSession?.id ? `user:${currentSession.id}` : `visitor:${getFormSubmitterKey()}`;
     }
 
-    function getLocalFormSubmissionCount(formId) {
+    function formCountKey(formId, limit) {
+      return `christwood-form-count:${formId}:${getFormSubmissionIdentity()}:${Number(limit) || 0}`;
+    }
+
+    function getLocalFormSubmissionCount(formId, limit = 0) {
       try {
-        return Number(localStorage.getItem(`christwood-form-count:${formId}:${getFormSubmissionIdentity()}`)) || 0;
+        return Number(localStorage.getItem(formCountKey(formId, limit))) || 0;
       } catch {
         return 0;
       }
     }
 
-    function setLocalFormSubmissionCount(formId, count) {
+    function setLocalFormSubmissionCount(formId, count, limit = 0) {
       try {
-        localStorage.setItem(`christwood-form-count:${formId}:${getFormSubmissionIdentity()}`, String(Math.max(0, Number(count) || 0)));
+        localStorage.setItem(formCountKey(formId, limit), String(Math.max(0, Number(count) || 0)));
       } catch {}
     }
 
-    function incrementLocalFormSubmissionCount(formId) {
-      const next = getLocalFormSubmissionCount(formId) + 1;
-      setLocalFormSubmissionCount(formId, next);
+    function incrementLocalFormSubmissionCount(formId, limit = 0) {
+      const next = getLocalFormSubmissionCount(formId, limit) + 1;
+      setLocalFormSubmissionCount(formId, next, limit);
       return next;
     }
 
@@ -47,30 +51,32 @@
         .slice(-120) || "upload";
     }
 
-    async function uploadPublicFormFile(file, folder) {
+    async function uploadPublicFormFile(file, folder, privateUploads = false) {
       if (!file) return null;
       if (!supabaseClient) throw new Error("Cloud connection is unavailable.");
       if (file.size > FORM_FILE_MAX_BYTES) {
         throw new Error(`${file.name || "This file"} is larger than 25 MB.`);
       }
+      const bucket = privateUploads ? "form-private-uploads" : FORM_UPLOAD_BUCKET;
       const objectName = `${folder}/${typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}-${safeFormFileName(file.name)}`;
       const { error } = await supabaseClient.storage
-        .from(FORM_UPLOAD_BUCKET)
+        .from(bucket)
         .upload(objectName, file, {
           cacheControl: "3600",
           upsert: false,
           contentType: file.type || "application/octet-stream"
         });
       if (error) throw new Error(error.message || "File upload failed.");
-      const { data } = supabaseClient.storage.from(FORM_UPLOAD_BUCKET).getPublicUrl(objectName);
+      const publicData = privateUploads ? null : supabaseClient.storage.from(bucket).getPublicUrl(objectName);
       return {
         name: file.name || "Upload",
-        url: data?.publicUrl || "",
+        url: privateUploads ? "" : (publicData?.data?.publicUrl || ""),
         type: file.type || "",
         size: file.size || 0,
-        path: objectName
+        path: objectName,
+        private: !!privateUploads
       };
     }
 
@@ -90,6 +96,9 @@
         const parts = value.map(renderFormAnswerHtml).filter(part => part && part !== "—");
         return parts.length ? parts.join("<br>") : "—";
       }
+      if (typeof value === "object" && value.private && value.path) {
+        return `<button type="button" onclick="AdvancedFeatures.openPrivateFormFile('${escapeHtml(value.path)}')" class="text-left text-christwood-royal underline font-semibold">${escapeHtml(value.name || "Open private upload")}</button>`;
+      }
       if (typeof value === "object" && value.url) {
         const url = safeExternalUrl(value.url);
         if (!url) return escapeHtml(value.name || "Uploaded file");
@@ -105,7 +114,7 @@
 
     function formSubmissionLimitReached(form) {
       const limit = formSubmissionLimit(form);
-      return limit > 0 && getLocalFormSubmissionCount(form.id) >= limit;
+      return limit > 0 && getLocalFormSubmissionCount(form.id, limit) >= limit;
     }
 
     async function saveTeamFormToCloud(form) {
@@ -732,7 +741,7 @@
       activeSportPageId = teamId;
       if (typeof updateSportPageFavoriteButton === "function") updateSportPageFavoriteButton(teamId);
 
-      ["public-view", "team-chat-view", "student-portal-view", "admin-view"].forEach(id => {
+      ["public-view", "team-chat-view", "student-portal-view", "parent-portal-view", "admin-view"].forEach(id => {
         document.getElementById(id).classList.add("hidden");
       });
       document.getElementById("sport-detail-view").classList.remove("hidden");
@@ -1438,6 +1447,10 @@
       document.getElementById("new-form-audience").value = form.audience || "PUBLIC";
       document.getElementById("new-form-desc").value = form.description || "";
       document.getElementById("new-form-limit").value = String(formSubmissionLimit(form));
+      document.getElementById("new-form-total-limit").value = String(Number(form.totalLimit) || 0);
+      document.getElementById("new-form-opens-at").value = form.opensAt ? String(form.opensAt).slice(0, 16) : "";
+      document.getElementById("new-form-closes-at").value = form.closesAt ? String(form.closesAt).slice(0, 16) : "";
+      document.getElementById("new-form-private-uploads").checked = !!form.privateUploads;
       document.getElementById("form-builder-heading").textContent = `Editing Form: ${form.title}`;
       document.getElementById("btn-publish-team-form").textContent = "Save Form Changes";
       document.getElementById("btn-cancel-edit-form").classList.remove("hidden");
@@ -1459,6 +1472,10 @@
       document.getElementById("new-form-desc").value = "";
       document.getElementById("new-form-audience").value = "PUBLIC";
       document.getElementById("new-form-limit").value = "0";
+      document.getElementById("new-form-total-limit").value = "0";
+      document.getElementById("new-form-opens-at").value = "";
+      document.getElementById("new-form-closes-at").value = "";
+      document.getElementById("new-form-private-uploads").checked = false;
       document.getElementById("form-builder-heading").textContent = "Create New Team Form";
       document.getElementById("btn-publish-team-form").textContent = "Publish Form to Sport Page";
       document.getElementById("btn-cancel-edit-form").classList.add("hidden");
@@ -1473,6 +1490,11 @@
       const description = document.getElementById("new-form-desc").value.trim();
       const rawLimit = Number(document.getElementById("new-form-limit")?.value || 0);
       const submissionLimit = Number.isFinite(rawLimit) ? Math.max(0, Math.min(100, Math.floor(rawLimit))) : 0;
+      const rawTotalLimit = Number(document.getElementById("new-form-total-limit")?.value || 0);
+      const totalLimit = Number.isFinite(rawTotalLimit) ? Math.max(0, Math.min(5000, Math.floor(rawTotalLimit))) : 0;
+      const opensAtValue = document.getElementById("new-form-opens-at")?.value || "";
+      const closesAtValue = document.getElementById("new-form-closes-at")?.value || "";
+      const privateUploads = document.getElementById("new-form-private-uploads")?.checked === true;
 
       if (!currentSession || !(currentSession.role === "AD" || canStaffManageTeam(currentSession, teamId))) {
         showToast("You are not authorized to publish forms for this program.", "error");
@@ -1504,6 +1526,10 @@
         existing.audience = audience;
         existing.description = description;
         existing.submissionLimit = submissionLimit;
+        existing.totalLimit = totalLimit;
+        existing.opensAt = opensAtValue ? new Date(opensAtValue).toISOString() : "";
+        existing.closesAt = closesAtValue ? new Date(closesAtValue).toISOString() : "";
+        existing.privateUploads = privateUploads;
         existing.questions = validQuestions;
       } else {
         savedForm = {
@@ -1513,6 +1539,10 @@
           audience,
           description,
           submissionLimit,
+          totalLimit,
+          opensAt: opensAtValue ? new Date(opensAtValue).toISOString() : "",
+          closesAt: closesAtValue ? new Date(closesAtValue).toISOString() : "",
+          privateUploads,
           questions: validQuestions,
           responses: [],
           createdAt: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
@@ -1602,6 +1632,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button type="button" data-ui-action="openFormResultsModal" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-christwood-blue text-white text-xs font-bold hover:bg-christwood-royal">View Results</button>
+              <button type="button" onclick="AdvancedFeatures.duplicateTeamForm('${escapeHtml(f.id)}')" class="px-3 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200">Duplicate</button>
               <button type="button" data-ui-action="startEditTeamForm" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold hover:bg-sky-200">Edit Form</button>
               <button type="button" data-ui-action="exportFormResponsesCsv" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Download Spreadsheet</button>
               <button type="button" data-ui-action="deleteTeamForm" data-form-id="${escapeHtml(f.id)}" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
@@ -1623,6 +1654,18 @@
         showToast("You have reached the submission limit for this form.", "info");
         return;
       }
+      if (Number(form.totalLimit) > 0 && (form.responses || []).length >= Number(form.totalLimit)) {
+        showToast("This form has reached its total submission limit.", "info");
+        return;
+      }
+      if (form.opensAt && new Date(form.opensAt) > new Date()) {
+        showToast("This form is not open yet.", "info");
+        return;
+      }
+      if (form.closesAt && new Date(form.closesAt) < new Date()) {
+        showToast("This form is closed.", "info");
+        return;
+      }
 
       const answers = {};
       try {
@@ -1640,7 +1683,7 @@
           } else if (type === "file") {
             const file = e.target.elements[`q_${idx}`]?.files?.[0];
             if (file) {
-              answers[label] = await uploadPublicFormFile(file, `team-forms/${form.teamId}/${form.id}`);
+              answers[label] = await uploadPublicFormFile(file, `team-forms/${form.teamId}/${form.id}`, !!form.privateUploads);
             } else {
               answers[label] = "";
             }
@@ -1665,15 +1708,15 @@
       });
       if (error) {
         const message = error.message || "The form could not be submitted.";
-        if (/submission limit/i.test(message)) {
-          setLocalFormSubmissionCount(form.id, formSubmissionLimit(form) || 1);
+        if (/submission limit for you/i.test(message)) {
+          setLocalFormSubmissionCount(form.id, formSubmissionLimit(form) || 1, formSubmissionLimit(form));
         }
         showToast(message, "error");
         return;
       }
 
-      incrementLocalFormSubmissionCount(form.id);
-      if (data && data.remaining === 0) setLocalFormSubmissionCount(form.id, formSubmissionLimit(form));
+      incrementLocalFormSubmissionCount(form.id, formSubmissionLimit(form));
+      if (data && data.remaining === 0) setLocalFormSubmissionCount(form.id, formSubmissionLimit(form), formSubmissionLimit(form));
       if (currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, form.teamId))) {
         form.responses = form.responses || [];
         form.responses.push({ submittedAt: new Date().toLocaleString(), submittedBy, answers });
@@ -1691,7 +1734,7 @@
       if (!supabaseClient || !currentSession || !["AD", "COACH"].includes(currentSession.role)) return false;
       const { data, error } = await supabaseClient
         .from("csw_team_form_submissions")
-        .select("form_id, team_id, submitted_by, answers, created_at")
+        .select("id, form_id, team_id, submitted_by, answers, created_at, status, review_notes, follow_up_at, reviewer_id")
         .order("created_at", { ascending: false })
         .limit(5000);
       if (error) {
@@ -1702,9 +1745,13 @@
       (data || []).forEach(row => {
         if (!byForm.has(row.form_id)) byForm.set(row.form_id, []);
         byForm.get(row.form_id).push({
+          id: row.id,
           submittedAt: new Date(row.created_at).toLocaleString(),
           submittedBy: row.submitted_by || "Public Visitor",
-          answers: row.answers || {}
+          answers: row.answers || {},
+          status: row.status || "new",
+          reviewNotes: row.review_notes || "",
+          followUpAt: row.follow_up_at || ""
         });
       });
       (state.teamForms || []).forEach(form => {

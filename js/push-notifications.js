@@ -220,7 +220,7 @@ async function sendPushNotification(payload) {
 
 function handlePushServiceWorkerMessage(event) {
   const data = event.data;
-  if (!data || data.type !== "CSW_PUSH_OPEN") return;
+  if (!data || !["CHRISTWOOD_PUSH_OPEN", "CSW_PUSH_OPEN"].includes(data.type)) return;
   if (data.channelId && typeof openChannelFromNotification === "function") {
     openChannelFromNotification(data.channelId);
     return;

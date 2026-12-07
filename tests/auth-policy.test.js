@@ -63,7 +63,7 @@ test("a deployment can override the email OTP mode before app-state loads", () =
   const source = fs.readFileSync(path.join(__dirname, "../js/app-state.js"), "utf8");
   const context = vm.createContext({
     document: { title: "" },
-    window: { FORCES_AUTH_EMAIL_OTP_MODE: "required" }
+    window: { CHRISTWOOD_AUTH_EMAIL_OTP_MODE: "required" }
   });
   vm.runInContext(`${source}\n;globalThis.__mode = AUTH_EMAIL_OTP_MODE;`, context);
   assert.equal(context.__mode, "required");

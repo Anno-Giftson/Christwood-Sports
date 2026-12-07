@@ -15,10 +15,10 @@
     // password when Supabase cannot send the email, and "disabled" skips the
     // code. Configure custom SMTP before choosing "required". See README.
     const AUTH_EMAIL_OTP_MODE =
-      (typeof window !== "undefined" && (window.CHRISTWOOD_AUTH_EMAIL_OTP_MODE || window.FORCES_AUTH_EMAIL_OTP_MODE)) || "fallback";
+      (typeof window !== "undefined" && window.CHRISTWOOD_AUTH_EMAIL_OTP_MODE) || "fallback";
 
     const LOCAL_CACHE_KEY = "christwood_portal_cache_v1";
-    const SESSION_KEY = "csw_forces_session_v3";
+    const SESSION_KEY = "christwood_session_v4";
     const CHAT_READ_KEY = "christwood_chat_read_v1";
     const CHAT_PREFS_KEY = "christwood_chat_prefs_v1";
     const ORIGINAL_PAGE_TITLE = document.title;
