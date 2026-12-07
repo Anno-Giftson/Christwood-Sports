@@ -22,8 +22,11 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 function randomPassword() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  const random = [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  // The account is immediately switched to a private setup link, but Supabase
+  // still validates this placeholder against the project password policy.
+  return `Aa1!${random}`;
 }
 
 function validEmail(value: unknown): value is string {
