@@ -1965,7 +1965,10 @@
                   ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
                 </div>
               </div>
-              <button type="button" data-ui-action="deletePractice" data-practice-id="${escapeHtml(p.id)}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
+              <div class="flex items-center gap-3">
+                <button type="button" data-ui-action="startPracticeAttendance" data-team-id="${escapeHtml(p.teamId)}" data-practice-id="${escapeHtml(p.id)}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Start Attendance</button>
+                <button type="button" data-ui-action="deletePractice" data-practice-id="${escapeHtml(p.id)}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
+              </div>
             </div>
             ${roster.length === 0
               ? `<p class="text-xs text-slate-500">Add athletes to this team's roster to take attendance.</p>`

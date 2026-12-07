@@ -183,11 +183,12 @@
       return true;
     }
 
-    async function loadPracticeOperations() {
+    async function loadPracticeOperations(force = false) {
       if (!supabaseClient) return false;
       const userKey = currentSession?.id || "public";
-      if (practiceOperationsLoadedKey === userKey) return true;
-      if (practiceOperationsLoadingKey === userKey) return practiceOperationsLoadPromise;
+      if (!force && practiceOperationsLoadedKey === userKey) return true;
+      if (!force && practiceOperationsLoadingKey === userKey) return practiceOperationsLoadPromise;
+      if (force) practiceOperationsLoadedKey = null;
 
       practiceOperationsLoadingKey = userKey;
       const finishLoading = beginAppLoading();
@@ -246,7 +247,7 @@
         }
         return true;
       })().finally(() => {
-        if (practiceOperationsLoadingKey === userKey) {
+        if (requestId === practiceOperationsLoadRequest) {
           practiceOperationsLoadingKey = null;
           practiceOperationsLoadPromise = null;
         }
@@ -600,6 +601,11 @@
           case "saveGameScore": result = saveGameScore(target.dataset.gameId); break;
           case "deleteGame": result = deleteGame(target.dataset.gameId); break;
           case "deletePractice": result = deletePractice(target.dataset.practiceId); break;
+          case "startPracticeAttendance":
+            result = typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.startAttendanceMode
+              ? AdvancedFeatures.startAttendanceMode(target.dataset.teamId, target.dataset.practiceId)
+              : undefined;
+            break;
           case "setPracticeAttendance":
             result = setPracticeAttendance(target.dataset.practiceId, target.dataset.studentEmail, target.value);
             break;
@@ -1032,6 +1038,9 @@
         }
       } finally {
         finishLoading();
+        if (/^#attendance=/.test(window.location.hash) && window.AdvancedFeatures?.routeAttendanceCheckin) {
+          window.AdvancedFeatures.routeAttendanceCheckin();
+        }
       }
     }
 
@@ -1818,6 +1827,7 @@
       const stu = document.getElementById("student-portal-view");
       const parent = document.getElementById("parent-portal-view");
       const adm = document.getElementById("admin-view");
+      const attendance = document.getElementById("attendance-checkin-view");
 
       if (activeCustomPageSlug) {
         activeCustomPageSlug = null;
@@ -1833,11 +1843,20 @@
       stu.classList.add("hidden");
       parent?.classList.add("hidden");
       adm.classList.add("hidden");
+      attendance?.classList.add("hidden");
+
+      const finishViewSwitch = () => {
+        if (/^#attendance=/.test(window.location.hash) && window.AdvancedFeatures?.routeAttendanceCheckin) {
+          window.AdvancedFeatures.routeAttendanceCheckin();
+        }
+        if (!preserveScroll) window.scrollTo({ top: 0, behavior: "smooth" });
+      };
 
       if (view === "chat") {
         if (!currentSession || currentSession.role === "PARENT") {
           showToast("Please sign in as a Coach, AD, or Student-Athlete to access Team Chat.", "error");
           pub.classList.remove("hidden");
+          finishViewSwitch();
           return;
         }
         chat.classList.remove("hidden");
@@ -1845,6 +1864,7 @@
       } else if (view === "parent") {
         if (!currentSession || currentSession.role !== "PARENT") {
           pub.classList.remove("hidden");
+          finishViewSwitch();
           return;
         }
         parent?.classList.remove("hidden");
@@ -1852,6 +1872,7 @@
       } else if (view === "student") {
         if (!currentSession || currentSession.role !== "STUDENT") {
           pub.classList.remove("hidden");
+          finishViewSwitch();
           return;
         }
         stu.classList.remove("hidden");
@@ -1859,6 +1880,7 @@
       } else if (view === "admin") {
         if (!currentSession || (currentSession.role !== "AD" && currentSession.role !== "COACH")) {
           pub.classList.remove("hidden");
+          finishViewSwitch();
           return;
         }
         adm.classList.remove("hidden");
@@ -1867,7 +1889,7 @@
         pub.classList.remove("hidden");
         renderPublicPortal();
       }
-      if (!preserveScroll) window.scrollTo({ top: 0, behavior: "smooth" });
+      finishViewSwitch();
     }
 
     function openLoginModal() {

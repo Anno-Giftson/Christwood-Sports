@@ -981,11 +981,11 @@
           <div class="mt-3 grid sm:grid-cols-2 gap-2">
             ${roster.map(player => {
               const isChecked = checked.has(player.email);
-              return `<button type="button" onclick="AdvancedFeatures.attendanceKioskCheckIn('${esc(player.email)}')" class="w-full text-left rounded-xl border ${isChecked ? "border-emerald-400 bg-emerald-500/20" : "border-white/15 bg-white/5 hover:bg-white/10"} p-3 transition">
+              return `<button type="button" onclick="AdvancedFeatures.attendanceKioskToggle('${esc(player.email)}')" class="w-full text-left rounded-xl border ${isChecked ? "border-emerald-400 bg-emerald-500/20" : "border-white/15 bg-white/5 hover:bg-white/10"} p-3 transition">
                 <div class="flex items-center justify-between gap-2">
                   <div>
                     <div class="font-bold">${esc(player.name || player.email)}</div>
-                    <div class="text-[11px] text-slate-300">${player.number ? `#${esc(player.number)}` : ""}${player.position ? ` · ${esc(player.position)}` : ""}</div>
+                    <div class="text-[11px] text-slate-300">${player.number ? `#${esc(player.number)}` : ""}${player.position ? ` · ${esc(player.position)}` : ""}${isChecked ? " · Tap to undo" : ""}</div>
                   </div>
                   <span class="text-lg">${isChecked ? "✓" : "○"}</span>
                 </div>
@@ -1015,13 +1015,13 @@
   }
   function kioskClickGuard(event) {
     if (!afState.attendanceLockActive) return;
-    if (event.target.closest("#attendance-kiosk, #attendance-password-modal")) return;
+    if (event.target.closest("#attendance-kiosk, #attendance-password-modal, #attendance-qr-modal")) return;
     event.preventDefault();
     event.stopPropagation();
   }
   function kioskKeyGuard(event) {
     if (!afState.attendanceLockActive) return;
-    if (event.target.closest("#attendance-kiosk, #attendance-password-modal")) return;
+    if (event.target.closest("#attendance-kiosk, #attendance-password-modal, #attendance-qr-modal")) return;
     if (["Escape", "F5", "F11"].includes(event.key) || (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       event.stopPropagation();
@@ -1066,15 +1066,26 @@
     await AF.attendanceCheckIn(email, "kiosk");
   };
 
+  AF.attendanceKioskToggle = async function (email) {
+    const normalized = String(email || "").toLowerCase();
+    if (attendanceCheckinSet().has(normalized)) {
+      await AF.attendanceCheckOut(normalized);
+    } else {
+      await AF.attendanceCheckIn(normalized, "kiosk");
+    }
+  };
+
   AF.attendanceCheckIn = async function (email, method = "kiosk") {
     const token = afState.attendanceSession?.token || afState.attendanceSessionData?.token;
     if (!token) return toast("Attendance session not found.", "error");
+    const normalized = String(email || "").toLowerCase();
+    if (attendanceCheckinSet().has(normalized)) return;
     if (!navigator.onLine) {
       const queue = JSON.parse(localStorage.getItem(afState.offlineQueueKey) || "[]");
-      queue.push({ token, email, method, at: Date.now() });
+      queue.push({ token, email: normalized, method, op: "checkin", at: Date.now() });
       localStorage.setItem(afState.offlineQueueKey, JSON.stringify(queue.slice(-500)));
       afState.attendanceSessionData = afState.attendanceSessionData || {};
-      afState.attendanceSessionData.checkins = [...(afState.attendanceSessionData.checkins || []), { email, method, checkedInAt: new Date().toISOString() }];
+      afState.attendanceSessionData.checkins = [...(afState.attendanceSessionData.checkins || []), { email: normalized, method, checkedInAt: new Date().toISOString() }];
       renderAttendanceKiosk();
       toast("Offline: check-in saved on this device and will sync when the connection returns.", "info");
       return;
@@ -1091,16 +1102,58 @@
     else toast(`${data?.name || "Athlete"} checked in.`, "success");
   };
 
+  function removeLocalPracticeAttendance(email) {
+    const practiceId = afState.attendanceSessionData?.practiceId;
+    const teamId = afState.attendanceSessionData?.teamId;
+    if (!practiceId || !teamId) return;
+    const practice = (state.practices || []).find(item => item.id === practiceId && item.teamId === teamId);
+    if (practice?.attendance) delete practice.attendance[String(email || "").toLowerCase()];
+    if (typeof renderAdminPractices === "function") renderAdminPractices();
+    if (typeof renderAttendanceSummary === "function") renderAttendanceSummary();
+  }
+
+  AF.attendanceCheckOut = async function (email) {
+    const token = afState.attendanceSession?.token || afState.attendanceSessionData?.token;
+    if (!token) return toast("Attendance session not found.", "error");
+    const normalized = String(email || "").toLowerCase();
+    if (!navigator.onLine) {
+      const queue = JSON.parse(localStorage.getItem(afState.offlineQueueKey) || "[]");
+      queue.push({ token, email: normalized, op: "checkout", at: Date.now() });
+      localStorage.setItem(afState.offlineQueueKey, JSON.stringify(queue.slice(-500)));
+      afState.attendanceSessionData = afState.attendanceSessionData || {};
+      afState.attendanceSessionData.checkins = (afState.attendanceSessionData.checkins || [])
+        .filter(item => String(item.email || "").toLowerCase() !== normalized);
+      removeLocalPracticeAttendance(normalized);
+      renderAttendanceKiosk();
+      toast("Offline: check-out saved on this device and will sync when the connection returns.", "info");
+      return;
+    }
+    const { data, error } = await supabaseClient.rpc("attendance_check_out", {
+      p_token: token,
+      p_student_email: normalized
+    });
+    if (error) return toast("Could not undo check-in: " + error.message, "error");
+    await AF.refreshAttendanceSession();
+    removeLocalPracticeAttendance(normalized);
+    renderAttendanceKiosk();
+    toast(`${data?.name || "Athlete"} check-in removed.`, "success");
+  };
+
   async function flushAttendanceQueue() {
     const queue = JSON.parse(localStorage.getItem(afState.offlineQueueKey) || "[]");
     if (!queue.length || !supabaseClient) return;
     const remaining = [];
     for (const item of queue) {
-      const { error } = await supabaseClient.rpc("attendance_check_in", {
-        p_token: item.token,
-        p_student_email: item.email,
-        p_method: item.method
-      });
+      const { error } = item.op === "checkout"
+        ? await supabaseClient.rpc("attendance_check_out", {
+          p_token: item.token,
+          p_student_email: item.email
+        })
+        : await supabaseClient.rpc("attendance_check_in", {
+          p_token: item.token,
+          p_student_email: item.email,
+          p_method: item.method
+        });
       if (error) remaining.push(item);
     }
     localStorage.setItem(afState.offlineQueueKey, JSON.stringify(remaining));
@@ -1119,7 +1172,7 @@
     modal.innerHTML = `
       <div class="bg-white rounded-2xl p-5 max-w-sm w-full text-center">
         <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Scan to Check In</h2>
-        <p class="text-xs text-slate-500 mt-1">Students with phones can scan this code and check off their name.</p>
+        <p class="text-xs text-slate-500 mt-1">Students must sign in to check in. Signed-out visitors cannot check off attendance.</p>
         <img src="https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(link)}" alt="Attendance check-in QR code" class="mx-auto my-4 rounded-xl border border-slate-200" />
         <div class="text-[10px] text-slate-500 break-all">${esc(link)}</div>
         <button type="button" onclick="document.getElementById('attendance-qr-modal').remove()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Close</button>
@@ -1186,9 +1239,17 @@
 
   AF.applyAttendanceAndExit = async function () {
     if (!afState.attendanceSession?.id) return;
-    const { data, error } = await supabaseClient.rpc("apply_attendance_session", { p_session_id: afState.attendanceSession.id });
-    if (error) toast("Attendance was not applied: " + error.message, "error");
-    else toast(`${data || 0} practice attendance record(s) updated.`, "success");
+    const practiceId = afState.attendanceSessionData?.practiceId;
+    if (!practiceId) {
+      toast("No practice is linked to this session, so there is nothing to apply.", "error");
+    } else {
+      const { data, error } = await supabaseClient.rpc("apply_attendance_session", { p_session_id: afState.attendanceSession.id });
+      if (error) return toast("Attendance was not applied: " + error.message, "error");
+      toast(`${data || 0} practice attendance record(s) updated.`, "success");
+      if (typeof loadPracticeOperations === "function") await loadPracticeOperations(true);
+      if (typeof renderAdminPractices === "function") renderAdminPractices();
+      if (typeof renderAttendanceSummary === "function") renderAttendanceSummary();
+    }
     await supabaseClient.rpc("close_attendance_session", { p_session_id: afState.attendanceSession.id });
     AF.requestAttendanceExit();
   };
@@ -1208,7 +1269,17 @@
     }
     ["public-view", "sport-detail-view", "custom-page-view", "team-chat-view", "student-portal-view", "admin-view", "parent-portal-view"].forEach(id => $(id)?.classList.add("hidden"));
     view.classList.remove("hidden");
+    window.scrollTo(0, 0);
     renderAttendanceCheckinPage(decodeURIComponent(match[1]));
+  }
+  AF.routeAttendanceCheckin = routeAttendanceCheckin;
+
+  async function waitForSupabaseClient(timeoutMs = 10000) {
+    const startedAt = Date.now();
+    while (!supabaseClient && Date.now() - startedAt < timeoutMs) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return Boolean(supabaseClient);
   }
 
   async function renderAttendanceCheckinPage(token) {
@@ -1216,29 +1287,74 @@
     const content = $("attendance-checkin-content");
     if (!content) return;
     content.innerHTML = `<p class="text-sm text-slate-500">Loading roster...</p>`;
-    const { data, error } = await supabaseClient.rpc("get_attendance_session", { p_token: token });
-    if (error) {
-      if (message) message.textContent = "This attendance link is not available.";
-      content.innerHTML = `<p class="text-sm text-rose-700">${esc(error.message)}</p>`;
+    if (message) message.textContent = "Checking the session...";
+    if (!(await waitForSupabaseClient())) {
+      if (message) message.textContent = "The portal is still connecting.";
+      content.innerHTML = `<p class="text-sm text-rose-700">Could not connect to the portal. Refresh this page and try again.</p>`;
       return;
     }
-    if (message) message.textContent = data.isOpen ? "Tap your name to check in." : "This attendance session is closed.";
+
+    let data;
+    try {
+      const result = await supabaseClient.rpc("get_attendance_session", { p_token: token });
+      if (result.error) throw result.error;
+      data = result.data;
+    } catch (error) {
+      if (message) message.textContent = "This attendance link is not available.";
+      content.innerHTML = `<p class="text-sm text-rose-700">${esc(error?.message || "Could not load this attendance session.")}</p>`;
+      return;
+    }
+    if (!data) {
+      if (message) message.textContent = "This attendance link is not available.";
+      content.innerHTML = `<p class="text-sm text-rose-700">Could not load this attendance session.</p>`;
+      return;
+    }
+
+    const signedInRole = currentSession?.role || "";
+    const signedInEmail = String(currentSession?.email || "").toLowerCase();
+    const signedInStudent = signedInRole === "STUDENT" && signedInEmail;
     const checked = new Set((data.checkins || []).map(item => String(item.email || "").toLowerCase()));
+    const roster = data.roster || [];
+    const ownRow = roster.find(player => String(player.email || "").toLowerCase() === signedInEmail);
+
+    if (message) {
+      if (!data.isOpen) message.textContent = "This attendance session is closed.";
+      else if (!signedInStudent) message.textContent = "Sign in with your student account to check in.";
+      else if (!ownRow) message.textContent = "Your account is not on this roster.";
+      else message.textContent = "Tap your name to check in.";
+    }
+
+    const signInNotice = !signedInStudent
+      ? `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <strong>Sign-in required.</strong> Only signed-in students can check off attendance from this link.
+          ${data.isOpen ? `<button type="button" onclick="openStudentLoginModal()" class="ml-1 font-bold underline">Student sign in</button>` : ""}
+          <div class="mt-1 text-amber-800">Coaches and ADs can check in athletes from Attendance Mode on their own device.</div>
+        </div>`
+      : "";
+
     content.innerHTML = `
       <div class="text-xs text-slate-500 mb-3">${esc((state.teams || []).find(team => team.id === data.teamId)?.name || "Christwood Athletics")}</div>
-      <div class="space-y-2">
-        ${(data.roster || []).map(player => {
-          const isChecked = checked.has(String(player.email || "").toLowerCase());
-          return `<button type="button" ${data.isOpen && !isChecked ? `onclick="AdvancedFeatures.publicAttendanceCheckIn('${esc(token)}', '${esc(player.email)}')"` : "disabled"} class="w-full text-left rounded-xl border ${isChecked ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-white"} p-3 ${data.isOpen && !isChecked ? "hover:bg-sky-50" : "opacity-80"}">
+      ${signInNotice}
+      <div class="space-y-2 ${signInNotice ? "mt-3" : ""}">
+        ${roster.length ? roster.map(player => {
+          const playerEmail = String(player.email || "").toLowerCase();
+          const isChecked = checked.has(playerEmail);
+          const isSelf = signedInStudent && playerEmail === signedInEmail;
+          const canCheckIn = data.isOpen && isSelf && !isChecked;
+          const canUndo = data.isOpen && isSelf && isChecked;
+          const action = canCheckIn
+            ? `onclick="AdvancedFeatures.publicAttendanceCheckIn('${esc(token)}', '${esc(player.email)}')"`
+            : (canUndo ? `onclick="AdvancedFeatures.publicAttendanceCheckOut('${esc(token)}', '${esc(player.email)}')"` : "disabled");
+          return `<button type="button" ${action} class="w-full text-left rounded-xl border ${isChecked ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-white"} p-3 ${canCheckIn || canUndo ? "hover:bg-sky-50" : "opacity-75"}">
             <div class="flex items-center justify-between">
               <div>
                 <div class="font-bold text-slate-900">${esc(player.name || player.email)}</div>
-                <div class="text-[11px] text-slate-500">${player.number ? `#${esc(player.number)}` : ""}${player.position ? ` · ${esc(player.position)}` : ""}</div>
+                <div class="text-[11px] text-slate-500">${player.number ? `#${esc(player.number)}` : ""}${player.position ? ` · ${esc(player.position)}` : ""}${isSelf ? " · You" : ""}</div>
               </div>
               <span class="text-lg">${isChecked ? "✓" : "○"}</span>
             </div>
           </button>`;
-        }).join("")}
+        }).join("") : `<p class="text-sm text-slate-500">No roster is available for this sport.</p>`}
       </div>`;
   }
 
@@ -1250,6 +1366,16 @@
     });
     if (error) return toast("Could not check in: " + error.message, "error");
     toast(`${data?.name || "Athlete"} checked in.`, "success");
+    renderAttendanceCheckinPage(token);
+  };
+
+  AF.publicAttendanceCheckOut = async function (token, email) {
+    const { data, error } = await supabaseClient.rpc("attendance_check_out", {
+      p_token: token,
+      p_student_email: email
+    });
+    if (error) return toast("Could not undo check-in: " + error.message, "error");
+    toast(`${data?.name || "Athlete"} check-in removed.`, "success");
     renderAttendanceCheckinPage(token);
   };
 
