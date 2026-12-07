@@ -684,7 +684,7 @@
           window.scrollTo(0, target);
           return;
         }
-        const duration = Math.min(1500, Math.max(850, Math.abs(distance) * 0.6));
+        const duration = Math.min(450, Math.max(250, Math.abs(distance) * 0.25));
         const startedAt = performance.now();
         const ease = value => value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
         const step = now => {
