@@ -1563,7 +1563,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
             <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Student-Athlete Directory</h2>
-            <p class="text-xs text-slate-500">Add Christwood student and staff accounts. Students set their own portal password from a private email link; staff never handle student passwords.</p>
+            <p class="text-xs text-slate-500">Add Christwood student and staff accounts. New student accounts receive a temporary password you can hand over privately; students must change it at first sign-in.</p>
           </div>
           <span class="px-3 py-1 rounded-full bg-sky-50 text-christwood-blue border border-sky-200 text-xs font-bold">Christwood School Domains Allowed</span>
         </div>
@@ -1586,7 +1586,7 @@
               <option value="12">Grade 12</option>
             </select>
           </div>
-          <p class="sm:col-span-2 lg:col-span-4 text-xs text-slate-500">A password setup link is requested for the student’s email. Do not share or collect passwords.</p>
+          <p class="sm:col-span-2 lg:col-span-4 text-xs text-slate-500">A unique temporary password is shown once after registration. Give it to the student privately; they must change it at first sign-in. A password setup email is also requested when SMTP is configured.</p>
           <div class="sm:col-span-2 lg:col-span-4 flex justify-end">
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
               + Register Student-Athlete
@@ -1616,7 +1616,7 @@
             <input type="file" id="bulk-stu-csv-input" accept=".csv,text/csv" class="w-full text-xs text-slate-700 bg-white p-2 rounded-xl border border-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-christwood-blue file:text-white hover:file:bg-christwood-royal" />
           </div>
           <div class="sm:col-span-7">
-            <p class="text-xs text-slate-500">Each student gets a unique, unshared portal password and a private setup link. Confirm email delivery before relying on sign-in.</p>
+            <p class="text-xs text-slate-500">Each imported student gets a unique temporary password. The import results show every password once so you can copy them before leaving the page.</p>
           </div>
           <div class="sm:col-span-3">
             <button type="button" id="btn-run-bulk-csv" onclick="handleBulkStudentCsvImport()" class="w-full px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs transition shadow-sm">
@@ -1649,6 +1649,30 @@
           <button type="button" id="btn-delete-all-archived" onclick="deleteStudentsByStatus('Archived')" class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition disabled:opacity-50">Delete All Archived</button>
         </div>
         <p class="text-[11px] text-amber-900 mt-3">Archiving keeps the profile and history but blocks sign-in. Deleting an account cannot be undone. Both bulk actions ask for your AD password.</p>
+      </div>
+
+      <div class="bg-rose-50/70 rounded-2xl border border-rose-200 p-6 shadow-sm">
+        <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-rose-700">Danger Zone</span>
+            <h3 class="font-display text-xl font-bold text-christwood-blue uppercase">Bulk Delete Student Accounts</h3>
+            <p class="text-xs text-slate-600 mt-1 max-w-3xl">Permanently delete student accounts and remove them from every roster. This cannot be undone. Choose a grade or delete every student. Both actions ask for your AD password and require you to type DELETE.</p>
+          </div>
+          <span id="bulk-delete-student-count" class="px-3 py-1.5 rounded-full bg-white border border-rose-300 text-xs font-bold text-rose-800 shrink-0">0 students</span>
+        </div>
+        <div class="mt-4 flex flex-wrap items-end gap-3">
+          <label class="text-xs font-bold text-slate-600">Grade
+            <select id="bulk-delete-student-grade" onchange="updateStudentDeleteCounts()" class="ml-1 px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <option value="ALL">All grades</option>
+              <option value="9">Grade 9</option><option value="10">Grade 10</option>
+              <option value="11">Grade 11</option><option value="12">Grade 12</option>
+              <option value="Graduated">Graduated</option><option value="Archived">Archived</option>
+            </select>
+          </label>
+          <button type="button" id="btn-delete-students-by-grade" onclick="deleteStudentsByGrade()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition disabled:opacity-50">Delete Students in Selected Grade</button>
+          <button type="button" id="btn-delete-all-students" onclick="deleteAllStudents()" class="px-4 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold transition disabled:opacity-50">Delete All Students</button>
+        </div>
+        <p class="text-[11px] text-rose-900 mt-3">Deleting an account also deletes its Auth login and removes the student from all team rosters. Make sure you have a backup before using this on a full roster.</p>
       </div>
 
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">

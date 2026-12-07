@@ -2894,10 +2894,16 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         renderStudentDirectoryTable();
         loadAdminTeamEditor();
         e.target.reset();
-        if (!data.passwordSetupRequested) {
-          showToast(data.message || "Student account created, but the password setup email request failed. Retry from Account Health.", "error");
+        if (data.temporaryPassword) {
+          showStudentCredentialsModal({
+            title: "Student account created",
+            credentials: [{ name, email, password: data.temporaryPassword }],
+            note: data.passwordSetupRequested
+              ? "A password setup email was also requested. If it does not arrive, give the student this temporary password. They must change it at first sign-in."
+              : "Email setup is not available right now. Give the student this temporary password. They must change it at first sign-in."
+          });
         } else {
-          showToast(data.message, "info");
+          showToast("Existing account linked. Use Set Temp Password in the directory to issue a new password.", "info");
         }
         refreshAccountHealth();
       } catch (error) {
@@ -2908,6 +2914,124 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
     }
 
+    function credentialsToCsv(credentials) {
+      const escapeCsv = value => `"${String(value ?? "").replace(/"/g, '""')}"`;
+      return ["Name,Email,Temporary password", ...credentials.map(item =>
+        [item.name, item.email, item.password].map(escapeCsv).join(",")
+      )].join("\n");
+    }
+
+    async function copyTextToClipboard(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (error) {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const copied = document.execCommand("copy");
+        area.remove();
+        return copied;
+      }
+    }
+
+    function showStudentCredentialsModal({ title, credentials, note }) {
+      document.getElementById("student-credentials-modal")?.remove();
+      const rows = credentials.map(item => `
+        <tr class="border-t border-slate-200">
+          <td class="py-2 pr-3 font-semibold text-slate-900">${escapeHtml(item.name)}</td>
+          <td class="py-2 pr-3 text-slate-600">${escapeHtml(item.email)}</td>
+          <td class="py-2 font-mono font-bold text-slate-900 select-all">${escapeHtml(item.password)}</td>
+        </tr>`).join("");
+      const overlay = document.createElement("div");
+      overlay.id = "student-credentials-modal";
+      overlay.className = "fixed inset-0 z-[115] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
+      overlay.innerHTML = `
+        <div role="dialog" aria-modal="true" aria-labelledby="student-credentials-title" class="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+          <div class="border-b border-slate-200 bg-slate-50 px-6 py-5">
+            <div class="flex items-start gap-3">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-christwood-blue text-lg text-white">🔑</div>
+              <div>
+                <h3 id="student-credentials-title" class="font-display text-lg font-bold uppercase text-christwood-blue">${escapeHtml(title)}</h3>
+                <p class="mt-1 whitespace-pre-line text-xs leading-5 text-slate-600">${escapeHtml(note)}</p>
+              </div>
+            </div>
+          </div>
+          <div class="max-h-[50vh] overflow-auto px-6 py-4">
+            <table class="w-full text-left text-xs">
+              <thead class="text-[11px] uppercase text-slate-500">
+                <tr><th class="pb-2 pr-3">Student</th><th class="pb-2 pr-3">Email</th><th class="pb-2">Temporary password</th></tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+          <div class="flex flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p class="text-[11px] font-semibold text-rose-700">These passwords are shown once. Copy them now and share each one privately.</p>
+            <div class="flex gap-2">
+              <button type="button" data-credentials-close class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">Close</button>
+              <button type="button" data-credentials-copy class="rounded-xl bg-christwood-blue px-4 py-2.5 text-xs font-bold text-white hover:bg-christwood-royal">Copy All</button>
+            </div>
+          </div>
+        </div>`;
+      document.body.appendChild(overlay);
+
+      const close = () => {
+        document.removeEventListener("keydown", onKey);
+        overlay.remove();
+      };
+      const onKey = event => { if (event.key === "Escape") close(); };
+      document.addEventListener("keydown", onKey);
+      overlay.addEventListener("click", event => { if (event.target === overlay) close(); });
+      overlay.querySelector("[data-credentials-close]").addEventListener("click", close);
+      overlay.querySelector("[data-credentials-copy]").addEventListener("click", async event => {
+        const button = event.currentTarget;
+        const original = button.textContent;
+        const copied = await copyTextToClipboard(credentialsToCsv(credentials));
+        button.textContent = copied ? "Copied" : "Copy failed";
+        setTimeout(() => { button.textContent = original; }, 1800);
+      });
+    }
+
+    async function setStudentTemporaryPassword(studentId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can set student passwords.", "error");
+        return;
+      }
+      const student = state.studentDirectory.find(item => item.id === studentId);
+      if (!student) return;
+      if (!supabaseClient) {
+        showToast("The portal cannot be reached right now; the password was not changed.", "error");
+        return;
+      }
+      if (!(await requireAdPassword({
+        title: "Set a temporary password?",
+        message: `Generate a new temporary password for ${student.name}? Their current password will stop working immediately. They must change the new password at first sign-in.`,
+        confirmLabel: "Generate Password",
+        tone: "warning"
+      }))) return;
+
+      const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+        body: { action: "set-password", userId: studentId }
+      });
+      if (error) {
+        showToast("Could not set the temporary password: " +
+          await getSupabaseFunctionErrorMessage(error, "Request failed."), "error");
+        return;
+      }
+      if (!data?.temporaryPassword) {
+        showToast(data?.error || "The temporary password was not returned.", "error");
+        return;
+      }
+      showStudentCredentialsModal({
+        title: "Temporary password ready",
+        credentials: [{ name: student.name, email: student.email, password: data.temporaryPassword }],
+        note: `Give this password to ${student.name} privately. They will be required to change it at first sign-in.`
+      });
+    }
 
     async function deleteStudentFromDirectory(studentId) {
       if (!currentSession || currentSession.role !== "AD") {
@@ -3062,7 +3186,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
       let importedCount = 0;
       let failedCount = 0;
-      let setupEmailFailedCount = 0;
+      let relinkedCount = 0;
+      const credentials = [];
 
       for (let i = 0; i < candidates.length; i++) {
         const stu = candidates[i];
@@ -3096,9 +3221,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             grade: stu.grade
           });
           importedCount++;
-          if (!data.passwordSetupRequested) {
-            setupEmailFailedCount++;
-            console.warn("The student was provisioned, but the password setup email request failed.");
+          if (data.temporaryPassword) {
+            credentials.push({ name: stu.name, email: stu.email, password: data.temporaryPassword });
+          } else {
+            relinkedCount++;
           }
         } catch (error) {
           failedCount++;
@@ -3113,12 +3239,20 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       btn.disabled = false;
       btn.classList.remove("opacity-60", "cursor-not-allowed");
       fileInput.value = "";
-      progressText.textContent =
-        `Import finished: ${importedCount} added${failedCount ? `, ${failedCount} failed` : ""}${setupEmailFailedCount ? `, ${setupEmailFailedCount} setup email request(s) failed` : ""}.`;
-      if (failedCount || setupEmailFailedCount) {
-        showToast(`Imported ${importedCount} student(s); ${failedCount} account(s) failed and ${setupEmailFailedCount} setup email request(s) failed. Retry reset emails from the directory and review the account email logs.`, "error");
+      progressText.textContent = `Import finished: ${importedCount} added${failedCount ? `, ${failedCount} failed` : ""}.`;
+      if (credentials.length) {
+        showStudentCredentialsModal({
+          title: "Student import complete",
+          credentials,
+          note: `${credentials.length} new account(s) have temporary passwords.${relinkedCount ? ` ${relinkedCount} existing account(s) were linked and need a password set from the directory.` : ""}\nCopy these now; they are shown once.`
+        });
+      }
+      if (failedCount) {
+        showToast(`Imported ${importedCount} student(s); ${failedCount} account(s) failed.`, "error");
+      } else if (relinkedCount) {
+        showToast(`Imported ${importedCount} student(s); ${relinkedCount} existing account(s) were linked. Set their passwords from the directory.`, "info");
       } else {
-        showToast(`Imported ${importedCount} student(s). Password setup email requests were accepted; verify inbox delivery in the account email logs.`, "info");
+        showToast(`Imported ${importedCount} student(s). Copy their temporary passwords from the results window.`, "success");
       }
     }
 
@@ -3191,6 +3325,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     function renderStudentDirectoryTable() {
       renderAdPasswordResetAlerts();
       updateGraduationBulkCounts();
+      updateStudentDeleteCounts();
       const tbody = document.getElementById("admin-students-tbody");
       if (!tbody) return;
       const gradeFilter = document.getElementById("student-grade-filter")?.value || "ALL";
@@ -3226,6 +3361,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           <td class="py-3 px-4 text-xs font-bold">${escapeHtml(student.grade === "Graduated" || student.grade === "Archived" ? student.grade : `Grade ${student.grade}`)}</td>
           <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(teamNames.join(", ") || "None")}</td>
           <td class="py-3 px-4 text-right whitespace-nowrap space-x-3">
+            ${student.grade !== "Archived" ? `<button type="button" data-ui-action="setStudentTemporaryPassword" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-sky-700 hover:underline">Set Temp Password</button>` : ""}
             ${student.grade !== "Archived" ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(student.id)}" data-account-type="STUDENT" class="text-xs font-bold text-christwood-royal hover:underline">Send Password Reset</button>` : ""}
             ${graduatedActions}
             <button type="button" data-ui-action="deleteStudentFromDirectory" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
@@ -3392,6 +3528,83 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       loadAdminTeamEditor();
       renderPublicPortal();
       showToast(`Deleted ${data?.deleted ?? targets.length} ${label} account(s).`, "success");
+    }
+
+    function updateStudentDeleteCounts() {
+      const select = document.getElementById("bulk-delete-student-grade");
+      const badge = document.getElementById("bulk-delete-student-count");
+      const gradeBtn = document.getElementById("btn-delete-students-by-grade");
+      const allBtn = document.getElementById("btn-delete-all-students");
+      if (!select) return;
+      const grade = select.value || "ALL";
+      const allCount = state.studentDirectory.length;
+      const selectedCount = grade === "ALL"
+        ? allCount
+        : state.studentDirectory.filter(student => String(student.grade) === grade).length;
+      const gradeLabel = grade === "Graduated" || grade === "Archived" ? grade : `Grade ${grade}`;
+      if (badge) badge.textContent = grade === "ALL"
+        ? `${allCount} student${allCount === 1 ? "" : "s"}`
+        : `${selectedCount} in ${gradeLabel}`;
+      if (gradeBtn) gradeBtn.disabled = selectedCount === 0;
+      if (allBtn) allBtn.disabled = allCount === 0;
+    }
+
+    async function deleteStudentsByGrade() {
+      const grade = document.getElementById("bulk-delete-student-grade")?.value || "ALL";
+      await deleteStudentsByGradeSelection(grade);
+    }
+
+    async function deleteAllStudents() {
+      await deleteStudentsByGradeSelection("ALL");
+    }
+
+    async function deleteStudentsByGradeSelection(grade) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can delete student accounts.", "error");
+        return;
+      }
+      if (!["ALL", "9", "10", "11", "12", "Graduated", "Archived"].includes(grade)) return;
+      const targets = state.studentDirectory.filter(student =>
+        grade === "ALL" || String(student.grade) === grade
+      );
+      const label = grade === "ALL"
+        ? "all"
+        : grade === "Graduated" || grade === "Archived"
+          ? grade.toLowerCase()
+          : `Grade ${grade}`;
+      const targetLabel = grade === "ALL" ? "" : ` ${label}`;
+      if (!targets.length) {
+        showToast(`There are no${targetLabel} student accounts to delete.`, "info");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("The portal cannot be reached right now; no accounts were deleted.", "error");
+        return;
+      }
+      if (!(await requireAdPassword({
+        title: grade === "ALL" ? "Delete every student account?" : `Delete all ${label} students?`,
+        message: `This permanently deletes ${targets.length} student account(s) and removes them from every roster. This cannot be undone.`,
+        confirmLabel: "Delete Student Accounts",
+        requireText: "DELETE",
+        inputLabel: "Type DELETE to confirm"
+      }))) return;
+
+      const { data, error } = await supabaseClient.rpc("admin_delete_students_by_grade", { p_grade: grade });
+      if (error) {
+        showToast("Could not delete the student accounts: " + error.message, "error");
+        return;
+      }
+      const ids = new Set(targets.map(student => student.id));
+      const emails = new Set(targets.map(student => String(student.email || "").toLowerCase()));
+      state.studentDirectory = state.studentDirectory.filter(student => !ids.has(student.id));
+      state.teams.forEach(team => {
+        team.roster = (team.roster || []).filter(rosterStudent => !emails.has(String(rosterStudent.email || "").toLowerCase()));
+      });
+      persistState();
+      renderStudentDirectoryTable();
+      loadAdminTeamEditor();
+      renderPublicPortal();
+      showToast(`Deleted ${data?.deleted ?? targets.length}${targetLabel} student account(s).`, "success");
     }
 
     async function deleteAnnouncement(id) {

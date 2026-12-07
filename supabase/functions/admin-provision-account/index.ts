@@ -45,6 +45,11 @@ function isAccountRole(value: unknown): value is AccountRole {
   return value === "AD" || value === "COACH" || value === "STUDENT" || value === "PARENT";
 }
 
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 async function provisionAccount(request: Request, body: Record<string, unknown>) {
   const authorization = request.headers.get("authorization") || "";
   const accessToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
@@ -64,6 +69,47 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     .maybeSingle();
   if (callerProfileError || callerProfile?.role !== "AD") {
     return jsonResponse({ error: "Only an Athletic Director can provision accounts." }, 403);
+  }
+
+  if (body.action === "set-password") {
+    const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+    if (!isUuid(userId)) return jsonResponse({ error: "Choose a valid student account." }, 400);
+
+    const { data: targetProfile, error: targetError } = await serviceClient!
+      .from("csw_profiles")
+      .select("id,email,role,full_name,grade")
+      .eq("id", userId)
+      .maybeSingle();
+    if (targetError || !targetProfile) return jsonResponse({ error: "Student account not found." }, 404);
+    if (targetProfile.role !== "STUDENT") {
+      return jsonResponse({ error: "Only student accounts can receive a temporary password here." }, 403);
+    }
+    if (targetProfile.grade === "Archived") {
+      return jsonResponse({ error: "Archived student accounts cannot receive a temporary password. Restore the account first." }, 403);
+    }
+
+    const temporaryPassword = randomPassword();
+    const { error: updateError } = await serviceClient!.auth.admin.updateUserById(userId, {
+      password: temporaryPassword,
+      user_metadata: { must_change_password: true }
+    });
+    if (updateError) {
+      return jsonResponse({ error: "Could not set the temporary password: " + updateError.message }, 400);
+    }
+    await serviceClient!.from("csw_audit_log").insert({
+      actor_id: userData.user.id,
+      action: "UPDATE",
+      entity: "auth.users",
+      record_id: userId,
+      team_id: null
+    });
+    return jsonResponse({
+      userId,
+      email: targetProfile.email,
+      fullName: targetProfile.full_name,
+      temporaryPassword,
+      message: "Temporary password generated. Give it to the student privately; they must change it at first sign-in."
+    });
   }
 
   const role = body.role;
@@ -113,6 +159,7 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
   }
 
   let accountId: string | undefined;
+  let issuedPassword: string | null = null;
   if (role === "PARENT") {
     const { data: existingParent } = await serviceClient!
       .from("csw_parent_profiles")
@@ -121,15 +168,17 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
       .maybeSingle();
     accountId = existingParent?.id;
     if (!accountId) {
+      const temporaryPassword = randomPassword();
       const { data: created, error: createError } = await serviceClient!.auth.admin.createUser({
         email,
-        password: randomPassword(),
+        password: temporaryPassword,
         email_confirm: true
       });
       if (createError || !created?.user?.id) {
         return jsonResponse({ error: "Could not create the parent Auth account: " + (createError?.message || "no account returned.") }, 400);
       }
       accountId = created.user.id;
+      issuedPassword = temporaryPassword;
     }
     const { error: profileError } = await serviceClient!.from("csw_parent_profiles").upsert({
       id: accountId,
@@ -152,9 +201,10 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
       return jsonResponse({ error: "Parent profile created, but student links failed: " + linkError.message }, 400);
     }
   } else {
+    const temporaryPassword = randomPassword();
     const { data: created, error: createError } = await serviceClient!.auth.admin.createUser({
       email,
-      password: randomPassword(),
+      password: temporaryPassword,
       email_confirm: true,
       user_metadata: role === "STUDENT" ? { must_change_password: true } : {}
     });
@@ -209,6 +259,7 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
         }
         return jsonResponse({ error: "Could not create the portal profile: " + profileError.message }, 400);
       }
+      issuedPassword = temporaryPassword;
     }
   }
 
@@ -220,9 +271,14 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     accountId,
     profileCreated: true,
     passwordSetupRequested: !resetError,
-    message: resetError
-      ? "The account was created, but the password setup email request failed. Use Account Health to retry."
-      : "The account was created and Supabase accepted a private password setup email request. Verify delivery in Supabase Auth logs."
+    temporaryPassword: role === "STUDENT" ? issuedPassword : null,
+    message: role === "STUDENT"
+      ? (resetError
+        ? "The student account was created. Email setup is unavailable, so give the student the temporary password shown here."
+        : "The student account was created and a password setup email was requested. A temporary password is also available if the email does not arrive.")
+      : (resetError
+        ? "The account was created, but the password setup email request failed. Use Account Health to retry."
+        : "The account was created and Supabase accepted a private password setup email request. Verify delivery in Supabase Auth logs.")
   });
 }
 
