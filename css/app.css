@@ -170,3 +170,11 @@ body.attendance-route-active #attendance-checkin-view {
   display: block !important;
 }
 
+body:has(#attendance-checkin-view:not(.hidden)) > header,
+body:has(#attendance-checkin-view:not(.hidden)) > main,
+body:has(#attendance-checkin-view:not(.hidden)) > footer,
+body:has(#attendance-checkin-view:not(.hidden)) > #urgent-weather-banner,
+body:has(#attendance-checkin-view:not(.hidden)) > #top-utility-bar {
+  display: none !important;
+}
+
