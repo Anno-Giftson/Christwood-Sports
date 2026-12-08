@@ -73,8 +73,8 @@
     const groupIds = new Set(groups.map(group => group.id));
     const roster = (Array.isArray(team?.roster) ? team.roster : [])
       .filter(player => player && typeof player.email === "string" && player.email.trim())
-      .map(({ name, grade, number, position, email, groupId }) => ({
-        name, grade, number, position, email,
+      .map(({ name, grade, number, position, title, email, groupId }) => ({
+        name, grade, number, position, title, email,
         ...(groupId && groupIds.has(groupId) ? { groupId } : {})
       }));
     return { p_team_id: team?.id, p_roster: roster, p_roster_groups: groups, p_expected_version: Number(team?.rosterVersion) || 0 };

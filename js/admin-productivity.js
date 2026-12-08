@@ -349,6 +349,10 @@
     const parentLinks = Array.isArray(data.parentLinks) ? data.parentLinks : [];
     const photoSubmissions = Array.isArray(data.photoSubmissions) ? data.photoSubmissions : [];
     const formResponses = Array.isArray(data.formResponses) ? data.formResponses : [];
+    const equipment = Array.isArray(data.equipment) ? data.equipment : [];
+    const overdueCheckouts = Array.isArray(data.overdueCheckouts) ? data.overdueCheckouts : [];
+    const volunteerSignups = Array.isArray(data.volunteerSignups) ? data.volunteerSignups : [];
+    const volunteerEvents = Array.isArray(data.volunteerEvents) ? data.volunteerEvents : [];
     const issues = [];
     const add = (id, label, count, tab, detail, severity = "medium") => {
       if (count > 0) issues.push({ id, label, count, tab, detail, severity });
@@ -383,6 +387,15 @@
     add("parents-without-links", "Parent accounts without student links", parentProfiles.filter(parent => !linkedParents.has(parent.id)).length, "parents", "These parents can sign in but cannot see a student.", "medium");
     add("pending-photos", "Photo submissions waiting for review", photoSubmissions.filter(photo => (photo.status || "pending") === "pending").length, "photos", "Review or reject pending family photo submissions.", "medium");
     add("open-form-responses", "Form responses waiting for review", formResponses.filter(response => !response.status || ["new", "in_review"].includes(response.status)).length, "forms", "Open responses need a decision or follow-up.", "medium");
+    add("low-stock-equipment", "Equipment at or below its low-stock threshold", equipment.filter(item => Number(item.min_quantity || 0) > 0 && Number(item.quantity || 0) <= Number(item.min_quantity || 0) && item.status !== "retired").length, "teamops", "Reorder or reassign equipment before the next contest.", "medium");
+    add("overdue-equipment", "Equipment checkouts past due", overdueCheckouts.length, "teamops", "Send reminders or mark the items returned.", "high");
+    const eventDateById = new Map(volunteerEvents.map(event => [event.id, event.event_date]));
+    const today = new Date().toISOString().slice(0, 10);
+    const staleVolunteerSignups = volunteerSignups.filter(signup => {
+      const eventDate = eventDateById.get(signup.event_id);
+      return signup.status !== "declined" && !signup.completed_at && eventDate && eventDate < today;
+    }).length;
+    add("volunteer-hours-missing", "Past volunteer shifts without hours logged", staleVolunteerSignups, "volunteers", "Log hours or mark the volunteer as not completed.", "medium");
     return issues;
   }
 
@@ -404,15 +417,27 @@
     let parentProfiles = [];
     let parentLinks = [];
     let photoSubmissions = [];
+    let equipment = [];
+    let overdueCheckouts = [];
+    let volunteerSignups = [];
+    let volunteerEvents = [];
     if (sb) {
-      const [profilesResult, linksResult, photosResult] = await Promise.all([
+      const [profilesResult, linksResult, photosResult, equipmentResult, checkoutsResult, signupsResult, eventsResult] = await Promise.all([
         sb.from("csw_parent_profiles").select("id,email,full_name").limit(500),
         sb.from("csw_parent_links").select("parent_id,student_email").limit(1000),
-        sb.from("csw_photo_submissions").select("id,status,team_id").limit(500)
+        sb.from("csw_photo_submissions").select("id,status,team_id").limit(500),
+        sb.from("csw_equipment").select("id,name,quantity,min_quantity,status,team_id").limit(500),
+        sb.from("csw_equipment_checkouts").select("id,due_at,returned_at,equipment_id,team_id").is("returned_at", null).lt("due_at", new Date().toISOString()).limit(500),
+        sb.from("csw_volunteer_signups").select("id,event_id,status,completed_at,team_id").limit(1000),
+        sb.from("csw_volunteer_events").select("id,event_date,team_id").limit(500)
       ]);
       parentProfiles = profilesResult.data || [];
       parentLinks = linksResult.data || [];
       photoSubmissions = photosResult.data || [];
+      equipment = equipmentResult.data || [];
+      overdueCheckouts = checkoutsResult.data || [];
+      volunteerSignups = signupsResult.data || [];
+      volunteerEvents = eventsResult.data || [];
     }
     return {
       students: appState.studentDirectory || [],
@@ -423,6 +448,10 @@
       parentProfiles,
       parentLinks,
       photoSubmissions,
+      equipment,
+      overdueCheckouts,
+      volunteerSignups,
+      volunteerEvents,
       formResponses
     };
   }

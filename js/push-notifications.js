@@ -205,16 +205,94 @@ async function sendPushNotification(payload) {
     const { data, error } = await supabaseClient.functions.invoke("send-push", { body: payload });
     if (error) {
       console.warn("Push notification request failed:", error.message || error);
+      if (typeof recordNotificationLog === "function") {
+        recordNotificationLog({ channel: "Push", action: payload?.type || "push", status: "failed", message: error.message || "Push request failed." });
+      }
       return null;
     }
     if (data?.error) {
       console.warn("Push notification request was rejected:", data.error);
+      if (typeof recordNotificationLog === "function") {
+        recordNotificationLog({ channel: "Push", action: payload?.type || "push", status: "failed", message: data.error });
+      }
       return null;
+    }
+    if (typeof recordNotificationLog === "function") {
+      recordNotificationLog({
+        channel: "Push",
+        action: payload?.type || "push",
+        recipientCount: Number(data?.recipients || data?.sent || 0),
+        status: "accepted",
+        message: payload?.title || payload?.body || ""
+      });
     }
     return data;
   } catch (error) {
     console.warn("Push notification request failed:", error);
     return null;
+  }
+}
+
+async function sendSubmissionPush(kind, id) {
+  if (!supabaseClient || !kind || !id) return null;
+  try {
+    const { data, error } = await supabaseClient.functions.invoke("submission-push", {
+      body: { kind, id }
+    });
+    if (error) {
+      console.warn("Submission push request failed:", error.message || error);
+      return null;
+    }
+    if (typeof recordNotificationLog === "function") {
+      recordNotificationLog({
+        channel: "Push",
+        action: `submission:${kind}`,
+        recipientCount: Number(data?.recipients || 0),
+        status: "accepted",
+        message: data?.skipped ? (data.reason || "Skipped") : "Submission alert sent."
+      });
+    }
+    return data;
+  } catch (error) {
+    console.warn("Submission push request failed:", error);
+    return null;
+  }
+}
+
+function handlePushAction(action) {
+  const staff = currentSession && ["AD", "COACH"].includes(currentSession.role);
+  if (action === "news") {
+    switchMainView("public");
+    setTimeout(() => scrollToSection("announcements-section"), 100);
+  } else if (action === "schedule" || action === "score") {
+    switchMainView("public");
+    setTimeout(() => scrollToSection("schedules-section"), 100);
+  } else if (action === "forms" && staff) {
+    switchMainView("admin");
+    switchAdminTab("forms");
+  } else if (action === "photos" && staff) {
+    switchMainView("admin");
+    switchAdminTab("photos");
+  } else if (action === "pages" && staff) {
+    switchMainView("admin");
+    switchAdminTab("pages");
+  } else if (action === "volunteer" && staff) {
+    switchMainView("admin");
+    switchAdminTab("volunteers");
+  } else if (action === "volunteer") {
+    switchMainView("public");
+    setTimeout(() => scrollToSection("volunteer-section"), 100);
+  } else if (action === "equipment" && staff) {
+    switchMainView("admin");
+    switchAdminTab("teamops");
+  } else if (action === "travel" && staff) {
+    switchMainView("admin");
+    switchAdminTab("gameday");
+  } else if (action === "award" && staff) {
+    switchMainView("admin");
+    switchAdminTab("awards");
+  } else if (action === "digest") {
+    switchMainView("public");
   }
 }
 
@@ -225,13 +303,7 @@ function handlePushServiceWorkerMessage(event) {
     openChannelFromNotification(data.channelId);
     return;
   }
-  if (data.action === "news") {
-    switchMainView("public");
-    setTimeout(() => scrollToSection("announcements-section"), 100);
-  } else if (data.action === "schedule") {
-    switchMainView("public");
-    setTimeout(() => scrollToSection("schedules-section"), 100);
-  }
+  handlePushAction(data.action || "");
 }
 
 function handlePushLanding() {
@@ -244,12 +316,8 @@ function handlePushLanding() {
   } catch {}
   if (push === "chat" && channel && currentSession) {
     openChannelFromNotification(channel);
-  } else if (push === "news") {
-    switchMainView("public");
-    setTimeout(() => scrollToSection("announcements-section"), 100);
-  } else if (push === "schedule") {
-    switchMainView("public");
-    setTimeout(() => scrollToSection("schedules-section"), 100);
+  } else {
+    handlePushAction(push);
   }
 }
 

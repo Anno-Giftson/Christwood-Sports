@@ -372,6 +372,7 @@
             </div>
             <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
             <p class="text-xs text-slate-600 mt-1">Head Coach: ${escapeHtml(t.coach)}</p>
+            ${me?.title ? `<p class="text-[11px] font-bold uppercase tracking-wide text-christwood-royal mt-1">${escapeHtml(me.title)}</p>` : ""}
             <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
               <span class="font-bold text-slate-700">#${escapeHtml(me?.number || "-")} • ${escapeHtml(me?.position || "Athlete")}</span>
               <button type="button" data-ui-action="openTeamChatDirect" data-team-id="${escapeHtml(t.id)}" class="font-bold text-christwood-royal hover:underline">Team Chat →</button>
@@ -388,6 +389,7 @@
             const team = state.teams.find(t => t.id === p.teamId);
             const mapUrl = PortalTools.getGoogleMapsSearchUrl(p.location);
             const calendarUrl = PortalTools.getPracticeCalendarUrl(p, team);
+            const canLeadAttendance = window.AdvancedFeatures?.canUseFeature?.("attendance_mode", p.teamId);
             return `
               <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
                 <div>
@@ -397,6 +399,7 @@
                   <div class="flex flex-wrap items-center gap-2 mt-1">
                     ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
                     ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
+                    ${canLeadAttendance ? `<button type="button" onclick="AdvancedFeatures.startAttendanceMode('${escapeHtml(p.teamId)}', '${escapeHtml(p.id)}')" class="text-[11px] font-bold text-emerald-700 hover:underline">Take attendance</button>` : ""}
                   </div>
                 </div>
               </div>
@@ -417,6 +420,7 @@
                   <div class="font-bold text-sm text-slate-900">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
                   <div class="text-xs text-slate-500">${escapeHtml(g.date)} • ${escapeHtml(g.time)} • ${escapeHtml(g.location)}</div>
                   ${canViewGameTravelDetails(g) && g.busTime ? `<div class="text-[11px] font-semibold text-amber-700 mt-0.5">Bus Departure: ${escapeHtml(g.busTime)} (${escapeHtml(g.busNum || "TBD")})</div>` : ""}
+                  ${g.homeAway === "Away" ? `<div id="student-rsvp-${escapeHtml(g.id)}" class="mt-2 text-[11px] text-slate-500">Loading bus RSVP...</div>` : ""}
                   <div class="flex flex-wrap items-center gap-2 mt-1">
                     ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
                     ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
@@ -428,7 +432,55 @@
               </div>
             `;
           }).join("");
+      void loadStudentBusRsvps(myGames);
     }
+
+    async function loadStudentBusRsvps(games) {
+      if (!supabaseClient || !currentSession) return;
+      const email = String(currentSession.email || "").trim().toLowerCase();
+      if (!email) return;
+      const awayGames = (games || []).filter(game => game.homeAway === "Away" && document.getElementById(`student-rsvp-${game.id}`));
+      if (!awayGames.length) return;
+      const { data, error } = await supabaseClient
+        .from("csw_game_rsvps")
+        .select("game_id,status")
+        .in("game_id", awayGames.map(game => game.id))
+        .eq("student_email", email);
+      if (error) return;
+      const byGame = new Map((data || []).map(row => [row.game_id, row.status]));
+      awayGames.forEach(game => {
+        const target = document.getElementById(`student-rsvp-${game.id}`);
+        if (!target) return;
+        const status = byGame.get(game.id) || "pending";
+        target.innerHTML = `
+          <span class="font-bold text-slate-600">Bus RSVP:</span>
+          <span class="${status === "riding" ? "text-emerald-700" : status === "not_riding" ? "text-rose-700" : "text-amber-700"} font-bold">${escapeHtml(status === "not_riding" ? "not riding" : status)}</span>
+          <button type="button" onclick="setStudentBusRsvp('${escapeHtml(game.id)}', '${escapeHtml(game.teamId)}', 'riding')" class="ml-2 px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-bold">Riding</button>
+          <button type="button" onclick="setStudentBusRsvp('${escapeHtml(game.id)}', '${escapeHtml(game.teamId)}', 'not_riding')" class="ml-1 px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 font-bold">Not riding</button>
+        `;
+      });
+    }
+
+    async function setStudentBusRsvp(gameId, teamId, status) {
+      if (!supabaseClient || !currentSession) return;
+      const email = String(currentSession.email || "").trim().toLowerCase();
+      if (!email) return;
+      const { error } = await supabaseClient.from("csw_game_rsvps").upsert({
+        game_id: gameId,
+        team_id: teamId,
+        student_email: email,
+        student_name: currentSession.name || "",
+        status,
+        submitted_by_email: email
+      }, { onConflict: "game_id,student_email" });
+      if (error) {
+        showToast("Could not save the bus RSVP: " + error.message, "error");
+        return;
+      }
+      showToast("Bus RSVP saved.", "success");
+      const game = (state.games || []).find(item => String(item.id) === String(gameId));
+      if (game) void loadStudentBusRsvps([game]);
+    };
 
     function currentAcademicYear() {
       const now = new Date();
@@ -555,7 +607,7 @@
     function checkUrgentAnnouncementPopup() {
     const urgentAnn = (state.announcements || []).find(a =>
       a.urgent === true &&
-      !isAnnouncementExpired(a) &&
+      isAnnouncementVisibleToSession(a) &&
       sessionStorage.getItem("dismissed_urgent_ann_id") !== String(a.id)
     );
       if (!urgentAnn) return;
@@ -743,7 +795,7 @@
       activeSportPageId = teamId;
       if (typeof updateSportPageFavoriteButton === "function") updateSportPageFavoriteButton(teamId);
 
-      ["public-view", "team-chat-view", "student-portal-view", "parent-portal-view", "admin-view"].forEach(id => {
+      ["public-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view"].forEach(id => {
         document.getElementById(id).classList.add("hidden");
       });
       document.getElementById("sport-detail-view").classList.remove("hidden");
@@ -782,7 +834,7 @@
     }
 
     function switchSportSubTab(tab) {
-      ["overview", "schedule", "roster", "photos", "forms"].forEach(t => {
+      ["overview", "schedule", "roster", "stats", "photos", "forms"].forEach(t => {
         const btn = document.getElementById(`sport-subtab-${t}`);
         const panel = document.getElementById(`sport-panel-${t}`);
         if (!btn || !panel) return;
@@ -820,6 +872,7 @@
                   r.grade ? `Grade ${escapeHtml(r.grade)}` : "",
                   r.position ? escapeHtml(r.position) : ""
                 ].filter(Boolean).join(" • ")}</div>
+                ${r.title ? `<div class="text-[10px] font-bold uppercase tracking-wide text-christwood-royal mt-1">${escapeHtml(r.title)}</div>` : ""}
               </div>
             `).join("");
         return;
@@ -839,6 +892,7 @@
               <div>
                 <div class="font-bold text-sm text-slate-900">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</div>
                 <div class="text-xs text-slate-500">Grade ${escapeHtml(r.grade)} • ${escapeHtml(r.position)}</div>
+                ${r.title ? `<div class="text-[10px] font-bold uppercase tracking-wide text-christwood-royal mt-1">${escapeHtml(r.title)}</div>` : ""}
               </div>
               ${activeGroupId === TeamOperationsTools.ALL_ROSTER_GROUPS && groupNames.has(r.groupId)
                 ? `<span class="text-[10px] font-bold px-2 py-1 rounded-lg bg-sky-100 text-christwood-blue whitespace-nowrap">${escapeHtml(groupNames.get(r.groupId))}</span>`
@@ -1103,6 +1157,46 @@
           `;
         }).join("");
       }
+
+      void renderPublicTeamStats(team.id);
+    }
+
+    async function renderPublicTeamStats(teamId) {
+      const button = document.getElementById("sport-subtab-stats");
+      const panel = document.getElementById("sport-panel-stats");
+      const content = document.getElementById("sport-stats-content");
+      if (!button || !panel || !content || !supabaseClient) return;
+      const { data, error } = await supabaseClient.rpc("get_public_team_stats", { p_team_id: teamId });
+      const hashTeamId = decodeURIComponent(location.hash.replace(/^#team\//, "").split(/[/?]/)[0] || "");
+      if (hashTeamId !== teamId) return;
+      if (error || !data?.enabled) {
+        button.classList.add("hidden");
+        if (!panel.classList.contains("hidden")) switchSportSubTab("overview");
+        return;
+      }
+      button.classList.remove("hidden");
+      const players = Array.isArray(data.players) ? data.players : [];
+      if (!players.length) {
+        content.innerHTML = `<p class="text-xs text-slate-500">No public stats have been recorded yet.</p>`;
+        return;
+      }
+      const labels = Array.isArray(data.labels) && data.labels.length
+        ? data.labels
+        : Object.keys(players[0]?.stats || {}).map(key => ({ key, label: key }));
+      content.innerHTML = labels.map(label => {
+        const key = typeof label === "string" ? label : label.key;
+        const title = typeof label === "string" ? label : label.label;
+        const leaders = players
+          .map(player => ({ name: player.name || "Athlete", value: Number(player.stats?.[key] || 0) }))
+          .sort((left, right) => right.value - left.value)
+          .slice(0, 5);
+        return `<div class="rounded-xl border border-slate-200 p-4">
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">${escapeHtml(title)}</h3>
+          <ol class="mt-2 space-y-1.5 text-xs">
+            ${leaders.map((leader, index) => `<li class="flex items-center justify-between gap-2"><span class="font-semibold text-slate-700">${index + 1}. ${escapeHtml(leader.name)}</span><span class="font-bold text-christwood-blue">${escapeHtml(String(leader.value))}</span></li>`).join("")}
+          </ol>
+        </div>`;
+      }).join("");
     }
 
     function isVideoMediaItem(item) {
@@ -1728,6 +1822,9 @@
 
       incrementLocalFormSubmissionCount(form.id, formSubmissionLimit(form));
       if (data && data.remaining === 0) setLocalFormSubmissionCount(form.id, formSubmissionLimit(form), formSubmissionLimit(form));
+      if (data?.id && typeof sendSubmissionPush === "function") {
+        void sendSubmissionPush("form", data.id);
+      }
       if (currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, form.teamId))) {
         form.responses = form.responses || [];
         form.responses.push({ submittedAt: new Date().toLocaleString(), submittedBy, answers });
@@ -1859,7 +1956,7 @@
 
     function renderAnnouncementsGrid() {
       const announcements = getPublicSeasonData().announcements.filter(announcement =>
-        selectedAcademicYear !== "CURRENT" || !isAnnouncementExpired(announcement)
+        selectedAcademicYear !== "CURRENT" || isAnnouncementVisibleToSession(announcement)
       );
       if (announcements.length === 0) {
         document.getElementById("announcements-grid").innerHTML =
@@ -2001,6 +2098,13 @@
       const linkUrl = safeExternalUrl(linkUrlInput);
       const linkText = document.getElementById("news-link-text").value.trim();
       const expiresAt = document.getElementById("news-expires-at").value;
+      const publishAt = document.getElementById("news-publish-at")?.value || "";
+      const audienceRole = document.getElementById("news-audience-roles")?.value || "";
+      const audienceGrades = (document.getElementById("news-audience-grades")?.value || "")
+        .split(",")
+        .map(value => value.trim())
+        .filter(Boolean)
+        .slice(0, 20);
       const urgent = document.getElementById("news-urgent")?.checked || false;
       const pinned = document.getElementById("news-pinned")?.checked || false;
       const fileInput = document.getElementById("news-media-file");
@@ -2049,6 +2153,9 @@
         existing.linkUrl = linkUrl;
         existing.linkText = linkText;
         existing.expiresAt = expiresAt;
+        existing.publishAt = publishAt;
+        existing.audienceRoles = audienceRole ? [audienceRole] : [];
+        existing.audienceGrades = audienceGrades;
         existing.urgent = urgent;
         existing.pinned = pinned;
         existing.mediaUrl = mediaUrl;
@@ -2065,6 +2172,9 @@
           linkUrl,
           linkText,
           expiresAt,
+          publishAt,
+          audienceRoles: audienceRole ? [audienceRole] : [],
+          audienceGrades,
           urgent,
           pinned,
           mediaUrl,
@@ -2082,11 +2192,13 @@
       cancelEditAnnouncement();
       renderAdminNews();
       renderPublicPortal();
-      if (!existing && typeof sendPushNotification === "function") {
+      if (!existing && !isAnnouncementScheduled(published) && typeof sendPushNotification === "function") {
         void sendPushNotification({
           type: "announcement",
           title: published.title,
           body: published.body,
+          audienceRoles: published.audienceRoles || [],
+          audienceGrades: published.audienceGrades || [],
           urgent: published.urgent
         });
       }
@@ -2104,6 +2216,9 @@
       document.getElementById("news-link-url").value = ann.linkUrl || "";
       document.getElementById("news-link-text").value = ann.linkText || "";
       document.getElementById("news-expires-at").value = ann.expiresAt || "";
+      if (document.getElementById("news-publish-at")) document.getElementById("news-publish-at").value = ann.publishAt || "";
+      if (document.getElementById("news-audience-roles")) document.getElementById("news-audience-roles").value = Array.isArray(ann.audienceRoles) ? (ann.audienceRoles[0] || "") : "";
+      if (document.getElementById("news-audience-grades")) document.getElementById("news-audience-grades").value = Array.isArray(ann.audienceGrades) ? ann.audienceGrades.join(",") : "";
       document.getElementById("news-urgent").checked = ann.urgent === true;
       if (document.getElementById("news-pinned")) document.getElementById("news-pinned").checked = ann.pinned === true;
       document.getElementById("news-form-heading").textContent = "Edit Department Announcement";
@@ -2119,6 +2234,9 @@
       document.getElementById("news-link-url").value = "";
       document.getElementById("news-link-text").value = "";
       document.getElementById("news-expires-at").value = "";
+      if (document.getElementById("news-publish-at")) document.getElementById("news-publish-at").value = "";
+      if (document.getElementById("news-audience-roles")) document.getElementById("news-audience-roles").value = "";
+      if (document.getElementById("news-audience-grades")) document.getElementById("news-audience-grades").value = "";
       if (document.getElementById("news-card-size")) document.getElementById("news-card-size").value = "standard";
       if (document.getElementById("news-urgent")) document.getElementById("news-urgent").checked = false;
       if (document.getElementById("news-pinned")) document.getElementById("news-pinned").checked = false;
@@ -2150,6 +2268,9 @@
               <span class="text-xs font-bold text-christwood-royal uppercase">${escapeHtml(a.tag)} • ${escapeHtml(a.date)}</span>
               ${a.urgent ? `<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 text-[10px] font-extrabold uppercase">Urgent Pop-Up</span>` : ""}
               ${a.pinned ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold uppercase">Pinned</span>` : ""}
+              ${isAnnouncementScheduled(a) ? `<span class="px-2 py-0.5 rounded bg-sky-100 text-christwood-blue text-[10px] font-extrabold uppercase">Scheduled ${escapeHtml(String(a.publishAt).slice(0, 16).replace("T", " "))}</span>` : ""}
+              ${Array.isArray(a.audienceRoles) && a.audienceRoles.length ? `<span class="px-2 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-extrabold uppercase">${escapeHtml(a.audienceRoles.join(", "))}</span>` : ""}
+              ${Array.isArray(a.audienceGrades) && a.audienceGrades.length ? `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-extrabold uppercase">Grades ${escapeHtml(a.audienceGrades.join(","))}</span>` : ""}
               ${isAnnouncementExpired(a) ? `<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-extrabold uppercase">Expired</span>` : ""}
             </div>
             <h4 class="font-bold text-sm text-slate-900 mt-0.5 break-words">${escapeHtml(a.title)}</h4>

@@ -1,6 +1,7 @@
 DO $test$
 DECLARE
   v_public_state jsonb;
+  v_allowed_roster_keys text[] := ARRAY['name', 'grade', 'number', 'position', 'title'];
 BEGIN
   IF has_table_privilege('anon', 'public.roster_players', 'SELECT') THEN
     RAISE EXCEPTION 'Anonymous role still has direct roster SELECT';
@@ -68,18 +69,22 @@ BEGIN
   IF EXISTS (
     SELECT 1
     FROM pg_catalog.jsonb_array_elements(COALESCE(v_public_state -> 'teams', '[]'::jsonb)) AS team(value)
-    WHERE pg_catalog.jsonb_array_length(COALESCE(team.value -> 'roster', '[]'::jsonb)) > 0
+    CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(COALESCE(team.value -> 'roster', '[]'::jsonb)) AS player(value)
+    CROSS JOIN LATERAL pg_catalog.jsonb_object_keys(player.value) AS key(value)
+    WHERE key.value <> ALL (v_allowed_roster_keys)
   ) THEN
-    RAISE EXCEPTION 'Public state still includes active roster rows';
+    RAISE EXCEPTION 'Public state exposes an unsafe active roster field';
   END IF;
 
   IF EXISTS (
     SELECT 1
     FROM pg_catalog.jsonb_array_elements(COALESCE(v_public_state -> 'archivedSports', '[]'::jsonb)) AS archive(value)
     CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(COALESCE(archive.value -> 'teams', '[]'::jsonb)) AS team(value)
-    WHERE pg_catalog.jsonb_array_length(COALESCE(team.value -> 'roster', '[]'::jsonb)) > 0
+    CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(COALESCE(team.value -> 'roster', '[]'::jsonb)) AS player(value)
+    CROSS JOIN LATERAL pg_catalog.jsonb_object_keys(player.value) AS key(value)
+    WHERE key.value <> ALL (v_allowed_roster_keys)
   ) THEN
-    RAISE EXCEPTION 'Public state still includes archived roster rows';
+    RAISE EXCEPTION 'Public state exposes an unsafe archived roster field';
   END IF;
 
   IF has_table_privilege('anon', 'public.csw_team_program_settings', 'INSERT')

@@ -54,7 +54,9 @@
         conferenceName: settings.conferenceName && settings.conferenceName !== LEGACY_SCHOOL_SETTINGS.conferenceName
           ? settings.conferenceName : DEFAULT_SCHOOL_SETTINGS.conferenceName,
         divisionName: settings.divisionName && settings.divisionName !== LEGACY_SCHOOL_SETTINGS.divisionName
-          ? settings.divisionName : DEFAULT_SCHOOL_SETTINGS.divisionName
+          ? settings.divisionName : DEFAULT_SCHOOL_SETTINGS.divisionName,
+        attendanceUnmarkedStatus: ["Present", "Tardy", "Excused", "Absent"].includes(settings.attendanceUnmarkedStatus)
+          ? settings.attendanceUnmarkedStatus : DEFAULT_SCHOOL_SETTINGS.attendanceUnmarkedStatus
       };
     }
 
@@ -90,7 +92,7 @@
       if (!supabaseClient) return false;
       const { data, error } = await supabaseClient
         .from("csw_school_settings")
-        .select("conference_name, division_name")
+        .select("conference_name, division_name, attendance_unmarked_status")
         .eq("id", "primary")
         .maybeSingle();
       if (error) {
@@ -100,7 +102,8 @@
       if (data) {
         schoolSettings = normalizeSchoolSettings({
           conferenceName: data.conference_name,
-          divisionName: data.division_name
+          divisionName: data.division_name,
+          attendanceUnmarkedStatus: data.attendance_unmarked_status
         });
       }
       renderSchoolIdentity();
@@ -356,9 +359,42 @@
 
     function isAnnouncementExpired(announcement, now = new Date()) {
       const expiry = String(announcement?.expiresAt || "");
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return false;
-      const endOfExpiryDate = new Date(`${expiry}T23:59:59`);
+      if (!expiry) return false;
+      const endOfExpiryDate = new Date(/^\d{4}-\d{2}-\d{2}$/.test(expiry) ? `${expiry}T23:59:59` : expiry);
       return !Number.isNaN(endOfExpiryDate.getTime()) && endOfExpiryDate < now;
+    }
+
+    function isAnnouncementScheduled(announcement, now = new Date()) {
+      const publishAt = String(announcement?.publishAt || "");
+      if (!publishAt) return false;
+      const publishDate = new Date(publishAt);
+      return !Number.isNaN(publishDate.getTime()) && publishDate > now;
+    }
+
+    function announcementAudienceMatches(announcement, session = currentSession) {
+      const roles = Array.isArray(announcement?.audienceRoles) ? announcement.audienceRoles : [];
+      if (!roles.length) return true;
+      if (!session) return roles.includes("PUBLIC");
+      const roleKey = session.role === "STUDENT"
+        ? "STUDENTS"
+        : session.role === "PARENT"
+          ? "PARENTS"
+          : ["AD", "COACH"].includes(session.role) ? "STAFF" : "";
+      return roles.includes(roleKey) || roles.includes("PUBLIC");
+    }
+
+    function announcementGradeMatches(announcement, session = currentSession) {
+      const grades = Array.isArray(announcement?.audienceGrades) ? announcement.audienceGrades : [];
+      if (!grades.length) return true;
+      if (!session || session.role !== "STUDENT") return true;
+      return grades.map(String).includes(String(session.grade || ""));
+    }
+
+    function isAnnouncementVisibleToSession(announcement, session = currentSession, now = new Date()) {
+      return !isAnnouncementExpired(announcement, now) &&
+        !isAnnouncementScheduled(announcement, now) &&
+        announcementAudienceMatches(announcement, session) &&
+        announcementGradeMatches(announcement, session);
     }
 
     function getUploadMediaType(file) {
@@ -409,6 +445,9 @@
       if (!currentSession || !game) return false;
       if (currentSession.role === "AD") return true;
       if (currentSession.role === "COACH") return canStaffManageTeam(currentSession, game.teamId);
+      if (currentSession.role === "PARENT") {
+        return Array.isArray(state.parentTeamIds) && state.parentTeamIds.includes(game.teamId);
+      }
       return currentSession.role === "STUDENT" && getStudentTeamIds(currentSession.email).includes(game.teamId);
     }
 
@@ -626,6 +665,9 @@
             break;
           case "removeRosterPlayer":
             result = removeRosterPlayer(target.dataset.teamId, Number(target.dataset.entryIndex));
+            break;
+          case "setRosterPlayerTitle":
+            result = setRosterPlayerTitle(target.dataset.teamId, Number(target.dataset.entryIndex), target.value);
             break;
           case "selectAdminRosterGroup":
             result = selectAdminRosterGroup(target.dataset.teamId, target.dataset.groupId);
@@ -854,7 +896,8 @@
         name: player?.name,
         grade: player?.grade,
         number: player?.number,
-        position: player?.position
+        position: player?.position,
+        title: player?.title
       }));
       state.teams = state.teams.map(team => ({ ...team, roster: publicRoster(team.roster) }));
       state.practices = state.practices.map(practice => withoutFields(practice, ["attendance"]));
@@ -876,6 +919,7 @@
       state.teamChatSettings = {};
       state.studentTeamIds = [];
       state.studentRosters = [];
+      state.parentTeamIds = [];
       state.webhookConfig = { ...GAS_DEFAULT };
       practiceOperationsLoadedKey = null;
       practiceOperationsLoadRequest += 1;
@@ -1587,6 +1631,7 @@
         updateAuthUI();
         renderAll();
         if (requiresFirstLoginPasswordChange(currentSession.role) && currentSession.mustChangePassword) return;
+        window.maybeShowRoleTutorial?.(currentSession.role);
         initChatSession();
       } catch (e) {
         console.warn("Session validation skipped:", e);
@@ -1723,6 +1768,10 @@
       const navAdmin = document.getElementById("nav-admin-btn");
       const mobAdmin = document.getElementById("mobile-admin-btn");
       const navAdminLabel = document.getElementById("nav-admin-label");
+      const navGuide = document.getElementById("nav-guide-btn");
+      const mobGuide = document.getElementById("mobile-guide-btn");
+      const mobGuideMenu = document.getElementById("mobile-guide-menu-btn");
+      const navGuideLabel = document.getElementById("nav-guide-label");
 
       if (!currentSession) {
         badge.classList.add("hidden");
@@ -1746,6 +1795,10 @@
         navAdmin.classList.add("hidden");
         navAdmin.classList.remove("inline-flex");
         mobAdmin.classList.add("hidden");
+        navGuide?.classList.add("hidden");
+        navGuide?.classList.remove("inline-flex");
+        mobGuide?.classList.add("hidden");
+        mobGuideMenu?.classList.add("hidden");
         return;
       }
 
@@ -1758,6 +1811,21 @@
       btnLogout.classList.remove("hidden");
       btnPushAlerts?.classList.remove("hidden");
       if (typeof refreshPushState === "function") refreshPushState();
+
+      const guideRole = currentSession.role === "AD"
+        ? "AD"
+        : currentSession.role === "COACH" ? "COACH" : currentSession.role === "STUDENT" ? "STUDENT" : "";
+      const guideLabel = guideRole === "AD" ? "AD Guide" : guideRole === "COACH" ? "Coach Guide" : guideRole === "STUDENT" ? "Student Guide" : "Guide";
+      navGuide?.classList.toggle("hidden", !guideRole);
+      navGuide?.classList.toggle("inline-flex", Boolean(guideRole));
+      mobGuide?.classList.toggle("hidden", !guideRole);
+      mobGuideMenu?.classList.toggle("hidden", !guideRole);
+      if (navGuideLabel) navGuideLabel.textContent = guideLabel;
+      if (guideRole) {
+        navGuide.onclick = () => window.openFeatureGuide?.(guideRole);
+        mobGuide.onclick = () => window.openFeatureGuide?.(guideRole);
+        mobGuideMenu.onclick = () => window.openFeatureGuide?.(guideRole);
+      }
 
       navChat.classList.remove("hidden");
       navChat.classList.add("inline-flex");
@@ -1835,6 +1903,7 @@
       const stu = document.getElementById("student-portal-view");
       const parent = document.getElementById("parent-portal-view");
       const adm = document.getElementById("admin-view");
+      const guide = document.getElementById("feature-guide-view");
       const attendance = document.getElementById("attendance-checkin-view");
 
       if (activeCustomPageSlug) {
@@ -1851,6 +1920,7 @@
       stu.classList.add("hidden");
       parent?.classList.add("hidden");
       adm.classList.add("hidden");
+      guide?.classList.add("hidden");
       attendance?.classList.add("hidden");
 
       const finishViewSwitch = () => {
@@ -1893,6 +1963,22 @@
         }
         adm.classList.remove("hidden");
         renderAdminPortal();
+      } else if (view === "guide") {
+        if (!currentSession || !["AD", "COACH", "STUDENT"].includes(currentSession.role)) {
+          pub.classList.remove("hidden");
+          finishViewSwitch();
+          return;
+        }
+        const role = window.currentGuideRole || currentSession.role;
+        const canView = window.FeatureGuideTools?.canViewGuide?.(role) ?? false;
+        if (!canView) {
+          showToast("This feature guide is not available for your account.", "error");
+          pub.classList.remove("hidden");
+          finishViewSwitch();
+          return;
+        }
+        guide?.classList.remove("hidden");
+        window.FeatureGuideTools?.renderGuide?.(role);
       } else {
         pub.classList.remove("hidden");
         renderPublicPortal();
@@ -2187,6 +2273,7 @@
         mustChangePassword: user.mustChangePassword === true
       }, staySignedIn);
       await initSupabaseCloudSync();
+      await window.AdvancedFeatures?.loadFeatureAccess?.(true);
       closeModal("login-modal");
       closeModal("student-login-modal");
       resetStaffLoginModal();
@@ -2199,6 +2286,7 @@
         return;
       }
       finishPortalView("admin");
+      window.maybeShowRoleTutorial?.(currentSession.role);
       if (emailVerified) {
         showToast(`Email verified! Welcome back, ${currentSession.name}.`, "success");
       } else {
@@ -2219,6 +2307,7 @@
         mustChangePassword: user.mustChangePassword
       }, staySignedIn);
       await initSupabaseCloudSync();
+      await window.AdvancedFeatures?.loadFeatureAccess?.(true);
       closeModal("login-modal");
       closeModal("student-login-modal");
       resetStaffLoginModal();
@@ -2231,6 +2320,7 @@
         return;
       }
       finishPortalView("student");
+      window.maybeShowRoleTutorial?.(currentSession.role);
       showToast(emailVerified
         ? `Email verified! Welcome back, ${currentSession.name}.`
         : `Signed in with your password only. Welcome, ${currentSession.name}.`,
@@ -2480,5 +2570,6 @@
           ? "admin"
           : "student";
       finishPortalView(targetView);
+      window.maybeShowRoleTutorial?.(currentSession.role);
       showToast(`Password updated. Welcome to the ${targetView === "parent" ? "family" : targetView === "admin" ? "staff" : "student"} portal.`, "success");
     }

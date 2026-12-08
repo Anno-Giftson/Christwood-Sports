@@ -32,7 +32,7 @@ Run the available automated checks:
 ```sh
 node --test tests/*.test.js
 find js tests -name '*.js' -print0 | xargs -0 -n1 node --check
-deno check supabase/functions/admin-provision-account/index.ts supabase/functions/schedule-alerts/index.ts supabase/functions/send-push/index.ts
+deno check supabase/functions/admin-provision-account/index.ts supabase/functions/schedule-alerts/index.ts supabase/functions/send-push/index.ts supabase/functions/submission-push/index.ts supabase/functions/weekly-digest/index.ts
 git diff --check
 ```
 
@@ -98,6 +98,10 @@ Roster tabs (named groups such as Senior School or Middle School within a sport)
 `20261208120000_team_form_submissions.sql` moves team form responses out of the shared `csw_forces_state` payload and into `csw_team_form_submissions`. Existing responses still stored in the shared payload are copied into the table first. Public and signed-in submissions go through the `submit_team_form_response` RPC, which checks the form audience, enforces the form's `submissionLimit`, and records a per-browser or per-account submitter key. Custom-page forms use the matching `submit_custom_page_form` RPC and the existing `csw_custom_page_submissions` table. Coaches save and delete individual forms through the targeted `save_team_form` and `delete_team_form` RPCs instead of rewriting the whole shared state row, so a coach action cannot erase another sport's forms. The migration also adds the public `form-uploads` Storage bucket (25 MB limit, images/videos/documents only) and adds `submissionLimit` to the public and scoped form projections. Apply this migration before using form submissions or file-upload questions; forms created before it default to unlimited submissions. Form uploads are public files, so do not collect medical records, payment-card data, or other sensitive documents through a form.
 
 `20261209120000_advanced_core.sql`, `20261209130000_attendance_and_live_scoring.sql`, and `20261209140000_team_operations.sql` add parent accounts and family dashboards, per-user notification preferences, live score updates, attendance check-in sessions, volunteer sign-ups, photo review, alumni honors, and team operations. The public form RPC now enforces per-person and total submission limits plus open/close windows, and private form uploads go to the non-public `form-private-uploads` bucket. Apply these migrations before enabling parent login, private uploads, attendance links, live scoring, volunteer sign-ups, or photo review.
+
+`20261210160000_operations_engagement_and_push.sql` adds public stat leaders, scheduled and audience-targeted announcements, bus RSVPs, volunteer hours and reminders, equipment checkouts with low-stock thresholds, facility-overlap warnings, and the push delivery log. `20261210170000_game_rsvp_team_validation.sql` validates RSVP team ownership; `20261210180000_push_parent_preferences.sql` resolves parent push preferences; `20261210190000_parent_portal_state.sql` adds the parent dashboard projection; and `20261210200000_game_push_recipients.sql` sends schedule and score alerts to rostered athletes, staff, and linked parents without exposing team chat to parents.
+
+`20261210210000_attendance_access_and_titles.sql` adds the school-wide unmarked-attendance default, bulk status marking, per-sport roster titles, and delegated feature access with a limited-access review queue. Limited access never applies a change directly; it creates a request that an AD or the assigned coach reviews. Sensitive tools such as account management, archives, student directory, cleanup, rollover, and school settings are never delegable.
 
 `supabase/manual/rename_csw_to_christwood.sql` is an optional, manual schema rename from the legacy `csw_*` names to `christwood_*`. It is not in `supabase/migrations` because the browser code still calls the legacy names. Run it only with a matching code deployment, a database backup, and a staging rehearsal first.
 
@@ -176,10 +180,10 @@ If a recovery link is opened in a browser where an AD is already signed in, the 
 - Configure schedule-alert provider secrets in the Supabase project, never in browser code:
 
   ```sh
-  supabase secrets set RESEND_API_KEY=<provider-key> EMAIL_FROM=<verified-sender> SCHEDULE_ALERT_RATE_LIMIT_SECRET=<random-secret>
+  supabase secrets set RESEND_API_KEY=<provider-key> EMAIL_FROM=<verified-sender> PORTAL_URL=https://<portal-host>/ SCHEDULE_ALERT_RATE_LIMIT_SECRET=<random-secret>
   ```
 
-- `EMAIL_FROM` must be a sender verified by the email provider. Generate the rate-limit secret using a secure password manager or secret generator; do not reuse an account password.
+- `EMAIL_FROM` must be a sender verified by the email provider. `PORTAL_URL` is the public portal address used in weekly-digest emails; if it is omitted, the email says “Open the portal for details” without a link. Generate the rate-limit secret using a secure password manager or secret generator; do not reuse an account password.
 - Test confirmation, alert delivery to controlled test inboxes, cancellation/postponement notices, and unsubscribe. Check the email provider's event log for acceptance, bounce, and delivery results. The portal can confirm a subscriber and report provider acceptance, but cannot guarantee inbox delivery. Do not rely on email alerts for emergencies.
 - Alerts are rate-limited and sent only to confirmed subscribers. Coaches may notify subscribers only for their assigned teams; ADs can notify across teams.
 
@@ -188,8 +192,10 @@ If a recovery link is opened in a browser where an AD is already signed in, the 
 Signed-in users can turn on **Alerts** in the top bar. The browser subscribes to Web Push through `sw.js`, and `send-push` delivers alerts for:
 
 - New team-chat messages to the channel's members.
-- New department announcements to all subscribed portal users.
-- New contests to the team's roster and staff.
+- New department announcements to the audience selected on the announcement (public, students, parents, staff, and optional grades).
+- New contests, schedule changes, and final scores to the team's roster, staff, and linked parents.
+- New photo, team-form, page-form, and volunteer submissions to the staff who manage that sport.
+- Volunteer reminders to the volunteer's portal account and browser subscription.
 
 The subscription is tied to the signed-in account. Signing out removes the browser subscription so a shared device does not keep the previous user's alerts. Notifications only work on HTTPS (or localhost). On iPhone and iPad, Web Push requires iOS 16.4 or later and the portal added to the Home Screen.
 
@@ -200,7 +206,7 @@ supabase secrets set \
   VAPID_PUBLIC_KEY=<public-key> \
   VAPID_PRIVATE_KEY=<private-key> \
   VAPID_SUBJECT=mailto:askus@christwood.edu.in
-supabase functions deploy send-push
+supabase functions deploy send-push submission-push
 ```
 
 The function has JWT verification enabled. It checks the caller's portal profile before sending: ADs can send announcements, ADs and coaches can send schedule updates for their assigned teams, and chat alerts are only sent for a message the caller just inserted into a channel they can access. Delivery is best-effort; do not use it for emergencies.

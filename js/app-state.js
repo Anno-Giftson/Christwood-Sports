@@ -42,7 +42,8 @@
 
     const DEFAULT_SCHOOL_SETTINGS = {
       conferenceName: "Chennai District",
-      divisionName: "Senior School"
+      divisionName: "Senior School",
+      attendanceUnmarkedStatus: "Absent"
     };
 
     const DEFAULT_TEAMS = [
@@ -71,6 +72,7 @@
       studentDirectory: [],
       studentTeamIds: [],
       studentRosters: [],
+      parentTeamIds: [],
       passwordResetLogs: [],
       notificationLogs: [],
       teacherMailingList: [...DEFAULT_TEACHER_MAILING_LIST],

@@ -6,6 +6,8 @@ const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY") || "";
 const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY") || "";
 const vapidSubject = Deno.env.get("VAPID_SUBJECT") || "mailto:askus@christwood.edu.in";
+const resendApiKey = Deno.env.get("RESEND_API_KEY") || "";
+const emailFrom = Deno.env.get("EMAIL_FROM") || "";
 
 const serviceClient = supabaseUrl && serviceRoleKey
   ? createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -20,6 +22,66 @@ function json(body: unknown, status = 200) {
     status,
     headers: { "Access-Control-Allow-Origin": "*" }
   });
+}
+
+function digestText(digest: Record<string, unknown>, portalUrl: string) {
+  const games = Array.isArray(digest.games) ? digest.games : [];
+  const practices = Array.isArray(digest.practices) ? digest.practices : [];
+  const forms = Array.isArray(digest.forms) ? digest.forms : [];
+  const attendance = Array.isArray(digest.attendance) ? digest.attendance : [];
+  const volunteer = Array.isArray(digest.volunteer) ? digest.volunteer : [];
+  const photos = Array.isArray(digest.photos) ? digest.photos : [];
+
+  const present = attendance.filter((row: { status?: string }) => row.status === "Present").length;
+  const absent = attendance.filter((row: { status?: string }) => row.status === "Absent").length;
+
+  const lines = ["This week in Christwood Athletics", ""];
+  lines.push(`Contests: ${games.length}`);
+  games.slice(0, 5).forEach((game: Record<string, unknown>) => {
+    lines.push(`- ${game.opponent || "TBD"} on ${game.date || ""}${game.time ? ` at ${game.time}` : ""}${game.location ? ` (${game.location})` : ""}`);
+  });
+  lines.push("", `Practices: ${practices.length}`);
+  practices.slice(0, 5).forEach((practice: Record<string, unknown>) => {
+    lines.push(`- ${practice.date || ""}${practice.time ? ` at ${practice.time}` : ""}${practice.location ? ` (${practice.location})` : ""}`);
+  });
+  if (forms.length) {
+    lines.push("", "Forms closing soon:");
+    forms.slice(0, 5).forEach((form: Record<string, unknown>) => {
+      lines.push(`- ${form.title || "Team form"}${form.closesAt ? ` closes ${String(form.closesAt).slice(0, 10)}` : ""}`);
+    });
+  }
+  if (attendance.length) {
+    lines.push("", `Attendance this week: ${present} present, ${absent} absent.`);
+  }
+  if (volunteer.length) {
+    lines.push("", "Volunteer needs:");
+    volunteer.slice(0, 5).forEach((event: Record<string, unknown>) => {
+      lines.push(`- ${event.title || "Volunteer event"} on ${event.eventDate || ""}${event.location ? ` at ${event.location}` : ""}`);
+    });
+  }
+  if (photos.length) {
+    lines.push("", `${photos.length} new team photo(s) were approved this week.`);
+  }
+  lines.push("", portalUrl ? `Open the portal for details: ${portalUrl}` : "Open the portal for details.");
+  return lines.join("\n");
+}
+
+async function sendDigestEmail(to: string, text: string) {
+  if (!resendApiKey || !emailFrom) return false;
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${resendApiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      from: emailFrom,
+      to: [to],
+      subject: "This week in Christwood Athletics",
+      text
+    })
+  });
+  return response.ok;
 }
 
 Deno.serve(async (request) => {
@@ -49,6 +111,8 @@ Deno.serve(async (request) => {
   let failed = 0;
   let removed = 0;
   let skipped = 0;
+  let emailSent = 0;
+  let emailFailed = 0;
 
   for (const [userId, userSubscriptions] of byUser) {
     const { data: preferences } = await serviceClient
@@ -71,7 +135,10 @@ Deno.serve(async (request) => {
     const games = Array.isArray(digest?.games) ? digest.games : [];
     const practices = Array.isArray(digest?.practices) ? digest.practices : [];
     const forms = Array.isArray(digest?.forms) ? digest.forms : [];
-    if (!games.length && !practices.length && !forms.length) {
+    const attendance = Array.isArray(digest?.attendance) ? digest.attendance : [];
+    const volunteer = Array.isArray(digest?.volunteer) ? digest.volunteer : [];
+    const photos = Array.isArray(digest?.photos) ? digest.photos : [];
+    if (!games.length && !practices.length && !forms.length && !attendance.length && !volunteer.length && !photos.length) {
       skipped += 1;
       continue;
     }
@@ -79,7 +146,9 @@ Deno.serve(async (request) => {
     const body = [
       `${games.length} contest(s)`,
       `${practices.length} practice(s)`,
-      forms.length ? `${forms.length} form(s) closing` : ""
+      forms.length ? `${forms.length} form(s) closing` : "",
+      volunteer.length ? `${volunteer.length} volunteer need(s)` : "",
+      photos.length ? `${photos.length} new photo(s)` : ""
     ].filter(Boolean).join(" · ");
 
     for (const subscription of userSubscriptions) {
@@ -110,5 +179,46 @@ Deno.serve(async (request) => {
     }
   }
 
-  return json({ sent, failed, removed, skipped, users: byUser.size });
+  if (resendApiKey && emailFrom) {
+    const { data: parents } = await serviceClient
+      .from("csw_parent_profiles")
+      .select("id,email,full_name")
+      .limit(1000);
+
+    for (const parent of parents || []) {
+      const email = String(parent.email || "").trim().toLowerCase();
+      if (!email) continue;
+
+      const { data: preferences } = await serviceClient
+        .from("csw_user_preferences")
+        .select("notification_preferences")
+        .eq("user_id", parent.id)
+        .maybeSingle();
+      const prefs = preferences?.notification_preferences || {};
+      if (prefs.digest === "off" || prefs.digest === "instant") continue;
+
+      const { data: digest, error: digestError } = await serviceClient
+        .rpc("get_csw_weekly_digest_for", { p_user_id: parent.id });
+      if (digestError || !digest) continue;
+
+      const games = Array.isArray(digest.games) ? digest.games : [];
+      const practices = Array.isArray(digest.practices) ? digest.practices : [];
+      const forms = Array.isArray(digest.forms) ? digest.forms : [];
+      const attendance = Array.isArray(digest.attendance) ? digest.attendance : [];
+      const volunteer = Array.isArray(digest.volunteer) ? digest.volunteer : [];
+      const photos = Array.isArray(digest.photos) ? digest.photos : [];
+      if (!games.length && !practices.length && !forms.length && !attendance.length && !volunteer.length && !photos.length) {
+        continue;
+      }
+
+      try {
+        if (await sendDigestEmail(email, digestText(digest, Deno.env.get("PORTAL_URL") || ""))) emailSent += 1;
+        else emailFailed += 1;
+      } catch {
+        emailFailed += 1;
+      }
+    }
+  }
+
+  return json({ sent, failed, removed, skipped, emailSent, emailFailed, users: byUser.size });
 });

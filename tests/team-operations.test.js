@@ -85,7 +85,7 @@ test("roster save payload sends only projected athlete fields and valid tab assi
     rosterVersion: 3,
     rosterGroups: [{ id: "g1", name: "  Varsity  ", extra: true }, { id: "", name: "Bad" }],
     roster: [
-      { name: "Alex", email: "alex@example.test", number: "7", groupId: "g1", studentId: "s1" },
+      { name: "Alex", email: "alex@example.test", number: "7", title: "Leader", groupId: "g1", studentId: "s1" },
       { name: "Sam", email: "sam@example.test", groupId: "missing" },
       { name: "No email" }
     ]
@@ -95,8 +95,8 @@ test("roster save payload sends only projected athlete fields and valid tab assi
     p_expected_version: 3,
     p_roster_groups: [{ id: "g1", name: "Varsity" }],
     p_roster: [
-      { name: "Alex", grade: undefined, number: "7", position: undefined, email: "alex@example.test", groupId: "g1" },
-      { name: "Sam", grade: undefined, number: undefined, position: undefined, email: "sam@example.test" }
+      { name: "Alex", grade: undefined, number: "7", position: undefined, title: "Leader", email: "alex@example.test", groupId: "g1" },
+      { name: "Sam", grade: undefined, number: undefined, position: undefined, title: undefined, email: "sam@example.test" }
     ]
   });
 });

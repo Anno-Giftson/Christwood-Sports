@@ -213,7 +213,7 @@ function openCustomPage(slug, fromHistory = false) {
   }
   activeSportPageId = null;
   activeCustomPageSlug = slug;
-  ["public-view", "sport-detail-view", "team-chat-view", "student-portal-view", "admin-view"].forEach(id => {
+  ["public-view", "sport-detail-view", "team-chat-view", "student-portal-view", "feature-guide-view", "admin-view"].forEach(id => {
     document.getElementById(id)?.classList.add("hidden");
   });
   document.getElementById("custom-page-view")?.classList.remove("hidden");
@@ -421,6 +421,9 @@ async function submitCustomPageForm(event, target) {
 
   incrementLocalFormSubmissionCount(`${pageId}:${blockId}`);
   if (data && data.remaining === 0) setLocalFormSubmissionCount(`${pageId}:${blockId}`, limit);
+  if (data?.id && typeof sendSubmissionPush === "function") {
+    void sendSubmissionPush("page_form", data.id);
+  }
 
   const success = document.createElement("div");
   success.className = "rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm font-semibold text-emerald-900";

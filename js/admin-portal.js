@@ -13,7 +13,7 @@
       { id: "programs", label: "Programs & Teams", tabs: ["teams", "tryouts", "teamops", "awards", "honors"] },
       { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "excusals", "operations"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
-      { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "dataquality", "rollover"] }
+      { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "access", "dataquality", "rollover"] }
     ];
 
     const ADMIN_TAB_META = {
@@ -44,7 +44,8 @@
       forms: { label: "Forms", adOnly: false },
       facilities: { label: "Facilities", adOnly: false },
       archives: { label: "Archives", adOnly: true },
-      settings: { label: "Settings", adOnly: false }
+      settings: { label: "Settings", adOnly: false },
+      access: { label: "Access & Permissions", adOnly: true }
     };
 
     function getActiveAdminTab() {
@@ -177,9 +178,11 @@
       document.getElementById("admin-scope-subtitle").textContent = isAd
         ? "Full Department Access • All Sports Programs"
         : `Assigned Programs: ${coachTeamNames.join(", ") || "None"}`;
+      const staffGuideButton = document.getElementById("staff-guide-btn");
+      if (staffGuideButton) staffGuideButton.textContent = isAd ? "AD Guide" : "Coach Guide";
 
       if (!isAd) {
-        ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "awards", "honors"].forEach(tab => {
+        ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "awards", "honors", "access"].forEach(tab => {
           document.getElementById(`admin-panel-${tab}`)?.classList.add("hidden");
         });
         ["admin-dashboard-kpis", "admin-dashboard-upcoming", "admin-dashboard-attention", "admin-notification-log", "admin-audit-log"].forEach(id => {
@@ -224,7 +227,7 @@
     }
 
     function switchAdminTab(tab) {
-      const adOnlyTabs = ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "awards", "honors"];
+      const adOnlyTabs = ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "awards", "honors", "access"];
       if (adOnlyTabs.includes(tab) && (!currentSession || currentSession.role !== "AD")) {
         showToast("Only an Athletic Director can access this section.", "error");
         return;
@@ -1832,12 +1835,23 @@
       const game = state.games.find(g => g.id === gameId);
       if (!game) return;
       const prevStatus = game.status;
+      const prevScoreUs = game.cswScore;
+      const prevScoreThem = game.oppScore;
       const newStatus = document.getElementById(`game-status-${gameId}`).value;
       const cswVal = document.getElementById(`game-csw-${gameId}`).value;
       const oppVal = document.getElementById(`game-opp-${gameId}`).value;
 
       const scoreUs = cswVal === "" ? null : Number(cswVal);
       const scoreThem = oppVal === "" ? null : Number(oppVal);
+
+      const reviewSent = await window.AdvancedFeatures?.guardFeatureAction?.(
+        "game_scores",
+        game.teamId,
+        "game_score",
+        `Update ${game.opponent || "game"} score`,
+        { gameId, status: newStatus, scoreUs, scoreThem }
+      );
+      if (reviewSent) return;
 
       const { error } = await supabaseClient
         .from("csw_games")
@@ -1857,8 +1871,8 @@
       showToast("Contest updated!", "success");
       await maybeAutoArchiveEndedSports();
 
+      const team = state.teams.find(t => t.id === game.teamId);
       if ((newStatus === "Postponed" || newStatus === "Cancelled") && prevStatus !== newStatus) {
-        const team = state.teams.find(t => t.id === game.teamId);
         callScheduleAlertService({
           action: "send",
           type: "game_status",
@@ -1870,6 +1884,29 @@
             status: newStatus
           }
         });
+        if (typeof sendPushNotification === "function") {
+          void sendPushNotification({
+            type: "schedule",
+            teamId: game.teamId,
+            teamName: team?.name || "Christwood",
+            opponent: game.opponent,
+            date: game.date,
+            status: newStatus
+          });
+        }
+      }
+      if (newStatus === "Final" && (prevStatus !== "Final" || scoreUs !== prevScoreUs || scoreThem !== prevScoreThem)) {
+        if (typeof sendPushNotification === "function") {
+          void sendPushNotification({
+            type: "score",
+            teamId: game.teamId,
+            teamName: team?.name || "Christwood",
+            opponent: game.opponent,
+            date: game.date,
+            status: newStatus,
+            score: `${scoreUs ?? "-"} - ${scoreThem ?? "-"}`
+          });
+        }
       }
     }
 
@@ -2417,9 +2454,13 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
                 <div>
                   <div class="font-bold text-sm text-slate-900">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</div>
                   <div class="text-xs text-slate-500">Grade ${escapeHtml(r.grade)} • ${escapeHtml(r.position)}</div>
+                  ${r.title ? `<div class="text-[10px] font-bold uppercase tracking-wide text-christwood-royal mt-0.5">${escapeHtml(r.title)}</div>` : ""}
                 </div>
                 <button type="button" data-ui-action="removeRosterPlayer" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
               </div>
+              <label class="flex items-center gap-2 text-[10px] font-bold uppercase text-slate-500">Team title
+                <input data-ui-event="change" data-ui-action="setRosterPlayerTitle" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" value="${escapeHtml(r.title || "")}" maxlength="80" placeholder="Captain / Leader" class="flex-1 px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold normal-case text-slate-700" />
+              </label>
               ${groups.length > 0 ? `
               <label class="flex items-center gap-2 text-[10px] font-bold uppercase text-slate-500">Tab
                 <select data-ui-event="change" data-ui-action="setRosterPlayerGroup" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="flex-1 px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold normal-case text-slate-700">
@@ -2743,6 +2784,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
       const number = document.getElementById("roster-player-num").value.trim();
       const position = document.getElementById("roster-player-pos").value.trim();
+      const title = document.getElementById("roster-player-title").value.trim().slice(0, 80);
 
       const groupId = document.getElementById("roster-player-group").value;
       const group = TeamOperationsTools.getRosterGroups(team).find(item => item.id === groupId);
@@ -2753,6 +2795,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         grade: stu.grade,
         number,
         position,
+        ...(title ? { title } : {}),
         ...(group ? { groupId: group.id } : {})
       });
 
@@ -2770,6 +2813,16 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       persistRosterChange(team);
       loadAdminTeamEditor();
       renderPublicPortal();
+    }
+
+    function setRosterPlayerTitle(teamId, idx, value) {
+      const team = state.teams.find(t => t.id === teamId);
+      const player = team?.roster?.[idx];
+      if (!player) return;
+      const title = String(value || "").trim().slice(0, 80);
+      if (title) player.title = title;
+      else delete player.title;
+      refreshRosterViews(team);
     }
 
     function openRosterEmailBlastModal() {

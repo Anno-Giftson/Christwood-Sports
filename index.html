@@ -112,6 +112,11 @@
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m2.35-5.15a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z"/></svg>
           </button>
 
+          <button id="nav-guide-btn" onclick="openFeatureGuide()" aria-label="Feature guide" title="Feature guide" class="hidden ml-1 px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition items-center gap-1.5">
+            <svg class="w-4 h-4 text-christwood-royal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.5A2.5 2.5 0 0010 4H4v14h6a2 2 0 012 2V6.5zm0 0A2.5 2.5 0 0114 4h6v14h-6a2 2 0 00-2 2V6.5z"/></svg>
+            <span id="nav-guide-label" class="hidden min-[1600px]:inline">Guide</span>
+          </button>
+
           <!-- Internal Team Chat Tab (Visible ONLY when signed in as AD, Coach, or Student-Athlete) -->
           <button id="nav-team-chat-btn" onclick="switchMainView('chat')" aria-label="Team Chat" title="Team Chat" class="hidden ml-1 px-3.5 py-2 rounded-xl text-sm font-bold bg-sky-50 text-christwood-blue border border-sky-200 hover:bg-sky-100 transition items-center gap-1.5">
             <svg class="w-4 h-4 text-christwood-royal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
@@ -144,6 +149,9 @@
           <button id="mobile-admin-btn" onclick="switchMainView('admin')" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-bold bg-christwood-blue text-white">
             Portal
           </button>
+          <button id="mobile-guide-btn" onclick="openFeatureGuide()" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">
+            Guide
+          </button>
           <button onclick="toggleMobileMenu()" class="p-2 rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Toggle Menu">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
           </button>
@@ -162,6 +170,7 @@
       <button onclick="switchMainView('public', true); scrollToSection('teams-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Teams &amp; Rosters</button>
       <button onclick="switchMainView('public', true); scrollToSection('facilities-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities &amp; Directions</button>
       <button id="mobile-nav-pages-btn" onclick="switchMainView('public', true); scrollToSection('custom-pages-section'); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Pages</button>
+      <button id="mobile-guide-menu-btn" onclick="openFeatureGuide(); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Feature guide</button>
     </div>
   </header>
 
@@ -581,6 +590,7 @@
         <button onclick="switchSportSubTab('overview')" id="sport-subtab-overview" class="px-4 py-3.5 text-sm whitespace-nowrap tab-active transition">Overview &amp; News</button>
         <button onclick="switchSportSubTab('schedule')" id="sport-subtab-schedule" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Schedule &amp; Scores</button>
         <button onclick="switchSportSubTab('roster')" id="sport-subtab-roster" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Team Roster</button>
+        <button onclick="switchSportSubTab('stats')" id="sport-subtab-stats" class="hidden px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Stat Leaders</button>
         <button onclick="switchSportSubTab('photos')" id="sport-subtab-photos" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Photos &amp; Media</button>
         <button onclick="switchSportSubTab('forms')" id="sport-subtab-forms" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Team Forms</button>
       </div>
@@ -663,6 +673,13 @@
         <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Official Program Roster</h2>
         <div id="sport-roster-group-tabs" role="tablist" aria-label="Roster tabs" class="flex flex-wrap items-center gap-2 mb-4"></div>
         <div id="sport-roster-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- Sub-Tab 3b: Public Stat Leaders -->
+      <div id="sport-panel-stats" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Season Stat Leaders</h2>
+        <p class="text-xs text-slate-500 mb-4">Published by the Athletics office. Only sports with public stats enabled appear here.</p>
+        <div id="sport-stats-content" class="grid md:grid-cols-2 gap-4"></div>
       </div>
 
       <!-- Sub-Tab 4: Photos & Media (Photos + Videos Sub-Tabs, Full Uncropped View & Custom Photo Sizes) -->
@@ -875,6 +892,9 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
           Open Team Chat
         </button>
+        <button id="student-guide-btn" onclick="openFeatureGuide('STUDENT')" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 text-sm font-bold shadow-sm transition">
+          Student Guide
+        </button>
         <button onclick="switchMainView('public')" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
           ← Public Portal
         </button>
@@ -925,6 +945,24 @@
   </section>
 
   <!-- ========================================================= -->
+  <!-- VIEW 3B: ROLE FEATURE GUIDES                              -->
+  <!-- ========================================================= -->
+  <section id="feature-guide-view" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 mb-8 border-b border-slate-200">
+      <div>
+        <span id="feature-guide-eyebrow" class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Feature Guide</span>
+        <h1 id="feature-guide-title" class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Feature Guide</h1>
+        <p id="feature-guide-summary" class="text-sm text-slate-600 mt-2 max-w-3xl"></p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button id="feature-guide-back" type="button" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">← Back to portal</button>
+      </div>
+    </div>
+    <div id="feature-guide-tabs" class="flex flex-wrap items-center gap-2 mb-5"></div>
+    <div id="feature-guide-content" class="space-y-5"></div>
+  </section>
+
+  <!-- ========================================================= -->
   <!-- VIEW 4: ROLE-BASED STAFF ADMIN & COACH PORTAL             -->
   <!-- ========================================================= -->
   <section id="admin-view" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
@@ -939,6 +977,9 @@
       <div class="flex flex-wrap items-center gap-3">
         <button onclick="switchMainView('chat')" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 text-sm font-bold shadow-sm transition">
           Open Team Chat
+        </button>
+        <button id="staff-guide-btn" onclick="openFeatureGuide()" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 text-sm font-bold shadow-sm transition">
+          Feature Guide
         </button>
         <button onclick="switchMainView('public')" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
           ← Back to Public Portal
@@ -1388,7 +1429,7 @@
               <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Select Student from Directory</label>
               <select id="roster-directory-select" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-medium"></select>
             </div>
-            <div class="sm:col-span-2">
+            <div class="sm:col-span-1">
               <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Jersey #</label>
               <input type="text" id="roster-player-num" required placeholder="#" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
             </div>
@@ -1397,10 +1438,14 @@
               <input type="text" id="roster-player-pos" required placeholder="e.g., Midfield / Distance" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
             </div>
             <div class="sm:col-span-2">
+              <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Team title</label>
+              <input type="text" id="roster-player-title" maxlength="80" placeholder="e.g., Captain / Leader" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+            </div>
+            <div class="sm:col-span-2">
               <label for="roster-player-group" class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Tab</label>
               <select id="roster-player-group" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-medium"></select>
             </div>
-            <div class="sm:col-span-2 flex items-end">
+            <div class="sm:col-span-1 flex items-end">
               <button type="submit" class="w-full px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
                 + Add
               </button>
@@ -1917,6 +1962,20 @@
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Hide after
               <input type="date" id="news-expires-at" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" />
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Publish at (optional)
+              <input type="datetime-local" id="news-publish-at" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" />
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Audience
+              <select id="news-audience-roles" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case">
+                <option value="">Everyone (public)</option>
+                <option value="STUDENTS">Students</option>
+                <option value="PARENTS">Parents</option>
+                <option value="STAFF">Staff</option>
+              </select>
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Student grades (optional)
+              <input type="text" id="news-audience-grades" maxlength="80" placeholder="e.g. 9,10 (blank = all grades)" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" />
             </label>
           </div>
           <div>
@@ -2828,6 +2887,7 @@
   <script src="./js/program-settings.js"></script>
   <script src="./js/scoped-data.js"></script>
   <script src="./js/team-operations.js"></script>
+  <script src="./js/feature-access.js"></script>
   <script src="./js/core.js"></script>
   <script src="./js/admin-confirm.js"></script>
   <script src="./js/media-optimizer.js"></script>
@@ -2842,6 +2902,7 @@
   <script src="./js/push-notifications.js"></script>
   <script src="./js/advanced-core.js"></script>
   <script src="./js/advanced-admin.js"></script>
+  <script src="./js/role-guides.js"></script>
   <script src="./js/app-init.js"></script>
 </body>
 </html>

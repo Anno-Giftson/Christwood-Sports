@@ -84,7 +84,22 @@ function teamIdsFor(profile: { team_id?: string | null; assigned_team_ids?: stri
   return new Set([profile.team_id, ...(profile.assigned_team_ids || [])].filter(Boolean));
 }
 
-async function subscriptionsFor(emails?: string[]) {
+async function filterSubscriptionsByPreference(
+  subscriptions: Array<{ email: string }>,
+  kind: string
+) {
+  const emails = [...new Set(subscriptions.map(subscription => subscription.email.trim().toLowerCase()).filter(Boolean))];
+  if (!emails.length) return [];
+  const { data, error } = await serviceClient!.rpc("csw_filter_push_emails", {
+    p_emails: emails,
+    p_kind: kind
+  });
+  if (error) throw new Error("Could not apply notification preferences.");
+  const allowed = new Set((data || []).map((email: string) => email.toLowerCase()));
+  return subscriptions.filter(subscription => allowed.has(subscription.email.toLowerCase()));
+}
+
+async function subscriptionsFor(emails?: string[], kind = "general") {
   let query = serviceClient!
     .from("csw_push_subscriptions")
     .select("id,endpoint,p256dh,auth,email")
@@ -100,7 +115,7 @@ async function subscriptionsFor(emails?: string[]) {
 
   const { data, error } = await query;
   if (error) throw new Error("Could not load push subscriptions.");
-  return data || [];
+  return filterSubscriptionsByPreference(data || [], kind);
 }
 
 async function sendToSubscriptions(
@@ -178,7 +193,7 @@ async function pushChatMessage(body: Record<string, unknown>, user: { id: string
   if (recipientError) return jsonResponse({ error: "Could not load channel recipients." }, 500);
 
   const emails = (recipients || []).map((row: { email: string }) => row.email);
-  const subscriptions = await subscriptionsFor(emails);
+  const subscriptions = await subscriptionsFor(emails, "chat");
   const channelName = cleanText(channel?.name, 80) || "Team Chat";
   const result = await sendToSubscriptions(subscriptions, {
     title: `${cleanText(message.sender_name, 60) || "Christwood Athletics"} • ${channelName}`,
@@ -196,13 +211,84 @@ async function pushChatMessage(body: Record<string, unknown>, user: { id: string
   });
 }
 
+async function announcementRecipientEmails(roles: string[], grades: string[]) {
+  if (!roles.length || roles.includes("PUBLIC")) return null;
+  const emails = new Set<string>();
+
+  if (roles.includes("STUDENTS")) {
+    let query = serviceClient!.from("csw_profiles").select("email").eq("role", "STUDENT").limit(5000);
+    if (grades.length) query = query.in("grade", grades);
+    const { data, error } = await query;
+    if (error) throw new Error("Could not load student recipients.");
+    (data || []).forEach((row: { email?: string }) => { if (row.email) emails.add(row.email.toLowerCase()); });
+  }
+
+  if (roles.includes("STAFF")) {
+    const { data, error } = await serviceClient!
+      .from("csw_profiles")
+      .select("email")
+      .in("role", ["AD", "COACH"])
+      .limit(5000);
+    if (error) throw new Error("Could not load staff recipients.");
+    (data || []).forEach((row: { email?: string }) => { if (row.email) emails.add(row.email.toLowerCase()); });
+  }
+
+  if (roles.includes("PARENTS")) {
+    if (!grades.length) {
+      const { data, error } = await serviceClient!.from("csw_parent_profiles").select("email").limit(5000);
+      if (error) throw new Error("Could not load parent recipients.");
+      (data || []).forEach((row: { email?: string }) => { if (row.email) emails.add(row.email.toLowerCase()); });
+    } else {
+      const { data: students, error: studentError } = await serviceClient!
+        .from("csw_profiles")
+        .select("email")
+        .eq("role", "STUDENT")
+        .in("grade", grades)
+        .limit(5000);
+      if (studentError) throw new Error("Could not load student recipients.");
+      const studentEmails = (students || []).map((row: { email?: string }) => String(row.email || "").toLowerCase()).filter(Boolean);
+      if (studentEmails.length) {
+        const { data: links, error: linkError } = await serviceClient!
+          .from("csw_parent_links")
+          .select("parent_id")
+          .in("student_email", studentEmails)
+          .limit(5000);
+        if (linkError) throw new Error("Could not load parent links.");
+        const parentIds = [...new Set((links || []).map((row: { parent_id?: string }) => row.parent_id).filter(Boolean))];
+        if (parentIds.length) {
+          const { data: parents, error: parentError } = await serviceClient!
+            .from("csw_parent_profiles")
+            .select("email")
+            .in("id", parentIds)
+            .limit(5000);
+          if (parentError) throw new Error("Could not load parent recipients.");
+          (parents || []).forEach((row: { email?: string }) => { if (row.email) emails.add(row.email.toLowerCase()); });
+        }
+      }
+    }
+  }
+
+  return [...emails];
+}
+
 async function pushAnnouncement(body: Record<string, unknown>, profile: { role?: string }, user: { email?: string }) {
   if (profile.role !== "AD") return jsonResponse({ error: "Only an Athletic Director can send announcement pushes." }, 403);
   const title = cleanText(body.title, 160);
   const detail = cleanText(body.body, 500);
   if (!title) return jsonResponse({ error: "Announcement title is required." }, 400);
 
-  const subscriptions = await subscriptionsFor();
+  const roles = Array.isArray(body.audienceRoles)
+    ? body.audienceRoles.map(value => cleanText(value, 20).toUpperCase()).filter(Boolean).slice(0, 4)
+    : [];
+  const grades = Array.isArray(body.audienceGrades)
+    ? body.audienceGrades.map(value => cleanText(value, 20)).filter(Boolean).slice(0, 20)
+    : [];
+  const emails = await announcementRecipientEmails(roles, grades);
+  if (emails !== null && !emails.length) {
+    return jsonResponse({ skipped: true, reason: "No push subscribers match this announcement audience." });
+  }
+
+  const subscriptions = await subscriptionsFor(emails ?? undefined, "announcement");
   const result = await sendToSubscriptions(subscriptions, {
     title: body.urgent === true ? "Urgent athletics announcement" : "New athletics announcement",
     body: `${title}${detail ? ` — ${detail}` : ""}`.slice(0, 180),
@@ -218,7 +304,12 @@ async function pushAnnouncement(body: Record<string, unknown>, profile: { role?:
   });
 }
 
-async function pushGame(body: Record<string, unknown>, profile: { role?: string; team_id?: string | null; assigned_team_ids?: string[] | null }, user: { email?: string }) {
+async function pushGame(
+  body: Record<string, unknown>,
+  profile: { role?: string; team_id?: string | null; assigned_team_ids?: string[] | null },
+  user: { email?: string },
+  mode: "game" | "schedule" | "score"
+) {
   if (!["AD", "COACH"].includes(profile.role || "")) {
     return jsonResponse({ error: "Only authorized staff can send schedule pushes." }, 403);
   }
@@ -234,19 +325,29 @@ async function pushGame(body: Record<string, unknown>, profile: { role?: string;
   const time = cleanText(body.time, 40);
   const location = cleanText(body.location, 160);
   const homeAway = cleanText(body.homeAway, 20);
-  const detail = [homeAway, opponent, date, time, location].filter(Boolean).join(" • ");
+  const score = cleanText(body.score, 40);
+  const status = cleanText(body.status, 40);
+  const detail = mode === "score"
+    ? [score, opponent, status, date].filter(Boolean).join(" • ")
+    : [status, homeAway, opponent, date, time, location].filter(Boolean).join(" • ");
+  const title = mode === "score"
+    ? `Score update: ${teamName}`
+    : mode === "schedule"
+      ? `Schedule change: ${teamName}`
+      : `Schedule update: ${teamName}`;
 
   const { data: recipients, error: recipientError } = await serviceClient!
-    .rpc("csw_chat_push_recipients", { _channel_id: `team:${teamId}` });
+    .rpc("csw_game_push_recipients", { p_team_id: teamId });
   if (recipientError) return jsonResponse({ error: "Could not load team recipients." }, 500);
 
-  const emails = (recipients || []).map((row: { email: string }) => row.email);
-  const subscriptions = await subscriptionsFor(emails);
+  const emails = (recipients || []).filter((email: unknown): email is string => typeof email === "string");
+  const kind = mode === "score" ? "scores" : "schedule";
+  const subscriptions = await subscriptionsFor(emails, kind);
   const result = await sendToSubscriptions(subscriptions, {
-    title: `Schedule update: ${teamName}`,
+    title,
     body: detail.slice(0, 180),
-    url: "./?push=schedule",
-    action: "schedule"
+    url: mode === "score" ? "./?push=score" : "./?push=schedule",
+    action: mode === "score" ? "score" : "schedule"
   }, user.email || "");
 
   return jsonResponse({
@@ -254,6 +355,52 @@ async function pushGame(body: Record<string, unknown>, profile: { role?: string;
     message: subscriptions.length
       ? `${result.sent} push alert(s) sent${result.failed ? `; ${result.failed} failed` : ""}.`
       : "No enabled push subscriptions are available for this team."
+  });
+}
+
+async function pushVolunteerReminder(
+  body: Record<string, unknown>,
+  profile: { role?: string; team_id?: string | null; assigned_team_ids?: string[] | null },
+  user: { email?: string }
+) {
+  if (!["AD", "COACH"].includes(profile.role || "")) {
+    return jsonResponse({ error: "Only authorized staff can send volunteer reminders." }, 403);
+  }
+  const signupId = cleanText(body.signupId, 60);
+  const requestedTeamId = cleanText(body.teamId, 80);
+  const requestedEmail = cleanText(body.email, 320).toLowerCase();
+  let signupQuery = serviceClient!
+    .from("csw_volunteer_signups")
+    .select("team_id,email")
+    .limit(1);
+  signupQuery = signupId
+    ? signupQuery.eq("id", signupId)
+    : signupQuery.eq("team_id", requestedTeamId).eq("email", requestedEmail);
+  const { data: signups, error: signupError } = await signupQuery;
+  if (signupError) return jsonResponse({ error: "Could not load the volunteer signup." }, 500);
+  const signup = (signups || [])[0] as { team_id?: string; email?: string } | undefined;
+  if (!signup?.team_id || !signup.email) return jsonResponse({ error: "Volunteer signup not found." }, 404);
+  const teamId = signup.team_id;
+  const email = String(signup.email).trim().toLowerCase();
+  const title = cleanText(body.title, 160) || "Volunteer reminder";
+  const detail = cleanText(body.body, 500);
+  if (profile.role === "COACH" && !teamIdsFor(profile).has(teamId)) {
+    return jsonResponse({ error: "You can only notify your assigned programs." }, 403);
+  }
+
+  const subscriptions = await subscriptionsFor([email], "volunteer");
+  const result = await sendToSubscriptions(subscriptions, {
+    title,
+    body: detail.slice(0, 180),
+    url: "./?push=volunteer",
+    action: "volunteer"
+  }, user.email || "");
+
+  return jsonResponse({
+    ...result,
+    message: subscriptions.length
+      ? `${result.sent} push alert(s) sent${result.failed ? `; ${result.failed} failed` : ""}.`
+      : "No enabled push subscription is available for this volunteer."
   });
 }
 
@@ -283,7 +430,10 @@ Deno.serve(async (request) => {
 
     if (body.type === "chat") return await pushChatMessage(body, auth.user, auth.userClient);
     if (body.type === "announcement") return await pushAnnouncement(body, profile, auth.user);
-    if (body.type === "game") return await pushGame(body, profile, auth.user);
+    if (body.type === "game") return await pushGame(body, profile, auth.user, "game");
+    if (body.type === "schedule") return await pushGame(body, profile, auth.user, "schedule");
+    if (body.type === "score") return await pushGame(body, profile, auth.user, "score");
+    if (body.type === "volunteer_reminder") return await pushVolunteerReminder(body, profile, auth.user);
     return jsonResponse({ error: "Unsupported push type." }, 400);
   } catch (error) {
     console.error("Push notification request failed:", error instanceof Error ? error.message : "unknown error");

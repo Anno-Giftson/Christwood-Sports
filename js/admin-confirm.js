@@ -207,6 +207,69 @@
     });
   }
 
+  function appPrompt(options = {}) {
+    if (activePrompt) settle(null);
+
+    const {
+      title = "Enter a value",
+      message = "",
+      label = "",
+      placeholder = "",
+      value = "",
+      confirmLabel = "Save",
+      cancelLabel = "Cancel",
+      required = true,
+      maxlength = 500
+    } = options;
+
+    return new Promise(resolve => {
+      const overlay = document.createElement("div");
+      overlay.id = "app-prompt-dialog";
+      overlay.className = "fixed inset-0 z-[110] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
+      overlay.innerHTML = `
+        <div role="dialog" aria-modal="true" aria-labelledby="app-prompt-title" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+          <div class="border-b border-slate-200 bg-slate-50 px-6 py-5">
+            <h3 id="app-prompt-title" class="font-display text-lg font-bold uppercase text-christwood-blue">${escapeHtml(title)}</h3>
+            ${message ? `<p class="mt-1 whitespace-pre-line text-xs leading-5 text-slate-600">${escapeHtml(message)}</p>` : ""}
+          </div>
+          <form class="space-y-4 p-6">
+            <label class="block text-xs font-bold uppercase text-slate-600">${escapeHtml(label || "Value")}
+              <input id="app-prompt-input" type="text" maxlength="${Number(maxlength) || 500}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal normal-case" />
+            </label>
+            <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" data-app-prompt-cancel class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">${escapeHtml(cancelLabel)}</button>
+              <button type="submit" class="rounded-xl bg-christwood-blue px-4 py-2.5 text-xs font-bold text-white hover:bg-christwood-royal">${escapeHtml(confirmLabel)}</button>
+            </div>
+          </form>
+        </div>`;
+      document.body.appendChild(overlay);
+
+      const form = overlay.querySelector("form");
+      const input = overlay.querySelector("#app-prompt-input");
+      const keyHandler = event => {
+        if (event.key === "Escape") settle(null);
+      };
+      document.addEventListener("keydown", keyHandler);
+      activePrompt = { resolve: value => resolve(value), overlay, keyHandler };
+
+      overlay.addEventListener("click", event => {
+        if (event.target === overlay) settle(null);
+      });
+      overlay.querySelector("[data-app-prompt-cancel]").addEventListener("click", () => settle(null));
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        const next = input.value.trim();
+        if (required && !next) {
+          input.focus();
+          return;
+        }
+        settle(next);
+      });
+      setTimeout(() => input.focus(), 0);
+    });
+  }
+
   window.appConfirm = appConfirm;
+  window.appPrompt = appPrompt;
   window.requireAdPassword = requireAdPassword;
 })();

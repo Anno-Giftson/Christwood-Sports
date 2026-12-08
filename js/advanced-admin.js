@@ -32,6 +32,23 @@
     return `${base}/storage/v1/object/public/${bucket}/${String(path || "").split("/").map(encodeURIComponent).join("/")}`;
   };
   let awardTypesCache = [];
+  const photoTeamById = new Map();
+
+  function downloadCsv(filename, rows) {
+    const formatCell = typeof TeamOperationsTools !== "undefined" && typeof TeamOperationsTools.formatCsvCell === "function"
+      ? TeamOperationsTools.formatCsvCell
+      : cell => `"${String(cell ?? "").replace(/"/g, '""')}"`;
+    const csv = rows.map(row => row.map(formatCell).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   const progressCategories = {
     general: "General",
@@ -72,7 +89,8 @@
     { id: "photos", label: "Photos", adOnly: false },
     { id: "awards", label: "Awards", adOnly: true },
     { id: "honors", label: "Honors", adOnly: true },
-    { id: "settings", label: "Settings", adOnly: false }
+    { id: "settings", label: "Settings", adOnly: false },
+    { id: "access", label: "Access & Permissions", adOnly: true }
   ];
   AF.adminTabIds = () => adminTabs.map(tab => tab.id);
 
@@ -136,7 +154,8 @@
       photos: renderPhotosPanel,
       awards: renderAwardsPanel,
       honors: renderHonorsPanel,
-      settings: renderSettingsPanel
+      settings: renderSettingsPanel,
+      access: renderAccessPanel
     };
     renderers[tab]?.();
   };
@@ -163,7 +182,8 @@
           photos: renderPhotosPanel,
           awards: renderAwardsPanel,
           honors: renderHonorsPanel,
-          settings: renderSettingsPanel
+          settings: renderSettingsPanel,
+          access: renderAccessPanel
         };
         renderers[tab.id]?.();
       }
@@ -378,6 +398,15 @@
     const status = $(`af-review-status-${index}`)?.value || "new";
     const notes = $(`af-review-notes-${index}`)?.value.trim() || "";
     const followUp = $(`af-review-followup-${index}`)?.value || null;
+    const reviewForm = (state.teamForms || []).find(item => item.id === formId);
+    const reviewSent = await AF.guardFeatureAction(
+      "forms_review",
+      reviewForm?.teamId || "",
+      "form_review",
+      `Review ${reviewForm?.title || "form"} response`,
+      { responseId, status, notes, followUp: followUp ? new Date(followUp).toISOString() : "" }
+    );
+    if (reviewSent) return;
     const { error } = await supabaseClient.from("csw_team_form_submissions").update({
       status,
       review_notes: notes || null,
@@ -492,7 +521,37 @@
           </div>`).join("") : `<p class="text-xs text-slate-500">Nothing is live right now.</p>`}
         </div>
       </div>
+
+      <div class="mt-6 grid lg:grid-cols-2 gap-4">
+        <div class="rounded-xl border border-slate-200 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Bus RSVPs</h3>
+            <button type="button" onclick="AdvancedFeatures.exportTravelManifest()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-bold text-slate-700">Export manifest</button>
+          </div>
+          <select id="af-travel-game" onchange="AdvancedFeatures.loadTravelForGame()" class="mt-2 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+            <option value="">Choose a contest</option>
+            ${games.map(game => `<option value="${esc(game.id)}">${esc(teamName(game.teamId))} ${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent)} · ${esc(formatDate(game.date))}</option>`).join("")}
+          </select>
+          <div id="af-travel-manifest" class="mt-3 text-xs text-slate-500">Choose a contest to view bus RSVPs.</div>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-4">
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Game-day Volunteers</h3>
+          <select id="af-volunteer-game" onchange="AdvancedFeatures.loadTravelForGame()" class="mt-2 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+            <option value="">Choose a contest</option>
+            ${games.map(game => `<option value="${esc(game.id)}">${esc(teamName(game.teamId))} ${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent)} · ${esc(formatDate(game.date))}</option>`).join("")}
+          </select>
+          <form onsubmit="AdvancedFeatures.assignGameVolunteer(event)" class="grid sm:grid-cols-2 gap-2 mt-2">
+            <input name="name" required maxlength="160" placeholder="Volunteer name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="email" type="email" maxlength="320" placeholder="Email (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="role" maxlength="80" placeholder="Role (gate, scorebook...)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="phone" maxlength="100" placeholder="Phone (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <button type="submit" class="sm:col-span-2 px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Assign volunteer</button>
+          </form>
+          <div id="af-game-volunteer-list" class="mt-3 text-xs text-slate-500">Choose a contest to view volunteers.</div>
+        </div>
+      </div>
     `);
+    setTimeout(() => AF.loadTravelForGame(), 0);
   }
 
   AF.loadLiveGameForm = function () {
@@ -551,11 +610,112 @@
       game.status = "Final";
       game.cswScore = Number($("af-live-home")?.value || 0);
       game.oppScore = Number($("af-live-away")?.value || 0);
+      if (typeof sendPushNotification === "function") {
+        const team = teams().find(item => item.id === game.teamId);
+        void sendPushNotification({
+          type: "score",
+          teamId: game.teamId,
+          teamName: team?.name || "Christwood",
+          opponent: game.opponent,
+          date: game.date,
+          status: "Final",
+          score: `${game.cswScore} - ${game.oppScore}`
+        });
+      }
     }
     toast("Contest finalized.", "success");
     renderGameDayPanel();
     if (typeof renderPublicPortal === "function") renderPublicPortal();
     AF.loadLiveGames(true);
+  };
+
+  AF.loadTravelForGame = async function () {
+    const travelGameId = $("af-travel-game")?.value || "";
+    const volunteerGameId = $("af-volunteer-game")?.value || "";
+    if (travelGameId) {
+      const target = $("af-travel-manifest");
+      if (target) target.innerHTML = `<p class="text-xs text-slate-500">Loading bus RSVPs...</p>`;
+      const { data, error } = await supabaseClient.from("csw_game_rsvps").select("*").eq("game_id", travelGameId).order("student_name");
+      if (error) {
+        if (target) target.innerHTML = `<p class="text-xs text-rose-600">Could not load bus RSVPs.</p>`;
+      } else {
+        const rows = data || [];
+        const riding = rows.filter(row => row.status === "riding").length;
+        const notRiding = rows.filter(row => row.status === "not_riding").length;
+        const pending = rows.filter(row => row.status === "pending").length;
+        if (target) target.innerHTML = `
+          <div class="flex flex-wrap gap-2 mb-2">
+            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">${riding} riding</span>
+            <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">${notRiding} not riding</span>
+            <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">${pending} pending</span>
+          </div>
+          ${rows.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Status</th><th>Pickup</th><th>Notes</th></tr></thead><tbody class="divide-y divide-slate-200">${rows.map(row => `<tr><td class="py-1 font-bold">${esc(row.student_name || row.student_email)}</td><td>${esc(row.status)}</td><td>${esc(row.pickup_point || "")}</td><td>${esc(row.notes || "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="text-[11px] text-slate-500">No bus RSVPs yet.</p>`}`;
+      }
+    }
+    if (volunteerGameId) {
+      const target = $("af-game-volunteer-list");
+      if (target) target.innerHTML = `<p class="text-xs text-slate-500">Loading volunteers...</p>`;
+      const { data, error } = await supabaseClient.from("csw_game_volunteers").select("*").eq("game_id", volunteerGameId).order("created_at");
+      if (error) {
+        if (target) target.innerHTML = `<p class="text-xs text-rose-600">Could not load game-day volunteers.</p>`;
+      } else if (target) {
+        const rows = data || [];
+        target.innerHTML = rows.length ? rows.map(row => `<div class="rounded-lg bg-slate-50 p-2 flex flex-wrap items-center justify-between gap-2">
+          <div><span class="font-bold">${esc(row.name)}</span>${row.role ? ` · ${esc(row.role)}` : ""}${row.email ? ` · ${esc(row.email)}` : ""}</div>
+          <div class="flex items-center gap-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${row.status === "confirmed" ? "bg-emerald-100 text-emerald-800" : row.status === "declined" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}">${esc(row.status)}</span>
+            <button type="button" onclick="AdvancedFeatures.setGameVolunteerStatus('${esc(row.id)}', 'confirmed')" class="text-emerald-700 font-bold text-[10px]">Confirm</button>
+            <button type="button" onclick="AdvancedFeatures.setGameVolunteerStatus('${esc(row.id)}', 'declined')" class="text-rose-600 font-bold text-[10px]">Decline</button>
+          </div>
+        </div>`).join("") : `<p class="text-[11px] text-slate-500">No volunteers assigned yet.</p>`;
+      }
+    }
+  };
+
+  AF.assignGameVolunteer = async function (event) {
+    event.preventDefault();
+    const gameId = $("af-volunteer-game")?.value;
+    const game = (state.games || []).find(item => String(item.id) === String(gameId));
+    if (!game) return toast("Choose a contest first.", "error");
+    const form = event.target;
+    const { error } = await supabaseClient.from("csw_game_volunteers").insert({
+      game_id: game.id,
+      team_id: game.teamId,
+      name: form.elements.name.value.trim(),
+      email: form.elements.email.value.trim().toLowerCase(),
+      role: form.elements.role.value.trim(),
+      phone: form.elements.phone.value.trim(),
+      status: "assigned",
+      assigned_by: currentSession.id
+    });
+    if (error) return toast("Could not assign the volunteer: " + error.message, "error");
+    form.reset();
+    await AF.loadTravelForGame();
+    toast("Volunteer assigned.", "success");
+  };
+
+  AF.setGameVolunteerStatus = async function (id, status) {
+    const { error } = await supabaseClient.from("csw_game_volunteers").update({ status }).eq("id", id);
+    if (error) return toast("Could not update the volunteer: " + error.message, "error");
+    await AF.loadTravelForGame();
+  };
+
+  AF.exportTravelManifest = async function () {
+    const gameId = $("af-travel-game")?.value;
+    const game = (state.games || []).find(item => String(item.id) === String(gameId));
+    if (!game) return toast("Choose a contest first.", "error");
+    const { data, error } = await supabaseClient.from("csw_game_rsvps").select("*").eq("game_id", game.id).order("student_name");
+    if (error) return toast("Could not load the travel manifest.", "error");
+    const rows = [["Contest", "Date", "Student", "Email", "Status", "Pickup point", "Notes"]];
+    (data || []).forEach(row => rows.push([
+      game.opponent || "",
+      game.date || "",
+      row.student_name || "",
+      row.student_email || "",
+      row.status || "",
+      row.pickup_point || "",
+      row.notes || ""
+    ]));
+    downloadCsv(`christwood-travel-${String(game.opponent || "contest").replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${game.date || ""}.csv`, rows);
   };
 
   // ---------- Tryout templates and evaluations ----------
@@ -855,22 +1015,35 @@
     const statsTemplate = statTemplateFor(teamId);
     const team = teams().find(item => item.id === teamId);
     const roster = team?.roster || [];
-    const [statsResult, plansResult, equipmentResult] = await Promise.all([
+    const [statsResult, plansResult, equipmentResult, checkoutsResult] = await Promise.all([
       supabaseClient.from("csw_player_stats").select("*").eq("team_id", teamId),
       supabaseClient.from("csw_practice_plans").select("*").eq("team_id", teamId).order("plan_date", { ascending: false }).limit(30),
-      supabaseClient.from("csw_equipment").select("*").eq("team_id", teamId).order("updated_at", { ascending: false }).limit(100)
+      supabaseClient.from("csw_equipment").select("*").eq("team_id", teamId).order("updated_at", { ascending: false }).limit(100),
+      supabaseClient.from("csw_equipment_checkouts").select("*").eq("team_id", teamId).is("returned_at", null).order("checked_out_at", { ascending: false }).limit(100)
     ]);
     const stats = statsResult.data || [];
     const plans = plansResult.data || [];
     const equipment = equipmentResult.data || [];
+    const checkouts = checkoutsResult.data || [];
+    const openCheckoutFor = equipmentId => checkouts.find(row => row.equipment_id === equipmentId);
     const statFor = (email, key) => stats.find(row => String(row.student_email).toLowerCase() === String(email).toLowerCase())?.stats?.[key] ?? "";
-    target.innerHTML = panel("Team Operations", "Player stats, practice plans, and equipment for the selected program.", `
+    const labelFor = key => (Array.isArray(team?.statLabels) ? team.statLabels.find(item => item?.key === key)?.label : "") || statsTemplate.find(item => item.key === key)?.label || key;
+    target.innerHTML = panel("Team Operations", "Player stats, public stat leaders, practice plans, and equipment for the selected program.", `
       <label class="text-xs font-bold uppercase text-slate-600">Sport
         <select id="af-ops-team" onchange="AdvancedFeatures.renderTeamOpsPanel()" class="block mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm">${teamOptions()}</select>
       </label>
 
       <div class="mt-6">
         <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Player Stats</h3>
+        <div class="flex flex-wrap items-center gap-3 mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" id="af-public-stats" ${team?.publicStats ? "checked" : ""} onchange="AdvancedFeatures.togglePublicStats(this.checked)" class="rounded" /> Show stat leaders on the public sport page</label>
+          <button type="button" onclick="AdvancedFeatures.saveStatLabels()" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-[11px] font-bold">Save public labels</button>
+        </div>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-2">
+          ${statsTemplate.map(item => `<label class="text-[10px] font-bold uppercase text-slate-500">${esc(item.key)}
+            <input id="af-stat-label-${esc(item.key)}" maxlength="80" value="${esc(labelFor(item.key))}" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-normal normal-case" />
+          </label>`).join("")}
+        </div>
         <div class="overflow-x-auto mt-2 border border-slate-200 rounded-xl">
           <table class="w-full text-left text-xs">
             <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Athlete</th>${statsTemplate.map(item => `<th class="p-2">${esc(item.label)}</th>`).join("")}</tr></thead>
@@ -888,7 +1061,17 @@
       <div class="mt-6 grid lg:grid-cols-2 gap-4">
         <div>
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Practice Plans</h3>
-          <form onsubmit="AdvancedFeatures.savePracticePlan(event)" class="grid sm:grid-cols-2 gap-2 mt-2">
+          <div class="flex flex-wrap items-center gap-2 mt-2">
+            <select id="af-practice-template" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">
+              <option value="">Start from a template...</option>
+              <option value="fundamentals">Fundamentals &amp; footwork</option>
+              <option value="gameprep">Game preparation</option>
+              <option value="recovery">Recovery &amp; mobility</option>
+              <option value="conditioning">Conditioning circuit</option>
+            </select>
+            <button type="button" onclick="AdvancedFeatures.applyPracticeTemplate()" class="px-3 py-2 rounded-xl bg-sky-100 text-christwood-blue text-xs font-bold">Use template</button>
+          </div>
+          <form id="af-practice-plan-form" onsubmit="AdvancedFeatures.savePracticePlan(event)" class="grid sm:grid-cols-2 gap-2 mt-2">
             <input name="title" required maxlength="160" placeholder="Session title" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="date" type="date" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="focus" maxlength="500" placeholder="Focus" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -901,16 +1084,32 @@
 
         <div>
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Equipment &amp; Jerseys</h3>
+          <div class="flex justify-end mt-1">
+            <button type="button" onclick="AdvancedFeatures.sendEquipmentReminders()" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold">Send overdue reminders</button>
+          </div>
           <form onsubmit="AdvancedFeatures.saveEquipment(event)" class="grid sm:grid-cols-2 gap-2 mt-2">
             <input name="name" required maxlength="160" placeholder="Item name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="category" maxlength="80" placeholder="Category" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="size" maxlength="80" placeholder="Size" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="quantity" type="number" min="0" value="1" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="min_quantity" type="number" min="0" value="0" placeholder="Low-stock threshold" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="assigned_to" maxlength="200" placeholder="Assigned to" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <select name="status" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="available">Available</option><option value="checked_out">Checked out</option><option value="maintenance">Maintenance</option><option value="retired">Retired</option></select>
             <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Add Equipment</button>
           </form>
-          <div class="space-y-2 mt-3">${equipment.map(item => `<div class="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2"><div><div class="font-bold text-sm">${esc(item.name)}</div><div class="text-[11px] text-slate-500">${esc(item.category || "")}${item.size ? ` · ${esc(item.size)}` : ""} · Qty ${item.quantity} · ${esc(item.status)}${item.assigned_to ? ` · ${esc(item.assigned_to)}` : ""}</div></div><button type="button" onclick="AdvancedFeatures.deleteEquipment('${esc(item.id)}')" class="text-xs text-rose-600">Delete</button></div>`).join("") || `<p class="text-xs text-slate-500">No equipment yet.</p>`}</div>
+          <div class="space-y-2 mt-3">${equipment.map(item => {
+            const checkout = openCheckoutFor(item.id);
+            return `<div class="rounded-xl border border-slate-200 p-3">
+              <div class="flex items-start justify-between gap-2">
+                <div><div class="font-bold text-sm">${esc(item.name)}</div><div class="text-[11px] text-slate-500">${esc(item.category || "")}${item.size ? ` · ${esc(item.size)}` : ""} · Qty ${item.quantity}${Number(item.min_quantity || 0) > 0 ? ` (low at ${item.min_quantity})` : ""} · ${esc(item.status)}${item.assigned_to ? ` · ${esc(item.assigned_to)}` : ""}</div></div>
+                <button type="button" onclick="AdvancedFeatures.deleteEquipment('${esc(item.id)}')" class="text-xs text-rose-600">Delete</button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 mt-2">
+                ${item.quantity > 0 ? `<button type="button" onclick="AdvancedFeatures.checkoutEquipment('${esc(item.id)}')" class="px-2 py-1 rounded-lg bg-christwood-blue text-white text-[10px] font-bold">Check out</button>` : ""}
+                ${checkout ? `<button type="button" onclick="AdvancedFeatures.returnEquipment('${esc(checkout.id)}')" class="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-bold">Return</button><span class="text-[10px] text-slate-500">with ${esc(checkout.assigned_to || checkout.assignee_email || "staff")}${checkout.due_at ? ` · due ${esc(formatDate(checkout.due_at))}` : ""}</span>` : ""}
+              </div>
+            </div>`;
+          }).join("") || `<p class="text-xs text-slate-500">No equipment yet.</p>`}</div>
         </div>
       </div>
 
@@ -948,6 +1147,46 @@
     toast("Player stats saved.", "success");
   };
 
+  AF.applyPracticeTemplate = function () {
+    const key = $("af-practice-template")?.value;
+    const form = $("af-practice-plan-form");
+    if (!key || !form) return;
+    const templates = {
+      fundamentals: {
+        title: "Fundamentals & footwork",
+        focus: "Movement quality, first touch, and repeatable technique",
+        drills: ["Dynamic warm-up", "Technique ladder", "Partner passing", "Small-sided game"],
+        notes: "Keep reps short and correct. Finish with a competitive game."
+      },
+      gameprep: {
+        title: "Game preparation",
+        focus: "Shape, set pieces, and scouting reminders",
+        drills: ["Activation", "Pattern play", "Set-piece rehearsal", "Walkthrough"],
+        notes: "Confirm travel, uniform, and hydration plan."
+      },
+      recovery: {
+        title: "Recovery & mobility",
+        focus: "Low-impact movement and soft-tissue care",
+        drills: ["Easy bike or jog", "Mobility circuit", "Stretching", "Breathing reset"],
+        notes: "Keep intensity low. Check in with anyone carrying an injury."
+      },
+      conditioning: {
+        title: "Conditioning circuit",
+        focus: "Aerobic base and change-of-direction",
+        drills: ["Warm-up", "Shuttle runs", "Cone agility", "Interval circuit", "Cool-down"],
+        notes: "Adjust volume for athletes playing multiple sports."
+      }
+    };
+    const template = templates[key];
+    if (!template) return;
+    form.elements.title.value = template.title;
+    if (!form.elements.date.value) form.elements.date.value = new Date().toISOString().slice(0, 10);
+    form.elements.focus.value = template.focus;
+    form.elements.drills.value = template.drills.join("\n");
+    form.elements.notes.value = template.notes;
+    toast("Practice template loaded.", "success");
+  };
+
   AF.savePracticePlan = async function (event) {
     event.preventDefault();
     const teamId = $("af-ops-team")?.value;
@@ -983,6 +1222,7 @@
       category: form.elements.category.value.trim(),
       size: form.elements.size.value.trim(),
       quantity: Number(form.elements.quantity.value) || 0,
+      min_quantity: Number(form.elements.min_quantity.value) || 0,
       assigned_to: form.elements.assigned_to.value.trim(),
       status: form.elements.status.value,
       updated_by: currentSession.id
@@ -993,9 +1233,102 @@
   };
 
   AF.deleteEquipment = async function (id) {
-    if (!(await appConfirm({ title: "Delete equipment?", message: "Delete this equipment record?", confirmLabel: "Delete" }))) return;
+    if (!(await appConfirm({ title: "Delete equipment?", message: "Delete this equipment record and its checkout history?", confirmLabel: "Delete" }))) return;
     await supabaseClient.from("csw_equipment").delete().eq("id", id);
     renderTeamOpsPanel();
+  };
+
+  AF.togglePublicStats = function (enabled) {
+    const teamId = $("af-ops-team")?.value;
+    const team = teams().find(item => item.id === teamId);
+    if (!team) return;
+    team.publicStats = Boolean(enabled);
+    persistState();
+    toast(enabled ? "Public stat leaders enabled for this sport." : "Public stat leaders hidden.", "success");
+  };
+
+  AF.saveStatLabels = function () {
+    const teamId = $("af-ops-team")?.value;
+    const team = teams().find(item => item.id === teamId);
+    if (!team) return;
+    team.statLabels = statTemplateFor(teamId).map(item => ({
+      key: item.key,
+      label: $(`af-stat-label-${item.key}`)?.value.trim() || item.label
+    }));
+    persistState();
+    toast("Public stat labels saved.", "success");
+    renderTeamOpsPanel();
+  };
+
+  AF.checkoutEquipment = async function (id) {
+    const assignedTo = await appPrompt({
+      title: "Check out equipment",
+      label: "Assigned to",
+      placeholder: "Athlete or staff name",
+      confirmLabel: "Next"
+    });
+    if (assignedTo === null) return;
+    const assigneeEmail = await appPrompt({
+      title: "Check out equipment",
+      message: "Optional. Add an email to send overdue reminders.",
+      label: "Assignee email",
+      placeholder: "name@example.com",
+      required: false,
+      confirmLabel: "Next"
+    });
+    if (assigneeEmail === null) return;
+    const dueDate = await appPrompt({
+      title: "Check out equipment",
+      message: "Optional return date in YYYY-MM-DD format.",
+      label: "Due date",
+      placeholder: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+      required: false,
+      confirmLabel: "Check out"
+    });
+    if (dueDate === null) return;
+    let dueAt = null;
+    if (dueDate) {
+      const parsed = new Date(`${dueDate}T17:00:00`);
+      if (Number.isNaN(parsed.getTime())) return toast("Use a due date like 2026-12-18.", "error");
+      dueAt = parsed.toISOString();
+    }
+    const { error } = await supabaseClient.rpc("csw_checkout_equipment", {
+      p_equipment_id: id,
+      p_assigned_to: assignedTo,
+      p_assignee_email: assigneeEmail || "",
+      p_due_at: dueAt,
+      p_notes: ""
+    });
+    if (error) return toast("Could not check out equipment: " + error.message, "error");
+    toast("Equipment checked out.", "success");
+    renderTeamOpsPanel();
+  };
+
+  AF.returnEquipment = async function (checkoutId) {
+    const condition = await appPrompt({
+      title: "Return equipment",
+      message: "Optionally note the condition when it came back.",
+      label: "Condition",
+      required: false,
+      confirmLabel: "Return"
+    });
+    if (condition === null) return;
+    const { error } = await supabaseClient.rpc("csw_return_equipment", {
+      p_checkout_id: checkoutId,
+      p_condition: condition || "",
+      p_notes: ""
+    });
+    if (error) return toast("Could not return equipment: " + error.message, "error");
+    toast("Equipment returned.", "success");
+    renderTeamOpsPanel();
+  };
+
+  AF.sendEquipmentReminders = async function () {
+    const teamId = $("af-ops-team")?.value;
+    if (!teamId) return;
+    const { data, error } = await supabaseClient.rpc("csw_send_equipment_overdue_reminders", { p_team_id: teamId });
+    if (error) return toast("Could not send reminders: " + error.message, "error");
+    toast(data ? `${data} overdue reminder(s) sent.` : "No overdue equipment needs a reminder.", "success");
   };
 
   // ---------- Awards, certificates, and student progress ----------
@@ -1523,7 +1856,10 @@
     ]);
     const events = (eventsResult.data || []).filter(event => canManage(event.team_id));
     const signups = (signupsResult.data || []).filter(signup => canManage(signup.team_id));
-    target.innerHTML = panel("Volunteers & Transport", "Post snack, gate, carpool, and travel needs. Confirm or decline family signups.", `
+    target.innerHTML = panel("Volunteers & Transport", "Post snack, gate, carpool, and travel needs. Confirm signups, send reminders, and record volunteer hours.", `
+      <div class="flex justify-end mb-2">
+        <button type="button" onclick="AdvancedFeatures.exportVolunteerHours()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">Export volunteer hours CSV</button>
+      </div>
       <form onsubmit="AdvancedFeatures.saveVolunteerEvent(event)" class="grid sm:grid-cols-6 gap-2">
         <select name="team_id" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${teamOptions()}</select>
         <input name="title" required maxlength="160" placeholder="Event title" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -1542,12 +1878,22 @@
               <button type="button" onclick="AdvancedFeatures.deleteVolunteerEvent('${esc(event.id)}')" class="text-xs text-rose-600">Delete</button>
             </div>
             <div class="mt-3 space-y-2">
-              ${eventSignups.length ? eventSignups.map(signup => `<div class="rounded-lg bg-slate-50 p-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div><span class="font-bold">${esc(signup.name)}</span> · ${esc(signup.email)}${signup.phone ? ` · ${esc(signup.phone)}` : ""}${signup.role ? ` · ${esc(signup.role)}` : ""}</div>
-                <div class="flex items-center gap-2">
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${signup.status === "confirmed" ? "bg-emerald-100 text-emerald-800" : signup.status === "declined" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}">${esc(signup.status)}</span>
-                  <button type="button" onclick="AdvancedFeatures.setVolunteerSignupStatus('${esc(signup.id)}', 'confirmed')" class="text-emerald-700 font-bold">Confirm</button>
-                  <button type="button" onclick="AdvancedFeatures.setVolunteerSignupStatus('${esc(signup.id)}', 'declined')" class="text-rose-600 font-bold">Decline</button>
+              ${eventSignups.length ? eventSignups.map(signup => `<div class="rounded-lg bg-slate-50 p-2 space-y-2 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div><span class="font-bold">${esc(signup.name)}</span> · ${esc(signup.email)}${signup.phone ? ` · ${esc(signup.phone)}` : ""}${signup.role ? ` · ${esc(signup.role)}` : ""}</div>
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${signup.status === "confirmed" ? "bg-emerald-100 text-emerald-800" : signup.status === "declined" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}">${esc(signup.status)}</span>
+                    <button type="button" onclick="AdvancedFeatures.setVolunteerSignupStatus('${esc(signup.id)}', 'confirmed')" class="text-emerald-700 font-bold">Confirm</button>
+                    <button type="button" onclick="AdvancedFeatures.setVolunteerSignupStatus('${esc(signup.id)}', 'declined')" class="text-rose-600 font-bold">Decline</button>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="flex items-center gap-1 font-bold text-slate-600">Hours
+                    <input id="vol-hours-${esc(signup.id)}" type="number" min="0" max="1000" step="0.25" value="${Number(signup.hours || 0)}" class="w-20 rounded-lg border border-slate-300 px-2 py-1 text-xs font-normal" />
+                  </label>
+                  <button type="button" onclick="AdvancedFeatures.saveVolunteerHours('${esc(signup.id)}')" class="px-2 py-1 rounded-lg bg-christwood-blue text-white text-[10px] font-bold">Save hours</button>
+                  <button type="button" onclick="AdvancedFeatures.sendVolunteerReminder('${esc(signup.id)}', '${esc(signup.team_id)}', '${esc(signup.email)}', '${esc(event.title)}', '${esc(formatDate(event.event_date))}')" class="px-2 py-1 rounded-lg bg-sky-100 text-christwood-blue text-[10px] font-bold">${signup.reminder_sent_at ? "Remind again" : "Send reminder"}</button>
+                  ${Number(signup.hours || 0) > 0 ? `<span class="text-[10px] font-bold text-emerald-700">Completed</span>` : ""}
                 </div>
               </div>`).join("") : `<p class="text-[11px] text-slate-500">No signups yet.</p>`}
             </div>
@@ -1581,6 +1927,68 @@
     const { error } = await supabaseClient.from("csw_volunteer_signups").update({ status }).eq("id", id);
     if (error) return toast("Could not update signup: " + error.message, "error");
     renderVolunteersPanel();
+  };
+
+  AF.saveVolunteerHours = async function (id) {
+    const input = $(`vol-hours-${id}`);
+    const hours = Number(input?.value);
+    if (!Number.isFinite(hours) || hours < 0 || hours > 1000) {
+      return toast("Enter volunteer hours between 0 and 1000.", "error");
+    }
+    const { error } = await supabaseClient.from("csw_volunteer_signups").update({
+      hours,
+      completed_at: hours > 0 ? new Date().toISOString() : null
+    }).eq("id", id);
+    if (error) return toast("Could not save volunteer hours: " + error.message, "error");
+    toast("Volunteer hours saved.", "success");
+    renderVolunteersPanel();
+  };
+
+  AF.sendVolunteerReminder = async function (id, teamId, email, eventTitle, eventDate) {
+    const { data, error } = await supabaseClient.rpc("csw_send_volunteer_reminder", { p_signup_id: id });
+    if (error) return toast("Could not send the reminder: " + error.message, "error");
+    if (typeof sendPushNotification === "function") {
+      void sendPushNotification({
+        type: "volunteer_reminder",
+        signupId: id,
+        teamId,
+        email,
+        title: "Volunteer reminder",
+        body: `${eventTitle || "Your volunteer shift"}${eventDate ? ` on ${eventDate}` : ""}.`
+      });
+    }
+    toast(data ? "Reminder sent in the portal and by push." : "Reminder recorded. This volunteer has no portal account yet.", "success");
+    renderVolunteersPanel();
+  };
+
+  AF.exportVolunteerHours = async function () {
+    const [eventsResult, signupsResult] = await Promise.all([
+      supabaseClient.from("csw_volunteer_events").select("*").limit(500),
+      supabaseClient.from("csw_volunteer_signups").select("*").order("created_at", { ascending: true }).limit(2000)
+    ]);
+    if (eventsResult.error || signupsResult.error) {
+      return toast("Could not load volunteer hours.", "error");
+    }
+    const events = (eventsResult.data || []).filter(event => canManage(event.team_id));
+    const signups = (signupsResult.data || []).filter(signup => canManage(signup.team_id));
+    const eventById = new Map(events.map(event => [event.id, event]));
+    const rows = [["Team", "Event", "Event date", "Volunteer", "Email", "Phone", "Role", "Status", "Hours", "Completed at"]];
+    signups.forEach(signup => {
+      const event = eventById.get(signup.event_id);
+      rows.push([
+        teamName(signup.team_id),
+        event?.title || "",
+        event?.event_date || "",
+        signup.name || "",
+        signup.email || "",
+        signup.phone || "",
+        signup.role || "",
+        signup.status || "",
+        Number(signup.hours || 0),
+        signup.completed_at ? new Date(signup.completed_at).toLocaleString() : ""
+      ]);
+    });
+    downloadCsv(`christwood-volunteer-hours-${new Date().toISOString().slice(0, 10)}.csv`, rows);
   };
 
   AF.deleteVolunteerEvent = async function (id) {
@@ -1619,8 +2027,15 @@
       <div class="space-y-2 mt-5">
         ${bookings.length ? bookings.map(booking => {
           const facility = facilities.find(item => item.id === booking.facility_id);
-          return `<div class="rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2">
-            <div><div class="font-bold text-sm">${esc(booking.title)}</div><div class="text-[11px] text-slate-500">${esc(facility?.name || "Facility")} · ${esc(teamName(booking.team_id))} · ${esc(formatDate(booking.starts_at))} ${new Date(booking.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}–${new Date(booking.ends_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div></div>
+          const conflict = booking.status !== "cancelled" && bookings.some(other =>
+            other.id !== booking.id &&
+            other.facility_id === booking.facility_id &&
+            other.status !== "cancelled" &&
+            new Date(other.starts_at) < new Date(booking.ends_at) &&
+            new Date(other.ends_at) > new Date(booking.starts_at)
+          );
+          return `<div class="rounded-xl border ${conflict ? "border-amber-300 bg-amber-50/40" : "border-slate-200"} p-3 flex flex-wrap items-center justify-between gap-2">
+            <div><div class="font-bold text-sm">${esc(booking.title)}</div><div class="text-[11px] text-slate-500">${esc(facility?.name || "Facility")} · ${esc(teamName(booking.team_id))} · ${esc(formatDate(booking.starts_at))} ${new Date(booking.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}–${new Date(booking.ends_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>${conflict ? `<div class="text-[10px] font-bold text-amber-800 mt-1">Overlaps another request for this facility.</div>` : ""}</div>
             <div class="flex items-center gap-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${booking.status === "approved" ? "bg-emerald-100 text-emerald-800" : booking.status === "cancelled" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}">${esc(booking.status)}</span>
               ${booking.status !== "approved" ? `<button type="button" onclick="AdvancedFeatures.setFacilityBookingStatus('${esc(booking.id)}', 'approved')" class="text-xs font-bold text-emerald-700">Approve</button>` : ""}
               ${booking.status !== "cancelled" ? `<button type="button" onclick="AdvancedFeatures.setFacilityBookingStatus('${esc(booking.id)}', 'cancelled')" class="text-xs font-bold text-rose-600">Cancel</button>` : ""}
@@ -1652,6 +2067,26 @@
     const startsAt = new Date(form.elements.starts_at.value);
     const endsAt = new Date(form.elements.ends_at.value);
     if (!(endsAt > startsAt)) return toast("The end time must be after the start time.", "error");
+
+    const { data: overlapping } = await supabaseClient
+      .from("csw_facility_bookings")
+      .select("id,status,title,starts_at,ends_at")
+      .eq("facility_id", form.elements.facility_id.value)
+      .neq("status", "cancelled")
+      .lt("starts_at", endsAt.toISOString())
+      .gt("ends_at", startsAt.toISOString());
+    if ((overlapping || []).some(row => row.status === "approved")) {
+      return toast("That facility is already approved for this time. Choose another slot.", "error");
+    }
+    if ((overlapping || []).length) {
+      const proceed = await appConfirm({
+        title: "Overlapping request",
+        message: "Another pending request already covers this time. Submit this request anyway?",
+        confirmLabel: "Submit anyway"
+      });
+      if (!proceed) return;
+    }
+
     const { error } = await supabaseClient.from("csw_facility_bookings").insert({
       facility_id: form.elements.facility_id.value,
       team_id: form.elements.team_id.value,
@@ -1871,22 +2306,38 @@
     if (!target) return;
     const { data } = await supabaseClient.from("csw_photo_submissions").select("*").order("created_at", { ascending: false }).limit(200);
     const photos = (data || []).filter(photo => canManage(photo.team_id));
-    target.innerHTML = panel("Family Photo Submissions", "Approve or reject photos before they appear on the public site.", `
-      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+    photoTeamById.clear();
+    photos.forEach(photo => photoTeamById.set(String(photo.id), String(photo.team_id || "")));
+    target.innerHTML = panel("Family Photo Submissions", "Approve or reject photos before they appear on the public site. Select several to review them together.", `
+      <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center gap-2">
+        <label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" id="photo-select-all" onchange="AdvancedFeatures.toggleAllPhotos(this)" class="rounded" /> Select all</label>
+        <span id="photo-selection-count" class="text-xs font-bold text-slate-500">0 selected</span>
+        <button type="button" onclick="AdvancedFeatures.setPhotoStatusBulk('approved')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">Approve selected</button>
+        <button type="button" onclick="AdvancedFeatures.setPhotoStatusBulk('rejected')" class="px-3 py-1.5 rounded-lg bg-rose-100 text-rose-700 text-[11px] font-bold">Reject selected</button>
+        <button type="button" onclick="AdvancedFeatures.setPhotoAlbumBulk()" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-[11px] font-bold">Set album</button>
+        <button type="button" onclick="AdvancedFeatures.deletePhotoSubmissionsBulk()" class="px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-700 text-[11px] font-bold">Delete selected</button>
+      </div>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3">
         ${photos.length ? photos.map(photo => {
           const url = `${state.supabaseConfig.url}/storage/v1/object/public/photo-submissions/${String(photo.storage_path).split("/").map(encodeURIComponent).join("/")}`;
           const media = photo.media_type === "video"
             ? `<video src="${esc(url)}" class="w-full h-36 object-cover bg-slate-900 pointer-events-none"></video>`
             : `<img src="${esc(url)}" alt="" class="w-full h-36 object-cover" />`;
-          return `<div class="rounded-xl border border-slate-200 overflow-hidden">
+          return `<div class="rounded-xl border border-slate-200 overflow-hidden bg-white">
+            <div class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-200">
+              <label class="flex items-center gap-2 text-[10px] font-bold uppercase text-slate-600"><input type="checkbox" class="photo-select-checkbox rounded" value="${esc(photo.id)}" onchange="AdvancedFeatures.updatePhotoSelectionCount()" /> Select</label>
+              <span class="text-[10px] font-bold uppercase text-christwood-royal">${esc(photo.status)}</span>
+            </div>
             <button type="button" onclick="AdvancedFeatures.openPhotoSubmission(this)" data-photo-url="${esc(url)}" data-photo-type="${esc(photo.media_type)}" class="block w-full cursor-zoom-in bg-slate-900" aria-label="View ${esc(photo.media_type)} submission full size">${media}</button>
             <div class="p-3">
-              <div class="text-[10px] font-bold uppercase text-christwood-royal">${esc(teamName(photo.team_id))} · ${esc(photo.status)}</div>
+              <div class="text-[10px] font-bold uppercase text-christwood-royal">${esc(teamName(photo.team_id))}${photo.album ? ` · ${esc(photo.album)}` : ""}</div>
               <div class="text-xs text-slate-700 mt-1">${esc(photo.caption || "No caption")}</div>
               <div class="text-[10px] text-slate-500 mt-1">${esc(photo.submitted_by || "")}</div>
+              ${photo.rejection_reason ? `<div class="text-[10px] text-rose-700 mt-1">Reason: ${esc(photo.rejection_reason)}</div>` : ""}
               <div class="flex flex-wrap gap-2 mt-2">
                 ${photo.status !== "approved" ? `<button type="button" onclick="AdvancedFeatures.setPhotoStatus('${esc(photo.id)}', 'approved')" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Approve</button>` : ""}
                 ${photo.status !== "rejected" ? `<button type="button" onclick="AdvancedFeatures.setPhotoStatus('${esc(photo.id)}', 'rejected')" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-bold">Reject</button>` : ""}
+                <button type="button" onclick="AdvancedFeatures.setPhotoAlbum('${esc(photo.id)}')" class="text-[10px] font-bold text-christwood-royal">Album</button>
                 <button type="button" onclick="AdvancedFeatures.deletePhotoSubmission('${esc(photo.id)}')" class="text-[10px] font-bold text-rose-600">Delete</button>
               </div>
             </div>
@@ -1896,6 +2347,104 @@
     `);
   }
   AF.renderPhotosPanel = renderPhotosPanel;
+
+  AF.updatePhotoSelectionCount = function () {
+    const count = document.querySelectorAll(".photo-select-checkbox:checked").length;
+    const label = $("photo-selection-count");
+    if (label) label.textContent = `${count} selected`;
+    const all = $("photo-select-all");
+    const boxes = document.querySelectorAll(".photo-select-checkbox");
+    if (all) all.checked = boxes.length > 0 && count === boxes.length;
+  };
+
+  AF.toggleAllPhotos = function (checkbox) {
+    document.querySelectorAll(".photo-select-checkbox").forEach(box => { box.checked = Boolean(checkbox?.checked); });
+    AF.updatePhotoSelectionCount();
+  };
+
+  function selectedPhotoIds() {
+    return [...document.querySelectorAll(".photo-select-checkbox:checked")].map(box => box.value);
+  }
+
+  function requireFullPhotoReview(teamIds) {
+    const denied = (teamIds || []).some(teamId => AF.featureLevel("photos_review", teamId) !== "full");
+    if (denied) toast("Album changes and deletions require full photo review access. Ask an AD.", "error");
+    return !denied;
+  }
+
+  AF.setPhotoStatusBulk = async function (status) {
+    const ids = selectedPhotoIds();
+    if (!ids.length) return toast("Select at least one photo.", "error");
+    let reason = "";
+    if (status === "rejected") {
+      const entered = await appPrompt({
+        title: "Reject selected photos",
+        message: "Optionally add a reason. The reason is visible only to staff.",
+        label: "Rejection reason",
+        required: false,
+        confirmLabel: "Reject"
+      });
+      if (entered === null) return;
+      reason = entered || "";
+    }
+    const teamIds = [...new Set(ids.map(id => photoTeamById.get(String(id))).filter(Boolean))];
+    const limitedTeamId = teamIds.find(teamId => AF.featureLevel("photos_review", teamId) === "limited") || "";
+    if (limitedTeamId && teamIds.length > 1) {
+      return toast("Select photos from one sport at a time.", "error");
+    }
+    const reviewSent = await AF.guardFeatureAction(
+      "photos_review",
+      limitedTeamId || teamIds[0] || "",
+      "photo_status",
+      `Review ${ids.length} photo submission(s)`,
+      { photoIds: ids, status, reason }
+    );
+    if (reviewSent) return;
+    const { error } = await supabaseClient.from("csw_photo_submissions").update({
+      status,
+      rejection_reason: status === "rejected" ? reason.slice(0, 500) : "",
+      reviewed_by: currentSession.id,
+      reviewed_at: new Date().toISOString()
+    }).in("id", ids);
+    if (error) return toast("Could not update photos: " + error.message, "error");
+    toast(`${ids.length} photo(s) updated.`, "success");
+    renderPhotosPanel();
+    AF.loadPublicExtras(true);
+  };
+
+  AF.setPhotoAlbumBulk = async function () {
+    const ids = selectedPhotoIds();
+    if (!ids.length) return toast("Select at least one photo.", "error");
+    const teamIds = [...new Set(ids.map(id => photoTeamById.get(String(id))).filter(Boolean))];
+    if (!requireFullPhotoReview(teamIds)) return;
+    const album = await appPrompt({
+      title: "Set photo album",
+      message: "Give these photos an album name. Leave it blank to remove the album.",
+      label: "Album name",
+      required: false,
+      confirmLabel: "Save album"
+    });
+    if (album === null) return;
+    const { error } = await supabaseClient.from("csw_photo_submissions").update({ album: String(album).slice(0, 120) }).in("id", ids);
+    if (error) return toast("Could not update the album: " + error.message, "error");
+    renderPhotosPanel();
+    AF.loadPublicExtras(true);
+  };
+
+  AF.deletePhotoSubmissionsBulk = async function () {
+    const ids = selectedPhotoIds();
+    if (!ids.length) return toast("Select at least one photo.", "error");
+    const teamIds = [...new Set(ids.map(id => photoTeamById.get(String(id))).filter(Boolean))];
+    if (!requireFullPhotoReview(teamIds)) return;
+    if (!(await appConfirm({ title: "Delete selected photos?", message: `Delete ${ids.length} submission(s) and their files?`, confirmLabel: "Delete" }))) return;
+    const { data } = await supabaseClient.from("csw_photo_submissions").select("storage_path").in("id", ids);
+    const paths = (data || []).map(row => row.storage_path).filter(Boolean);
+    if (paths.length) await supabaseClient.storage.from("photo-submissions").remove(paths);
+    const { error } = await supabaseClient.from("csw_photo_submissions").delete().in("id", ids);
+    if (error) return toast("Could not delete photos: " + error.message, "error");
+    renderPhotosPanel();
+    AF.loadPublicExtras(true);
+  };
 
   AF.openPhotoSubmission = function (trigger) {
     if (!trigger) return;
@@ -1939,15 +2488,55 @@
   };
 
   AF.setPhotoStatus = async function (id, status) {
+    let reason = "";
+    if (status === "rejected") {
+      const entered = await appPrompt({
+        title: "Reject photo",
+        message: "Optionally add a reason. The reason is visible only to staff.",
+        label: "Rejection reason",
+        required: false,
+        confirmLabel: "Reject"
+      });
+      if (entered === null) return;
+      reason = entered || "";
+    }
+    const reviewSent = await AF.guardFeatureAction(
+      "photos_review",
+      photoTeamById.get(String(id)) || "",
+      "photo_status",
+      `Review photo submission`,
+      { photoId: id, status, reason }
+    );
+    if (reviewSent) return;
     const { error } = await supabaseClient.from("csw_photo_submissions").update({
-      status, reviewed_by: currentSession.id, reviewed_at: new Date().toISOString()
+      status,
+      rejection_reason: status === "rejected" ? reason.slice(0, 500) : "",
+      reviewed_by: currentSession.id,
+      reviewed_at: new Date().toISOString()
     }).eq("id", id);
     if (error) return toast("Could not update photo: " + error.message, "error");
     renderPhotosPanel();
     AF.loadPublicExtras(true);
   };
 
+  AF.setPhotoAlbum = async function (id) {
+    if (!requireFullPhotoReview([photoTeamById.get(String(id)) || ""])) return;
+    const album = await appPrompt({
+      title: "Set photo album",
+      message: "Give this photo an album name. Leave it blank to remove the album.",
+      label: "Album name",
+      required: false,
+      confirmLabel: "Save album"
+    });
+    if (album === null) return;
+    const { error } = await supabaseClient.from("csw_photo_submissions").update({ album: String(album).slice(0, 120) }).eq("id", id);
+    if (error) return toast("Could not update the album: " + error.message, "error");
+    renderPhotosPanel();
+    AF.loadPublicExtras(true);
+  };
+
   AF.deletePhotoSubmission = async function (id) {
+    if (!requireFullPhotoReview([photoTeamById.get(String(id)) || ""])) return;
     if (!(await appConfirm({ title: "Delete photo?", message: "Delete this submission and its file?", confirmLabel: "Delete" }))) return;
     const { data } = await supabaseClient.from("csw_photo_submissions").select("storage_path").eq("id", id).maybeSingle();
     if (data?.storage_path) await supabaseClient.storage.from("photo-submissions").remove([data.storage_path]);
@@ -2003,6 +2592,192 @@
     AF.loadPublicExtras(true);
   };
 
+  // ---------- Access & permissions ----------
+  function featureLabel(key) {
+    return window.FeatureAccessTools?.getFeature(key)?.label || key;
+  }
+
+  function accessLevelLabel(level) {
+    return level === "limited" ? "Limited · review required" : "Full access";
+  }
+
+  async function renderAccessPanel() {
+    const target = $("admin-panel-access");
+    if (!target) return;
+    if (!isAd()) {
+      target.innerHTML = panel("Access & Permissions", "Only an Athletic Director can manage delegated access.", `<p class="text-sm text-slate-500">This section is restricted to the Athletic Director.</p>`);
+      return;
+    }
+    target.innerHTML = `<p class="text-sm text-slate-500">Loading access settings...</p>`;
+    const [profilesResult, grantsResult, requests] = await Promise.all([
+      supabaseClient.from("csw_profiles").select("id, email, full_name, role").in("role", ["AD", "COACH", "STUDENT"]).order("full_name"),
+      supabaseClient.from("csw_feature_access").select("user_id, feature_key, access_level, team_id").order("created_at", { ascending: false }),
+      supabaseClient.rpc("get_csw_access_requests", { p_status: "pending", p_team_id: null }).then(({ data }) => data || [])
+    ]);
+    if (profilesResult.error) {
+      target.innerHTML = panel("Access & Permissions", "Delegated access", `<p class="text-sm text-rose-700">Could not load people: ${esc(profilesResult.error.message)}</p>`);
+      return;
+    }
+    const profiles = profilesResult.data || [];
+    const profileById = new Map(profiles.map(profile => [profile.id, profile]));
+    const grants = (grantsResult.data || []).map(grant => ({
+      ...grant,
+      profile: profileById.get(grant.user_id)
+    }));
+    const features = window.FeatureAccessTools?.grantableFeatures("AD") || [];
+    const sensitive = (window.FeatureAccessTools?.CATALOG || []).filter(feature => feature.sensitive);
+    const pending = Array.isArray(requests) ? requests : [];
+
+    target.innerHTML = panel("Access & Permissions", "Give staff or students access to specific tools. Sensitive tools stay AD-only, and limited access requires review before it takes effect.", `
+      <div class="grid sm:grid-cols-3 gap-3 mb-5">
+        <div class="rounded-xl bg-sky-50 border border-sky-200 p-3"><div class="text-2xl font-bold text-christwood-blue">${grants.length}</div><div class="text-[11px] font-bold uppercase text-slate-500">Active grants</div></div>
+        <div class="rounded-xl bg-amber-50 border border-amber-200 p-3"><div class="text-2xl font-bold text-amber-700">${pending.length}</div><div class="text-[11px] font-bold uppercase text-slate-500">Waiting for review</div></div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><div class="text-2xl font-bold text-slate-700">${sensitive.length}</div><div class="text-[11px] font-bold uppercase text-slate-500">AD-only tools</div></div>
+      </div>
+
+      <div class="rounded-xl border border-slate-200 p-4">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Grant access</h3>
+        <div class="grid lg:grid-cols-5 gap-3">
+          <label class="lg:col-span-2 text-[11px] font-bold uppercase text-slate-600">Person
+            <select id="af-access-user" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+              ${profiles.map(profile => `<option value="${esc(profile.id)}">${esc(profile.full_name || profile.email)} · ${esc(profile.role)}</option>`).join("")}
+            </select>
+          </label>
+          <label class="text-[11px] font-bold uppercase text-slate-600">Feature
+            <select id="af-access-feature" onchange="AdvancedFeatures.updateAccessFeatureOptions()" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+              ${features.map(feature => `<option value="${esc(feature.key)}" data-limited="${feature.limited ? "true" : "false"}">${esc(feature.label)}</option>`).join("")}
+            </select>
+          </label>
+          <label class="text-[11px] font-bold uppercase text-slate-600">Access
+            <select id="af-access-level" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+              <option value="full">Full access</option>
+              <option value="limited">Limited · review required</option>
+            </select>
+          </label>
+          <label class="text-[11px] font-bold uppercase text-slate-600">Sport scope
+            <select id="af-access-team" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+              <option value="">All sports</option>
+              ${teams().map(team => `<option value="${esc(team.id)}">${esc(team.name)}</option>`).join("")}
+            </select>
+          </label>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 mt-3">
+          <p class="text-[11px] text-slate-500">Limited access sends changes to the review queue instead of applying them immediately.</p>
+          <button type="button" onclick="AdvancedFeatures.grantFeatureAccess()" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Grant Access</button>
+        </div>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-4 mt-4">
+        <div class="rounded-xl border border-slate-200 p-4">
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Current grants</h3>
+          <div class="space-y-2 max-h-[26rem] overflow-y-auto">
+            ${grants.length ? grants.map(grant => `<div class="rounded-xl border border-slate-200 p-3 flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div class="text-sm font-bold text-slate-900">${esc(grant.profile?.full_name || grant.profile?.email || grant.user_id)}</div>
+                <div class="text-[11px] text-slate-500">${esc(featureLabel(grant.feature_key))} · ${esc(accessLevelLabel(grant.access_level))}${grant.team_id ? ` · ${esc(teamName(grant.team_id))}` : " · all sports"}</div>
+              </div>
+              <button type="button" onclick="AdvancedFeatures.revokeFeatureAccess('${esc(grant.user_id)}', '${esc(grant.feature_key)}', '${esc(grant.team_id || "")}')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">Revoke</button>
+            </div>`).join("") : `<p class="text-xs text-slate-500">No delegated access yet.</p>`}
+          </div>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-4">
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Review queue</h3>
+          <div class="space-y-2 max-h-[26rem] overflow-y-auto">
+            ${pending.length ? pending.map(request => `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div class="text-sm font-bold text-slate-900">${esc(request.summary)}</div>
+                  <div class="text-[11px] text-slate-600">${esc(request.requestedByName || request.requestedByEmail || "Staff")} · ${esc(featureLabel(request.featureKey))}${request.teamId ? ` · ${esc(teamName(request.teamId))}` : ""}</div>
+                </div>
+                <div class="flex gap-1">
+                  <button type="button" onclick="AdvancedFeatures.reviewAccessRequest('${esc(request.id)}', 'approved')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Approve</button>
+                  <button type="button" onclick="AdvancedFeatures.reviewAccessRequest('${esc(request.id)}', 'rejected')" class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold">Reject</button>
+                </div>
+              </div>
+            </div>`).join("") : `<p class="text-xs text-slate-500">Nothing is waiting for review.</p>`}
+          </div>
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-slate-200 p-4 mt-4">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">AD-only tools</h3>
+        <p class="text-[11px] text-slate-500 mb-2">These tools can never be delegated because they can create accounts, remove data, or change the portal itself.</p>
+        <div class="flex flex-wrap gap-2">
+          ${sensitive.map(feature => `<span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-600">${esc(feature.label)}</span>`).join("")}
+        </div>
+      </div>
+    `);
+    AF.updateAccessFeatureOptions();
+  }
+  AF.renderAccessPanel = renderAccessPanel;
+
+  AF.updateAccessFeatureOptions = function () {
+    const featureSelect = $("af-access-feature");
+    const levelSelect = $("af-access-level");
+    if (!featureSelect || !levelSelect) return;
+    const definition = window.FeatureAccessTools?.getFeature(featureSelect.value);
+    const limitedOption = levelSelect.querySelector('option[value="limited"]');
+    const allowLimited = Boolean(definition?.limited);
+    if (limitedOption) {
+      limitedOption.disabled = !allowLimited;
+      limitedOption.textContent = allowLimited ? "Limited · review required" : "Limited (not available)";
+    }
+    if (!allowLimited && levelSelect.value === "limited") levelSelect.value = "full";
+  };
+
+  AF.grantFeatureAccess = async function () {
+    if (!isAd()) return toast("Only an Athletic Director can grant access.", "error");
+    const userId = $("af-access-user")?.value || "";
+    const feature = $("af-access-feature")?.value || "";
+    const level = $("af-access-level")?.value || "full";
+    const teamId = $("af-access-team")?.value || null;
+    if (!userId || !feature) return toast("Choose a person and a feature.", "error");
+    const { error } = await supabaseClient.rpc("grant_csw_feature_access", {
+      p_user_id: userId,
+      p_feature_key: feature,
+      p_access_level: level,
+      p_team_id: teamId
+    });
+    if (error) return toast("Could not grant access: " + error.message, "error");
+    toast("Access granted.", "success");
+    renderAccessPanel();
+  };
+
+  AF.revokeFeatureAccess = async function (userId, feature, teamId = "") {
+    if (!isAd()) return;
+    if (!(await appConfirm({ title: "Revoke access?", message: `Remove ${featureLabel(feature)} access from this person?`, confirmLabel: "Revoke" }))) return;
+    const { error } = await supabaseClient.rpc("revoke_csw_feature_access", {
+      p_user_id: userId,
+      p_feature_key: feature,
+      p_team_id: teamId || null
+    });
+    if (error) return toast("Could not revoke access: " + error.message, "error");
+    toast("Access revoked.", "success");
+    renderAccessPanel();
+  };
+
+  AF.reviewAccessRequest = async function (requestId, status) {
+    if (!requestId) return;
+    const notes = await appPrompt({
+      title: status === "approved" ? "Approve request" : "Reject request",
+      message: "Add an optional note for the person who requested this change.",
+      label: "Review note",
+      required: false,
+      confirmLabel: status === "approved" ? "Approve" : "Reject"
+    });
+    if (notes === null) return;
+    const { data, error } = await supabaseClient.rpc("review_csw_access_request", {
+      p_request_id: requestId,
+      p_status: status,
+      p_notes: notes || null
+    });
+    if (error) return toast("Could not save the review: " + error.message, "error");
+    toast(status === "approved"
+      ? (data?.applied ? "Request approved and applied." : "Request approved. Apply it manually if needed.")
+      : "Request rejected.", status === "approved" ? "success" : "info");
+    renderAccessPanel();
+  };
+
   // ---------- Settings, retention, audit ----------
   async function renderSettingsPanel() {
     const target = $("admin-panel-settings");
@@ -2011,12 +2786,16 @@
     const prefs = AF.state.preferences.notification_preferences || {};
     const retention = isAd() && supabaseClient ? (await supabaseClient.rpc("get_csw_retention_stats")).data || {} : null;
     const digest = await AF.loadWeeklyDigest();
+    const { data: school } = supabaseClient
+      ? await supabaseClient.from("csw_school_settings").select("attendance_unmarked_status").eq("id", "primary").maybeSingle()
+      : { data: null };
+    const unmarkedStatus = school?.attendance_unmarked_status || "Absent";
     target.innerHTML = panel("Notification & Device Settings", "Control alerts, attendance lock behavior, and data retention.", `
       <div class="grid md:grid-cols-2 gap-4">
         <div class="rounded-xl border border-slate-200 p-4">
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Notifications</h3>
           <div class="space-y-2 text-xs text-slate-700">
-            ${[["schedule", "Schedule changes"], ["scores", "Final scores"], ["forms", "New form responses"], ["photos", "Photo submissions"], ["chat", "Team chat"], ["volunteer", "Volunteer needs"]].map(([key, label]) => `<label class="flex items-center gap-2"><input type="checkbox" data-pref="${key}" ${prefs[key] !== false ? "checked" : ""} class="rounded" /> ${label}</label>`).join("")}
+            ${[["announcements", "Announcements"], ["schedule", "Schedule changes"], ["scores", "Final scores"], ["forms", "New form responses"], ["photos", "Photo submissions"], ["chat", "Team chat"], ["volunteer", "Volunteer needs"], ["travel", "Bus and travel updates"], ["equipment", "Equipment reminders"], ["awards", "Awards"]].map(([key, label]) => `<label class="flex items-center gap-2"><input type="checkbox" data-pref="${key}" ${prefs[key] !== false ? "checked" : ""} class="rounded" /> ${label}</label>`).join("")}
             <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-2 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Notification Settings</button>
             <label class="block pt-2 font-bold uppercase text-slate-600">Digest
               <select id="af-digest-frequency" class="block mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
@@ -2035,6 +2814,12 @@
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Attendance Lock</h3>
           <label class="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" id="af-attendance-lock-setting" ${AF.state.preferences.attendance_lock !== false ? "checked" : ""} class="rounded mt-0.5" /> Lock portal navigation, browser back, and page unload while attendance mode is open. A coach/AD password is required to exit.</label>
           <p class="text-[11px] text-slate-500 mt-2">The operating system's app switcher cannot be blocked by a web page. Switching away is detected and the device stays locked when you return.</p>
+          <label class="block mt-4 text-[11px] font-bold uppercase tracking-wider text-slate-600">When an athlete is not marked
+            <select id="af-attendance-unmarked-setting" ${isAd() ? "" : "disabled"} class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white disabled:bg-slate-100">
+              ${["Absent", "Tardy", "Excused", "Present"].map(status => `<option value="${status}" ${unmarkedStatus === status ? "selected" : ""}>Mark ${status.toLowerCase()}</option>`).join("")}
+            </select>
+          </label>
+          <p class="text-[11px] text-slate-500 mt-1">${isAd() ? "Applies when a coach or attendance leader applies a session." : "Only an Athletic Director can change this school-wide default."}</p>
           <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Settings</button>
         </div>
       </div>
@@ -2076,7 +2861,16 @@
     prefs.quietStart = $("af-quiet-start")?.value || "21:00";
     prefs.quietEnd = $("af-quiet-end")?.value || "07:00";
     const attendanceLock = $("af-attendance-lock-setting")?.checked !== false;
+    const unmarkedStatus = $("af-attendance-unmarked-setting")?.value || "Absent";
     const ok = await AF.savePreferences({ notification_preferences: prefs, attendance_lock: attendanceLock });
+    if (ok && isAd()) {
+      const { error } = await supabaseClient.from("csw_school_settings").upsert({
+        id: "primary",
+        attendance_unmarked_status: ["Present", "Tardy", "Excused", "Absent"].includes(unmarkedStatus) ? unmarkedStatus : "Absent",
+        updated_at: new Date().toISOString()
+      }, { onConflict: "id" });
+      if (error) return toast("Settings saved, but the attendance default was not: " + error.message, "error");
+    }
     if (ok) toast("Settings saved.", "success");
   };
 
