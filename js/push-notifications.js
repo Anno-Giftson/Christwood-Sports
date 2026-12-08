@@ -2,6 +2,7 @@ const PUSH_ENDPOINT_KEY = "csw_push_endpoint_v1";
 let pushState = "unknown";
 let pushRefreshAt = 0;
 let pushSyncedForUser = "";
+let pushSyncedSite = "";
 
 function pushSupported() {
   return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -46,14 +47,16 @@ async function syncPushSubscription(subscription) {
   if (!supabaseClient || !currentSession || !subscription) return false;
   const json = subscription.toJSON();
   if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false;
+  const siteUrl = new URL(".", window.location.href).href;
   let storedEndpoint = "";
   try { storedEndpoint = localStorage.getItem(PUSH_ENDPOINT_KEY) || ""; } catch {}
-  if (pushSyncedForUser === currentSession.id && storedEndpoint === json.endpoint) return true;
+  if (pushSyncedForUser === currentSession.id && storedEndpoint === json.endpoint && pushSyncedSite === siteUrl) return true;
   const { error } = await supabaseClient.rpc("csw_register_push_subscription", {
     p_endpoint: json.endpoint,
     p_p256dh: json.keys.p256dh,
     p_auth: json.keys.auth,
-    p_user_agent: navigator.userAgent.slice(0, 300)
+    p_user_agent: navigator.userAgent.slice(0, 300),
+    p_site_url: siteUrl
   });
   if (error) {
     console.warn("Could not register this browser for push alerts:", error.message);
@@ -61,6 +64,7 @@ async function syncPushSubscription(subscription) {
   }
   try { localStorage.setItem(PUSH_ENDPOINT_KEY, json.endpoint); } catch {}
   pushSyncedForUser = currentSession.id;
+  pushSyncedSite = siteUrl;
   return true;
 }
 
@@ -192,6 +196,7 @@ function clearPushSubscriptionOnLogout() {
   }
   try { localStorage.removeItem(PUSH_ENDPOINT_KEY); } catch {}
   pushSyncedForUser = "";
+  pushSyncedSite = "";
   pushState = "off";
   updatePushAlertButton();
   navigator.serviceWorker.getRegistration().then(registration => {

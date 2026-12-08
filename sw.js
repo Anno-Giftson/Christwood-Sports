@@ -1,4 +1,4 @@
-const CACHE_NAME = "christwood-shell-v56";
+const CACHE_NAME = "christwood-shell-v57";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -130,18 +130,19 @@ self.addEventListener("push", event => {
 
 self.addEventListener("notificationclick", event => {
   event.notification.close();
+  const scope = self.registration.scope || new URL("./", self.location.href).href;
   let target;
   try {
-    target = new URL(event.notification.data?.url || "./", self.location.origin);
-    if (target.origin !== self.location.origin) target = new URL("./", self.location.origin);
+    target = new URL(event.notification.data?.url || "./", scope);
+    if (target.origin !== self.location.origin) target = new URL(scope);
   } catch {
-    target = new URL("./", self.location.origin);
+    target = new URL(scope);
   }
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then(windowClients => {
       const existing = windowClients.find(client => {
         try {
-          return new URL(client.url).origin === self.location.origin;
+          return new URL(client.url).href.startsWith(scope);
         } catch {
           return false;
         }

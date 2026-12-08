@@ -8,6 +8,7 @@ const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY") || "";
 const vapidSubject = Deno.env.get("VAPID_SUBJECT") || "mailto:askus@christwood.edu.in";
 const resendApiKey = Deno.env.get("RESEND_API_KEY") || "";
 const emailFrom = Deno.env.get("EMAIL_FROM") || "";
+const publicSiteUrl = Deno.env.get("PUBLIC_SITE_URL") || "";
 
 const serviceClient = supabaseUrl && serviceRoleKey
   ? createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -15,6 +16,15 @@ const serviceClient = supabaseUrl && serviceRoleKey
 
 if (vapidPublicKey && vapidPrivateKey) {
   webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+}
+
+function absolutePushUrl(baseUrl: string, path: string) {
+  const target = String(path || "");
+  try {
+    return new URL(target, baseUrl || undefined).href;
+  } catch {
+    return target;
+  }
 }
 
 function json(body: unknown, status = 200) {
@@ -96,7 +106,7 @@ Deno.serve(async (request) => {
 
   const { data: subscriptions, error } = await serviceClient
     .from("csw_push_subscriptions")
-    .select("id,user_id,email,endpoint,p256dh,auth")
+    .select("id,user_id,email,endpoint,p256dh,auth,site_url")
     .eq("enabled", true)
     .limit(1000);
   if (error) return json({ error: "Could not load subscriptions." }, 500);
@@ -161,7 +171,7 @@ Deno.serve(async (request) => {
           JSON.stringify({
             title: "This week in Christwood Athletics",
             body,
-            url: "./?digest=week",
+            url: absolutePushUrl(subscription.site_url || publicSiteUrl, "./?digest=week"),
             action: "digest"
           }),
           { TTL: 3600, urgency: "normal" }

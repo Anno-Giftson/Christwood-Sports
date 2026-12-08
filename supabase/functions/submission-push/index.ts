@@ -6,6 +6,7 @@ const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY") || "";
 const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY") || "";
 const vapidSubject = Deno.env.get("VAPID_SUBJECT") || "mailto:askus@christwood.edu.in";
+const publicSiteUrl = Deno.env.get("PUBLIC_SITE_URL") || "";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -25,6 +26,15 @@ if (vapidPublicKey && vapidPrivateKey) {
 
 function jsonResponse(body: unknown, status = 200) {
   return Response.json(body, { status, headers: corsHeaders });
+}
+
+function absolutePushUrl(baseUrl: string, path: string) {
+  const target = String(path || "");
+  try {
+    return new URL(target, baseUrl || undefined).href;
+  } catch {
+    return target;
+  }
 }
 
 function cleanText(value: unknown, maxLength: number) {
@@ -101,7 +111,7 @@ async function subscriptionsFor(emails: string[]) {
   if (!uniqueEmails.length) return [];
   const { data, error } = await serviceClient!
     .from("csw_push_subscriptions")
-    .select("id,endpoint,p256dh,auth,email")
+    .select("id,endpoint,p256dh,auth,email,site_url")
     .eq("enabled", true)
     .in("email", uniqueEmails)
     .order("updated_at", { ascending: false })
@@ -111,7 +121,7 @@ async function subscriptionsFor(emails: string[]) {
 }
 
 async function sendToSubscriptions(
-  subscriptions: Array<{ id: string; endpoint: string; p256dh: string; auth: string; email: string }>,
+  subscriptions: Array<{ id: string; endpoint: string; p256dh: string; auth: string; email: string; site_url?: string | null }>,
   payload: Record<string, unknown>
 ) {
   let sent = 0;
@@ -127,7 +137,10 @@ async function sendToSubscriptions(
             endpoint: subscription.endpoint,
             keys: { p256dh: subscription.p256dh, auth: subscription.auth }
           },
-          JSON.stringify(payload),
+          JSON.stringify({
+            ...payload,
+            url: absolutePushUrl(subscription.site_url || publicSiteUrl, String(payload.url || ""))
+          }),
           { TTL: 3600, urgency: "high" }
         );
         return "sent";
