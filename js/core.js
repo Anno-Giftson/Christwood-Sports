@@ -1876,6 +1876,13 @@
       }
     }
 
+    function scrollPortalViewToTop(view) {
+      if (!view) return;
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      view.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    }
+    window.scrollPortalViewToTop = scrollPortalViewToTop;
+
     function switchMainView(view, preserveScroll = false) {
       if (requiresFirstLoginPasswordChange(currentSession?.role) && currentSession.mustChangePassword) {
         openMandatoryStudentPasswordModal();
@@ -1959,6 +1966,7 @@
         }
         adm.classList.remove("hidden");
         renderAdminPortal();
+        if (!preserveScroll) scrollPortalViewToTop(adm);
       } else if (view === "guide") {
         if (!currentSession || !["AD", "COACH", "STUDENT"].includes(currentSession.role)) {
           pub.classList.remove("hidden");

@@ -191,7 +191,7 @@
         });
         const visibleAllowedTab = ["games", "practices", "teams", "excusals", "media", "forms", "attendance", "gameday", "tryouts", "teamops", "progress", "volunteers", "facilities", "photos", "settings"]
           .find(tab => !document.getElementById(`admin-panel-${tab}`)?.classList.contains("hidden"));
-        if (!visibleAllowedTab) switchAdminTab("games");
+        if (!visibleAllowedTab) switchAdminTab("games", { scroll: false });
       }
       renderAdminNav();
       document.getElementById("admin-season-archive-card")?.classList.toggle("hidden", !isAd);
@@ -226,7 +226,7 @@
       loadPracticeOperations();
     }
 
-    function switchAdminTab(tab) {
+    function switchAdminTab(tab, options = {}) {
       const adOnlyTabs = ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "awards", "honors", "access"];
       if (adOnlyTabs.includes(tab) && (!currentSession || currentSession.role !== "AD")) {
         showToast("Only an Athletic Director can access this section.", "error");
@@ -254,6 +254,7 @@
       }
       if (tab === "dashboard" && typeof renderAdminDashboard === "function") renderAdminDashboard();
       if (window.AdvancedFeatures?.onAdminTab) window.AdvancedFeatures.onAdminTab(tab);
+      if (options.scroll !== false) window.scrollPortalViewToTop?.(document.getElementById("admin-view"));
     }
 
     function getArchivedTeamSnapshot(team) {
