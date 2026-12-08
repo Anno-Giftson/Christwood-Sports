@@ -84,8 +84,10 @@
         document.addEventListener(eventName, handleDynamicUiAction);
       });
       document.addEventListener("click", event => {
-        const dropdown = document.getElementById("filter-team-dropdown");
-        if (dropdown?.open && !dropdown.contains(event.target)) dropdown.open = false;
+        ["filter-team-dropdown", "nav-more-menu"].forEach(id => {
+          const dropdown = document.getElementById(id);
+          if (dropdown?.open && !dropdown.contains(event.target)) dropdown.open = false;
+        });
       });
       window.addEventListener('offline', () => showToast("You lost your internet connection.", "error"));
       window.addEventListener('online', () => {

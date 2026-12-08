@@ -1769,7 +1769,6 @@
       const mobAdmin = document.getElementById("mobile-admin-btn");
       const navAdminLabel = document.getElementById("nav-admin-label");
       const navGuide = document.getElementById("nav-guide-btn");
-      const mobGuide = document.getElementById("mobile-guide-btn");
       const mobGuideMenu = document.getElementById("mobile-guide-menu-btn");
       const navGuideLabel = document.getElementById("nav-guide-label");
 
@@ -1797,7 +1796,6 @@
         mobAdmin.classList.add("hidden");
         navGuide?.classList.add("hidden");
         navGuide?.classList.remove("inline-flex");
-        mobGuide?.classList.add("hidden");
         mobGuideMenu?.classList.add("hidden");
         return;
       }
@@ -1818,12 +1816,10 @@
       const guideLabel = guideRole === "AD" ? "AD Guide" : guideRole === "COACH" ? "Coach Guide" : guideRole === "STUDENT" ? "Student Guide" : "Guide";
       navGuide?.classList.toggle("hidden", !guideRole);
       navGuide?.classList.toggle("inline-flex", Boolean(guideRole));
-      mobGuide?.classList.toggle("hidden", !guideRole);
       mobGuideMenu?.classList.toggle("hidden", !guideRole);
       if (navGuideLabel) navGuideLabel.textContent = guideLabel;
       if (guideRole) {
         navGuide.onclick = () => window.openFeatureGuide?.(guideRole);
-        mobGuide.onclick = () => window.openFeatureGuide?.(guideRole);
         mobGuideMenu.onclick = () => window.openFeatureGuide?.(guideRole);
       }
 
