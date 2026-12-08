@@ -1875,8 +1875,11 @@
       <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
         ${photos.length ? photos.map(photo => {
           const url = `${state.supabaseConfig.url}/storage/v1/object/public/photo-submissions/${String(photo.storage_path).split("/").map(encodeURIComponent).join("/")}`;
+          const media = photo.media_type === "video"
+            ? `<video src="${esc(url)}" class="w-full h-36 object-cover bg-slate-900 pointer-events-none"></video>`
+            : `<img src="${esc(url)}" alt="" class="w-full h-36 object-cover" />`;
           return `<div class="rounded-xl border border-slate-200 overflow-hidden">
-            ${photo.media_type === "video" ? `<video src="${esc(url)}" controls class="w-full h-36 object-cover bg-slate-900"></video>` : `<img src="${esc(url)}" alt="" class="w-full h-36 object-cover" />`}
+            <button type="button" onclick="AdvancedFeatures.openPhotoSubmission(this)" data-photo-url="${esc(url)}" data-photo-type="${esc(photo.media_type)}" class="block w-full cursor-zoom-in bg-slate-900" aria-label="View ${esc(photo.media_type)} submission full size">${media}</button>
             <div class="p-3">
               <div class="text-[10px] font-bold uppercase text-christwood-royal">${esc(teamName(photo.team_id))} · ${esc(photo.status)}</div>
               <div class="text-xs text-slate-700 mt-1">${esc(photo.caption || "No caption")}</div>
@@ -1893,6 +1896,47 @@
     `);
   }
   AF.renderPhotosPanel = renderPhotosPanel;
+
+  AF.openPhotoSubmission = function (trigger) {
+    if (!trigger) return;
+    const url = trigger.dataset.photoUrl || "";
+    const type = trigger.dataset.photoType === "video" ? "video" : "image";
+    if (!url) return;
+    AF.closePhotoPreview();
+    const previousOverflow = document.body.style.overflow;
+    const overlay = document.createElement("div");
+    overlay.id = "photo-review-lightbox";
+    overlay.className = "fixed inset-0 z-[220] flex items-center justify-center bg-slate-950/95 p-4";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Photo submission preview");
+    overlay.dataset.previousOverflow = previousOverflow;
+    overlay.onclick = () => AF.closePhotoPreview();
+    overlay.innerHTML = `
+      <button type="button" onclick="AdvancedFeatures.closePhotoPreview()" aria-label="Close preview" class="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-2xl font-bold text-white hover:bg-white/25">×</button>
+      <div class="flex max-h-full max-w-full flex-col items-center gap-3" onclick="event.stopPropagation()">
+        ${type === "video"
+          ? `<video src="${esc(url)}" controls autoplay playsinline class="max-h-[88vh] max-w-[94vw] rounded-xl shadow-2xl"></video>`
+          : `<img src="${esc(url)}" alt="Photo submission" class="max-h-[88vh] max-w-[94vw] rounded-xl object-contain shadow-2xl" />`}
+        <p class="text-[11px] font-semibold text-slate-300">Click outside or press Esc to close</p>
+      </div>`;
+    document.body.appendChild(overlay);
+    const onKey = event => {
+      if (event.key === "Escape") AF.closePhotoPreview();
+    };
+    document.addEventListener("keydown", onKey);
+    overlay._onKey = onKey;
+    document.body.style.overflow = "hidden";
+  };
+
+  AF.closePhotoPreview = function () {
+    const overlay = $("photo-review-lightbox");
+    if (!overlay) return;
+    if (overlay._onKey) document.removeEventListener("keydown", overlay._onKey);
+    const previousOverflow = overlay.dataset.previousOverflow || "";
+    overlay.remove();
+    document.body.style.overflow = previousOverflow;
+  };
 
   AF.setPhotoStatus = async function (id, status) {
     const { error } = await supabaseClient.from("csw_photo_submissions").update({
