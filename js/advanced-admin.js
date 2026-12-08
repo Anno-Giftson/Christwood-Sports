@@ -413,9 +413,9 @@
         <label class="text-xs font-bold uppercase text-slate-600">Sport
           <select id="af-attendance-team" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">${teamOptions()}</select>
         </label>
-        <label class="text-xs font-bold uppercase text-slate-600">Practice (optional)
+        <label class="text-xs font-bold uppercase text-slate-600">Practice (required)
           <select id="af-attendance-practice" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
-            <option value="">No linked practice</option>
+            <option value="">Select a practice</option>
             ${practiceOptions.map(item => `<option value="${esc(item.id)}" data-team="${esc(item.teamId)}">${esc(teamName(item.teamId))} · ${esc(formatDate(item.date))}</option>`).join("")}
           </select>
         </label>
@@ -1527,7 +1527,7 @@
       <form onsubmit="AdvancedFeatures.saveVolunteerEvent(event)" class="grid sm:grid-cols-6 gap-2">
         <select name="team_id" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${teamOptions()}</select>
         <input name="title" required maxlength="160" placeholder="Event title" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="date" type="date" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="date" type="date" required min="${new Date().toISOString().slice(0, 10)}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
         <input name="location" maxlength="500" placeholder="Location" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
         <input name="roles" maxlength="500" placeholder="Roles, comma separated" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
         <input name="notes" maxlength="2000" placeholder="Notes" class="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -1573,7 +1573,8 @@
     });
     if (error) return toast("Could not post volunteer event: " + error.message, "error");
     form.reset();
-    renderVolunteersPanel();
+    await renderVolunteersPanel();
+    await AF.loadPublicExtras(true);
   };
 
   AF.setVolunteerSignupStatus = async function (id, status) {
@@ -1585,7 +1586,8 @@
   AF.deleteVolunteerEvent = async function (id) {
     if (!(await appConfirm({ title: "Delete volunteer event?", message: "Delete this event and its signups?", confirmLabel: "Delete" }))) return;
     await supabaseClient.from("csw_volunteer_events").delete().eq("id", id);
-    renderVolunteersPanel();
+    await renderVolunteersPanel();
+    await AF.loadPublicExtras(true);
   };
 
   // ---------- Facilities ----------

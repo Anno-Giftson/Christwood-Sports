@@ -450,6 +450,10 @@
     injectPublicSections();
     if (typeof AF.injectAdminTabs === "function") AF.injectAdminTabs();
     fillTeamSelect($("photo-submission-team"));
+    if (!$("public-view")?.classList.contains("hidden")) {
+      loadLiveGames();
+      loadPublicExtras(true);
+    }
     if (currentSession) {
       await loadPreferences();
       await loadNotifications();
@@ -1403,6 +1407,7 @@
   AF.startAttendanceMode = async function (teamId, practiceId = "", gameId = "") {
     if (!supabaseClient) return toast("The portal is not connected right now.", "error");
     if (!teamId) return toast("Choose a sport.", "error");
+    if (!practiceId) return toast("Choose the practice you are taking attendance for. Check-ins only save when a practice is linked.", "error");
     const lockRequested = afState.preferences.attendance_lock !== false;
     if (lockRequested) {
       afState.attendanceLockActive = true;

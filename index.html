@@ -102,9 +102,9 @@
         <nav class="hidden min-[1440px]:flex shrink-0 items-center gap-2 xl:gap-3 2xl:gap-4 whitespace-nowrap">
           <button onclick="switchMainView('public', true); scrollToSection('schedules-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Schedules &amp; Scores</button>
           <button onclick="switchMainView('public', true); scrollToSection('calendar-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Calendar</button>
-          <button onclick="switchMainView('public', true); scrollToSection('teams-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Teams &amp; Rosters</button>
-          <button onclick="switchMainView('public', true); scrollToSection('honors-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Hall of Fame</button>
           <button onclick="switchMainView('public', true); scrollToSection('announcements-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">News</button>
+          <button onclick="switchMainView('public', true); scrollToSection('honors-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Hall of Fame</button>
+          <button onclick="switchMainView('public', true); scrollToSection('teams-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Teams &amp; Rosters</button>
           <button onclick="switchMainView('public', true); scrollToSection('family-resources-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Families</button>
           <button onclick="switchMainView('public', true); scrollToSection('facilities-section')" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Facilities</button>
           <button id="nav-pages-btn" onclick="switchMainView('public', true); scrollToSection('custom-pages-section')" class="hidden px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Pages</button>
@@ -156,9 +156,9 @@
       <button onclick="openGlobalSearch(); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Search the portal</button>
       <button onclick="switchMainView('public', true); scrollToSection('schedules-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Schedules &amp; Scores</button>
       <button onclick="switchMainView('public', true); scrollToSection('calendar-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Calendar</button>
-      <button onclick="switchMainView('public', true); scrollToSection('teams-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Teams &amp; Rosters</button>
-      <button onclick="switchMainView('public', true); scrollToSection('honors-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Hall of Fame</button>
       <button onclick="switchMainView('public', true); scrollToSection('announcements-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">News &amp; Updates</button>
+      <button onclick="switchMainView('public', true); scrollToSection('honors-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Hall of Fame</button>
+      <button onclick="switchMainView('public', true); scrollToSection('teams-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Teams &amp; Rosters</button>
       <button onclick="switchMainView('public', true); scrollToSection('family-resources-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Resources</button>
       <button onclick="switchMainView('public', true); scrollToSection('facilities-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities &amp; Directions</button>
       <button id="mobile-nav-pages-btn" onclick="switchMainView('public', true); scrollToSection('custom-pages-section'); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Pages</button>
@@ -477,7 +477,8 @@
 
           <!-- Season Tabs -->
           <div class="inline-flex p-1 rounded-xl bg-white border border-slate-200 shadow-sm self-start">
-            <button onclick="setTeamSeasonTab('Fall')" id="tab-team-Fall" class="px-4 py-2 rounded-lg text-sm font-bold bg-christwood-blue text-white transition">Season 1</button>
+            <button onclick="setTeamSeasonTab('All')" id="tab-team-All" class="px-4 py-2 rounded-lg text-sm font-bold bg-christwood-blue text-white transition">All</button>
+            <button onclick="setTeamSeasonTab('Fall')" id="tab-team-Fall" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-christwood-blue transition">Season 1</button>
             <button onclick="setTeamSeasonTab('Winter')" id="tab-team-Winter" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-christwood-blue transition">Season 2</button>
             <button onclick="setTeamSeasonTab('Spring')" id="tab-team-Spring" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-christwood-blue transition">Season 3</button>
           </div>

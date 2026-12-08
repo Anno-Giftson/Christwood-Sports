@@ -245,7 +245,10 @@
         renderChatArchivePanel();
         renderArchiveEditorOptions();
       }
-      if (tab === "staff") refreshAccountHealth();
+      if (tab === "staff") {
+        renderStaffDirectory();
+        refreshAccountHealth();
+      }
       if (tab === "dashboard" && typeof renderAdminDashboard === "function") renderAdminDashboard();
       if (window.AdvancedFeatures?.onAdminTab) window.AdvancedFeatures.onAdminTab(tab);
     }
@@ -343,7 +346,9 @@
       persistState();
       clearTimeout(pushSyncTimer);
       const saved = await pushStateToSupabase();
+      populateAdminTeamDropdowns();
       renderArchiveEditorOptions();
+      renderStaffDirectory();
       renderPublicPortal();
       showToast(saved ? message : "Changes are saved on this device but could not be saved online.", saved ? "success" : "error");
       return saved;
@@ -2713,6 +2718,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       currentTeamSeasonTab = season;
       setTeamSeasonTab(season);
       renderAdminMediaManager();
+      renderStaffDirectory();
       renderPublicPortal();
       e.target.reset();
       document.getElementById("new-sport-email").value = "askus@christwood.edu.in";

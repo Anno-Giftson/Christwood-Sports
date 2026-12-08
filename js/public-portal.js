@@ -631,7 +631,7 @@
 
     function setTeamSeasonTab(season) {
       currentTeamSeasonTab = season;
-      ["Fall", "Winter", "Spring"].forEach(s => {
+      ["All", "Fall", "Winter", "Spring"].forEach(s => {
         const btn = document.getElementById(`tab-team-${s}`);
         if (s === season) {
           btn.className = "px-4 py-2 rounded-lg text-sm font-bold bg-christwood-blue text-white transition";
@@ -644,7 +644,9 @@
 
     function renderTeamsGrid() {
       const { teams: availableTeams, games, practices, teamPhotos, teamForms } = getPublicSeasonData();
-      const teams = availableTeams.filter(t => t.season === currentTeamSeasonTab);
+      const teams = currentTeamSeasonTab === "All"
+        ? availableTeams
+        : availableTeams.filter(t => t.season === currentTeamSeasonTab);
       document.getElementById("teams-grid").innerHTML = teams.map(t => {
         const rosterCount = (t.roster || []).length;
         return `

@@ -93,7 +93,7 @@
     let pendingStudentLogin = false;
     let selectedAcademicYear = "CURRENT";
     let generated2faCode = null;
-    let currentTeamSeasonTab = "Fall";
+    let currentTeamSeasonTab = "All";
     let alertSignupPreviousFocus = null;
     let alertSignupPreviousOverflow = "";
     let alertSignupPreviousRootOverflow = "";
