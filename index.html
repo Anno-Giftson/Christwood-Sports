@@ -1132,7 +1132,7 @@
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Start Time</label>
-            <input type="text" id="new-game-time" required placeholder="e.g., 4:00 PM" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" id="new-game-time" required pattern=".*[0-9].*[AaPp][Mm].*" title="Include AM or PM, for example 4:00 PM" placeholder="e.g., 4:00 PM" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Home / Away</label>
@@ -1148,7 +1148,7 @@
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Away Bus Departure (Optional)</label>
-            <input type="text" id="new-game-bus-time" placeholder="e.g., 2:30 PM" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" id="new-game-bus-time" pattern=".*[0-9].*[AaPp][Mm].*" title="Include AM or PM, for example 2:30 PM" placeholder="e.g., 2:30 PM" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Bus # / Notes (Optional)</label>
@@ -1216,7 +1216,7 @@
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Time Window</label>
-            <input type="text" id="prac-time" required placeholder="3:15 PM - 5:15 PM" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <input type="text" id="prac-time" required pattern=".*[0-9].*[AaPp][Mm].*" title="Include AM or PM for the start and end time, for example 3:15 PM - 5:15 PM" placeholder="3:15 PM - 5:15 PM" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Facility / Field</label>

@@ -7,6 +7,7 @@ require("../js/portal-tools.js");
 
 const {
   OFFICIAL_SPORTS,
+  hasAmPm,
   parseGameStart,
   escapeIcsText,
   getGoogleCalendarUrl,
@@ -119,6 +120,17 @@ test("ICS text escaping handles backslashes, separators, and newlines", () => {
   assert.equal(escapeIcsText(""), "");
   assert.equal(escapeIcsText(null), "");
   assert.equal(escapeIcsText(undefined), "");
+});
+
+test("event times require AM or PM", () => {
+  assert.equal(hasAmPm("4:00 PM"), true);
+  assert.equal(hasAmPm("4:00PM"), true);
+  assert.equal(hasAmPm("3:15 PM - 5:15 PM"), true);
+  assert.equal(hasAmPm("3:15 PM to 5:15 PM"), true);
+  assert.equal(hasAmPm("4:00"), false);
+  assert.equal(hasAmPm("3:15 PM - 5:15"), false);
+  assert.equal(hasAmPm("PM"), false);
+  assert.equal(hasAmPm(""), false);
 });
 
 test("game start parsing handles AM and PM", () => {

@@ -49,6 +49,15 @@
     return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
   }
 
+  function hasAmPm(value) {
+    const text = String(value || "").trim();
+    if (!text) return false;
+    const segments = text.split(/\s*(?:-|–|—|\bto\b)\s*/i).filter(Boolean);
+    return segments.length > 0 && segments.every(segment =>
+      /\d/.test(segment) && /(?:AM|PM)\b/i.test(segment)
+    );
+  }
+
   function parseGameStart(dateValue, timeValue) {
     const base = parseDateOnly(dateValue);
     if (!base) return null;
@@ -277,6 +286,7 @@
     formatSeason,
     parseDateOnly,
     toDateKey,
+    hasAmPm,
     parseGameStart,
     formatCalendarStamp,
     escapeIcsText,

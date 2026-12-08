@@ -1413,6 +1413,14 @@
       const busTime = document.getElementById("new-game-bus-time").value.trim();
       const busNum = document.getElementById("new-game-bus-num").value.trim();
 
+      if (!PortalTools.hasAmPm(time)) {
+        showToast("Start time must include AM or PM (for example, 4:00 PM).", "error");
+        return;
+      }
+      if (busTime && !PortalTools.hasAmPm(busTime)) {
+        showToast("Bus departure time must include AM or PM (for example, 2:30 PM).", "error");
+        return;
+      }
       if (!currentSession || !canStaffManageTeam(currentSession, teamId)) {
         showToast("You are not authorized to add a contest for this team.", "error");
         return;
@@ -1655,6 +1663,7 @@
         const opponent = readCell(row, "opponent");
         const date = normalizeScheduleImportDate(readCell(row, "date"));
         const time = readCell(row, "time");
+        const busTime = columns.busTime === -1 ? "" : readCell(row, "busTime");
         const homeAwayInput = readCell(row, "homeAway").toLowerCase();
         const homeAway = ["home", "h"].includes(homeAwayInput)
           ? "Home"
@@ -1676,6 +1685,8 @@
         if (!opponent) rowErrors.push("opponent is required");
         if (!date) rowErrors.push("date must be YYYY-MM-DD or M/D/YYYY");
         if (!time) rowErrors.push("time is required");
+        else if (!PortalTools.hasAmPm(time)) rowErrors.push("time must include AM or PM");
+        if (busTime && !PortalTools.hasAmPm(busTime)) rowErrors.push("bus departure time must include AM or PM");
         if (!homeAway) rowErrors.push("Home/Away must be Home, Away, or Neutral");
         if (!location) rowErrors.push("location is required");
         if (!status) rowErrors.push(`unknown status "${statusInput}"`);
@@ -1709,7 +1720,7 @@
           status,
           score_us: forcesScore,
           score_them: opponentScore,
-          bus_time: columns.busTime === -1 ? "" : readCell(row, "busTime"),
+          bus_time: busTime,
           bus_num: columns.busNum === -1 ? "" : readCell(row, "busNum")
         });
       }
@@ -1936,6 +1947,10 @@
       const date = document.getElementById("prac-date").value;
       const time = document.getElementById("prac-time").value.trim();
       const location = document.getElementById("prac-location").value.trim();
+      if (!PortalTools.hasAmPm(time)) {
+        showToast("Practice time must include AM or PM for the start and end time (for example, 3:15 PM - 5:15 PM).", "error");
+        return;
+      }
       if (!currentSession || !canStaffManageTeam(currentSession, teamId)) {
         showToast("You are not authorized to schedule practice for this team.", "error");
         return;
