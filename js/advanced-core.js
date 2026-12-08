@@ -84,6 +84,8 @@
     preferences: { notification_preferences: {}, attendance_lock: true },
     notifications: [],
     notificationsOpen: false,
+    dashboardNotificationsOpen: false,
+    notificationOutsideClickBound: false,
     parentDashboard: null,
     parentDashboardUserId: "",
     liveGames: [],
@@ -235,7 +237,76 @@
   }
   AF.loadNotifications = loadNotifications;
 
+  function notificationItemHtml(item) {
+    return `<button type="button" onclick="AdvancedFeatures.openNotification('${esc(item.id)}')" class="w-full text-left py-2.5 hover:bg-slate-50 px-1 ${item.read_at ? "opacity-70" : ""}">
+      <div class="flex items-start gap-2">
+        <span class="mt-1 w-2 h-2 rounded-full ${item.read_at ? "bg-slate-300" : "bg-red-500"} shrink-0"></span>
+        <div>
+          <div class="text-xs font-bold text-slate-900">${esc(item.title)}</div>
+          <div class="text-[11px] text-slate-600 mt-0.5">${esc(item.body || "")}</div>
+          <div class="text-[10px] text-slate-400 mt-1">${esc(formatDateTime(item.created_at))}</div>
+        </div>
+      </div>
+    </button>`;
+  }
+
+  function notificationListHtml(emptyText) {
+    return afState.notifications.length
+      ? afState.notifications.map(notificationItemHtml).join("")
+      : `<p class="text-xs text-slate-500 py-4 text-center">${esc(emptyText)}</p>`;
+  }
+
+  function ensureDashboardNotificationHost(container, hostId) {
+    let host = $(hostId);
+    if (!host) {
+      host = document.createElement("div");
+      host.id = hostId;
+    }
+    if (host.parentElement !== container) container.prepend(host);
+    return host;
+  }
+
+  function renderDashboardNotifications() {
+    const hosts = [
+      ["admin-panel-dashboard", "admin-dashboard-notifications"],
+      ["student-dashboard-content", "student-dashboard-notifications"],
+      ["parent-dashboard-content", "parent-dashboard-notifications"]
+    ];
+    hosts.forEach(([containerId, hostId]) => {
+      const container = $(containerId);
+      if (!container) return;
+      const host = ensureDashboardNotificationHost(container, hostId);
+      if (!currentSession) {
+        host.innerHTML = "";
+        host.classList.add("hidden");
+        return;
+      }
+      host.classList.remove("hidden");
+      const unread = afState.notifications.filter(item => !item.read_at).length;
+      const open = Boolean(afState.dashboardNotificationsOpen);
+      host.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" onclick="AdvancedFeatures.toggleDashboardNotifications()" class="flex items-center gap-2 text-left">
+              <span class="font-display text-lg font-bold text-christwood-blue uppercase">Notifications</span>
+              ${unread ? `<span class="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">${unread}</span>` : ""}
+              <span class="text-[11px] font-bold text-christwood-royal">${open ? "Hide" : "Show"}</span>
+            </button>
+            <div class="flex items-center gap-2">
+              ${afState.notifications.length ? `<button type="button" onclick="AdvancedFeatures.markAllNotificationsRead()" class="text-[11px] font-bold text-christwood-royal hover:underline">Mark all read</button>` : ""}
+              ${afState.notifications.length ? `<button type="button" onclick="AdvancedFeatures.clearAllNotifications()" class="text-[11px] font-bold text-rose-600 hover:underline">Clear all</button>` : ""}
+            </div>
+          </div>
+          <div class="${open ? "mt-3 pt-3 border-t border-slate-100 max-h-72 overflow-y-auto divide-y divide-slate-100" : "hidden"}">
+            ${notificationListHtml("No notifications yet.")}
+          </div>
+        </div>`;
+    });
+  }
+  AF.renderDashboardNotifications = renderDashboardNotifications;
+
   function renderNotificationBell() {
+    renderDashboardNotifications();
     const button = $("btn-notifications");
     if (!button) return;
     const unread = afState.notifications.filter(item => !item.read_at).length;
@@ -249,31 +320,38 @@
     }
     panel.classList.remove("hidden");
     panel.innerHTML = `
-      <div class="flex items-center justify-between gap-3 pb-2 border-b border-slate-200">
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
         <span class="font-bold text-christwood-blue text-sm">Notifications</span>
-        <button type="button" onclick="AdvancedFeatures.markAllNotificationsRead()" class="text-[11px] font-bold text-christwood-royal hover:underline">Mark all read</button>
+        <div class="flex items-center gap-2">
+          ${afState.notifications.length ? `<button type="button" onclick="AdvancedFeatures.markAllNotificationsRead()" class="text-[11px] font-bold text-christwood-royal hover:underline">Mark all read</button>` : ""}
+          ${afState.notifications.length ? `<button type="button" onclick="AdvancedFeatures.clearAllNotifications()" class="text-[11px] font-bold text-rose-600 hover:underline">Clear all</button>` : ""}
+          <button type="button" onclick="AdvancedFeatures.toggleNotifications()" aria-label="Close notifications" class="text-slate-400 hover:text-slate-700 text-lg leading-none">&times;</button>
+        </div>
       </div>
       <div class="max-h-80 overflow-y-auto divide-y divide-slate-100">
-        ${afState.notifications.length ? afState.notifications.map(item => `
-          <button type="button" onclick="AdvancedFeatures.openNotification('${esc(item.id)}')" class="w-full text-left py-2.5 hover:bg-slate-50 px-1 ${item.read_at ? "opacity-70" : ""}">
-            <div class="flex items-start gap-2">
-              <span class="mt-1 w-2 h-2 rounded-full ${item.read_at ? "bg-slate-300" : "bg-red-500"} shrink-0"></span>
-              <div>
-                <div class="text-xs font-bold text-slate-900">${esc(item.title)}</div>
-                <div class="text-[11px] text-slate-600 mt-0.5">${esc(item.body || "")}</div>
-                <div class="text-[10px] text-slate-400 mt-1">${esc(formatDateTime(item.created_at))}</div>
-              </div>
-            </div>
-          </button>
-        `).join("") : `<p class="text-xs text-slate-500 py-4 text-center">No notifications yet.</p>`}
+        ${notificationListHtml("No notifications yet.")}
       </div>`;
   }
   AF.renderNotificationBell = renderNotificationBell;
+
+  function handleNotificationOutsideClick(event) {
+    if (!afState.notificationsOpen) return;
+    const panel = $("notification-panel");
+    const button = $("btn-notifications");
+    if (panel?.contains(event.target) || button?.contains(event.target)) return;
+    afState.notificationsOpen = false;
+    renderNotificationBell();
+  }
 
   AF.toggleNotifications = function () {
     afState.notificationsOpen = !afState.notificationsOpen;
     renderNotificationBell();
     if (afState.notificationsOpen) loadNotifications();
+  };
+
+  AF.toggleDashboardNotifications = function () {
+    afState.dashboardNotificationsOpen = !afState.dashboardNotificationsOpen;
+    renderDashboardNotifications();
   };
 
   AF.markAllNotificationsRead = async function () {
@@ -285,6 +363,26 @@
         .in("id", ids);
     }
     await loadNotifications();
+  };
+
+  AF.clearAllNotifications = async function () {
+    if (!supabaseClient || !currentSession) return;
+    const confirmed = await confirmDialog({
+      title: "Clear all notifications?",
+      message: "Delete every in-app notification for this account? This cannot be undone.",
+      confirmLabel: "Clear All",
+      tone: "warning"
+    });
+    if (!confirmed) return;
+    const { data, error } = await supabaseClient.rpc("clear_csw_user_notifications");
+    if (error) {
+      toast("Could not clear notifications: " + error.message, "error");
+      return;
+    }
+    afState.notifications = [];
+    afState.notificationsOpen = false;
+    renderNotificationBell();
+    toast(`${data || 0} notification(s) cleared.`, "success");
   };
 
   AF.openNotification = async function (id) {
@@ -440,6 +538,16 @@
           </div>
         </section>
       `);
+    }
+    if (!afState.notificationOutsideClickBound) {
+      document.addEventListener("click", handleNotificationOutsideClick);
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && afState.notificationsOpen) {
+          afState.notificationsOpen = false;
+          renderNotificationBell();
+        }
+      });
+      afState.notificationOutsideClickBound = true;
     }
     if (currentSession && typeof updateAuthUI === "function") updateAuthUI();
   }
@@ -1146,6 +1254,7 @@
         </div>
       </div>
     `;
+    renderDashboardNotifications();
     void loadParentBusRsvps(games, students);
   }
 
