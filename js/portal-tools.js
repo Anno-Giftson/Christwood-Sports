@@ -58,6 +58,26 @@
     );
   }
 
+  function selectScoreboardGames(games, limit = 4, now = Date.now()) {
+    const maxGames = Math.max(0, Number(limit) || 0);
+    if (!maxGames) return [];
+    const decorated = (games || [])
+      .map(game => ({ game, start: parseGameStart(game.date, game.time) }))
+      .filter(item => item.start);
+    const finals = decorated
+      .filter(item => item.game.status === "Final")
+      .sort((a, b) => b.start - a.start);
+    const upcoming = decorated
+      .filter(item => !["Final", "Cancelled", "Postponed"].includes(item.game.status))
+      .filter(item => item.start.getTime() >= now - 3 * 60 * 60 * 1000)
+      .sort((a, b) => a.start - b.start);
+    let upcomingCount = Math.min(upcoming.length, Math.floor(maxGames / 2));
+    let finalCount = Math.min(finals.length, maxGames - upcomingCount);
+    upcomingCount = Math.min(upcoming.length, maxGames - finalCount);
+    return [...finals.slice(0, finalCount), ...upcoming.slice(0, upcomingCount)]
+      .map(item => item.game);
+  }
+
   function parseGameStart(dateValue, timeValue) {
     const base = parseDateOnly(dateValue);
     if (!base) return null;
@@ -287,6 +307,7 @@
     parseDateOnly,
     toDateKey,
     hasAmPm,
+    selectScoreboardGames,
     parseGameStart,
     formatCalendarStamp,
     escapeIcsText,

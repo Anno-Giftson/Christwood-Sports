@@ -563,7 +563,7 @@
       document.getElementById("footer-current-year").textContent = new Date().getFullYear();
 
       const heroList = document.getElementById("hero-scoreboard-list");
-      const featured = activeData.games.slice(0, 4);
+      const featured = PortalTools.selectScoreboardGames(activeData.games, 4);
       heroList.innerHTML = featured.length === 0
         ? (gamesDataLoaded ? `<p class="py-2 text-sm text-slate-300">No recent or upcoming contests.</p>` : "")
         : featured.map(g => {

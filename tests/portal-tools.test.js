@@ -8,6 +8,7 @@ require("../js/portal-tools.js");
 const {
   OFFICIAL_SPORTS,
   hasAmPm,
+  selectScoreboardGames,
   parseGameStart,
   escapeIcsText,
   getGoogleCalendarUrl,
@@ -131,6 +132,26 @@ test("event times require AM or PM", () => {
   assert.equal(hasAmPm("3:15 PM - 5:15"), false);
   assert.equal(hasAmPm("PM"), false);
   assert.equal(hasAmPm(""), false);
+});
+
+test("scoreboard selects recent finals first, then next upcoming games", () => {
+  const now = new Date("2026-12-08T12:00:00").getTime();
+  const games = [
+    { id: "old-final", date: "2026-12-01", time: "4:00 PM", status: "Final" },
+    { id: "recent-final", date: "2026-12-07", time: "4:00 PM", status: "Final" },
+    { id: "next-upcoming", date: "2026-12-09", time: "4:00 PM", status: "Upcoming" },
+    { id: "later-upcoming", date: "2026-12-10", time: "4:00 PM", status: "Upcoming" },
+    { id: "past-upcoming", date: "2026-12-01", time: "4:00 PM", status: "Upcoming" },
+    { id: "cancelled", date: "2026-12-09", time: "4:00 PM", status: "Cancelled" }
+  ];
+  assert.deepEqual(
+    selectScoreboardGames(games, 4, now).map(game => game.id),
+    ["recent-final", "old-final", "next-upcoming", "later-upcoming"]
+  );
+  assert.deepEqual(
+    selectScoreboardGames(games.filter(game => game.status !== "Final"), 4, now).map(game => game.id),
+    ["next-upcoming", "later-upcoming"]
+  );
 });
 
 test("game start parsing handles AM and PM", () => {
