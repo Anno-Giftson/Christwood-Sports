@@ -75,23 +75,39 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     const userId = typeof body.userId === "string" ? body.userId.trim() : "";
     if (!isUuid(userId)) return jsonResponse({ error: "Choose a valid student account." }, 400);
 
-    const { data: targetProfile, error: targetError } = await serviceClient!
+    const { data: studentProfile, error: studentError } = await serviceClient!
       .from("csw_profiles")
       .select("id,email,role,full_name,grade")
       .eq("id", userId)
       .maybeSingle();
-    if (targetError || !targetProfile) return jsonResponse({ error: "Student account not found." }, 404);
-    if (targetProfile.role !== "STUDENT") {
-      return jsonResponse({ error: "Only student accounts can receive a temporary password here." }, 403);
+    let targetProfile = studentProfile;
+    let isParent = false;
+    if (studentError || !studentProfile) {
+      const { data: parentProfile, error: parentError } = await serviceClient!
+        .from("csw_parent_profiles")
+        .select("id,email,full_name")
+        .eq("id", userId)
+        .maybeSingle();
+      if (parentError || !parentProfile) return jsonResponse({ error: "Account not found." }, 404);
+      targetProfile = { ...parentProfile, role: "PARENT", grade: null };
+      isParent = true;
     }
-    if (targetProfile.grade === "Archived") {
+    if (!targetProfile) return jsonResponse({ error: "Account not found." }, 404);
+    if (!isParent && targetProfile.role !== "STUDENT") {
+      return jsonResponse({ error: "Only student and parent accounts can receive a temporary password here." }, 403);
+    }
+    if (!isParent && targetProfile.grade === "Archived") {
       return jsonResponse({ error: "Archived student accounts cannot receive a temporary password. Restore the account first." }, 403);
     }
 
     const temporaryPassword = randomPassword();
+    const { data: existingUser, error: existingUserError } = await serviceClient!.auth.admin.getUserById(userId);
+    if (existingUserError || !existingUser?.user) {
+      return jsonResponse({ error: "Could not load the account before resetting its password." }, 400);
+    }
     const { error: updateError } = await serviceClient!.auth.admin.updateUserById(userId, {
       password: temporaryPassword,
-      user_metadata: { must_change_password: true }
+      user_metadata: { ...(existingUser.user.user_metadata || {}), must_change_password: true }
     });
     if (updateError) {
       return jsonResponse({ error: "Could not set the temporary password: " + updateError.message }, 400);
@@ -108,7 +124,9 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
       email: targetProfile.email,
       fullName: targetProfile.full_name,
       temporaryPassword,
-      message: "Temporary password generated. Give it to the student privately; they must change it at first sign-in."
+      message: isParent
+        ? "Temporary password generated. Give it to the parent privately; they must change it at first sign-in."
+        : "Temporary password generated. Give it to the student privately; they must change it at first sign-in."
     });
   }
 
@@ -172,7 +190,8 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
       const { data: created, error: createError } = await serviceClient!.auth.admin.createUser({
         email,
         password: temporaryPassword,
-        email_confirm: true
+        email_confirm: true,
+        user_metadata: { role: "PARENT", full_name: fullName, must_change_password: true }
       });
       if (createError || !created?.user?.id) {
         return jsonResponse({ error: "Could not create the parent Auth account: " + (createError?.message || "no account returned.") }, 400);
@@ -263,22 +282,28 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     }
   }
 
-  const resetClient = createClient(supabaseUrl!, anonKey!, {
-    auth: { autoRefreshToken: false, persistSession: false }
-  });
-  const { error: resetError } = await resetClient.auth.resetPasswordForEmail(email);
+  let passwordSetupRequested = false;
+  let resetError: unknown = null;
+  if (role !== "PARENT") {
+    const resetClient = createClient(supabaseUrl!, anonKey!, {
+      auth: { autoRefreshToken: false, persistSession: false }
+    });
+    const resetResult = await resetClient.auth.resetPasswordForEmail(email);
+    resetError = resetResult.error;
+    passwordSetupRequested = !resetResult.error;
+  }
   return jsonResponse({
     accountId,
     profileCreated: true,
-    passwordSetupRequested: !resetError,
-    temporaryPassword: role === "STUDENT" ? issuedPassword : null,
-    message: role === "STUDENT"
-      ? (resetError
+    passwordSetupRequested,
+    temporaryPassword: (role === "STUDENT" || role === "PARENT") ? issuedPassword : null,
+    message: role === "PARENT"
+      ? (issuedPassword
+        ? "The parent account was created. Give the parent the temporary password shown here; they must change it at first sign-in. No email was sent."
+        : "The existing parent account was linked. Use Set Temp Password to issue a new password.")
+      : (resetError
         ? "The student account was created. Email setup is unavailable, so give the student the temporary password shown here."
         : "The student account was created and a password setup email was requested. A temporary password is also available if the email does not arrive.")
-      : (resetError
-        ? "The account was created, but the password setup email request failed. Use Account Health to retry."
-        : "The account was created and Supabase accepted a private password setup email request. Verify delivery in Supabase Auth logs.")
   });
 }
 

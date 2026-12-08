@@ -20,6 +20,41 @@
   };
   const selectedTeam = () => $("af-team-selector")?.value || teams()[0]?.id || "";
   const afState = AF.state;
+  const staffTeams = () => teams().filter(team => canManage(team.id));
+  const rosterFor = teamId => teams().find(team => team.id === teamId)?.roster || [];
+  const formatDateTime = value => {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  };
+  const publicStorageUrl = (bucket, path) => {
+    const base = state?.supabaseConfig?.url || (typeof SUPABASE_DEFAULT !== "undefined" ? SUPABASE_DEFAULT.url : "");
+    return `${base}/storage/v1/object/public/${bucket}/${String(path || "").split("/").map(encodeURIComponent).join("/")}`;
+  };
+  let awardTypesCache = [];
+
+  const progressCategories = {
+    general: "General",
+    performance: "Performance",
+    behavior: "Behavior",
+    attendance: "Attendance",
+    wellbeing: "Wellbeing",
+    academic: "Academic"
+  };
+  const progressStatuses = {
+    excellent: "Excellent",
+    on_track: "On track",
+    needs_support: "Needs support",
+    injured: "Injured",
+    watch: "Watch"
+  };
+  const progressStatusClasses = {
+    excellent: "bg-emerald-100 text-emerald-800",
+    on_track: "bg-sky-100 text-sky-800",
+    needs_support: "bg-amber-100 text-amber-800",
+    injured: "bg-rose-100 text-rose-800",
+    watch: "bg-violet-100 text-violet-800"
+  };
 
   const adminTabs = [
     { id: "notifications", label: "Notification Center", adOnly: true },
@@ -30,10 +65,12 @@
     { id: "gameday", label: "Game Day", adOnly: false },
     { id: "tryouts", label: "Tryouts", adOnly: false },
     { id: "teamops", label: "Team Ops", adOnly: false },
+    { id: "progress", label: "Student Progress", adOnly: false },
     { id: "volunteers", label: "Volunteers", adOnly: false },
     { id: "facilities", label: "Facilities", adOnly: false },
     { id: "parents", label: "Parents", adOnly: true },
     { id: "photos", label: "Photos", adOnly: false },
+    { id: "awards", label: "Awards", adOnly: true },
     { id: "honors", label: "Honors", adOnly: true },
     { id: "settings", label: "Settings", adOnly: false }
   ];
@@ -51,8 +88,12 @@
     </div>`;
   }
 
-  function teamOptions(includeAll = false) {
-    return `${includeAll ? `<option value="">All sports</option>` : ""}${teams().map(team => `<option value="${esc(team.id)}">${esc(team.name)}</option>`).join("")}`;
+  function teamOptions(includeAll = false, selectedId = "") {
+    return `${includeAll ? `<option value="">All sports</option>` : ""}${teams().map(team => `<option value="${esc(team.id)}" ${team.id === selectedId ? "selected" : ""}>${esc(team.name)}</option>`).join("")}`;
+  }
+
+  function staffTeamOptions(selectedId = "") {
+    return staffTeams().map(team => `<option value="${esc(team.id)}" ${team.id === selectedId ? "selected" : ""}>${esc(team.name)}</option>`).join("");
   }
 
   AF.injectAdminTabs = function () {
@@ -88,10 +129,12 @@
       gameday: renderGameDayPanel,
       tryouts: renderTryoutsPanel,
       teamops: renderTeamOpsPanel,
+      progress: renderProgressPanel,
       volunteers: renderVolunteersPanel,
       facilities: renderFacilitiesPanel,
       parents: renderParentsPanel,
       photos: renderPhotosPanel,
+      awards: renderAwardsPanel,
       honors: renderHonorsPanel,
       settings: renderSettingsPanel
     };
@@ -113,10 +156,12 @@
           gameday: renderGameDayPanel,
           tryouts: renderTryoutsPanel,
           teamops: renderTeamOpsPanel,
+          progress: renderProgressPanel,
           volunteers: renderVolunteersPanel,
           facilities: renderFacilitiesPanel,
           parents: renderParentsPanel,
           photos: renderPhotosPanel,
+          awards: renderAwardsPanel,
           honors: renderHonorsPanel,
           settings: renderSettingsPanel
         };
@@ -810,18 +855,16 @@
     const statsTemplate = statTemplateFor(teamId);
     const team = teams().find(item => item.id === teamId);
     const roster = team?.roster || [];
-    const [statsResult, plansResult, equipmentResult, awardsResult] = await Promise.all([
+    const [statsResult, plansResult, equipmentResult] = await Promise.all([
       supabaseClient.from("csw_player_stats").select("*").eq("team_id", teamId),
       supabaseClient.from("csw_practice_plans").select("*").eq("team_id", teamId).order("plan_date", { ascending: false }).limit(30),
-      supabaseClient.from("csw_equipment").select("*").eq("team_id", teamId).order("updated_at", { ascending: false }).limit(100),
-      supabaseClient.from("csw_awards").select("*").eq("team_id", teamId).order("award_year", { ascending: false }).limit(100)
+      supabaseClient.from("csw_equipment").select("*").eq("team_id", teamId).order("updated_at", { ascending: false }).limit(100)
     ]);
     const stats = statsResult.data || [];
     const plans = plansResult.data || [];
     const equipment = equipmentResult.data || [];
-    const awards = awardsResult.data || [];
     const statFor = (email, key) => stats.find(row => String(row.student_email).toLowerCase() === String(email).toLowerCase())?.stats?.[key] ?? "";
-    target.innerHTML = panel("Team Operations", "Player stats, practice plans, equipment, and awards for the selected program.", `
+    target.innerHTML = panel("Team Operations", "Player stats, practice plans, and equipment for the selected program.", `
       <label class="text-xs font-bold uppercase text-slate-600">Sport
         <select id="af-ops-team" onchange="AdvancedFeatures.renderTeamOpsPanel()" class="block mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm">${teamOptions()}</select>
       </label>
@@ -871,18 +914,9 @@
         </div>
       </div>
 
-      <div class="mt-6">
-        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Awards &amp; Varsity Letters</h3>
-        <form onsubmit="AdvancedFeatures.saveAward(event)" class="grid sm:grid-cols-5 gap-2 mt-2">
-          <input name="student_name" required maxlength="200" placeholder="Athlete name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-          <input name="student_email" type="email" maxlength="320" placeholder="Email (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-          <input name="award" required maxlength="160" placeholder="Award" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-          <input name="season" maxlength="80" placeholder="Season" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-          <input name="year" type="number" min="1900" max="2200" value="${new Date().getFullYear()}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-          <input name="notes" maxlength="2000" placeholder="Notes" class="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Add Award</button>
-        </form>
-        <div class="space-y-2 mt-3">${awards.map(award => `<div class="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2"><div><div class="font-bold text-sm">${esc(award.student_name)} · ${esc(award.award)}</div><div class="text-[11px] text-slate-500">${award.award_year}${award.season ? ` · ${esc(award.season)}` : ""}</div></div><button type="button" onclick="AdvancedFeatures.deleteAward('${esc(award.id)}')" class="text-xs text-rose-600">Delete</button></div>`).join("") || `<p class="text-xs text-slate-500">No awards yet.</p>`}</div>
+      <div class="mt-6 rounded-xl border border-sky-200 bg-sky-50 p-4">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Awards &amp; Recognition</h3>
+        <p class="text-xs text-slate-600 mt-1">Awards, certificates, and Student Athlete of the Week selections are managed by the Athletic Director in the Awards section.</p>
       </div>
     `);
   }
@@ -964,28 +998,519 @@
     renderTeamOpsPanel();
   };
 
-  AF.saveAward = async function (event) {
-    event.preventDefault();
-    const teamId = $("af-ops-team")?.value;
-    const form = event.target;
-    const { error } = await supabaseClient.from("csw_awards").insert({
-      team_id: teamId,
-      student_name: form.elements.student_name.value.trim(),
-      student_email: form.elements.student_email.value.trim().toLowerCase(),
-      award: form.elements.award.value.trim(),
-      season: form.elements.season.value.trim(),
-      award_year: Number(form.elements.year.value) || new Date().getFullYear(),
-      notes: form.elements.notes.value.trim()
-    });
-    if (error) return toast("Could not add award: " + error.message, "error");
-    form.reset();
-    renderTeamOpsPanel();
+  // ---------- Awards, certificates, and student progress ----------
+  async function loadAwardTypes() {
+    const { data, error } = await supabaseClient
+      .from("csw_award_types")
+      .select("*")
+      .eq("active", true)
+      .order("is_custom", { ascending: true })
+      .order("name", { ascending: true });
+    if (error) {
+      console.warn("Could not load award types:", error.message);
+      return [];
+    }
+    return data || [];
+  }
+
+  function awardTemplateText(type, studentName, teamNameValue) {
+    const template = type?.template_message || "Dear {student_name},\n\nCongratulations on receiving {award} for {team}.\n\n— Christwood Athletics";
+    return template
+      .replaceAll("{student_name}", studentName || "{student_name}")
+      .replaceAll("{award}", type?.name || "this award")
+      .replaceAll("{team}", teamNameValue || "your team");
+  }
+
+  AF.applyAwardTemplate = function ({ force = false } = {}) {
+    const messageField = $("af-award-message");
+    if (!messageField) return;
+    const type = awardTypesCache.find(item => item.id === $("af-award-type")?.value);
+    if (!type) return;
+    const student = $("af-award-student")?.selectedOptions?.[0];
+    const studentName = student?.dataset?.name || "";
+    const teamId = $("af-awards-team")?.value || "";
+    const rendered = awardTemplateText(type, studentName, teamName(teamId));
+    if (force || !messageField.value.trim() || messageField.dataset.autoTemplate !== "false") {
+      messageField.value = rendered;
+      messageField.dataset.autoTemplate = "true";
+      return;
+    }
+    messageField.value = messageField.value
+      .replaceAll("{student_name}", studentName || "{student_name}")
+      .replaceAll("{award}", type.name)
+      .replaceAll("{team}", teamName(teamId));
   };
 
-  AF.deleteAward = async function (id) {
-    if (!(await appConfirm({ title: "Delete award?", message: "Delete this award record?", confirmLabel: "Delete" }))) return;
-    await supabaseClient.from("csw_awards").delete().eq("id", id);
-    renderTeamOpsPanel();
+  async function renderAwardsPanel() {
+    const target = $("admin-panel-awards");
+    if (!target || !isAd()) return;
+    const teamId = $("af-awards-team")?.value || selectedTeam();
+    const team = teams().find(item => item.id === teamId);
+    const roster = rosterFor(teamId).filter(player => player.email);
+    const [types, awardsResult] = await Promise.all([
+      loadAwardTypes(),
+      teamId
+        ? supabaseClient.from("csw_awards")
+          .select("id,team_id,award_type_id,student_email,student_name,award,season,award_year,message,certificate_path,certificate_file_name,certificate_mime,sent_at,created_at")
+          .eq("team_id", teamId)
+          .order("award_year", { ascending: false })
+          .order("created_at", { ascending: false })
+          .limit(200)
+        : Promise.resolve({ data: [] })
+    ]);
+    awardTypesCache = types;
+    let awards = awardsResult.data || [];
+    if (awards.length) {
+      const { data: noteRows } = await supabaseClient.rpc("csw_award_internal_notes", {
+        p_award_ids: awards.map(award => award.id)
+      });
+      const notesById = new Map((noteRows || []).map(row => [row.award_id, row.internal_notes]));
+      awards = awards.map(award => ({ ...award, notes: notesById.get(award.id) || "" }));
+    }
+    const relevantTypes = types.filter(type => !type.team_id || type.team_id === teamId);
+    const selectedTypeId = $("af-award-type")?.value || "";
+    const selectedStudent = $("af-award-student")?.value || "";
+    target.innerHTML = panel("Awards & Certificates", "Only an Athletic Director can select Student Athlete of the Week and other awards. Send a certificate, add a message, and keep every award in Past rewards.", `
+      <label class="text-xs font-bold uppercase text-slate-600">Sport
+        <select id="af-awards-team" onchange="AdvancedFeatures.renderAwardsPanel()" class="block mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm">${teamOptions(false, teamId)}</select>
+      </label>
+
+      <div class="mt-5 grid lg:grid-cols-2 gap-4">
+        <div>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Send an award</h3>
+          <form onsubmit="AdvancedFeatures.createAward(event)" class="space-y-3 mt-2">
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Award
+              <select id="af-award-type" name="award_type_id" required onchange="AdvancedFeatures.applyAwardTemplate()" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                <option value="">Choose an award</option>
+                ${relevantTypes.map(type => `<option value="${esc(type.id)}" ${type.id === selectedTypeId ? "selected" : ""}>${esc(type.name)}${type.team_id ? "" : " · School-wide"}</option>`).join("")}
+              </select>
+            </label>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Student
+              <select id="af-award-student" name="student_email" required onchange="AdvancedFeatures.applyAwardTemplate()" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                <option value="">Choose an athlete</option>
+                ${roster.map(player => `<option value="${esc(player.email)}" data-name="${esc(player.name || player.email)}" ${String(player.email).toLowerCase() === String(selectedStudent).toLowerCase() ? "selected" : ""}>${esc(player.name || player.email)}${player.grade ? ` · Grade ${esc(player.grade)}` : ""}</option>`).join("")}
+              </select>
+            </label>
+            ${roster.length ? "" : `<p class="text-[11px] text-amber-700">Add athletes to this team roster before sending an award.</p>`}
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Season
+                <input name="season" maxlength="80" value="${esc(team?.season || "")}" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              </label>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Year
+                <input name="year" type="number" min="1900" max="2200" value="${new Date().getFullYear()}" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              </label>
+            </div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Certificate message
+              <textarea id="af-award-message" name="message" rows="7" maxlength="4000" oninput="this.dataset.autoTemplate='false'" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" placeholder="Dear {student_name}, ..."></textarea>
+            </label>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="AdvancedFeatures.applyAwardTemplate({ force: true })" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold">Use template</button>
+              <span class="text-[11px] text-slate-500">Placeholders: {student_name}, {award}, {team}</span>
+            </div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Internal notes (optional)
+              <textarea name="notes" rows="2" maxlength="2000" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" placeholder="Private notes for the athletics office"></textarea>
+            </label>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Certificate file (optional)
+              <input id="af-award-certificate" type="file" accept=".pdf,image/jpeg,image/png,image/webp" class="mt-1 block w-full text-xs text-slate-600" />
+            </label>
+            <p class="text-[11px] text-slate-500">PDF or image up to 5 MB. The award is saved to Past rewards and the student receives a portal notification.</p>
+            <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Save &amp; Send Award</button>
+          </form>
+        </div>
+
+        <div>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Create a custom award</h3>
+          <p class="text-xs text-slate-500 mt-1">Add a school or program-specific award. It appears in the award picker for this sport.</p>
+          <form onsubmit="AdvancedFeatures.saveAwardType(event)" class="space-y-2 mt-2">
+            <input name="name" required maxlength="160" placeholder="Custom award name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <textarea name="template" rows="5" maxlength="4000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" placeholder="Dear {student_name}, congratulations on receiving {award} for {team}."></textarea>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Create custom award</button>
+          </form>
+
+          <div class="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Award templates available</div>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              ${relevantTypes.map(type => `<span class="px-2 py-1 rounded-full ${type.is_custom ? "bg-violet-100 text-violet-800" : "bg-white text-slate-700 border border-slate-200"} text-[10px] font-bold">${esc(type.name)}</span>`).join("") || `<span class="text-[11px] text-slate-500">No award templates yet.</span>`}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-7">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Past rewards</h3>
+        <div class="space-y-2 mt-2">
+          ${awards.length ? awards.map(award => `<div class="rounded-xl border border-slate-200 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-christwood-royal">${esc(teamName(award.team_id))}</div>
+                <div class="font-bold text-sm text-slate-900">${esc(award.student_name)} · ${esc(award.award)}</div>
+                <div class="text-[11px] text-slate-500">${award.award_year}${award.season ? ` · ${esc(award.season)}` : ""}${award.sent_at ? ` · Sent ${esc(formatDateTime(award.sent_at))}` : " · Not sent"}</div>
+                ${award.message ? `<p class="text-xs text-slate-600 mt-2 whitespace-pre-line">${esc(award.message)}</p>` : ""}
+                ${award.notes ? `<p class="text-[11px] text-slate-500 mt-1">Internal: ${esc(award.notes)}</p>` : ""}
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${award.certificate_path ? `<button type="button" onclick="AdvancedFeatures.openAwardCertificate('${esc(award.certificate_path)}')" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold">View certificate</button>` : ""}
+                <button type="button" onclick="AdvancedFeatures.resendAward('${esc(award.id)}')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">${award.sent_at ? "Resend" : "Send"}</button>
+                <button type="button" onclick="AdvancedFeatures.deleteAwardRecord('${esc(award.id)}','${esc(award.certificate_path || "")}')" class="px-3 py-1.5 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold">Delete</button>
+              </div>
+            </div>
+          </div>`).join("") : `<p class="text-sm text-slate-500">No awards for this sport yet.</p>`}
+        </div>
+      </div>
+    `);
+    AF.applyAwardTemplate();
+  }
+  AF.renderAwardsPanel = renderAwardsPanel;
+
+  AF.saveAwardType = async function (event) {
+    event.preventDefault();
+    if (!isAd()) return toast("Only an Athletic Director can create awards.", "error");
+    const form = event.target;
+    const teamId = $("af-awards-team")?.value || "";
+    const name = form.elements.name.value.trim();
+    const template = form.elements.template.value.trim();
+    if (!name) return toast("Add a custom award name.", "error");
+    const { data, error } = await supabaseClient.from("csw_award_types").insert({
+      team_id: teamId || null,
+      name,
+      description: "Custom award",
+      template_message: template,
+      is_custom: true,
+      created_by: currentSession.id
+    }).select("*").single();
+    if (error) return toast("Could not create the custom award: " + error.message, "error");
+    form.reset();
+    await renderAwardsPanel();
+    if ($("af-award-type")) {
+      $("af-award-type").value = data.id;
+      AF.applyAwardTemplate({ force: true });
+    }
+    toast("Custom award created.", "success");
+  };
+
+  AF.createAward = async function (event) {
+    event.preventDefault();
+    if (!isAd()) return toast("Only an Athletic Director can send awards.", "error");
+    const form = event.target;
+    const teamId = $("af-awards-team")?.value || "";
+    const type = awardTypesCache.find(item => item.id === $("af-award-type")?.value);
+    const student = $("af-award-student")?.selectedOptions?.[0];
+    const studentEmail = String(student?.value || "").trim().toLowerCase();
+    const studentName = student?.dataset?.name || "";
+    if (!teamId || !type) return toast("Choose a sport and an award.", "error");
+    if (!studentEmail) return toast("Choose an athlete.", "error");
+    const awardYear = Number(form.elements.year.value) || new Date().getFullYear();
+    if (awardYear < 1900 || awardYear > 2200) return toast("Choose a valid award year.", "error");
+    const message = form.elements.message.value.trim();
+    if (message.length > 4000) return toast("Keep the certificate message under 4,000 characters.", "error");
+
+    const { data: award, error } = await supabaseClient.from("csw_awards").insert({
+      team_id: teamId,
+      award_type_id: type.id,
+      student_email: studentEmail,
+      student_name: studentName || studentEmail,
+      award: type.name,
+      season: form.elements.season.value.trim(),
+      award_year: awardYear,
+      notes: form.elements.notes.value.trim(),
+      message,
+      created_by: currentSession.id
+    }).select("id,team_id,award_type_id,student_email,student_name,award,season,award_year,message,certificate_path,certificate_file_name,certificate_mime,sent_at,created_at").single();
+    if (error) return toast("Could not save the award: " + error.message, "error");
+
+    const file = $("af-award-certificate")?.files?.[0];
+    if (file) {
+      const allowed = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+      if (!allowed.has(file.type)) {
+        await supabaseClient.from("csw_awards").delete().eq("id", award.id);
+        return toast("Upload a PDF, JPEG, PNG, or WebP certificate.", "error");
+      }
+      if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+        await supabaseClient.from("csw_awards").delete().eq("id", award.id);
+        return toast("Choose a certificate file smaller than 5 MB.", "error");
+      }
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80) || "certificate";
+      const path = `${award.id}/${crypto.randomUUID()}-${safeName}`;
+      const upload = await supabaseClient.storage.from("award-certificates").upload(path, file, {
+        contentType: file.type,
+        upsert: false
+      });
+      if (upload.error) {
+        await supabaseClient.from("csw_awards").delete().eq("id", award.id);
+        return toast("Could not upload the certificate: " + upload.error.message, "error");
+      }
+      const { error: updateError } = await supabaseClient.from("csw_awards").update({
+        certificate_path: path,
+        certificate_file_name: file.name.slice(0, 255),
+        certificate_mime: file.type
+      }).eq("id", award.id);
+      if (updateError) {
+        await supabaseClient.storage.from("award-certificates").remove([path]);
+        await supabaseClient.from("csw_awards").delete().eq("id", award.id);
+        return toast("Could not attach the certificate: " + updateError.message, "error");
+      }
+    }
+
+    const { data: sendData, error: sendError } = await supabaseClient.rpc("csw_send_award_notification", {
+      p_award_id: award.id
+    });
+    if (sendError) {
+      toast("Award saved, but the notification could not be sent: " + sendError.message, "error");
+    } else if (sendData?.notified) {
+      toast("Award sent and the student was notified.", "success");
+    } else {
+      toast("Award saved. The student has no portal profile to notify.", "info");
+    }
+    form.reset();
+    await renderAwardsPanel();
+  };
+
+  AF.openAwardCertificate = function (path) {
+    if (!path) return;
+    window.open(publicStorageUrl("award-certificates", path), "_blank", "noopener");
+  };
+
+  AF.resendAward = async function (id) {
+    const { data, error } = await supabaseClient.rpc("csw_send_award_notification", { p_award_id: id });
+    if (error) return toast("Could not send the award: " + error.message, "error");
+    toast(data?.notified ? "Award notification sent." : "Award marked as sent. The student has no portal profile.", "success");
+    await renderAwardsPanel();
+  };
+
+  AF.deleteAwardRecord = async function (id, certificatePath = "") {
+    if (!(await appConfirm({ title: "Delete award?", message: "Delete this award and its certificate record?", confirmLabel: "Delete" }))) return;
+    if (certificatePath) await supabaseClient.storage.from("award-certificates").remove([certificatePath]);
+    const { error } = await supabaseClient.from("csw_awards").delete().eq("id", id);
+    if (error) return toast("Could not delete the award: " + error.message, "error");
+    await renderAwardsPanel();
+  };
+
+  async function renderProgressPanel() {
+    const target = $("admin-panel-progress");
+    if (!target) return;
+    if (!isStaff()) return;
+    const allowedTeams = staffTeams();
+    if (!allowedTeams.length) {
+      target.innerHTML = panel("Student Progress", "Track performance, notes, and checklist progress for your teams.", `<p class="text-sm text-slate-500">You do not have an assigned team yet. Ask an Athletic Director to assign one.</p>`);
+      return;
+    }
+    const previousTeam = $("af-progress-team")?.value || "";
+    const teamId = allowedTeams.some(team => team.id === previousTeam) ? previousTeam : allowedTeams[0].id;
+    const team = teams().find(item => item.id === teamId);
+    const roster = rosterFor(teamId).filter(player => player.email);
+    const [notesResult, checklistsResult] = await Promise.all([
+      supabaseClient.from("csw_progress_notes")
+        .select("*")
+        .eq("team_id", teamId)
+        .order("created_at", { ascending: false })
+        .limit(300),
+      supabaseClient.from("csw_progress_checklists")
+        .select("*")
+        .eq("team_id", teamId)
+        .order("created_at", { ascending: false })
+    ]);
+    const notes = notesResult.data || [];
+    const checklists = checklistsResult.data || [];
+    let marks = [];
+    if (checklists.length) {
+      const { data } = await supabaseClient.from("csw_progress_checklist_marks")
+        .select("*")
+        .in("checklist_id", checklists.map(checklist => checklist.id));
+      marks = data || [];
+    }
+    const latestNoteFor = email => notes.find(note => String(note.student_email).toLowerCase() === String(email).toLowerCase());
+    const markFor = (checklistId, email, itemKey) => marks.find(mark =>
+      mark.checklist_id === checklistId
+      && String(mark.student_email).toLowerCase() === String(email).toLowerCase()
+      && mark.item_key === itemKey
+    );
+    const doneFor = (checklist, email) => (checklist.items || []).filter(item => markFor(checklist.id, email, item.key)?.done).length;
+
+    target.innerHTML = panel("Student Progress", "Private notes, current status, and checklist progress for coaches and ADs. Coaches only see students on their assigned teams.", `
+      <label class="text-xs font-bold uppercase text-slate-600">Team
+        <select id="af-progress-team" onchange="AdvancedFeatures.renderProgressPanel()" class="block mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm">${staffTeamOptions(teamId)}</select>
+      </label>
+
+      ${roster.length ? `<div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3 mt-4">
+        ${roster.map(player => {
+          const latest = latestNoteFor(player.email);
+          const status = latest?.status || "on_track";
+          const checklistSummary = checklists.map(checklist => `${checklist.title}: ${doneFor(checklist, player.email)}/${(checklist.items || []).length}`).join(" · ");
+          return `<div class="rounded-xl border border-slate-200 p-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-sm text-slate-900 truncate">${esc(player.name || player.email)}</div>
+                <div class="text-[10px] text-slate-500 truncate">${esc(player.email)}${player.grade ? ` · Grade ${esc(player.grade)}` : ""}</div>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${progressStatusClasses[status] || progressStatusClasses.on_track}">${esc(progressStatuses[status] || "On track")}</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 line-clamp-2">${latest ? esc(latest.note) : "No progress notes yet."}</p>
+            ${checklistSummary ? `<div class="text-[10px] text-slate-500 mt-2">${esc(checklistSummary)}</div>` : ""}
+          </div>`;
+        }).join("")}
+      </div>` : `<p class="text-sm text-slate-500 mt-4">Add athletes to this team roster before tracking progress.</p>`}
+
+      <div class="mt-6 grid lg:grid-cols-2 gap-4">
+        <div>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Add a progress note</h3>
+          <form onsubmit="AdvancedFeatures.saveProgressNote(event)" class="space-y-2 mt-2">
+            <select name="student_email" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+              <option value="">Choose an athlete</option>
+              ${roster.map(player => `<option value="${esc(player.email)}" data-name="${esc(player.name || player.email)}">${esc(player.name || player.email)}</option>`).join("")}
+            </select>
+            <div class="grid grid-cols-2 gap-2">
+              <select name="category" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                ${Object.entries(progressCategories).map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`).join("")}
+              </select>
+              <select name="status" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                ${Object.entries(progressStatuses).map(([value, label]) => `<option value="${esc(value)}" ${value === "on_track" ? "selected" : ""}>${esc(label)}</option>`).join("")}
+              </select>
+            </div>
+            <textarea name="note" required maxlength="4000" rows="3" placeholder="What did you observe? Add a private note for coaches and ADs." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save note</button>
+          </form>
+
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mt-6">Recent notes</h3>
+          <div class="space-y-2 mt-2">
+            ${notes.length ? notes.map(note => `<div class="rounded-xl border border-slate-200 p-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-bold text-xs text-slate-900">${esc(note.student_name || note.student_email)}</div>
+                  <div class="text-[10px] text-slate-500">${esc(progressCategories[note.category] || note.category)} · ${esc(formatDateTime(note.created_at))}</div>
+                </div>
+                <button type="button" onclick="AdvancedFeatures.deleteProgressNote('${esc(note.id)}')" class="text-[11px] font-bold text-rose-600">Delete</button>
+              </div>
+              <p class="text-xs text-slate-700 mt-1 whitespace-pre-line">${esc(note.note)}</p>
+              <span class="inline-block mt-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${progressStatusClasses[note.status] || progressStatusClasses.on_track}">${esc(progressStatuses[note.status] || "On track")}</span>
+            </div>`).join("") : `<p class="text-xs text-slate-500">No progress notes yet.</p>`}
+          </div>
+        </div>
+
+        <div>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Add a checklist</h3>
+          <form onsubmit="AdvancedFeatures.saveProgressChecklist(event)" class="space-y-2 mt-2">
+            <input name="title" required maxlength="160" placeholder="Checklist title" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <textarea name="description" rows="2" maxlength="2000" placeholder="What is this checklist for?" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+            <textarea name="items" required rows="5" placeholder="One item per line. Example: Attends every practice; Completes warm-up" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Create checklist</button>
+          </form>
+
+          <div class="space-y-2 mt-4">
+            ${checklists.length ? checklists.map(checklist => `<div class="rounded-xl border border-slate-200 p-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-bold text-sm text-slate-900">${esc(checklist.title)}</div>
+                  <div class="text-[10px] text-slate-500">${(checklist.items || []).length} item(s)${checklist.description ? ` · ${esc(checklist.description)}` : ""}</div>
+                </div>
+                <button type="button" onclick="AdvancedFeatures.deleteProgressChecklist('${esc(checklist.id)}')" class="text-[11px] font-bold text-rose-600">Delete</button>
+              </div>
+            </div>`).join("") : `<p class="text-xs text-slate-500">No checklists yet.</p>`}
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-7">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Checklist progress</h3>
+        ${checklists.length ? checklists.map(checklist => `<div class="mt-4 rounded-xl border border-slate-200 p-3">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div class="font-bold text-sm text-slate-900">${esc(checklist.title)}</div>
+              ${checklist.description ? `<div class="text-[11px] text-slate-500">${esc(checklist.description)}</div>` : ""}
+            </div>
+          </div>
+          <div class="overflow-x-auto mt-3">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Athlete</th>${(checklist.items || []).map(item => `<th class="p-2">${esc(item.label)}</th>`).join("")}<th class="p-2">Done</th></tr></thead>
+              <tbody class="divide-y divide-slate-200">
+                ${roster.length ? roster.map(player => {
+                  const done = doneFor(checklist, player.email);
+                  const total = (checklist.items || []).length;
+                  return `<tr>
+                    <td class="p-2"><div class="font-bold">${esc(player.name || player.email)}</div><div class="text-[10px] text-slate-500">${esc(player.email)}</div></td>
+                    ${(checklist.items || []).map(item => `<td class="p-2 text-center"><input type="checkbox" ${markFor(checklist.id, player.email, item.key)?.done ? "checked" : ""} onchange="AdvancedFeatures.toggleProgressMark('${esc(checklist.id)}','${esc(player.email)}','${esc(item.key)}', this)" class="rounded" aria-label="${esc(player.name || player.email)}: ${esc(item.label)}" /></td>`).join("")}
+                    <td class="p-2 font-bold ${done === total ? "text-emerald-700" : "text-slate-600"}">${done}/${total}</td>
+                  </tr>`;
+                }).join("") : `<tr><td colspan="${(checklist.items || []).length + 2}" class="p-3 text-slate-500">Add athletes to the roster first.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>`).join("") : `<p class="text-sm text-slate-500 mt-2">Create a checklist to start tracking progress.</p>`}
+      </div>
+    `);
+  }
+  AF.renderProgressPanel = renderProgressPanel;
+
+  AF.saveProgressNote = async function (event) {
+    event.preventDefault();
+    if (!isStaff()) return toast("Only coaches and ADs can track student progress.", "error");
+    const form = event.target;
+    const teamId = $("af-progress-team")?.value;
+    const student = form.elements.student_email.selectedOptions?.[0];
+    const email = String(student?.value || "").trim().toLowerCase();
+    const name = student?.dataset?.name || "";
+    if (!teamId || !email) return toast("Choose a team and an athlete.", "error");
+    const { error } = await supabaseClient.rpc("csw_save_progress_note", {
+      p_team_id: teamId,
+      p_student_email: email,
+      p_student_name: name,
+      p_category: form.elements.category.value,
+      p_status: form.elements.status.value,
+      p_note: form.elements.note.value.trim()
+    });
+    if (error) return toast("Could not save the progress note: " + error.message, "error");
+    form.reset();
+    await renderProgressPanel();
+    toast("Progress note saved.", "success");
+  };
+
+  AF.deleteProgressNote = async function (id) {
+    if (!(await appConfirm({ title: "Delete progress note?", message: "Delete this private progress note?", confirmLabel: "Delete" }))) return;
+    const { error } = await supabaseClient.rpc("csw_delete_progress_note", { p_note_id: id });
+    if (error) return toast("Could not delete the note: " + error.message, "error");
+    await renderProgressPanel();
+  };
+
+  AF.saveProgressChecklist = async function (event) {
+    event.preventDefault();
+    if (!isStaff()) return toast("Only coaches and ADs can manage checklists.", "error");
+    const form = event.target;
+    const teamId = $("af-progress-team")?.value;
+    const items = form.elements.items.value.split("\n").map(line => line.trim()).filter(Boolean).slice(0, 50)
+      .map((label, index) => ({ key: `item_${index + 1}`, label: label.slice(0, 200) }));
+    if (!teamId || !items.length) return toast("Choose a team and add at least one checklist item.", "error");
+    const { error } = await supabaseClient.rpc("csw_save_progress_checklist", {
+      p_checklist_id: null,
+      p_team_id: teamId,
+      p_title: form.elements.title.value.trim(),
+      p_description: form.elements.description.value.trim(),
+      p_items: items
+    });
+    if (error) return toast("Could not create the checklist: " + error.message, "error");
+    form.reset();
+    await renderProgressPanel();
+    toast("Checklist created.", "success");
+  };
+
+  AF.deleteProgressChecklist = async function (id) {
+    if (!(await appConfirm({ title: "Delete checklist?", message: "Delete this checklist and all of its student progress?", confirmLabel: "Delete" }))) return;
+    const { error } = await supabaseClient.rpc("csw_delete_progress_checklist", { p_checklist_id: id });
+    if (error) return toast("Could not delete the checklist: " + error.message, "error");
+    await renderProgressPanel();
+  };
+
+  AF.toggleProgressMark = async function (checklistId, email, itemKey, input) {
+    const { error } = await supabaseClient.rpc("csw_set_progress_mark", {
+      p_checklist_id: checklistId,
+      p_student_email: email,
+      p_item_key: itemKey,
+      p_done: Boolean(input?.checked),
+      p_note: ""
+    });
+    if (error) {
+      if (input) input.checked = !input.checked;
+      return toast("Could not update checklist progress: " + error.message, "error");
+    }
+    await renderProgressPanel();
   };
 
   // ---------- Volunteers and transport ----------
@@ -1163,11 +1688,11 @@
         <input name="studentEmails" required maxlength="1000" placeholder="Student email(s), comma separated" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
         <button type="submit" class="sm:col-span-5 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Create Parent Account</button>
       </form>
-      <p class="text-[11px] text-slate-500 mt-2">The parent receives a private password setup email. Configure Supabase Auth SMTP before creating real accounts.</p>
+      <p class="text-[11px] text-slate-500 mt-2">A temporary password is shown once after creation. Give it to the parent privately; they must change it at first sign-in. No email is sent.</p>
       <div class="flex flex-wrap items-center gap-2 mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3">
         <label class="flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" onchange="AdvancedFeatures.toggleAllParentSelection(this.checked)" class="rounded" /> Select all</label>
         <span id="parent-selection-count" class="text-xs font-bold text-slate-500">0 selected</span>
-        <button type="button" onclick="AdvancedFeatures.bulkParentAction('reset')" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">Send Password Setup</button>
+        <button type="button" onclick="AdvancedFeatures.bulkParentAction('password')" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">Set Temporary Passwords</button>
         <button type="button" onclick="AdvancedFeatures.bulkParentAction('unlink')" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold">Remove Links</button>
         <button type="button" onclick="AdvancedFeatures.bulkParentAction('delete')" class="px-3 py-1.5 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold">Delete Accounts</button>
       </div>
@@ -1180,7 +1705,10 @@
                 <input type="checkbox" class="parent-select-checkbox mt-1 rounded" value="${esc(profile.id)}" onchange="AdvancedFeatures.updateParentSelectionCount()" aria-label="Select ${esc(profile.full_name)}" />
                 <div><div class="font-bold text-slate-900">${esc(profile.full_name)}</div><div class="text-[11px] text-slate-500">${esc(profile.email)}${profile.phone ? ` · ${esc(profile.phone)}` : ""}</div></div>
               </div>
-              <button type="button" onclick="AdvancedFeatures.removeParentLink('${esc(profile.id)}')" class="text-xs text-rose-600">Remove all links</button>
+              <div class="flex flex-wrap items-center gap-3">
+                <button type="button" onclick="AdvancedFeatures.setParentTemporaryPassword('${esc(profile.id)}','${esc(profile.full_name || profile.email)}','${esc(profile.email)}')" class="text-xs font-bold text-sky-700 hover:underline">Set Temp Password</button>
+                <button type="button" onclick="AdvancedFeatures.removeParentLink('${esc(profile.id)}')" class="text-xs text-rose-600">Remove all links</button>
+              </div>
             </div>
             <div class="flex flex-wrap gap-2 mt-2">${parentLinks.map(link => `<span class="px-2 py-1 rounded-full bg-sky-100 text-christwood-blue text-[11px] font-bold">${esc(link.student_email)}</span>`).join("") || `<span class="text-[11px] text-slate-500">No students linked.</span>`}</div>
           </div>`;
@@ -1207,9 +1735,39 @@
     });
     if (error) return toast("Could not create parent account: " + (data?.error || error.message), "error");
     if (data?.error) return toast(data.error, "error");
+    const parentName = form.elements.fullName.value.trim();
+    const parentEmail = form.elements.email.value.trim().toLowerCase();
     form.reset();
-    toast(data?.message || "Parent account created.", "success");
-    renderParentsPanel();
+    await renderParentsPanel();
+    if (data?.temporaryPassword) {
+      showStudentCredentialsModal({
+        title: "Parent account created",
+        credentials: [{ name: parentName, email: parentEmail, password: data.temporaryPassword }],
+        note: "Give this temporary password to the parent privately. They must change it at first sign-in. No email was sent."
+      });
+    } else {
+      toast("Existing parent account linked. Use Set Temp Password to issue a new password.", "info");
+    }
+  };
+
+  AF.setParentTemporaryPassword = async function (parentId, name, email) {
+    if (!isAd()) return toast("Only an Athletic Director can set parent passwords.", "error");
+    if (!(await appConfirm({
+      title: "Set a temporary password?",
+      message: `Generate a new temporary password for ${name}? Their current password will stop working immediately. They must change it at first sign-in.`,
+      confirmLabel: "Generate Password",
+      tone: "warning"
+    }))) return;
+    const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+      body: { action: "set-password", userId: parentId }
+    });
+    if (error) return toast("Could not set the temporary password: " + (data?.error || error.message), "error");
+    if (!data?.temporaryPassword) return toast(data?.error || "The temporary password was not returned.", "error");
+    showStudentCredentialsModal({
+      title: "Parent temporary password ready",
+      credentials: [{ name, email, password: data.temporaryPassword }],
+      note: "Give this password to the parent privately. They must change it at first sign-in."
+    });
   };
 
   AF.removeParentLink = async function (parentId) {
@@ -1245,23 +1803,30 @@
     if (profileError) return toast("Could not load selected parents: " + profileError.message, "error");
     const selected = profiles || [];
 
-    if (action === "reset") {
+    if (action === "password") {
       if (!(await appConfirm({
-        title: "Send password setup emails?",
-        message: `Send a password setup email to ${selected.length} selected parent account(s)?`,
-        confirmLabel: "Send Emails",
+        title: "Set temporary passwords?",
+        message: `Generate new temporary passwords for ${selected.length} selected parent account(s)? Their current passwords will stop working immediately.`,
+        confirmLabel: "Generate Passwords",
         tone: "warning"
       }))) return;
-      let accepted = 0;
-      let failed = 0;
+      const credentials = [];
+      const failures = [];
       for (const profile of selected) {
-        const { error } = await supabaseClient.auth.resetPasswordForEmail(profile.email, {
-          redirectTo: window.location.origin + window.location.pathname
+        const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+          body: { action: "set-password", userId: profile.id }
         });
-        if (error) failed++;
-        else accepted++;
+        if (error || !data?.temporaryPassword) failures.push(profile.email);
+        else credentials.push({ name: profile.full_name || profile.email, email: profile.email, password: data.temporaryPassword });
       }
-      toast(`Password setup requested for ${accepted} parent(s)${failed ? `; ${failed} failed` : ""}.`, failed ? "error" : "success");
+      if (credentials.length) {
+        showStudentCredentialsModal({
+          title: "Parent temporary passwords ready",
+          credentials,
+          note: "Give each password to the parent privately. They must change it at first sign-in."
+        });
+      }
+      if (failures.length) toast(`Could not set passwords for: ${failures.join(", ")}`, "error");
       return;
     }
 

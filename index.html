@@ -1026,10 +1026,15 @@
             <button type="button" onclick="refreshAuditLog()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Refresh</button>
           </div>
         </div>
-        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-3">
+        <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-2 mb-3">
           <label class="text-[11px] font-bold uppercase text-slate-600">Action
             <select id="audit-action-filter" onchange="refreshAuditLog()" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal">
               <option value="">All actions</option><option value="INSERT">Insert</option><option value="UPDATE">Update</option><option value="DELETE">Delete</option>
+            </select>
+          </label>
+          <label class="text-[11px] font-bold uppercase text-slate-600">Rows
+            <select id="audit-row-limit" onchange="refreshAuditLog()" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal">
+              <option value="25">25 rows</option><option value="50">50 rows</option><option value="100">100 rows</option><option value="200">200 rows</option>
             </select>
           </label>
           <label class="text-[11px] font-bold uppercase text-slate-600">Entity contains

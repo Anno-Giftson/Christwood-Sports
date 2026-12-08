@@ -350,6 +350,7 @@ async function refreshAuditLog() {
   const entity = document.getElementById("audit-entity-filter")?.value.trim() || "";
   const from = document.getElementById("audit-from-filter")?.value || "";
   const to = document.getElementById("audit-to-filter")?.value || "";
+  const rowLimit = Math.max(1, Math.min(200, Number(document.getElementById("audit-row-limit")?.value) || 25));
   let query = supabaseClient
     .from("csw_audit_log")
     .select("id,actor_id,action,entity,record_id,team_id,occurred_at")
@@ -369,9 +370,10 @@ async function refreshAuditLog() {
     target.innerHTML = `<p class="text-xs text-slate-500">No audit entries match the current filters.</p>`;
     return;
   }
+  const visibleRows = lastAuditRows.slice(0, rowLimit);
   target.innerHTML = `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
     <thead><tr class="border-b border-slate-200 text-[10px] uppercase text-slate-500"><th class="py-1.5 pr-2">When</th><th class="py-1.5 pr-2">Actor</th><th class="py-1.5 pr-2">Action</th><th class="py-1.5 pr-2">Entity</th><th class="py-1.5 pr-2">Record</th><th class="py-1.5">Team</th></tr></thead>
-    <tbody>${lastAuditRows.map(row => {
+    <tbody>${visibleRows.map(row => {
       const actor = state.staffUsers.find(user => user.id === row.actor_id);
       const team = state.teams.find(item => item.id === row.team_id);
       return `<tr class="border-b border-slate-100 align-top">
@@ -382,7 +384,8 @@ async function refreshAuditLog() {
         <td class="py-2 pr-2 text-slate-500 break-all">${escapeHtml(row.record_id || "—")}</td>
         <td class="py-2">${escapeHtml(team?.name || row.team_id || "—")}</td>
       </tr>`;
-    }).join("")}</tbody></table></div>`;
+    }).join("")}</tbody></table></div>
+    <p class="mt-2 text-[11px] text-slate-500">Showing ${visibleRows.length} of ${lastAuditRows.length} loaded entries. Choose a smaller row limit to keep the dashboard compact, or export the CSV for the full loaded history.</p>`;
 }
 
 function exportAuditLogCsv() {

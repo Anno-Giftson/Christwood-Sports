@@ -66,7 +66,8 @@
     return typeof canStaffManageTeam === "function" && canStaffManageTeam(currentSession, teamId);
   };
   const supabaseUrl = () => state?.supabaseConfig?.url || SUPABASE_DEFAULT.url;
-  const publicPhotoUrl = path => `${supabaseUrl()}/storage/v1/object/public/photo-submissions/${String(path || "").split("/").map(encodeURIComponent).join("/")}`;
+  const publicStorageUrl = (bucket, path) => `${supabaseUrl()}/storage/v1/object/public/${bucket}/${String(path || "").split("/").map(encodeURIComponent).join("/")}`;
+  const publicPhotoUrl = path => publicStorageUrl("photo-submissions", path);
   const formatDate = value => {
     if (!value) return "";
     const date = new Date(String(value).length === 10 ? `${value}T12:00:00` : value);
@@ -563,7 +564,7 @@
         .order("graduation_year", { ascending: false })
         .limit(24),
       supabaseClient.from("csw_awards")
-        .select("id, team_id, student_name, award, season, award_year, notes")
+        .select("id, team_id, student_name, award, season, award_year, certificate_path, certificate_file_name, certificate_mime")
         .order("award_year", { ascending: false })
         .limit(40)
     ]);
@@ -701,8 +702,9 @@
       ...awards.map(item => ({
         title: item.student_name,
         subtitle: [item.award_year, item.season].filter(Boolean).join(" · "),
-        detail: `${item.award}${item.notes ? ` — ${item.notes}` : ""}`,
-        photo: ""
+        detail: item.award,
+        photo: "",
+        certificate: item.certificate_path ? publicStorageUrl("award-certificates", item.certificate_path) : ""
       }))
     ].slice(0, 30);
     list.innerHTML = cards.map(card => `
@@ -712,6 +714,7 @@
           <div class="font-bold text-white">${esc(card.title)}</div>
           <div class="text-[11px] text-sky-200 mt-0.5">${esc(card.subtitle)}</div>
           ${card.detail ? `<div class="text-xs text-slate-300 mt-1">${esc(card.detail)}</div>` : ""}
+          ${card.certificate ? `<a href="${esc(card.certificate)}" target="_blank" rel="noopener" class="inline-block mt-2 text-[11px] font-bold text-sky-200 underline underline-offset-2">View certificate</a>` : ""}
         </div>
       </div>
     `).join("");
@@ -830,10 +833,16 @@
         role: "PARENT",
         name: profile.full_name,
         email: profile.email,
-        assignedTeamIds: []
+        assignedTeamIds: [],
+        mustChangePassword: data.user.user_metadata?.must_change_password === true
       }, true);
       $("parent-login-modal")?.classList.add("hidden");
       $("parent-login-password").value = "";
+      if (currentSession.mustChangePassword) {
+        openMandatoryStudentPasswordModal();
+        toast("Set a new password before using the family portal.", "info");
+        return;
+      }
       await loadPreferences();
       await loadNotifications();
       switchMainView("parent");

@@ -9,8 +9,8 @@
 
     const ADMIN_NAV_GROUPS = [
       { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
-      { id: "people", label: "People", tabs: ["students", "staff", "parents", "volunteers"] },
-      { id: "programs", label: "Programs & Teams", tabs: ["teams", "tryouts", "teamops", "honors"] },
+      { id: "people", label: "People", tabs: ["students", "staff", "parents", "progress", "volunteers"] },
+      { id: "programs", label: "Programs & Teams", tabs: ["teams", "tryouts", "teamops", "awards", "honors"] },
       { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "excusals", "operations"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
       { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "dataquality", "rollover"] }
@@ -28,6 +28,8 @@
       teams: { label: "Programs & Rosters", adOnly: false },
       tryouts: { label: "Tryouts", adOnly: false },
       teamops: { label: "Team Ops", adOnly: false },
+      progress: { label: "Student Progress", adOnly: false },
+      awards: { label: "Awards", adOnly: true },
       honors: { label: "Honors", adOnly: true },
       games: { label: "Schedules & Scores", adOnly: false },
       practices: { label: "Practices & Attendance", adOnly: false },
@@ -177,14 +179,14 @@
         : `Assigned Programs: ${coachTeamNames.join(", ") || "None"}`;
 
       if (!isAd) {
-        ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "honors"].forEach(tab => {
+        ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "awards", "honors"].forEach(tab => {
           document.getElementById(`admin-panel-${tab}`)?.classList.add("hidden");
         });
         ["admin-dashboard-kpis", "admin-dashboard-upcoming", "admin-dashboard-attention", "admin-notification-log", "admin-audit-log"].forEach(id => {
           const element = document.getElementById(id);
           if (element) element.innerHTML = "";
         });
-        const visibleAllowedTab = ["games", "practices", "teams", "excusals", "media", "forms", "attendance", "gameday", "tryouts", "teamops", "volunteers", "facilities", "photos", "settings"]
+        const visibleAllowedTab = ["games", "practices", "teams", "excusals", "media", "forms", "attendance", "gameday", "tryouts", "teamops", "progress", "volunteers", "facilities", "photos", "settings"]
           .find(tab => !document.getElementById(`admin-panel-${tab}`)?.classList.contains("hidden"));
         if (!visibleAllowedTab) switchAdminTab("games");
       }
@@ -222,7 +224,7 @@
     }
 
     function switchAdminTab(tab) {
-      const adOnlyTabs = ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "honors"];
+      const adOnlyTabs = ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "awards", "honors"];
       if (adOnlyTabs.includes(tab) && (!currentSession || currentSession.role !== "AD")) {
         showToast("Only an Athletic Director can access this section.", "error");
         return;
@@ -3114,7 +3116,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           <div class="max-h-[50vh] overflow-auto px-6 py-4">
             <table class="w-full text-left text-xs">
               <thead class="text-[11px] uppercase text-slate-500">
-                <tr><th class="pb-2 pr-3">Student</th><th class="pb-2 pr-3">Email</th><th class="pb-2">Temporary password</th></tr>
+                <tr><th class="pb-2 pr-3">Account</th><th class="pb-2 pr-3">Email</th><th class="pb-2">Temporary password</th></tr>
               </thead>
               <tbody>${rows}</tbody>
             </table>

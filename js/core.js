@@ -1527,7 +1527,7 @@
     // Keep the app session valid on refresh (supports Email OTP / AAL1 and AAL2 sessions).
     async function validateRestoredSession() {
       if (!currentSession) return;
-      if (currentSession.role === "STUDENT" && currentSession.mustChangePassword) {
+      if (["STUDENT", "PARENT"].includes(currentSession.role) && currentSession.mustChangePassword) {
         openMandatoryStudentPasswordModal();
       }
       if (!supabaseClient) return;
@@ -1579,7 +1579,7 @@
         }
         updateAuthUI();
         renderAll();
-        if (currentSession.role === "STUDENT" && currentSession.mustChangePassword) return;
+        if (["STUDENT", "PARENT"].includes(currentSession.role) && currentSession.mustChangePassword) return;
         initChatSession();
       } catch (e) {
         console.warn("Session validation skipped:", e);
@@ -1806,7 +1806,7 @@
     }
 
     function switchMainView(view, preserveScroll = false) {
-      if (currentSession?.role === "STUDENT" && currentSession.mustChangePassword) {
+      if (["STUDENT", "PARENT"].includes(currentSession?.role) && currentSession.mustChangePassword) {
         openMandatoryStudentPasswordModal();
         return;
       }
@@ -2396,6 +2396,7 @@
 
     function openMandatoryStudentPasswordModal() {
       if (document.getElementById("first-login-password-modal")) return;
+      const portalLabel = currentSession?.role === "PARENT" ? "family portal" : "student portal";
       const wrap = document.createElement("div");
       wrap.id = "first-login-password-modal";
       wrap.className = "fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4";
@@ -2403,7 +2404,7 @@
         <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl">
           <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">First Sign In</span>
           <h2 class="font-display text-2xl font-bold text-christwood-blue uppercase mt-1">Change Your Password</h2>
-          <p class="text-sm text-slate-600 mt-2 mb-5">Your temporary password must be changed before you can access the student portal.</p>
+          <p class="text-sm text-slate-600 mt-2 mb-5">Your temporary password must be changed before you can access the ${portalLabel}.</p>
           <form onsubmit="handleFirstLoginStudentPasswordChange(event)" class="space-y-3">
             <input type="password" id="first-login-current-pass" required autocomplete="current-password" placeholder="Current temporary password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
             <input type="password" id="first-login-new-pass" required minlength="8" autocomplete="new-password" placeholder="New password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
@@ -2416,7 +2417,7 @@
 
     async function handleFirstLoginStudentPasswordChange(e) {
       e.preventDefault();
-      if (!currentSession || currentSession.role !== "STUDENT" || !currentSession.mustChangePassword) {
+      if (!currentSession || !["STUDENT", "PARENT"].includes(currentSession.role) || !currentSession.mustChangePassword) {
         showToast("There is no required first-login password change.", "error");
         return;
       }
@@ -2448,6 +2449,7 @@
       currentSession.mustChangePassword = false;
       saveSession(currentSession, isSessionPersistent());
       document.getElementById("first-login-password-modal")?.remove();
-      finishPortalView("student");
-      showToast("Password updated. Welcome to the student portal.", "success");
+      const targetView = currentSession.role === "PARENT" ? "parent" : "student";
+      finishPortalView(targetView);
+      showToast(`Password updated. Welcome to the ${targetView === "parent" ? "family" : "student"} portal.`, "success");
     }
