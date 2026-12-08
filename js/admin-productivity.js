@@ -657,7 +657,7 @@
           <label class="flex items-start gap-3"><input id="rollover-step-archive-season" type="checkbox" class="mt-1 rounded" /><span><span class="block text-sm font-bold text-slate-800">Archive a completed sports season</span><span class="block text-[11px] text-slate-500">Saves every program in the selected season for the academic year.</span></span></label>
           <div class="grid sm:grid-cols-2 gap-2 mt-3 ml-7">
             <label class="text-[11px] font-bold uppercase text-slate-600">Season
-              <select id="rollover-season" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal">${seasons.map(item => `<option value="${esc(item.name)}" ${item.name === season ? "selected" : ""}>${esc(typeof seasonLabel === "function" ? seasonLabel(item) : PortalTools.formatSeason(item.name))}</option>`).join("")}</select>
+              <select id="rollover-season" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal">${seasons.map(item => `<option value="${esc(item.name)}" ${item.name === season ? "selected" : ""}>${esc(item.name)}</option>`).join("")}</select>
             </label>
             <label class="text-[11px] font-bold uppercase text-slate-600">Academic year
               <input id="rollover-year" type="text" value="${esc(year)}" placeholder="2026-2027" pattern="[0-9]{4}-[0-9]{4}" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal" />

@@ -396,7 +396,7 @@
       await archiveTeams(
         teams,
         academicYear,
-        `Archive every ${PortalTools.formatSeason(season)} sport for ${academicYear}? This archives all sports in that season only; it does not archive Season 1, Season 2, and Season 3 together.`
+        `Archive every ${season} sport for ${academicYear}? This archives all sports in that season only; it does not archive other seasons together.`
       );
     }
 
@@ -458,7 +458,7 @@
       const entries = (state.archivedSports || []).flatMap(archive =>
         (archive.teams || []).map(team => ({
           value: `${archive.id}::${team.id}`,
-          label: `${archive.academicYear} • ${PortalTools.formatSeason(archive.season)} • ${team.name}`
+          label: `${archive.academicYear} • ${archive.season || ""} • ${team.name}`
         })));
       select.innerHTML = entries.length
         ? entries.map(entry => `<option value="${escapeHtml(entry.value)}">${escapeHtml(entry.label)}</option>`).join("")
@@ -933,7 +933,7 @@
 
     function getStorageTeamLabel(team) {
       if (!team) return "Unknown sport";
-      const detail = [PortalTools.formatSeason(team.season), team.archivedYear].filter(Boolean).join(", ");
+      const detail = [team.season, team.archivedYear].filter(Boolean).join(", ");
       return detail ? `${team.name} (${detail})` : team.name;
     }
 
@@ -1393,7 +1393,11 @@
         ? state.teams
         : state.teams.filter(t => canStaffManageTeam(currentSession, t.id));
 
-      const opts = allowedTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(typeof seasonLabel === "function" ? seasonLabel(t.season) : PortalTools.formatSeason(t.season))})</option>`).join("");
+      const opts = allowedTeams.map(t => {
+        const teamSeason = typeof resolveTeamSeason === "function" ? resolveTeamSeason(t) : null;
+        const label = teamSeason?.name || t.season || "";
+        return `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(label)})</option>`;
+      }).join("");
       ["new-game-team", "prac-team-select", "attendance-summary-team", "admin-team-selector", "excusal-team-select", "admin-media-team-select"].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -2754,7 +2758,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           const cannotDelete = count > 0 || seasons.length === 1;
           return `<div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <input id="admin-season-name-${escapeHtml(season.id)}" value="${escapeHtml(season.name)}" maxlength="80" class="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold" />
-            <span class="text-[11px] font-bold uppercase text-slate-500">${count} sport${count === 1 ? "" : "s"} · ${escapeHtml(seasonLabel(season))}</span>
+            <span class="text-[11px] font-bold uppercase text-slate-500">${count} sport${count === 1 ? "" : "s"}</span>
             <button type="button" onclick="saveSeasonName('${escapeHtml(season.id)}')" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold">Save Name</button>
             <button type="button" onclick="deleteSeason('${escapeHtml(season.id)}')" class="px-3 py-2 rounded-lg bg-white border border-rose-200 text-rose-600 text-xs font-bold ${cannotDelete ? "opacity-50 cursor-not-allowed" : ""}" ${cannotDelete ? "disabled" : ""}>Delete</button>
           </div>`;
@@ -2769,10 +2773,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           return `<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
             <div>
               <div class="text-sm font-bold text-slate-900">${escapeHtml(team.name)}</div>
-              <div class="text-[11px] text-slate-500">Currently ${escapeHtml(selected ? seasonLabel(selected) : "unassigned")}</div>
+              <div class="text-[11px] text-slate-500">Currently ${escapeHtml(selected ? selected.name : "unassigned")}</div>
             </div>
             <select onchange="moveSportToSeason('${escapeHtml(team.id)}', this.value)" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold">
-              ${seasons.map(season => `<option value="${escapeHtml(season.id)}" ${selected?.id === season.id ? "selected" : ""}>${escapeHtml(seasonLabel(season))}</option>`).join("")}
+              ${seasons.map(season => `<option value="${escapeHtml(season.id)}" ${selected?.id === season.id ? "selected" : ""}>${escapeHtml(season.name)}</option>`).join("")}
             </select>
           </div>`;
         }).join("") : `<p class="text-sm text-slate-500">No sports yet.</p>`;
@@ -2781,14 +2785,14 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const newSportSeason = document.getElementById("new-sport-season");
       if (newSportSeason) {
         const previous = newSportSeason.value;
-        newSportSeason.innerHTML = seasons.map(season => `<option value="${escapeHtml(season.id)}">${escapeHtml(seasonLabel(season))}</option>`).join("");
+        newSportSeason.innerHTML = seasons.map(season => `<option value="${escapeHtml(season.id)}">${escapeHtml(season.name)}</option>`).join("");
         if (seasons.some(season => season.id === previous)) newSportSeason.value = previous;
       }
 
       const archiveSeason = document.getElementById("archive-season-select");
       if (archiveSeason) {
         const previous = archiveSeason.value;
-        archiveSeason.innerHTML = seasons.map(season => `<option value="${escapeHtml(season.name)}">${escapeHtml(seasonLabel(season))}</option>`).join("");
+        archiveSeason.innerHTML = seasons.map(season => `<option value="${escapeHtml(season.name)}">${escapeHtml(season.name)}</option>`).join("");
         if (seasons.some(season => season.name === previous)) archiveSeason.value = previous;
       }
     }
@@ -2880,7 +2884,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return;
       }
       const confirmed = await appConfirm({
-        title: `Delete ${seasonLabel(season)}?`,
+        title: `Delete ${season.name}?`,
         message: "This removes the season from the portal. Sports are not affected.",
         confirmLabel: "Delete Season",
         tone: "warning"
@@ -2913,7 +2917,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       renderAdminPractices();
       renderAdminMediaManager();
       renderPublicPortal();
-      showToast(`${team.name} moved to ${seasonLabel(season)}.`, "success");
+      showToast(`${team.name} moved to ${season.name}.`, "success");
     }
 
     function addNewSport(e) {
@@ -2932,7 +2936,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return;
       }
       if (state.teams.some(team => team.name.toLowerCase() === name.toLowerCase() && resolveTeamSeason(team)?.id === season.id)) {
-        showToast(`A ${seasonLabel(season).toLowerCase()} program named "${name}" already exists.`, "error");
+        showToast(`A ${season.name.toLowerCase()} program named "${name}" already exists.`, "error");
         return;
       }
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -2964,7 +2968,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       renderPublicPortal();
       e.target.reset();
       document.getElementById("new-sport-email").value = "askus@christwood.edu.in";
-      showToast(`${name} added to ${seasonLabel(season)}.`, "success");
+      showToast(`${name} added to ${season.name}.`, "success");
     }
 
     function addStudentFromDirectoryToRoster(e) {
