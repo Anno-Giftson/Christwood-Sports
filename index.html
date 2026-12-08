@@ -78,7 +78,7 @@
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
           Staff Login
         </button>
-        <button id="btn-logout" onclick="logoutUser()" class="hidden text-rose-300 hover:text-rose-200 font-semibold transition">
+        <button id="btn-logout" onclick="requestLogout()" class="hidden text-rose-300 hover:text-rose-200 font-semibold transition">
           Sign Out
         </button>
       </div>
@@ -176,6 +176,7 @@
       <button onclick="switchMainView('public', true); scrollToSection('facilities-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities &amp; Directions</button>
       <button id="mobile-nav-pages-btn" onclick="switchMainView('public', true); scrollToSection('custom-pages-section'); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Pages</button>
       <button id="mobile-guide-menu-btn" onclick="openFeatureGuide(); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Feature guide</button>
+      <button id="mobile-btn-logout" onclick="requestLogout(); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-rose-600 hover:bg-rose-50">Sign Out</button>
     </div>
   </header>
 

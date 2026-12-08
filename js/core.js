@@ -1535,8 +1535,12 @@
     }
 
     function logoutUser(message = "Signed out safely.") {
-      if (typeof clearPushSubscriptionOnLogout === "function") clearPushSubscriptionOnLogout();
-      if (window.AdvancedFeatures?.clearAttendanceKiosk) window.AdvancedFeatures.clearAttendanceKiosk();
+      try {
+        if (typeof clearPushSubscriptionOnLogout === "function") clearPushSubscriptionOnLogout();
+        if (window.AdvancedFeatures?.clearAttendanceKiosk) window.AdvancedFeatures.clearAttendanceKiosk();
+      } catch (error) {
+        console.warn("Some sign-out cleanup could not finish:", error);
+      }
       currentSession = null;
       stopStateRealtime();
       if (typeof clearPrivateCoachNotes === "function") clearPrivateCoachNotes();
@@ -1573,6 +1577,21 @@
       updateAuthUI();
       switchMainView("public");
       showToast(message, "info");
+    }
+
+    async function requestLogout(message = "Signed out safely.") {
+      if (typeof appConfirm !== "function") {
+        logoutUser(message);
+        return;
+      }
+      const confirmed = await appConfirm({
+        title: "Sign out?",
+        message: "You will need to sign in again to use your portal tools.",
+        confirmLabel: "Sign Out",
+        tone: "warning"
+      });
+      if (!confirmed) return;
+      logoutUser(message);
     }
 
     // Keep the app session valid on refresh (supports Email OTP / AAL1 and AAL2 sessions).
@@ -1759,6 +1778,7 @@
       const btnParentLogin = document.getElementById("btn-open-parent-login");
       const stuDivider = document.getElementById("student-nav-divider");
       const btnLogout = document.getElementById("btn-logout");
+      const mobLogout = document.getElementById("mobile-btn-logout");
       const btnPushAlerts = document.getElementById("btn-push-alerts");
 
       const navChat = document.getElementById("nav-team-chat-btn");
@@ -1780,6 +1800,7 @@
         btnParentLogin?.classList.remove("hidden");
         stuDivider.classList.remove("hidden");
         btnLogout.classList.add("hidden");
+        mobLogout?.classList.add("hidden");
         btnPushAlerts?.classList.add("hidden");
 
         navChat.classList.add("hidden");
@@ -1807,6 +1828,7 @@
       btnParentLogin?.classList.add("hidden");
       stuDivider.classList.add("hidden");
       btnLogout.classList.remove("hidden");
+      mobLogout?.classList.remove("hidden");
       btnPushAlerts?.classList.remove("hidden");
       if (typeof refreshPushState === "function") refreshPushState();
 
@@ -2528,7 +2550,7 @@
             <input type="password" id="first-login-new-pass" required minlength="8" autocomplete="new-password" placeholder="New password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
             <p class="text-[11px] text-slate-500">Use at least 8 characters with a lowercase letter, an uppercase letter, a number, and a symbol.</p>
             <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm">Save New Password</button>
-            <button type="button" onclick="logoutUser('Signed out without changing your password.')" class="w-full py-2.5 rounded-xl border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 font-bold text-xs">Sign out instead</button>
+            <button type="button" onclick="requestLogout('Signed out without changing your password.')" class="w-full py-2.5 rounded-xl border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 font-bold text-xs">Sign out instead</button>
           </form>
         </div>`;
       document.body.appendChild(wrap);
