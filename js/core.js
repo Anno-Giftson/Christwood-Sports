@@ -1542,6 +1542,8 @@
         console.warn("Some sign-out cleanup could not finish:", error);
       }
       currentSession = null;
+      if (window.AdvancedFeatures?.resetNotifications) window.AdvancedFeatures.resetNotifications();
+      else window.AdvancedFeatures?.renderNotificationBell?.();
       stopStateRealtime();
       if (typeof clearPrivateCoachNotes === "function") clearPrivateCoachNotes();
       pending2faUser = null;

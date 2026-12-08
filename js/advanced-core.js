@@ -334,6 +334,13 @@
   }
   AF.renderNotificationBell = renderNotificationBell;
 
+  AF.resetNotifications = function () {
+    afState.notifications = [];
+    afState.notificationsOpen = false;
+    afState.dashboardNotificationsOpen = false;
+    renderNotificationBell();
+  };
+
   function handleNotificationOutsideClick(event) {
     if (!afState.notificationsOpen) return;
     const panel = $("notification-panel");
