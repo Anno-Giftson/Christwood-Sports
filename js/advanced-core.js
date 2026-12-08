@@ -1346,6 +1346,10 @@
     history.pushState({ ...(history.state || {}), christwoodAttendance: true }, "", location.href);
   }
 
+  function attendanceLinkFailure(message) {
+    return /expired|revoked|closed|not valid|not found/i.test(String(message || ""));
+  }
+
   AF.startAttendanceMode = async function (teamId, practiceId = "", gameId = "") {
     if (!supabaseClient) return toast("The portal is not connected right now.", "error");
     if (!teamId) return toast("Choose a sport.", "error");
@@ -1354,19 +1358,22 @@
       afState.attendanceLockActive = true;
       enterKioskFullscreen();
     }
-    const { data, error } = await supabaseClient.rpc("open_attendance_session", {
-      p_team_id: teamId,
-      p_practice_id: practiceId || null,
-      p_game_id: gameId || null,
-      p_kiosk_lock: lockRequested
+    const { data, error } = await supabaseClient.functions.invoke("attendance-token", {
+      body: {
+        action: "create",
+        teamId,
+        practiceId: practiceId || null,
+        gameId: gameId || null,
+        kioskLock: lockRequested
+      }
     });
-    if (error) {
+    if (error || data?.error || !data?.token) {
       if (lockRequested) {
         afState.attendanceLockActive = false;
         disarmKioskFullscreen();
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       }
-      return toast("Could not start attendance mode: " + error.message, "error");
+      return toast("Could not start attendance mode: " + (data?.error || error?.message || "No attendance link was returned."), "error");
     }
     afState.attendanceSession = { ...data, teamId };
     afState.attendanceKioskActive = true;
@@ -1386,12 +1393,23 @@
     if (!supabaseClient || !afState.attendanceSession?.token) return null;
     const { data, error } = await supabaseClient.rpc("get_attendance_session", { p_token: afState.attendanceSession.token });
     if (error) {
-      toast("Could not refresh attendance: " + error.message, "error");
+      if (attendanceLinkFailure(error.message) && afState.attendanceKioskActive) {
+        toast("This attendance link is no longer valid. Start a new session.", "error");
+        closeKioskOverlay();
+        deactivateKioskLock();
+      } else {
+        toast("Could not refresh attendance: " + error.message, "error");
+      }
       return null;
     }
     afState.attendanceSessionData = data;
     if (data && !data.isOpen && afState.attendanceKioskActive) {
-      toast("This attendance session is closed.", "error");
+      const message = data.status === "expired"
+        ? "This attendance link has expired. Start a new session."
+        : data.status === "revoked"
+          ? "This attendance link was revoked. Start a new session."
+          : "This attendance session is closed.";
+      toast(message, "error");
       closeKioskOverlay();
       deactivateKioskLock();
     }
@@ -1431,7 +1449,14 @@
       p_student_email: email,
       p_method: method
     });
-    if (error) return toast("Could not check in: " + error.message, "error");
+    if (error) {
+      toast("Could not check in: " + error.message, "error");
+      if (attendanceLinkFailure(error.message)) {
+        closeKioskOverlay();
+        deactivateKioskLock();
+      }
+      return;
+    }
     await AF.refreshAttendanceSession();
     renderAttendanceKiosk();
     if (data?.already) toast(`${data.name || "Athlete"} was already checked in.`, "info");
@@ -1468,7 +1493,14 @@
       p_token: token,
       p_student_email: normalized
     });
-    if (error) return toast("Could not undo check-in: " + error.message, "error");
+    if (error) {
+      toast("Could not undo check-in: " + error.message, "error");
+      if (attendanceLinkFailure(error.message)) {
+        closeKioskOverlay();
+        deactivateKioskLock();
+      }
+      return;
+    }
     await AF.refreshAttendanceSession();
     removeLocalPracticeAttendance(normalized);
     renderAttendanceKiosk();
@@ -1490,7 +1522,7 @@
           p_student_email: item.email,
           p_method: item.method
         });
-      if (error) remaining.push(item);
+      if (error && !attendanceLinkFailure(error.message)) remaining.push(item);
     }
     localStorage.setItem(afState.offlineQueueKey, JSON.stringify(remaining));
     if (remaining.length !== queue.length) toast("Offline attendance synced.", "success");
@@ -1501,6 +1533,7 @@
   AF.openAttendanceQr = function () {
     const token = afState.attendanceSession?.token;
     if (!token) return;
+    const expiresAt = afState.attendanceSession?.expiresAt;
     const link = `${location.origin}${location.pathname}#attendance=${encodeURIComponent(token)}`;
     const modal = document.createElement("div");
     modal.id = "attendance-qr-modal";
@@ -1511,6 +1544,7 @@
         <p class="text-xs text-slate-500 mt-1">Students must sign in to check in. Signed-out visitors cannot check off attendance.</p>
         <img src="https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(link)}" alt="Attendance check-in QR code" class="mx-auto my-4 rounded-xl border border-slate-200" />
         <div class="text-[10px] text-slate-500 break-all">${esc(link)}</div>
+        ${expiresAt ? `<div class="text-[11px] text-slate-500 mt-2">This link expires ${esc(formatDateTime(expiresAt))}.</div>` : ""}
         <button type="button" onclick="document.getElementById('attendance-qr-modal').remove()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Close</button>
       </div>`;
     document.body.appendChild(modal);
@@ -1539,16 +1573,35 @@
     afState.attendanceExitCallback = callback;
   }
 
-  AF.requestAttendanceExit = function () {
-    if (!afState.attendanceLockActive) {
+  AF.revokeAttendanceSession = async function () {
+    const sessionId = afState.attendanceSession?.id;
+    if (!sessionId || !supabaseClient) return true;
+    const { data, error } = await supabaseClient.functions.invoke("attendance-token", {
+      body: { action: "revoke", sessionId }
+    });
+    if (!error && !data?.error) return true;
+    const { error: rpcError } = await supabaseClient.rpc("close_attendance_session", { p_session_id: sessionId });
+    if (!rpcError) return true;
+    console.error("Could not revoke attendance link:", data?.error || error?.message || rpcError.message);
+    return false;
+  };
+
+  AF.requestAttendanceExit = async function ({ revoked = false } = {}) {
+    const finish = async () => {
+      if (!revoked) {
+        const ok = await AF.revokeAttendanceSession();
+        if (!ok) toast("The attendance link could not be revoked. It will expire automatically.", "error");
+      }
       closeKioskOverlay();
       deactivateKioskLock();
+      toast("Attendance mode unlocked and the link is revoked.", "success");
+    };
+    if (!afState.attendanceLockActive) {
+      await finish();
       return;
     }
     promptAttendancePassword(() => {
-      closeKioskOverlay();
-      deactivateKioskLock();
-      toast("Attendance mode unlocked.", "success");
+      finish();
     });
   };
 
@@ -1586,8 +1639,9 @@
       if (typeof renderAdminPractices === "function") renderAdminPractices();
       if (typeof renderAttendanceSummary === "function") renderAttendanceSummary();
     }
-    await supabaseClient.rpc("close_attendance_session", { p_session_id: afState.attendanceSession.id });
-    AF.requestAttendanceExit();
+    const revoked = await AF.revokeAttendanceSession();
+    if (!revoked) toast("Attendance was applied, but the link could not be revoked. It will expire automatically.", "error");
+    await AF.requestAttendanceExit({ revoked });
   };
 
   function routeAttendanceCheckin() {
@@ -1679,8 +1733,20 @@
     }
 
     if (!data.isOpen) {
-      if (message) message.textContent = "This attendance session is closed.";
-      content.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">This attendance session has been closed. Check-ins are no longer accepted.</div>`;
+      const status = data.status || "closed";
+      const closedMessage = status === "expired"
+        ? "This attendance link has expired. Ask a coach or AD for a new link."
+        : status === "revoked"
+          ? "This attendance link was revoked. Ask a coach or AD for a new link."
+          : "This attendance session has been closed. Check-ins are no longer accepted.";
+      if (message) {
+        message.textContent = status === "expired"
+          ? "This attendance link has expired."
+          : status === "revoked"
+            ? "This attendance link was revoked."
+            : "This attendance session is closed.";
+      }
+      content.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">${closedMessage}</div>`;
       return;
     }
 
@@ -1688,30 +1754,46 @@
     const signedInEmail = String(currentSession?.email || "").toLowerCase();
     const signedInStaff = ["AD", "COACH"].includes(signedInRole);
     const signedInStudent = signedInRole === "STUDENT" && Boolean(signedInEmail);
+    const authenticated = Boolean(currentSession) && data.authenticated !== false;
+    const signInButtons = `<button type="button" onclick="openStudentLoginModal()" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold">Student sign in</button>
+      <button type="button" onclick="openLoginModal()" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold">Staff sign in</button>`;
+
+    if (!authenticated) {
+      if (message) message.textContent = "Sign in to view the roster and check in.";
+      content.innerHTML = `<div class="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+        <strong>Sign-in required.</strong> The roster is only shown to signed-in students and staff.
+        <div class="mt-3 flex flex-wrap gap-2">${signInButtons}</div>
+      </div>`;
+      startAttendanceCheckinPoll(token);
+      return;
+    }
+
+    if (!signedInStaff && !signedInStudent) {
+      if (message) message.textContent = "Only students and staff can check in.";
+      content.innerHTML = `<div class="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900"><strong>Only students and staff can check in.</strong> Ask a coach or AD for help with this roster.</div>`;
+      startAttendanceCheckinPoll(token);
+      return;
+    }
+
+    if (signedInStaff && data.canManage === false) {
+      if (message) message.textContent = "You are not assigned to this sport.";
+      content.innerHTML = `<div class="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900"><strong>You are not assigned to this sport.</strong> Ask an Athletic Director for access.</div>`;
+      startAttendanceCheckinPoll(token);
+      return;
+    }
+
     const checked = new Set((data.checkins || []).map(item => String(item.email || "").toLowerCase()));
     const roster = data.roster || [];
     const ownRow = roster.find(player => String(player.email || "").toLowerCase() === signedInEmail);
 
     if (message) {
-      if (!currentSession) message.textContent = "Sign in with your student or staff account to check in.";
-      else if (signedInStaff) message.textContent = "Tap an athlete to check them in.";
-      else if (!signedInStudent) message.textContent = "Only students and staff can check in from this link.";
+      if (signedInStaff) message.textContent = "Tap an athlete to check them in.";
       else if (!ownRow) message.textContent = "Your account is not on this roster.";
       else message.textContent = "Tap your name to check in.";
     }
 
     let signInNotice = "";
-    if (!currentSession) {
-      signInNotice = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-          <strong>Sign-in required.</strong> Signed-out visitors cannot check off attendance.
-          ${data.isOpen ? `<button type="button" onclick="openStudentLoginModal()" class="ml-1 font-bold underline">Student sign in</button>
-          <button type="button" onclick="openLoginModal()" class="ml-1 font-bold underline">Staff sign in</button>` : ""}
-        </div>`;
-    } else if (!signedInStaff && !signedInStudent) {
-      signInNotice = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-          <strong>Only students and staff can check in.</strong> Ask a coach or AD for help with this roster.
-        </div>`;
-    } else if (signedInStudent && !ownRow) {
+    if (signedInStudent && !ownRow) {
       signInNotice = `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
           <strong>Your account is not on this roster.</strong> Ask a coach or AD to add you before checking in.
         </div>`;

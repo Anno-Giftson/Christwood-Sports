@@ -15,3 +15,6 @@ verify_jwt = false
 
 [functions.weekly-digest]
 verify_jwt = false
+
+[functions.attendance-token]
+verify_jwt = true

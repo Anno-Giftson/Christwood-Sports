@@ -2155,6 +2155,14 @@
       showToast("Enter your password to sign in without an email code.", "info");
     }
 
+    function finishPortalView(role) {
+      if (/^#attendance=/.test(window.location.hash) && window.AdvancedFeatures?.routeAttendanceCheckin) {
+        window.AdvancedFeatures.routeAttendanceCheckin();
+        return;
+      }
+      switchMainView(role);
+    }
+
     async function finishStaffLogin(user, { emailVerified = false } = {}) {
       passwordOnlyRequested = false;
       const staySignedIn = document.getElementById("staff-stay-signed-in").checked;
@@ -2170,7 +2178,7 @@
       closeModal("student-login-modal");
       resetStaffLoginModal();
       await initChatSession(false);
-      switchMainView("admin");
+      finishPortalView("admin");
       if (emailVerified) {
         showToast(`Email verified! Welcome back, ${currentSession.name}.`, "success");
       } else {
@@ -2202,7 +2210,7 @@
           : "Signed in with your password only. Set a new password before using the student portal.", "info");
         return;
       }
-      switchMainView("student");
+      finishPortalView("student");
       showToast(emailVerified
         ? `Email verified! Welcome back, ${currentSession.name}.`
         : `Signed in with your password only. Welcome, ${currentSession.name}.`,
@@ -2440,6 +2448,6 @@
       currentSession.mustChangePassword = false;
       saveSession(currentSession, isSessionPersistent());
       document.getElementById("first-login-password-modal")?.remove();
-      switchMainView("student");
+      finishPortalView("student");
       showToast("Password updated. Welcome to the student portal.", "success");
     }
