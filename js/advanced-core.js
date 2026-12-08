@@ -238,6 +238,14 @@
         if (typeof switchMainView === "function") switchMainView("admin");
         if (typeof switchAdminTab === "function") switchAdminTab("forms");
       }
+      else if (isStaff() && /volunteer=/.test(item.link)) {
+        if (typeof switchMainView === "function") switchMainView("admin");
+        if (typeof switchAdminTab === "function") switchAdminTab("volunteers");
+      }
+      else if (isStaff() && /page=/.test(item.link)) {
+        if (typeof switchMainView === "function") switchMainView("admin");
+        if (typeof switchAdminTab === "function") switchAdminTab("pages");
+      }
     }
   };
 
