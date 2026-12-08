@@ -373,6 +373,25 @@
       `);
     }
 
+    const records = $("records-section");
+    if (records && !$("honors-section")) {
+      records.insertAdjacentHTML("afterend", `
+        <section id="honors-section" class="scroll-mt-24 py-14 sm:py-20 bg-gradient-to-br from-christwood-navy via-slate-900 to-christwood-blue text-white border-y border-amber-300/30">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="max-w-3xl mb-8">
+              <div class="inline-flex items-center gap-2 rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.2em] text-amber-200">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 4h8v5a4 4 0 11-8 0V4z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 6H5v2a3 3 0 003 3m8-5h3v2a3 3 0 01-3 3M12 13v4m-4 4h8m-6-4h4"/></svg>
+                Legacy
+              </div>
+              <h2 class="font-display text-3xl sm:text-4xl lg:text-5xl font-bold uppercase mt-3">Christwood Hall of Fame</h2>
+              <p class="text-sm sm:text-base text-slate-200 mt-2">Student awards, alumni honors, and the moments that built Christwood Athletics.</p>
+            </div>
+            <div id="honors-list" class="space-y-8"></div>
+          </div>
+        </section>
+      `);
+    }
+
     const footer = document.querySelector("footer");
     if (footer && !$("volunteer-section")) {
       footer.insertAdjacentHTML("beforebegin", `
@@ -414,14 +433,6 @@
           </div>
         </section>
 
-        <section id="honors-section" class="py-12 sm:py-16 bg-christwood-navy text-white">
-          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <span class="text-xs font-bold uppercase tracking-wider text-sky-300">Legacy</span>
-            <h2 class="font-display text-2xl sm:text-3xl font-bold uppercase">Alumni &amp; Hall of Fame</h2>
-            <p class="text-sm text-slate-300 mt-1 max-w-2xl">Celebrating Christwood athletes, teams, and the people who built the program.</p>
-            <div id="honors-list" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mt-6"></div>
-          </div>
-        </section>
       `);
     }
   }
@@ -689,35 +700,65 @@
     const honors = afState.alumniHonors || [];
     const awards = afState.awards || [];
     if (!honors.length && !awards.length) {
-      list.innerHTML = `<p class="text-sm text-slate-300">Honors and alumni recognition will appear here.</p>`;
+      list.innerHTML = `<div class="rounded-2xl border border-white/15 bg-white/10 p-8 text-center">
+        <svg class="mx-auto h-9 w-9 text-amber-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 4h8v5a4 4 0 11-8 0V4z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 6H5v2a3 3 0 003 3m8-5h3v2a3 3 0 01-3 3M12 13v4m-4 4h8m-6-4h4"/></svg>
+        <p class="text-sm text-slate-300 mt-2">Awards and alumni honors will appear here.</p>
+      </div>`;
       return;
     }
-    const cards = [
-      ...honors.map(item => ({
-        title: item.name,
-        subtitle: [item.graduation_year, item.sport].filter(Boolean).join(" · "),
-        detail: item.honor || item.bio || "",
-        photo: item.photo_url || ""
-      })),
-      ...awards.map(item => ({
-        title: item.student_name,
-        subtitle: [item.award_year, item.season].filter(Boolean).join(" · "),
-        detail: item.award,
-        photo: "",
-        certificate: item.certificate_path ? publicStorageUrl("award-certificates", item.certificate_path) : ""
-      }))
-    ].slice(0, 30);
-    list.innerHTML = cards.map(card => `
-      <div class="rounded-2xl bg-white/10 border border-white/15 p-4 flex gap-3">
-        ${card.photo ? `<img src="${esc(card.photo)}" alt="" class="w-14 h-14 rounded-xl object-cover bg-white/10" />` : `<div class="w-14 h-14 rounded-xl bg-white/10 flex items-center justify-center text-2xl">🏅</div>`}
-        <div>
-          <div class="font-bold text-white">${esc(card.title)}</div>
-          <div class="text-[11px] text-sky-200 mt-0.5">${esc(card.subtitle)}</div>
-          ${card.detail ? `<div class="text-xs text-slate-300 mt-1">${esc(card.detail)}</div>` : ""}
-          ${card.certificate ? `<a href="${esc(card.certificate)}" target="_blank" rel="noopener" class="inline-block mt-2 text-[11px] font-bold text-sky-200 underline underline-offset-2">View certificate</a>` : ""}
+    const teamName = teamId => (state?.teams || []).find(team => String(team.id) === String(teamId))?.name || "";
+    const awardCards = awards.map(item => {
+      const meta = [teamName(item.team_id), item.season, item.award_year].filter(Boolean).join(" · ");
+      const certificate = item.certificate_path ? publicStorageUrl("award-certificates", item.certificate_path) : "";
+      return `<article class="relative overflow-hidden rounded-2xl border border-amber-300/25 bg-white/10 p-4 shadow-lg shadow-black/10">
+        <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400"></div>
+        <div class="flex gap-3">
+          <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-amber-300/15 text-amber-200">
+            <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="9" r="5"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 13l-1 8 4-2 4 2-1-8"/></svg>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[10px] font-extrabold uppercase tracking-[0.18em] text-amber-200">${esc(item.award || "Award")}</div>
+            <h4 class="font-display text-lg font-bold text-white leading-tight mt-0.5">${esc(item.student_name || "Student athlete")}</h4>
+            ${meta ? `<div class="text-[11px] text-sky-100 mt-1">${esc(meta)}</div>` : ""}
+            ${certificate ? `<a href="${esc(certificate)}" target="_blank" rel="noopener" class="inline-block mt-2 text-[11px] font-bold text-amber-200 underline underline-offset-2">View certificate ↗</a>` : ""}
+          </div>
         </div>
-      </div>
-    `).join("");
+      </article>`;
+    }).join("");
+    const honorCards = honors.map(item => {
+      const meta = [item.graduation_year, item.sport].filter(Boolean).join(" · ");
+      const detail = item.honor || item.bio || "";
+      return `<article class="rounded-2xl border border-white/15 bg-white/10 p-4 flex gap-3">
+        ${item.photo_url ? `<img src="${esc(item.photo_url)}" alt="" class="h-14 w-14 shrink-0 rounded-xl object-cover bg-white/10" />` : `<div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white/10 text-amber-200"><svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 4h8v5a4 4 0 11-8 0V4z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 6H5v2a3 3 0 003 3m8-5h3v2a3 3 0 01-3 3M12 13v4m-4 4h8m-6-4h4"/></svg></div>`}
+        <div class="min-w-0">
+          <div class="font-bold text-white">${esc(item.name || "Christwood honoree")}</div>
+          ${meta ? `<div class="text-[11px] text-sky-200 mt-0.5">${esc(meta)}</div>` : ""}
+          ${detail ? `<div class="text-xs text-slate-300 mt-1">${esc(detail)}</div>` : ""}
+        </div>
+      </article>`;
+    }).join("");
+    list.innerHTML = `
+      ${awards.length ? `<div>
+        <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-[0.2em] text-amber-200">Awards &amp; Certificates</span>
+            <h3 class="font-display text-xl sm:text-2xl font-bold uppercase">Student Recognition</h3>
+          </div>
+          <span class="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-[11px] font-bold text-amber-100">${awards.length} award${awards.length === 1 ? "" : "s"}</span>
+        </div>
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">${awardCards}</div>
+      </div>` : ""}
+      ${honors.length ? `<div>
+        <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-[0.2em] text-sky-300">Legacy</span>
+            <h3 class="font-display text-xl sm:text-2xl font-bold uppercase">Alumni &amp; Team Honors</h3>
+          </div>
+          <span class="rounded-full border border-sky-300/30 bg-sky-300/10 px-3 py-1 text-[11px] font-bold text-sky-100">${honors.length} honoree${honors.length === 1 ? "" : "s"}</span>
+        </div>
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">${honorCards}</div>
+      </div>` : ""}
+    `;
   }
 
   function icsEscape(value) {

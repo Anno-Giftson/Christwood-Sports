@@ -337,20 +337,45 @@ async function clearNotificationLog() {
 }
 
 let lastAuditRows = [];
+const AUDIT_LOG_COLLAPSED_KEY = "christwood_audit_log_collapsed";
 
-function toggleAuditLog(expand) {
+function setAuditLogCollapsed(collapsed, persist = true) {
   const body = document.getElementById("audit-log-body");
   const button = document.getElementById("audit-log-toggle");
   if (!body || !button) return;
-  const show = typeof expand === "boolean" ? expand : body.classList.contains("hidden");
-  body.classList.toggle("hidden", !show);
-  button.textContent = show ? "Collapse" : "Expand";
-  button.setAttribute("aria-expanded", String(show));
+  body.classList.toggle("hidden", collapsed);
+  button.textContent = collapsed ? "Expand" : "Collapse";
+  button.setAttribute("aria-expanded", String(!collapsed));
+  if (persist) {
+    try {
+      localStorage.setItem(AUDIT_LOG_COLLAPSED_KEY, collapsed ? "1" : "0");
+    } catch {
+      // Storage can be unavailable in private browsing; keep the in-memory state.
+    }
+  }
+}
+
+function restoreAuditLogState() {
+  let collapsed = false;
+  try {
+    collapsed = localStorage.getItem(AUDIT_LOG_COLLAPSED_KEY) === "1";
+  } catch {
+    collapsed = false;
+  }
+  setAuditLogCollapsed(collapsed, false);
+}
+
+function toggleAuditLog(expand) {
+  const body = document.getElementById("audit-log-body");
+  if (!body) return;
+  const collapsed = typeof expand === "boolean" ? !expand : !body.classList.contains("hidden");
+  setAuditLogCollapsed(collapsed);
 }
 
 async function refreshAuditLog() {
   const target = document.getElementById("admin-audit-log");
   if (!target || !currentSession || currentSession.role !== "AD") return;
+  restoreAuditLogState();
   if (!supabaseClient) {
     target.innerHTML = `<p class="text-xs text-slate-500">Cloud connection is unavailable.</p>`;
     return;
