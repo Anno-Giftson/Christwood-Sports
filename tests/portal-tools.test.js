@@ -67,6 +67,7 @@ test("season labels map to the school's three-season calendar", () => {
   assert.equal(formatSeason("Fall"), "Season 1");
   assert.equal(formatSeason("Winter"), "Season 2");
   assert.equal(formatSeason("Spring"), "Season 3");
+  assert.equal(formatSeason("Monsoon 2027"), "Monsoon 2027");
 });
 
 test("default team IDs are unique and use a valid season", () => {

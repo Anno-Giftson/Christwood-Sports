@@ -631,7 +631,8 @@
     const students = appState.studentDirectory || [];
     const gradeCounts = ["9", "10", "11", "12"].map(grade => [grade, students.filter(student => String(student.grade) === grade).length]);
     const graduated = students.filter(student => String(student.grade) === "Graduated").length;
-    const season = $("rollover-season")?.value || "Fall";
+    const seasons = typeof getSeasonList === "function" ? getSeasonList() : [];
+    const season = $("rollover-season")?.value || seasons[0]?.name || "Fall";
     const seasonTeamCount = (appState.teams || []).filter(team => team.season === season).length;
     const year = $("rollover-year")?.value || (typeof currentAcademicYear === "function" ? currentAcademicYear() : "");
     target.innerHTML = `
@@ -656,7 +657,7 @@
           <label class="flex items-start gap-3"><input id="rollover-step-archive-season" type="checkbox" class="mt-1 rounded" /><span><span class="block text-sm font-bold text-slate-800">Archive a completed sports season</span><span class="block text-[11px] text-slate-500">Saves every program in the selected season for the academic year.</span></span></label>
           <div class="grid sm:grid-cols-2 gap-2 mt-3 ml-7">
             <label class="text-[11px] font-bold uppercase text-slate-600">Season
-              <select id="rollover-season" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal"><option value="Fall">Season 1</option><option value="Winter">Season 2</option><option value="Spring">Season 3</option></select>
+              <select id="rollover-season" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal">${seasons.map(item => `<option value="${esc(item.name)}" ${item.name === season ? "selected" : ""}>${esc(typeof seasonLabel === "function" ? seasonLabel(item) : PortalTools.formatSeason(item.name))}</option>`).join("")}</select>
             </label>
             <label class="text-[11px] font-bold uppercase text-slate-600">Academic year
               <input id="rollover-year" type="text" value="${esc(year)}" placeholder="2026-2027" pattern="[0-9]{4}-[0-9]{4}" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal" />
@@ -683,6 +684,7 @@
       return toast("Choose at least one rollover step.", "error");
     }
     const season = $("rollover-season")?.value || "Fall";
+    const chatSeason = ["Fall", "Winter", "Spring"].includes(season) ? season : "";
     const year = String($("rollover-year")?.value || "").trim();
     if ((archiveSeason || archiveChat) && !/^\d{4}-\d{4}$/.test(year)) {
       return toast("Enter the academic year in YYYY-YYYY format.", "error");
@@ -722,8 +724,10 @@
       const sb = getSupabase();
       if (!sb) {
         results.push("Chat archive skipped because the portal is offline.");
+      } else if (!chatSeason) {
+        results.push("Chat archive skipped because custom seasons do not have a fixed date range.");
       } else {
-        const { data, error } = await sb.rpc("admin_archive_chat_period", { p_academic_year: year, p_season: season });
+        const { data, error } = await sb.rpc("admin_archive_chat_period", { p_academic_year: year, p_season: chatSeason });
         results.push(error ? `Chat archive failed: ${error.message}` : `Archived ${data?.archives || 0} chat conversation(s) and ${data?.messages || 0} message(s).`);
       }
     }

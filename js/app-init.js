@@ -1,4 +1,5 @@
     function renderAll() {
+      if (typeof normalizeSeasonState === "function") normalizeSeasonState();
       updateAuthUI();
       renderSchoolIdentity();
       renderPublicPortal();

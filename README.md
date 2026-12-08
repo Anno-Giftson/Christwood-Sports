@@ -44,6 +44,14 @@ These checks cover selected browser-independent helpers and JavaScript syntax. T
 
 When the school adds a sport to the official activities page, add the program to `DEFAULT_TEAMS` in `js/app-state.js` and update `OFFICIAL_SPORTS` in `js/portal-tools.js`. The coverage test will fail until both sides are covered.
 
+## Seasons and sport assignments
+
+Seasons are no longer hardcoded. An AD manages them in **Admin Center → Programs & Rosters → Seasons & Sport Assignments**: create a season, rename one, or move any sport to another season. The public team tabs, sport filter, and admin team selectors all read the same season list.
+
+Seasons are stored in `csw_forces_state.payload.seasons` as `{ id, name, order }` objects. Each team keeps its `season` string matched to the season name. `20261210240000_public_seasons.sql` adds the seasons array to the public projection; `20261210241000_seed_default_seasons.sql` seeds Fall, Winter, and Spring for existing deployments without changing custom season lists.
+
+Chat archives still use the fixed Fall/Winter/Spring date ranges. Custom seasons work for teams, schedules, and season archives, but the rollover chat-archive step is skipped for a custom season because its dates are not defined.
+
 ## Schedule and records data
 
 The repository ships with no official games, scores, practices, or season records. `js/app-state.js` starts `games` and `practices` empty, and the public Today's Games, game calendar, and Season Records sections show empty states until an AD posts data. Do not seed the repository with schedules or results copied from another school.
@@ -101,7 +109,7 @@ Roster tabs (named groups such as Senior School or Middle School within a sport)
 
 `20261210160000_operations_engagement_and_push.sql` adds public stat leaders, scheduled and audience-targeted announcements, bus RSVPs, volunteer hours and reminders, equipment checkouts with low-stock thresholds, facility-overlap warnings, and the push delivery log. `20261210170000_game_rsvp_team_validation.sql` validates RSVP team ownership; `20261210180000_push_parent_preferences.sql` resolves parent push preferences; `20261210190000_parent_portal_state.sql` adds the parent dashboard projection; and `20261210200000_game_push_recipients.sql` sends schedule and score alerts to rostered athletes, staff, and linked parents without exposing team chat to parents.
 
-`20261210210000_attendance_access_and_titles.sql` adds the school-wide unmarked-attendance default, bulk status marking, per-sport roster titles, and delegated feature access with a limited-access review queue. Limited access never applies a change directly; it creates a request that an AD or the assigned coach reviews. Sensitive tools such as account management, archives, student directory, cleanup, rollover, and school settings are never delegable.
+`20261210210000_attendance_access_and_titles.sql` adds the school-wide unmarked-attendance default, bulk status marking, per-sport roster titles, and delegated feature access with a limited-access review queue. Limited access never applies a change directly; it creates a request that an AD or the assigned coach reviews. Sensitive tools such as account management, archives, student directory, cleanup, rollover, and school settings are never delegable. `20261210240000_public_seasons.sql` adds the AD-managed seasons array to the public state projection, and `20261210241000_seed_default_seasons.sql` adds the three default seasons to existing payloads that do not have a season list yet.
 
 `supabase/manual/rename_csw_to_christwood.sql` is an optional, manual schema rename from the legacy `csw_*` names to `christwood_*`. It is not in `supabase/migrations` because the browser code still calls the legacy names. Run it only with a matching code deployment, a database backup, and a staging rehearsal first.
 

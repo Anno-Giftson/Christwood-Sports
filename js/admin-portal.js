@@ -197,11 +197,13 @@
       document.getElementById("admin-season-archive-card")?.classList.toggle("hidden", !isAd);
       document.getElementById("schedule-csv-import-panel")?.classList.toggle("hidden", !isAd);
       document.getElementById("add-sport-details")?.classList.toggle("hidden", !isAd);
+      document.getElementById("admin-seasons-card")?.classList.toggle("hidden", !isAd);
       document.getElementById("archive-selected-sport-btn")?.classList.toggle("hidden", !isAd);
       const archiveYearInput = document.getElementById("archive-academic-year");
       if (archiveYearInput && !archiveYearInput.value) archiveYearInput.value = currentAcademicYear();
 
       populateAdminTeamDropdowns();
+      renderAdminSeasons();
       renderAdminGamesTable();
       renderAdminPractices();
       renderAttendanceSummary();
@@ -1391,7 +1393,7 @@
         ? state.teams
         : state.teams.filter(t => canStaffManageTeam(currentSession, t.id));
 
-      const opts = allowedTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(PortalTools.formatSeason(t.season))})</option>`).join("");
+      const opts = allowedTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(typeof seasonLabel === "function" ? seasonLabel(t.season) : PortalTools.formatSeason(t.season))})</option>`).join("");
       ["new-game-team", "prac-team-select", "attendance-summary-team", "admin-team-selector", "excusal-team-select", "admin-media-team-select"].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -2734,6 +2736,186 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       showToast("Public program details saved.", "success");
     }
 
+    function renderAdminSeasons() {
+      const card = document.getElementById("admin-seasons-card");
+      if (!card) return;
+      const isAd = currentSession?.role === "AD";
+      card.classList.toggle("hidden", !isAd);
+      if (!isAd) return;
+      if (typeof normalizeSeasonState === "function" && (!Array.isArray(state.seasons) || !state.seasons.length)) {
+        normalizeSeasonState();
+      }
+
+      const seasons = getSeasonList();
+      const list = document.getElementById("admin-season-list");
+      if (list) {
+        list.innerHTML = seasons.length ? seasons.map(season => {
+          const count = state.teams.filter(team => resolveTeamSeason(team)?.id === season.id).length;
+          const cannotDelete = count > 0 || seasons.length === 1;
+          return `<div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <input id="admin-season-name-${escapeHtml(season.id)}" value="${escapeHtml(season.name)}" maxlength="80" class="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold" />
+            <span class="text-[11px] font-bold uppercase text-slate-500">${count} sport${count === 1 ? "" : "s"} · ${escapeHtml(seasonLabel(season))}</span>
+            <button type="button" onclick="saveSeasonName('${escapeHtml(season.id)}')" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold">Save Name</button>
+            <button type="button" onclick="deleteSeason('${escapeHtml(season.id)}')" class="px-3 py-2 rounded-lg bg-white border border-rose-200 text-rose-600 text-xs font-bold ${cannotDelete ? "opacity-50 cursor-not-allowed" : ""}" ${cannotDelete ? "disabled" : ""}>Delete</button>
+          </div>`;
+        }).join("") : `<p class="text-sm text-slate-500">No seasons yet. Create one above.</p>`;
+      }
+
+      const assignments = document.getElementById("admin-season-assignments");
+      if (assignments) {
+        const teams = state.teams.slice().sort((a, b) => a.name.localeCompare(b.name));
+        assignments.innerHTML = teams.length ? teams.map(team => {
+          const selected = resolveTeamSeason(team);
+          return `<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+            <div>
+              <div class="text-sm font-bold text-slate-900">${escapeHtml(team.name)}</div>
+              <div class="text-[11px] text-slate-500">Currently ${escapeHtml(selected ? seasonLabel(selected) : "unassigned")}</div>
+            </div>
+            <select onchange="moveSportToSeason('${escapeHtml(team.id)}', this.value)" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold">
+              ${seasons.map(season => `<option value="${escapeHtml(season.id)}" ${selected?.id === season.id ? "selected" : ""}>${escapeHtml(seasonLabel(season))}</option>`).join("")}
+            </select>
+          </div>`;
+        }).join("") : `<p class="text-sm text-slate-500">No sports yet.</p>`;
+      }
+
+      const newSportSeason = document.getElementById("new-sport-season");
+      if (newSportSeason) {
+        const previous = newSportSeason.value;
+        newSportSeason.innerHTML = seasons.map(season => `<option value="${escapeHtml(season.id)}">${escapeHtml(seasonLabel(season))}</option>`).join("");
+        if (seasons.some(season => season.id === previous)) newSportSeason.value = previous;
+      }
+
+      const archiveSeason = document.getElementById("archive-season-select");
+      if (archiveSeason) {
+        const previous = archiveSeason.value;
+        archiveSeason.innerHTML = seasons.map(season => `<option value="${escapeHtml(season.name)}">${escapeHtml(seasonLabel(season))}</option>`).join("");
+        if (seasons.some(season => season.name === previous)) archiveSeason.value = previous;
+      }
+    }
+
+    function createSeason(event) {
+      event.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can create seasons.", "error");
+        return;
+      }
+      const input = document.getElementById("new-season-name");
+      const name = String(input?.value || "").trim().replace(/\s+/g, " ");
+      if (!name) {
+        showToast("Enter a season name.", "error");
+        return;
+      }
+      if (name.length > 80) {
+        showToast("Season names must be 80 characters or fewer.", "error");
+        return;
+      }
+      if (getSeasonList().some(season => season.name.toLowerCase() === name.toLowerCase())) {
+        showToast(`A season named "${name}" already exists.`, "error");
+        return;
+      }
+      const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "custom";
+      let id = `season-${base}`;
+      let suffix = 2;
+      while ((state.seasons || []).some(season => season.id === id)) id = `season-${base}-${suffix++}`;
+      state.seasons = [...getSeasonList(), { id, name, order: getSeasonList().length }];
+      persistState();
+      renderAdminSeasons();
+      renderPublicPortal();
+      if (input) input.value = "";
+      showToast(`Season "${name}" created.`, "success");
+    }
+
+    function saveSeasonName(seasonId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can rename seasons.", "error");
+        return;
+      }
+      const season = findSeasonById(seasonId);
+      const input = document.getElementById(`admin-season-name-${seasonId}`);
+      const name = String(input?.value || "").trim().replace(/\s+/g, " ");
+      if (!season || !name) {
+        showToast("Enter a season name.", "error");
+        return;
+      }
+      if (name.length > 80) {
+        showToast("Season names must be 80 characters or fewer.", "error");
+        return;
+      }
+      if (getSeasonList().some(item => item.id !== seasonId && item.name.toLowerCase() === name.toLowerCase())) {
+        showToast(`A season named "${name}" already exists.`, "error");
+        return;
+      }
+      const oldName = season.name;
+      season.name = name;
+      state.teams.forEach(team => {
+        if (team.seasonId === seasonId || String(team.season || "").toLowerCase() === oldName.toLowerCase()) {
+          team.seasonId = seasonId;
+          team.season = name;
+        }
+      });
+      persistState();
+      renderAdminSeasons();
+      populateAdminTeamDropdowns();
+      renderAdminGamesTable();
+      renderAdminPractices();
+      renderAdminMediaManager();
+      renderPublicPortal();
+      showToast(`Season renamed to "${name}".`, "success");
+    }
+
+    async function deleteSeason(seasonId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can delete seasons.", "error");
+        return;
+      }
+      const season = findSeasonById(seasonId);
+      if (!season) return;
+      if (getSeasonList().length <= 1) {
+        showToast("Keep at least one season.", "error");
+        return;
+      }
+      const count = state.teams.filter(team => resolveTeamSeason(team)?.id === seasonId).length;
+      if (count) {
+        showToast("Move the sports out of this season before deleting it.", "error");
+        return;
+      }
+      const confirmed = await appConfirm({
+        title: `Delete ${seasonLabel(season)}?`,
+        message: "This removes the season from the portal. Sports are not affected.",
+        confirmLabel: "Delete Season",
+        tone: "warning"
+      });
+      if (!confirmed) return;
+      state.seasons = getSeasonList()
+        .filter(item => item.id !== seasonId)
+        .map((item, index) => ({ ...item, order: index }));
+      persistState();
+      renderAdminSeasons();
+      renderPublicPortal();
+      showToast("Season deleted.", "success");
+    }
+
+    function moveSportToSeason(teamId, seasonId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can move sports between seasons.", "error");
+        return;
+      }
+      const team = state.teams.find(item => item.id === teamId);
+      const season = findSeasonById(seasonId);
+      if (!team || !season) return;
+      if (team.seasonId === season.id && team.season === season.name) return;
+      team.seasonId = season.id;
+      team.season = season.name;
+      persistState();
+      renderAdminSeasons();
+      populateAdminTeamDropdowns();
+      renderAdminGamesTable();
+      renderAdminPractices();
+      renderAdminMediaManager();
+      renderPublicPortal();
+      showToast(`${team.name} moved to ${seasonLabel(season)}.`, "success");
+    }
+
     function addNewSport(e) {
       e.preventDefault();
       if (!currentSession || currentSession.role !== "AD") {
@@ -2741,22 +2923,24 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return;
       }
       const name = document.getElementById("new-sport-name").value.trim();
-      const season = document.getElementById("new-sport-season").value;
+      const seasonId = document.getElementById("new-sport-season").value;
+      const season = findSeasonById(seasonId);
       const coach = document.getElementById("new-sport-coach").value.trim() || "Coach TBD";
       const email = document.getElementById("new-sport-email").value.trim().toLowerCase();
-      if (!name || !["Fall", "Winter", "Spring"].includes(season) || !email) {
+      if (!name || !season || !email) {
         showToast("Enter a sport name, valid season, and contact email.", "error");
         return;
       }
-      if (state.teams.some(team => team.name.toLowerCase() === name.toLowerCase() && team.season === season)) {
-        showToast(`A ${season.toLowerCase()} program named "${name}" already exists.`, "error");
+      if (state.teams.some(team => team.name.toLowerCase() === name.toLowerCase() && resolveTeamSeason(team)?.id === season.id)) {
+        showToast(`A ${seasonLabel(season).toLowerCase()} program named "${name}" already exists.`, "error");
         return;
       }
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       const team = {
         id: `custom-${slug || "sport"}-${Date.now()}`,
         name,
-        season,
+        season: season.name,
+        seasonId: season.id,
         coach,
         record: "0-0",
         email,
@@ -2772,14 +2956,15 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       document.getElementById("attendance-summary-team").value = team.id;
       document.getElementById("excusal-team-select").value = team.id;
       loadAdminTeamEditor();
-      currentTeamSeasonTab = season;
-      setTeamSeasonTab(season);
+      currentTeamSeasonTab = season.name;
+      setTeamSeasonTab(season.name);
       renderAdminMediaManager();
       renderStaffDirectory();
+      renderAdminSeasons();
       renderPublicPortal();
       e.target.reset();
       document.getElementById("new-sport-email").value = "askus@christwood.edu.in";
-      showToast(`${name} added to ${PortalTools.formatSeason(season)} sports.`, "success");
+      showToast(`${name} added to ${seasonLabel(season)}.`, "success");
     }
 
     function addStudentFromDirectoryToRoster(e) {

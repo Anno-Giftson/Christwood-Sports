@@ -185,12 +185,13 @@
       const teams = getPublicSeasonData().teams;
       const validIds = new Set(teams.map(team => team.id));
       const selected = new Set([...previous].filter(id => validIds.has(id)));
-      const seasonOrder = ["Fall", "Winter", "Spring"];
+      const seasonOrder = getPortalSeasonList().map(season => season.name);
       container.innerHTML = seasonOrder.map(season => {
         const seasonTeams = teams.filter(team => team.season === season);
         if (!seasonTeams.length) return "";
+        const label = typeof seasonLabel === "function" ? seasonLabel(season) : PortalTools.formatSeason(season);
         return `<div class="pt-2 first:pt-0">
-          <div class="px-2 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-400">${escapeHtml(season)}</div>
+          <div class="px-2 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-400">${escapeHtml(label)}</div>
           ${seasonTeams.map(team => `
             <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer">
               <input type="checkbox" value="${escapeHtml(team.id)}" ${selected.has(team.id) ? "checked" : ""} onchange="handleSportFilterChange()" class="rounded border-slate-300 text-christwood-blue focus:ring-christwood-royal" />
@@ -317,7 +318,7 @@
       const emptyEl = document.getElementById("season-records-empty");
       if (!tbody) return;
       const { teams, games } = getPublicSeasonData();
-      const seasonOrder = { Fall: 0, Winter: 1, Spring: 2 };
+      const seasonOrder = Object.fromEntries(getPortalSeasonList().map((season, index) => [season.name, season.order ?? index]));
       const records = PortalTools.computeSeasonRecords(teams, games)
         .sort((a, b) =>
           (seasonOrder[a.season] ?? 9) - (seasonOrder[b.season] ?? 9) ||
@@ -589,11 +590,12 @@
 
       renderAcademicYearFilter();
       renderSportFilterOptions();
+      renderSeasonFilterOptions();
 
-    renderPublicSchedule();
+      renderPublicSchedule();
       renderTeamsGrid();
       renderAnnouncementsGrid();
-    renderFamilyResources();
+      renderFamilyResources();
       if (typeof renderCustomPages === "function") renderCustomPages();
       if (typeof renderGameDayPanel === "function") renderGameDayPanel();
       if (typeof renderFavoriteTeams === "function") renderFavoriteTeams();
@@ -681,20 +683,59 @@
       renderSeasonRecords();
     }
 
+    function getPortalSeasonList() {
+      const teams = getPublicSeasonData().teams || [];
+      const names = new Set(teams.map(team => team.season).filter(Boolean));
+      const seasons = (typeof getSeasonList === "function" ? getSeasonList() : [])
+        .filter(season => names.has(season.name));
+      names.forEach(name => {
+        if (!seasons.some(season => season.name === name)) {
+          seasons.push({ id: `team-season-${name}`, name, order: seasons.length });
+        }
+      });
+      return seasons.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    }
+
+    function renderTeamSeasonTabs() {
+      const container = document.getElementById("team-season-tabs");
+      if (!container) return;
+      const seasons = getPortalSeasonList();
+      const valid = new Set(["All", ...seasons.map(season => season.name)]);
+      if (!valid.has(currentTeamSeasonTab)) currentTeamSeasonTab = "All";
+      const tabs = [{ name: "All", label: "All" }, ...seasons.map(season => ({
+        name: season.name,
+        label: typeof seasonLabel === "function" ? seasonLabel(season) : PortalTools.formatSeason(season.name)
+      }))];
+      container.innerHTML = tabs.map(tab => {
+        const active = tab.name === currentTeamSeasonTab;
+        return `<button type="button" data-season="${escapeHtml(tab.name)}" onclick="setTeamSeasonTab(this.dataset.season)" class="px-4 py-2 rounded-lg text-sm ${active ? "font-bold bg-christwood-blue text-white" : "font-semibold text-slate-600 hover:text-christwood-blue"} transition">${escapeHtml(tab.label)}</button>`;
+      }).join("");
+    }
+
+    function renderSeasonFilterOptions() {
+      const select = document.getElementById("filter-season");
+      if (!select) return;
+      const previous = select.value;
+      const seasons = getPortalSeasonList();
+      select.innerHTML = `<option value="ALL">All Seasons</option>` + seasons.map(season => {
+        const label = typeof seasonLabel === "function" ? seasonLabel(season) : PortalTools.formatSeason(season.name);
+        return `<option value="${escapeHtml(season.name)}">${escapeHtml(label)}</option>`;
+      }).join("");
+      if ([...select.options].some(option => option.value === previous)) select.value = previous;
+      else select.value = "ALL";
+    }
+
     function setTeamSeasonTab(season) {
       currentTeamSeasonTab = season;
-      ["All", "Fall", "Winter", "Spring"].forEach(s => {
-        const btn = document.getElementById(`tab-team-${s}`);
-        if (s === season) {
-          btn.className = "px-4 py-2 rounded-lg text-sm font-bold bg-christwood-blue text-white transition";
-        } else {
-          btn.className = "px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-christwood-blue transition";
-        }
+      document.querySelectorAll("#team-season-tabs [data-season]").forEach(button => {
+        const active = button.dataset.season === season;
+        button.className = `px-4 py-2 rounded-lg text-sm ${active ? "font-bold bg-christwood-blue text-white" : "font-semibold text-slate-600 hover:text-christwood-blue"} transition`;
       });
       renderTeamsGrid();
     }
 
     function renderTeamsGrid() {
+      renderTeamSeasonTabs();
       const { teams: availableTeams, games, practices, teamPhotos, teamForms } = getPublicSeasonData();
       const teams = currentTeamSeasonTab === "All"
         ? availableTeams

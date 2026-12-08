@@ -334,9 +334,6 @@
           </select>
           <select id="filter-season" onchange="renderPublicSchedule()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-christwood-royal">
             <option value="ALL">All Seasons</option>
-            <option value="Fall">Season 1</option>
-            <option value="Winter">Season 2</option>
-            <option value="Spring">Season 3</option>
           </select>
 
           <details id="filter-team-dropdown" class="relative w-full sm:w-auto">
@@ -491,12 +488,7 @@
           </div>
 
           <!-- Season Tabs -->
-          <div class="inline-flex p-1 rounded-xl bg-white border border-slate-200 shadow-sm self-start">
-            <button onclick="setTeamSeasonTab('All')" id="tab-team-All" class="px-4 py-2 rounded-lg text-sm font-bold bg-christwood-blue text-white transition">All</button>
-            <button onclick="setTeamSeasonTab('Fall')" id="tab-team-Fall" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-christwood-blue transition">Season 1</button>
-            <button onclick="setTeamSeasonTab('Winter')" id="tab-team-Winter" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-christwood-blue transition">Season 2</button>
-            <button onclick="setTeamSeasonTab('Spring')" id="tab-team-Spring" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-christwood-blue transition">Season 3</button>
-          </div>
+          <div id="team-season-tabs" class="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-sm self-start"></div>
         </div>
 
         <!-- Team Cards Grid -->
@@ -1289,6 +1281,28 @@
         </form>
       </details>
 
+      <div id="admin-seasons-card" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+        <div>
+          <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Seasons &amp; Sport Assignments</h2>
+          <p class="text-xs text-slate-500 mt-1">Create named seasons, rename them, and move programs between seasons. Only Athletic Directors can change these settings.</p>
+        </div>
+        <form onsubmit="createSeason(event)" class="flex flex-col sm:flex-row sm:items-end gap-3">
+          <label class="block text-xs font-bold uppercase text-slate-600 flex-1">New season name
+            <input id="new-season-name" required maxlength="80" placeholder="e.g., Monsoon 2027" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </label>
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-sm font-bold transition">+ Create Season</button>
+        </form>
+        <div>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Seasons</h3>
+          <div id="admin-season-list" class="mt-3 space-y-2"></div>
+        </div>
+        <div>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Sport Assignments</h3>
+          <p class="text-xs text-slate-500 mt-1">Choose the season for each program. New sports use the season selected in the Add Sport form.</p>
+          <div id="admin-season-assignments" class="mt-3 space-y-2"></div>
+        </div>
+      </div>
+
       <div id="school-settings-card" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">School Athletics Identity</h2>
         <p class="text-xs text-slate-500 mt-1">These labels appear across the public portal. Only Athletic Directors can change them.</p>
@@ -2022,7 +2036,7 @@
       <div id="admin-season-archive-card" class="hidden bg-violet-50 border border-violet-200 rounded-2xl p-5 space-y-5">
         <div>
           <h2 class="font-display text-lg font-bold text-christwood-blue uppercase">Sports Season Archives</h2>
-          <p class="text-sm text-slate-700 mt-1"><strong>Archive this whole season</strong> saves every sport assigned to the selected season (Season 1, Season 2, or Season 3) for one academic year. It does not archive the whole school year.</p>
+          <p class="text-sm text-slate-700 mt-1"><strong>Archive this whole season</strong> saves every sport assigned to the selected season for one academic year. It does not archive the whole school year.</p>
           <p class="text-xs text-slate-600 mt-1">Automatic archive runs when an AD is signed in: after a sport's last scheduled game date has passed and every game is marked Final or Cancelled. It checks at dashboard load, game updates, and every 15 minutes while open. Sports without scheduled games are skipped. You can also archive a sport manually from its card or program editor. Public archives can be selected by academic year.</p>
         </div>
         <div class="flex flex-wrap items-end gap-3">

@@ -68,6 +68,88 @@
       );
     }
 
+    const SEASON_NAME_ALIASES = Object.freeze({
+      "Season 1": "Fall",
+      "Season 2": "Winter",
+      "Season 3": "Spring"
+    });
+
+    function getSeasonList() {
+      return (state.seasons || []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    }
+
+    function findSeasonById(id) {
+      return (state.seasons || []).find(season => season.id === id) || null;
+    }
+
+    function findSeasonByName(name) {
+      const target = String(name || "").trim().toLowerCase();
+      if (!target) return null;
+      return (state.seasons || []).find(season => String(season.name || "").trim().toLowerCase() === target) || null;
+    }
+
+    function resolveTeamSeason(team) {
+      if (!team) return null;
+      if (team.seasonId) {
+        const byId = findSeasonById(team.seasonId);
+        if (byId) return byId;
+      }
+      const direct = findSeasonByName(team.season);
+      if (direct) return direct;
+      const alias = SEASON_NAME_ALIASES[String(team.season || "").trim()];
+      return alias ? findSeasonByName(alias) : null;
+    }
+
+    function seasonLabel(seasonOrName) {
+      const season = seasonOrName && typeof seasonOrName === "object"
+        ? seasonOrName
+        : findSeasonByName(seasonOrName);
+      const name = season?.name || String(seasonOrName || "");
+      return (typeof PortalTools !== "undefined" && PortalTools.formatSeason(name)) || name;
+    }
+
+    function normalizeSeasonState() {
+      const source = Array.isArray(state.seasons) && state.seasons.length ? state.seasons : DEFAULT_SEASONS;
+      const seenIds = new Set();
+      const seasons = [];
+      source.forEach((entry, index) => {
+        if (!entry || typeof entry !== "object") return;
+        const name = String(entry.name || "").trim().slice(0, 80);
+        if (!name) return;
+        let id = String(entry.id || "").trim();
+        if (!id || seenIds.has(id)) id = `season-${index + 1}`;
+        while (seenIds.has(id)) id = `${id}-${index + 1}`;
+        seenIds.add(id);
+        seasons.push({
+          id,
+          name,
+          order: Number.isFinite(Number(entry.order)) ? Number(entry.order) : index
+        });
+      });
+      state.seasons = seasons
+        .sort((a, b) => a.order - b.order)
+        .map((season, index) => ({ ...season, order: index }));
+      if (!state.seasons.length) state.seasons = JSON.parse(JSON.stringify(DEFAULT_SEASONS));
+
+      state.teams = (state.teams || []).map(team => {
+        const season = resolveTeamSeason(team);
+        return season ? { ...team, seasonId: season.id, season: season.name } : team;
+      });
+
+      const knownNames = new Set(state.seasons.map(season => season.name));
+      state.teams.forEach(team => {
+        const name = String(team.season || "").trim();
+        if (!name || knownNames.has(name)) return;
+        const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "custom";
+        let id = `season-${base}`;
+        let suffix = 2;
+        while (state.seasons.some(season => season.id === id)) id = `season-${base}-${suffix++}`;
+        state.seasons.push({ id, name, order: state.seasons.length });
+        knownNames.add(name);
+        team.seasonId = id;
+      });
+    }
+
     function renderSchoolIdentity() {
       const settings = normalizeSchoolSettings(schoolSettings);
       const conference = settings.conferenceName;
@@ -771,6 +853,7 @@
       const isScopedPayload = payload.accessScope === "coach" || payload.accessScope === "student";
       const replaceLegacyCatalog = !isScopedPayload && isLegacyCatalog(payload.teams);
       if (payload.lastUpdated) state.lastUpdated = payload.lastUpdated;
+      if (Array.isArray(payload.seasons)) state.seasons = payload.seasons;
       if (Array.isArray(payload.teams) && (payload.teams.length > 0 || isScopedPayload)) {
         state.teams = payload.teams.map(t => {
           const def = DEFAULT_TEAMS.find(d => d.id === t.id);
@@ -882,6 +965,7 @@
           !group.teamId || CHRISTWOOD_TEAM_IDS.has(group.teamId)
         );
       }
+      normalizeSeasonState();
     }
 
     function mergeScopedCloudPayload(payload) {
@@ -1109,6 +1193,7 @@
         state.lastUpdated = state.lastUpdated || Date.now();
         const payloadToSave = {
           lastUpdated: state.lastUpdated,
+          seasons: state.seasons,
           teams: state.teams,
           practices: state.practices.map(practice => {
             const { attendance, ...publicPractice } = practice;

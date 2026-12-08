@@ -46,6 +46,12 @@
       attendanceUnmarkedStatus: "Absent"
     };
 
+    const DEFAULT_SEASONS = [
+      { id: "season-1", name: "Fall", order: 0 },
+      { id: "season-2", name: "Winter", order: 1 },
+      { id: "season-3", name: "Spring", order: 2 }
+    ];
+
     const DEFAULT_TEAMS = [
       { id: "fall-fb-b", name: "Boys Football", season: "Fall", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
       { id: "fall-fb-g", name: "Girls Football", season: "Fall", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
@@ -61,6 +67,7 @@
 
     let state = {
       teams: JSON.parse(JSON.stringify(DEFAULT_TEAMS)),
+      seasons: JSON.parse(JSON.stringify(DEFAULT_SEASONS)),
       // The live portal starts empty. Do not seed demo games, practices, or
       // announcements here: they would reappear whenever the cloud read fails.
       games: [],
