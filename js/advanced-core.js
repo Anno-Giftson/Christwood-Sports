@@ -242,6 +242,22 @@
         if (typeof switchMainView === "function") switchMainView("admin");
         if (typeof switchAdminTab === "function") switchAdminTab("volunteers");
       }
+      else if (isStaff() && /photo=/.test(item.link)) {
+        if (typeof switchMainView === "function") switchMainView("admin");
+        if (typeof switchAdminTab === "function") switchAdminTab("photos");
+      }
+      else if (isStaff() && /game=/.test(item.link)) {
+        if (typeof switchMainView === "function") switchMainView("admin");
+        if (typeof switchAdminTab === "function") switchAdminTab("games");
+      }
+      else if (/chat=/.test(item.link)) {
+        let channelId = "";
+        try {
+          channelId = decodeURIComponent((item.link.split("chat=")[1] || "").split("&")[0]);
+        } catch {}
+        if (channelId && typeof openChannelFromNotification === "function") openChannelFromNotification(channelId);
+        else if (typeof switchMainView === "function") switchMainView("chat");
+      }
       else if (isStaff() && /page=/.test(item.link)) {
         if (typeof switchMainView === "function") switchMainView("admin");
         if (typeof switchAdminTab === "function") switchAdminTab("pages");

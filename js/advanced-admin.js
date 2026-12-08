@@ -2016,7 +2016,8 @@
         <div class="rounded-xl border border-slate-200 p-4">
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Notifications</h3>
           <div class="space-y-2 text-xs text-slate-700">
-            ${[["schedule", "Schedule changes"], ["scores", "Final scores"], ["forms", "New form responses"], ["chat", "Team chat"], ["volunteer", "Volunteer needs"]].map(([key, label]) => `<label class="flex items-center gap-2"><input type="checkbox" data-pref="${key}" ${prefs[key] !== false ? "checked" : ""} class="rounded" /> ${label}</label>`).join("")}
+            ${[["schedule", "Schedule changes"], ["scores", "Final scores"], ["forms", "New form responses"], ["photos", "Photo submissions"], ["chat", "Team chat"], ["volunteer", "Volunteer needs"]].map(([key, label]) => `<label class="flex items-center gap-2"><input type="checkbox" data-pref="${key}" ${prefs[key] !== false ? "checked" : ""} class="rounded" /> ${label}</label>`).join("")}
+            <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-2 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Notification Settings</button>
             <label class="block pt-2 font-bold uppercase text-slate-600">Digest
               <select id="af-digest-frequency" class="block mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
                 <option value="instant" ${prefs.digest === "instant" ? "selected" : ""}>Instant</option>
