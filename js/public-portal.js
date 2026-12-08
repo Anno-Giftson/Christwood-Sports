@@ -646,8 +646,7 @@
       const { teams: availableTeams, games, practices, teamPhotos, teamForms } = getPublicSeasonData();
       const teams = availableTeams.filter(t => t.season === currentTeamSeasonTab);
       document.getElementById("teams-grid").innerHTML = teams.map(t => {
-        const canViewRoster = currentSession?.role === "AD" ||
-          (currentSession?.role === "COACH" && canStaffManageTeam(currentSession, t.id));
+        const rosterCount = (t.roster || []).length;
         return `
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between">
           <div>
@@ -660,7 +659,7 @@
             </div>
             <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
             <p class="text-xs text-slate-600 mt-1">Program Contact: <span class="font-semibold text-slate-800">${escapeHtml(t.coach || "To be announced")}</span></p>
-            <p class="text-xs text-slate-500 mt-0.5">${canViewRoster ? `Roster: ${(t.roster || []).length} athletes` : "Roster details are private to authorized team members."}</p>
+            <p class="text-xs text-slate-500 mt-0.5">Roster: ${rosterCount} ${rosterCount === 1 ? "athlete" : "athletes"}</p>
           </div>
           <div class="pt-4 mt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
             ${t.email ? `<a href="mailto:${escapeHtml(t.email)}" class="text-xs font-semibold text-slate-500 hover:text-christwood-blue">Contact Coach</a>` : `<span class="text-xs text-slate-500">Contact not published</span>`}
@@ -672,7 +671,7 @@
           ${selectedAcademicYear !== "CURRENT" ? `<details class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600">
             <summary class="cursor-pointer font-bold text-christwood-royal">View archived season details</summary>
             <p class="mt-2 font-bold">Roster</p>
-            <p>${canViewRoster ? ((t.roster || []).map(student => `${escapeHtml(student.name)}${student.grade ? ` (Grade ${escapeHtml(student.grade)})` : ""}${student.number ? ` #${escapeHtml(student.number)}` : ""}${student.position ? ` - ${escapeHtml(student.position)}` : ""}`).join(", ") || "No roster recorded.") : "Roster details are private to authorized team members."}</p>
+            <p>${(t.roster || []).map(student => `${escapeHtml(student.name)}${student.grade ? ` (Grade ${escapeHtml(student.grade)})` : ""}${student.number ? ` #${escapeHtml(student.number)}` : ""}${student.position ? ` - ${escapeHtml(student.position)}` : ""}`).join(", ") || "No roster recorded."}</p>
             <p class="mt-2 font-bold">Games</p>
             <ul>${games.filter(game => game.teamId === t.id).map(game => `<li>${escapeHtml(game.date)} - ${escapeHtml(game.opponent)}: ${escapeHtml(game.status)}${game.status === "Final" ? ` (${escapeHtml(game.cswScore)}-${escapeHtml(game.oppScore)})` : ""}</li>`).join("") || "<li>No games recorded.</li>"}</ul>
             <p class="mt-2 font-bold">Practices</p>
@@ -759,7 +758,7 @@
       const teamEmail = safeEmailAddress(team.email);
       emailButton.classList.toggle("hidden", !teamEmail);
       if (teamEmail) emailButton.href = `mailto:${teamEmail}`;
-      document.getElementById("sport-subtab-roster").classList.toggle("hidden", !canManage);
+      document.getElementById("sport-subtab-roster").classList.remove("hidden");
       document.getElementById("sport-page-manage-btn").classList.toggle("hidden", !canManage);
       document.getElementById("sport-photo-upload-card").classList.toggle("hidden", !canManage);
       document.getElementById("btn-sport-create-form").classList.toggle("hidden", !canManage);
@@ -807,12 +806,22 @@
     function renderSportRoster(team, canManage) {
       const tabsEl = document.getElementById("sport-roster-group-tabs");
       const gridEl = document.getElementById("sport-roster-grid");
+      const roster = team.roster || [];
       if (!canManage) {
         tabsEl.innerHTML = "";
-        gridEl.innerHTML = `<p class="text-xs text-slate-500 col-span-3">Roster details are private to authorized team staff.</p>`;
+        gridEl.innerHTML = roster.length === 0
+          ? `<p class="text-xs text-slate-500 col-span-3">Official roster will be posted following tryouts.</p>`
+          : roster.map(r => `
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="font-bold text-sm text-slate-900">${r.number ? `#${escapeHtml(r.number)} ` : ""}${escapeHtml(r.name)}</div>
+                <div class="text-xs text-slate-500">${[
+                  r.grade ? `Grade ${escapeHtml(r.grade)}` : "",
+                  r.position ? escapeHtml(r.position) : ""
+                ].filter(Boolean).join(" • ")}</div>
+              </div>
+            `).join("");
         return;
       }
-      const roster = team.roster || [];
       const groups = TeamOperationsTools.getRosterGroups(team);
       const groupNames = new Map(groups.map(group => [group.id, group.name]));
       const activeGroupId = getActiveRosterGroupId(team, activeSportRosterGroups);
@@ -851,8 +860,7 @@
       document.getElementById("sport-fact-season").textContent = PortalTools.formatSeason(team.season);
       document.getElementById("sport-fact-classification").textContent = programSettings.classification || "Not specified";
       document.getElementById("sport-fact-level").textContent = programSettings.teamLevel || "Not specified";
-      document.getElementById("sport-fact-roster").textContent =
-        canManage ? `${roster.length} Student-Athletes` : "Private";
+      document.getElementById("sport-fact-roster").textContent = `${roster.length} Student-Athletes`;
       document.getElementById("sport-fact-forms").textContent = `${forms.length} Available`;
       const parsedResources = ProgramSettingsTools.parseResourceLinks(programSettings.resourceLinks || "");
       const programDetails = [];

@@ -649,6 +649,7 @@
           case "dismissPrivacyNotice": result = dismissPrivacyStorageNotice(); break;
           case "sendResetEmailById": result = sendResetEmailById(id, target.dataset.accountType); break;
           case "setStudentTemporaryPassword": result = setStudentTemporaryPassword(id); break;
+          case "setStaffTemporaryPassword": result = setStaffTemporaryPassword(id); break;
           case "deleteStudentFromDirectory": result = deleteStudentFromDirectory(id); break;
           case "archiveStudentAccount": result = archiveStudentAccount(id); break;
           case "openEditStaffModal": result = openEditStaffModal(id); break;
@@ -849,7 +850,13 @@
       const withoutFields = (item, fields) => Object.fromEntries(
         Object.entries(item || {}).filter(([key]) => !fields.includes(key))
       );
-      state.teams = state.teams.map(team => ({ ...team, roster: [] }));
+      const publicRoster = roster => (Array.isArray(roster) ? roster : []).map(player => ({
+        name: player?.name,
+        grade: player?.grade,
+        number: player?.number,
+        position: player?.position
+      }));
+      state.teams = state.teams.map(team => ({ ...team, roster: publicRoster(team.roster) }));
       state.practices = state.practices.map(practice => withoutFields(practice, ["attendance"]));
       state.games = state.games.map(game => withoutFields(game, ["busTime", "busNum"]));
       state.teamForms = state.teamForms
@@ -857,7 +864,7 @@
         .map(form => withoutFields(form, ["responses"]));
       state.archivedSports = (state.archivedSports || []).map(archive => ({
         ...archive,
-        teams: (archive.teams || []).map(team => ({ ...team, roster: [] })),
+        teams: (archive.teams || []).map(team => ({ ...team, roster: publicRoster(team.roster) })),
         games: (archive.games || []).map(game => withoutFields(game, ["busTime", "busNum"])),
         practices: (archive.practices || []).map(practice => withoutFields(practice, ["attendance"])),
         teamForms: (archive.teamForms || [])
@@ -1527,7 +1534,7 @@
     // Keep the app session valid on refresh (supports Email OTP / AAL1 and AAL2 sessions).
     async function validateRestoredSession() {
       if (!currentSession) return;
-      if (["STUDENT", "PARENT"].includes(currentSession.role) && currentSession.mustChangePassword) {
+      if (requiresFirstLoginPasswordChange(currentSession.role) && currentSession.mustChangePassword) {
         openMandatoryStudentPasswordModal();
       }
       if (!supabaseClient) return;
@@ -1579,7 +1586,7 @@
         }
         updateAuthUI();
         renderAll();
-        if (["STUDENT", "PARENT"].includes(currentSession.role) && currentSession.mustChangePassword) return;
+        if (requiresFirstLoginPasswordChange(currentSession.role) && currentSession.mustChangePassword) return;
         initChatSession();
       } catch (e) {
         console.warn("Session validation skipped:", e);
@@ -1806,7 +1813,7 @@
     }
 
     function switchMainView(view, preserveScroll = false) {
-      if (["STUDENT", "PARENT"].includes(currentSession?.role) && currentSession.mustChangePassword) {
+      if (requiresFirstLoginPasswordChange(currentSession?.role) && currentSession.mustChangePassword) {
         openMandatoryStudentPasswordModal();
         return;
       }
@@ -2061,7 +2068,8 @@
             name: profileRow.full_name,
             email: profileRow.email,
             phone: profileRow.phone || "",
-            assignedTeamIds: profileRow.assigned_team_ids || (profileRow.team_id ? [profileRow.team_id] : [])
+            assignedTeamIds: profileRow.assigned_team_ids || (profileRow.team_id ? [profileRow.team_id] : []),
+            mustChangePassword: data.user.user_metadata?.must_change_password === true
           };
           state.staffUsers = state.staffUsers.filter(u => u.id !== found.id);
           state.staffUsers.push(found);
@@ -2155,6 +2163,10 @@
       showToast("Enter your password to sign in without an email code.", "info");
     }
 
+    function requiresFirstLoginPasswordChange(role) {
+      return ["STUDENT", "PARENT", "AD", "COACH"].includes(role);
+    }
+
     function finishPortalView(role) {
       if (/^#attendance=/.test(window.location.hash) && window.AdvancedFeatures?.routeAttendanceCheckin) {
         window.AdvancedFeatures.routeAttendanceCheckin();
@@ -2171,13 +2183,21 @@
         role: user.role,
         name: user.name,
         email: user.email,
-        assignedTeamIds: getCoachTeamIds(user)
+        assignedTeamIds: getCoachTeamIds(user),
+        mustChangePassword: user.mustChangePassword === true
       }, staySignedIn);
       await initSupabaseCloudSync();
       closeModal("login-modal");
       closeModal("student-login-modal");
       resetStaffLoginModal();
       await initChatSession(false);
+      if (currentSession.mustChangePassword) {
+        openMandatoryStudentPasswordModal();
+        showToast(emailVerified
+          ? "Email verified. Set a new password before using the staff portal."
+          : "Signed in with your password only. Set a new password before using the staff portal.", "info");
+        return;
+      }
       finishPortalView("admin");
       if (emailVerified) {
         showToast(`Email verified! Welcome back, ${currentSession.name}.`, "success");
@@ -2396,7 +2416,11 @@
 
     function openMandatoryStudentPasswordModal() {
       if (document.getElementById("first-login-password-modal")) return;
-      const portalLabel = currentSession?.role === "PARENT" ? "family portal" : "student portal";
+      const portalLabel = currentSession?.role === "PARENT"
+        ? "family portal"
+        : ["AD", "COACH"].includes(currentSession?.role)
+          ? "staff portal"
+          : "student portal";
       const wrap = document.createElement("div");
       wrap.id = "first-login-password-modal";
       wrap.className = "fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4";
@@ -2410,6 +2434,7 @@
             <input type="password" id="first-login-new-pass" required minlength="8" autocomplete="new-password" placeholder="New password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
             <p class="text-[11px] text-slate-500">Use at least 8 characters with a lowercase letter, an uppercase letter, a number, and a symbol.</p>
             <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm">Save New Password</button>
+            <button type="button" onclick="logoutUser('Signed out without changing your password.')" class="w-full py-2.5 rounded-xl border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 font-bold text-xs">Sign out instead</button>
           </form>
         </div>`;
       document.body.appendChild(wrap);
@@ -2417,7 +2442,7 @@
 
     async function handleFirstLoginStudentPasswordChange(e) {
       e.preventDefault();
-      if (!currentSession || !["STUDENT", "PARENT"].includes(currentSession.role) || !currentSession.mustChangePassword) {
+      if (!currentSession || !requiresFirstLoginPasswordChange(currentSession.role) || !currentSession.mustChangePassword) {
         showToast("There is no required first-login password change.", "error");
         return;
       }
@@ -2449,7 +2474,11 @@
       currentSession.mustChangePassword = false;
       saveSession(currentSession, isSessionPersistent());
       document.getElementById("first-login-password-modal")?.remove();
-      const targetView = currentSession.role === "PARENT" ? "parent" : "student";
+      const targetView = currentSession.role === "PARENT"
+        ? "parent"
+        : ["AD", "COACH"].includes(currentSession.role)
+          ? "admin"
+          : "student";
       finishPortalView(targetView);
-      showToast(`Password updated. Welcome to the ${targetView === "parent" ? "family" : "student"} portal.`, "success");
+      showToast(`Password updated. Welcome to the ${targetView === "parent" ? "family" : targetView === "admin" ? "staff" : "student"} portal.`, "success");
     }

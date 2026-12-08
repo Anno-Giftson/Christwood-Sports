@@ -73,16 +73,19 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
 
   if (body.action === "set-password") {
     const userId = typeof body.userId === "string" ? body.userId.trim() : "";
-    if (!isUuid(userId)) return jsonResponse({ error: "Choose a valid student account." }, 400);
+    if (!isUuid(userId)) return jsonResponse({ error: "Choose a valid account." }, 400);
+    if (userId === userData.user.id) {
+      return jsonResponse({ error: "Use Change My Portal Password to update your own password." }, 400);
+    }
 
-    const { data: studentProfile, error: studentError } = await serviceClient!
+    const { data: profileRow, error: profileError } = await serviceClient!
       .from("csw_profiles")
       .select("id,email,role,full_name,grade")
       .eq("id", userId)
       .maybeSingle();
-    let targetProfile = studentProfile;
+    let targetProfile = profileRow;
     let isParent = false;
-    if (studentError || !studentProfile) {
+    if (profileError || !profileRow) {
       const { data: parentProfile, error: parentError } = await serviceClient!
         .from("csw_parent_profiles")
         .select("id,email,full_name")
@@ -93,10 +96,10 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
       isParent = true;
     }
     if (!targetProfile) return jsonResponse({ error: "Account not found." }, 404);
-    if (!isParent && targetProfile.role !== "STUDENT") {
-      return jsonResponse({ error: "Only student and parent accounts can receive a temporary password here." }, 403);
+    if (!isParent && !["STUDENT", "AD", "COACH"].includes(targetProfile.role)) {
+      return jsonResponse({ error: "Only student, parent, coach, and AD accounts can receive a temporary password here." }, 403);
     }
-    if (!isParent && targetProfile.grade === "Archived") {
+    if (!isParent && targetProfile.role === "STUDENT" && targetProfile.grade === "Archived") {
       return jsonResponse({ error: "Archived student accounts cannot receive a temporary password. Restore the account first." }, 403);
     }
 
@@ -119,14 +122,19 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
       record_id: userId,
       team_id: null
     });
+    const targetLabel = isParent
+      ? "parent"
+      : targetProfile.role === "AD"
+        ? "Athletic Director"
+        : targetProfile.role === "COACH"
+          ? "coach"
+          : "student";
     return jsonResponse({
       userId,
       email: targetProfile.email,
       fullName: targetProfile.full_name,
       temporaryPassword,
-      message: isParent
-        ? "Temporary password generated. Give it to the parent privately; they must change it at first sign-in."
-        : "Temporary password generated. Give it to the student privately; they must change it at first sign-in."
+      message: `Temporary password generated. Give it to the ${targetLabel} privately; they must change it at first sign-in.`
     });
   }
 
@@ -225,7 +233,7 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
       email,
       password: temporaryPassword,
       email_confirm: true,
-      user_metadata: role === "STUDENT" ? { must_change_password: true } : {}
+      user_metadata: { role, full_name: fullName, must_change_password: true }
     });
 
     accountId = created?.user?.id;
@@ -292,18 +300,25 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     resetError = resetResult.error;
     passwordSetupRequested = !resetResult.error;
   }
+  const accountLabel = role === "AD" ? "Athletic Director" : role === "COACH" ? "coach" : "student";
+  let message: string;
+  if (role === "PARENT") {
+    message = issuedPassword
+      ? "The parent account was created. Give the parent the temporary password shown here; they must change it at first sign-in. No email was sent."
+      : "The existing parent account was linked. Use Set Temp Password to issue a new password.";
+  } else if (!issuedPassword) {
+    message = "The existing account was linked. Use Set Temp Password to issue a new password.";
+  } else if (resetError) {
+    message = `The ${accountLabel} account was created. Email setup is unavailable, so give the ${accountLabel} the temporary password shown here; they must change it at first sign-in.`;
+  } else {
+    message = `The ${accountLabel} account was created. Give the temporary password shown here privately; they must change it at first sign-in. A password setup email was also requested.`;
+  }
   return jsonResponse({
     accountId,
     profileCreated: true,
     passwordSetupRequested,
-    temporaryPassword: (role === "STUDENT" || role === "PARENT") ? issuedPassword : null,
-    message: role === "PARENT"
-      ? (issuedPassword
-        ? "The parent account was created. Give the parent the temporary password shown here; they must change it at first sign-in. No email was sent."
-        : "The existing parent account was linked. Use Set Temp Password to issue a new password.")
-      : (resetError
-        ? "The student account was created. Email setup is unavailable, so give the student the temporary password shown here."
-        : "The student account was created and a password setup email was requested. A temporary password is also available if the email does not arrive.")
+    temporaryPassword: issuedPassword,
+    message
   });
 }
 

@@ -3185,6 +3185,47 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
     }
 
+    async function setStaffTemporaryPassword(staffId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can set staff passwords.", "error");
+        return;
+      }
+      const staff = state.staffUsers.find(item => item.id === staffId);
+      if (!staff) return;
+      if (staff.id === currentSession.id) {
+        showToast("Use Change My Portal Password to update your own password.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("The portal cannot be reached right now; the password was not changed.", "error");
+        return;
+      }
+      if (!(await requireAdPassword({
+        title: "Set a temporary password?",
+        message: `Generate a new temporary password for ${staff.name}? Their current password will stop working immediately. They must change the new password at first sign-in.`,
+        confirmLabel: "Generate Password",
+        tone: "warning"
+      }))) return;
+
+      const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+        body: { action: "set-password", userId: staffId }
+      });
+      if (error) {
+        showToast("Could not set the temporary password: " +
+          await getSupabaseFunctionErrorMessage(error, "Request failed."), "error");
+        return;
+      }
+      if (!data?.temporaryPassword) {
+        showToast(data?.error || "The temporary password was not returned.", "error");
+        return;
+      }
+      showStudentCredentialsModal({
+        title: "Staff temporary password ready",
+        credentials: [{ name: staff.name, email: staff.email, password: data.temporaryPassword }],
+        note: `Give this password to ${staff.name} privately. They will be required to change it at first sign-in.`
+      });
+    }
+
     async function deleteStudentFromDirectory(studentId) {
       if (!currentSession || currentSession.role !== "AD") {
         showToast("Only an Athletic Director can delete student accounts.", "error");
@@ -3890,6 +3931,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             </td>
             <td class="py-3 px-4 text-xs text-slate-700 max-w-xs">${escapeHtml(sportNames)}</td>
             <td class="py-3 px-4 text-right whitespace-nowrap space-x-2">
+              ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="setStaffTemporaryPassword" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-sky-700 hover:underline">Set Temp Password</button>` : ""}
               ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(u.id)}" data-account-type="STAFF" class="text-xs font-bold text-amber-700 hover:underline">Send Password Reset</button>` : ""}
               <button type="button" data-ui-action="openEditStaffModal" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-christwood-royal hover:underline">Edit Info</button>
               ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="resetStaffTwoFactor" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-sky-700 hover:underline">Reset 2FA</button>` : ""}
@@ -4162,7 +4204,15 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         renderPublicPortal();
         e.target.reset();
         toggleStaffSportField();
-        if (!data.passwordSetupRequested) {
+        if (data.temporaryPassword) {
+          showStudentCredentialsModal({
+            title: "Staff account created",
+            credentials: [{ name, email, password: data.temporaryPassword }],
+            note: data.passwordSetupRequested
+              ? "A password setup email was also requested. If it does not arrive, give this temporary password privately. The staff member must change it at first sign-in."
+              : "Give this temporary password privately. The staff member must change it at first sign-in."
+          });
+        } else if (!data.passwordSetupRequested) {
           showToast(data.message || "Account created, but the password setup email request failed. Retry from Account Health.", "error");
         } else {
           showToast(data.message, "info");
@@ -4419,13 +4469,16 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
       }
       const { error } = await supabaseClient.auth.updateUser({
         password: newPassword,
-        current_password: currentPassword
+        current_password: currentPassword,
+        data: { must_change_password: false }
       });
       if (error) {
         showToast("Could not update password: " + error.message, "error");
         return;
       }
 
+      currentSession.mustChangePassword = false;
+      saveSession(currentSession, isSessionPersistent());
       e.target.reset();
       showToast("Your staff password has been updated!", "success");
     }
