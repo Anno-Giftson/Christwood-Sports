@@ -338,6 +338,16 @@ async function clearNotificationLog() {
 
 let lastAuditRows = [];
 
+function toggleAuditLog(expand) {
+  const body = document.getElementById("audit-log-body");
+  const button = document.getElementById("audit-log-toggle");
+  if (!body || !button) return;
+  const show = typeof expand === "boolean" ? expand : body.classList.contains("hidden");
+  body.classList.toggle("hidden", !show);
+  button.textContent = show ? "Collapse" : "Expand";
+  button.setAttribute("aria-expanded", String(show));
+}
+
 async function refreshAuditLog() {
   const target = document.getElementById("admin-audit-log");
   if (!target || !currentSession || currentSession.role !== "AD") return;
