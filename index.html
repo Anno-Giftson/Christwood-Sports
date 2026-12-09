@@ -100,8 +100,8 @@
 
         <!-- Desktop Nav Links -->
         <nav class="hidden min-[1440px]:flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 xl:gap-2">
-          <button onclick="switchMainView('public', true); scrollToSection('family-resources-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Families</button>
           <button onclick="switchMainView('public', true); scrollToSection('announcements-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">News</button>
+          <button onclick="switchMainView('public', true); scrollToSection('family-resources-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Families</button>
           <button onclick="switchMainView('public', true); scrollToSection('schedules-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Schedules &amp; Scores</button>
           <button onclick="switchMainView('public', true); scrollToSection('calendar-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Calendar</button>
           <details id="nav-more-menu" class="relative">
@@ -167,8 +167,8 @@
     <!-- Mobile Dropdown Menu -->
     <div id="mobile-menu" class="hidden min-[1440px]:hidden bg-white border-t border-slate-200 px-4 py-3 space-y-1">
       <button onclick="openGlobalSearch(); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Search the portal</button>
-      <button onclick="switchMainView('public', true); scrollToSection('family-resources-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Resources</button>
       <button onclick="switchMainView('public', true); scrollToSection('announcements-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">News &amp; Updates</button>
+      <button onclick="switchMainView('public', true); scrollToSection('family-resources-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Resources</button>
       <button onclick="switchMainView('public', true); scrollToSection('schedules-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Schedules &amp; Scores</button>
       <button onclick="switchMainView('public', true); scrollToSection('calendar-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Calendar</button>
       <button onclick="switchMainView('public', true); scrollToSection('honors-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Hall of Fame</button>
@@ -285,6 +285,17 @@
       </div>
     </section>
 
+    <!-- Announcements & Athletic Department News -->
+    <section id="announcements-section" class="py-12 sm:py-16 bg-slate-50 border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="mb-8">
+          <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Department Bulletin</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Christwood News &amp; Announcements</h2>
+        </div>
+        <div id="announcements-grid" class="grid md:grid-cols-3 gap-6"></div>
+      </div>
+    </section>
+
     <section id="family-resources-section" class="scroll-mt-24 py-12 sm:py-16 bg-white border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="max-w-3xl mb-7">
@@ -293,17 +304,6 @@
           <p class="text-sm text-slate-600 mt-2">Admissions, athletics participation, fees, transport, and school contacts in one place.</p>
         </div>
         <div id="family-resources-grid" class="grid md:grid-cols-2 gap-5"></div>
-      </div>
-    </section>
-
-    <!-- Announcements & Athletic Department News (Moved up for high visibility) -->
-    <section id="announcements-section" class="py-12 sm:py-16 bg-slate-50 border-b border-slate-200">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="mb-8">
-          <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Department Bulletin</span>
-          <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Christwood News &amp; Announcements</h2>
-        </div>
-        <div id="announcements-grid" class="grid md:grid-cols-3 gap-6"></div>
       </div>
     </section>
 
