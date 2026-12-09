@@ -11,6 +11,11 @@
   const modalBody = () => document.getElementById("event-planner-body");
   const modalTitle = () => document.getElementById("event-planner-title");
   const modalKicker = () => document.getElementById("event-planner-kicker");
+  const bigEventEditorView = () => document.getElementById("big-event-editor-view");
+  const bigEventEditorBody = () => document.getElementById("big-event-editor-body");
+  const bigEventEditorTitle = () => document.getElementById("big-event-editor-title");
+  const bigEventEditorKicker = () => document.getElementById("big-event-editor-kicker");
+  const editorBody = () => plannerState.mode === "big" ? bigEventEditorBody() : modalBody();
 
   const TIMELINE_CATEGORIES = ["General", "Setup", "Warm-up", "Competition", "Ceremony", "Logistics", "Communications", "Safety", "Cleanup"];
   const CHECKLIST_CATEGORIES = ["General", "Logistics", "Volunteers", "Equipment", "Communications", "Safety", "Permissions", "Ceremony", "Competition", "Cleanup"];
@@ -137,8 +142,37 @@
     document.body.classList.remove("overflow-hidden");
   }
 
+  function hidePortalViews() {
+    ["public-view", "sport-detail-view", "custom-page-view", "big-event-view", "page-editor-view", "big-event-editor-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view", "attendance-checkin-view"].forEach(id => {
+      document.getElementById(id)?.classList.add("hidden");
+    });
+  }
+
+  function setBigEventEditor(title, kicker) {
+    const view = bigEventEditorView();
+    const wasHidden = !view || view.classList.contains("hidden");
+    hidePortalViews();
+    if (bigEventEditorTitle()) bigEventEditorTitle().textContent = title;
+    if (bigEventEditorKicker()) bigEventEditorKicker().textContent = kicker || "";
+    view?.classList.remove("hidden");
+    document.body.classList.remove("overflow-hidden");
+    if (wasHidden) window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function closeBigEventEditor() {
+    bigEventEditorView()?.classList.add("hidden");
+    if (bigEventEditorBody()) bigEventEditorBody().innerHTML = "";
+    plannerState.mode = null;
+    plannerState.bigEvent = null;
+    plannerState.timeline = [];
+    plannerState.checklist = [];
+    plannerState.links = [];
+    if (typeof switchMainView === "function") switchMainView("admin", true);
+    if (typeof switchAdminTab === "function") switchAdminTab("bigevents", { scroll: false });
+  }
+
   function preserveScroll(render) {
-    const body = modalBody();
+    const body = editorBody();
     const top = body?.scrollTop || 0;
     render();
     if (body) body.scrollTop = top;
@@ -210,8 +244,7 @@
     `).join("");
   }
 
-  function bindDragAndDrop(containerId, listKey, dataAttribute) {
-    const container = document.getElementById(containerId);
+  function bindDragAndDrop(container, listKey, dataAttribute) {
     if (!container) return;
     let dragIndex = null;
     container.querySelectorAll(`[${dataAttribute}]`).forEach(card => {
@@ -236,8 +269,10 @@
   }
 
   function bindPlannerDragAndDrop() {
-    bindDragAndDrop("event-plan-timeline", "timeline", "data-planner-index");
-    bindDragAndDrop("event-plan-checklist", "checklist", "data-checklist-index");
+    const body = editorBody();
+    if (!body) return;
+    bindDragAndDrop(body.querySelector("#event-plan-timeline"), "timeline", "data-planner-index");
+    bindDragAndDrop(body.querySelector("#event-plan-checklist"), "checklist", "data-checklist-index");
   }
 
   function reuseOptions() {
@@ -495,7 +530,7 @@
   }
 
   EventPlanner.openForEvent = openForEvent;
-  EventPlanner.close = closeModal;
+  EventPlanner.close = () => plannerState.mode === "big" ? closeBigEventEditor() : closeModal();
   EventPlanner.addItem = addItem;
   EventPlanner.removeItem = removeItem;
   EventPlanner.moveItem = moveItem;
@@ -524,10 +559,15 @@
     return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${styles[status] || styles.Draft}">${esc(status || "Draft")}</span>`;
   }
 
+  function openBigEventFromCard(clickEvent, eventId) {
+    if (clickEvent.target.closest("button, a, input, select, textarea")) return;
+    openBigEvent(eventId);
+  }
+
   function bigEventCard(event) {
     const publicUrl = event.visibility === "public" ? publicEventUrl(event.slug) : "";
     return `
-      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3 cursor-pointer hover:border-christwood-royal hover:shadow-md transition" role="button" tabindex="0" onclick="EventPlanner.openBigEventFromCard(event, '${esc(event.id)}')" onkeydown="if((event.key==='Enter'||event.key===' ')&&!event.target.closest('button,a,input,select,textarea')){event.preventDefault();EventPlanner.openBigEvent('${esc(event.id)}')}">
         <div class="flex flex-wrap items-center gap-2">
           ${statusBadge(event.status)}
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${event.visibility === "public" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}">${event.visibility === "public" ? "Public page" : "Private"}</span>
@@ -664,12 +704,12 @@
     plannerState.timeline = [];
     plannerState.checklist = [];
     plannerState.links = [];
-    setModal(eventId ? "Big event project" : "New big event", "Event project");
-    if (modalBody()) modalBody().innerHTML = `<div class="p-8 text-center text-sm text-slate-500">Loading project…</div>`;
+    setBigEventEditor(eventId ? "Big event project" : "New big event", "Event project");
+    if (bigEventEditorBody()) bigEventEditorBody().innerHTML = `<div class="p-8 text-center text-sm text-slate-500">Loading project…</div>`;
     if (eventId) {
       const { data, error } = await supabaseClient.rpc("get_csw_big_event", { p_event_id: eventId });
       if (error) {
-        closeModal();
+        closeBigEventEditor();
         toast("Could not load the big event: " + error.message, "error");
         return;
       }
@@ -705,8 +745,8 @@
 
   function renderBigEventModal() {
     const event = plannerState.bigEvent || defaultBigEvent();
-    setModal(event.title || "New big event", "Big event project");
-    const body = modalBody();
+    setBigEventEditor(event.title || "New big event", "Big event project");
+    const body = bigEventEditorBody();
     if (!body) return;
     const saved = Boolean(event.id);
     const publicLink = saved && event.visibility === "public" ? publicEventUrl(event.slug) : "";
@@ -721,7 +761,7 @@
             ${saved ? `<span class="text-[11px] font-semibold text-slate-500">Project ID: ${esc(event.id)}</span>` : `<span class="text-[11px] font-semibold text-amber-700">Save the project first to add collaborators and share it.</span>`}
           </div>
           <div class="grid sm:grid-cols-2 gap-3">
-            <label class="block text-xs font-bold uppercase text-slate-600">Event title
+            <label class="block text-xs font-bold uppercase text-slate-600">Event heading (required)
               <input id="big-event-title" value="${esc(event.title)}" required maxlength="180" placeholder="Christwood Sports Day" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Public page slug
@@ -870,7 +910,7 @@
     if (!supabaseClient) return;
     const payload = bigEventFormValues();
     if (!payload.title) {
-      toast("Add an event title before saving.", "error");
+      toast("Add an event heading before saving.", "error");
       return;
     }
     const items = plannerState.timeline.map(item => ({
@@ -919,7 +959,7 @@
       toast("Could not delete the big event: " + error.message, "error");
       return;
     }
-    closeModal();
+    closeBigEventEditor();
     toast("Big event project deleted.", "success");
     if (typeof EventPlanner.loadBigEvents === "function") EventPlanner.loadBigEvents();
   }
@@ -1029,6 +1069,8 @@
   }
 
   EventPlanner.openBigEvent = openBigEvent;
+  EventPlanner.openBigEventFromCard = openBigEventFromCard;
+  EventPlanner.closeBigEventEditor = closeBigEventEditor;
   EventPlanner.saveBigEvent = saveBigEvent;
   EventPlanner.deleteBigEvent = deleteBigEvent;
   EventPlanner.addCollaborator = addCollaborator;
@@ -1149,10 +1191,10 @@
   async function openPublicEvent(slug, fromHistory = false) {
     if (!supabaseClient) return;
     const view = document.getElementById("big-event-view");
-    const content = document.getElementById("big-event-content");
+    const content = document.getElementById("public-big-event-content");
     if (!view || !content) return;
     content.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading event…</div>`;
-    ["public-view", "sport-detail-view", "custom-page-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view"].forEach(id => document.getElementById(id)?.classList.add("hidden"));
+    ["public-view", "sport-detail-view", "custom-page-view", "page-editor-view", "big-event-editor-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view"].forEach(id => document.getElementById(id)?.classList.add("hidden"));
     view.classList.remove("hidden");
     const { data, error } = await supabaseClient.rpc("get_public_csw_big_event", { p_slug: slug });
     if (error || !data) {
@@ -1164,11 +1206,11 @@
     }
     plannerState.publicOpen = true;
     plannerState.activeSlug = slug;
-    document.getElementById("big-event-kicker").textContent = "Big event";
-    document.getElementById("big-event-title").textContent = data.title;
-    document.getElementById("big-event-summary").textContent = data.publicSummary || data.summary || "";
+    document.getElementById("public-big-event-kicker").textContent = "Big event";
+    document.getElementById("public-big-event-title").textContent = data.title;
+    document.getElementById("public-big-event-summary").textContent = data.publicSummary || data.summary || "";
     const meta = [data.eventDate, [data.startTime, data.endTime].filter(Boolean).join(" – "), data.location].filter(Boolean).join(" · ");
-    document.getElementById("big-event-meta").textContent = meta;
+    document.getElementById("public-big-event-meta").textContent = meta;
     content.innerHTML = publicEventContent(data);
     if (!fromHistory) history.pushState({ christwoodBigEvent: true, slug }, "", `#event/${encodeURIComponent(slug)}`);
     window.scrollTo({ top: 0, behavior: "smooth" });

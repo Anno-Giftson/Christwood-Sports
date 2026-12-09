@@ -784,14 +784,14 @@
         <button onclick="EventPlanner.closePublicEvent()" class="flex w-fit items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300 hover:text-white mb-4 transition">
           ← Back to Portal
         </button>
-        <span id="big-event-kicker" class="block text-xs font-bold uppercase tracking-widest text-sky-300">Big event</span>
-        <h1 id="big-event-title" class="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight mt-1">Event</h1>
-        <p id="big-event-summary" class="text-sm sm:text-base text-slate-300 mt-2 max-w-3xl"></p>
-        <p id="big-event-meta" class="text-xs sm:text-sm font-semibold text-sky-200 mt-3"></p>
+        <span id="public-big-event-kicker" class="block text-xs font-bold uppercase tracking-widest text-sky-300">Big event</span>
+        <h1 id="public-big-event-title" class="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight mt-1">Event</h1>
+        <p id="public-big-event-summary" class="text-sm sm:text-base text-slate-300 mt-2 max-w-3xl"></p>
+        <p id="public-big-event-meta" class="text-xs sm:text-sm font-semibold text-sky-200 mt-3"></p>
       </div>
     </div>
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-      <div id="big-event-content" class="space-y-6"></div>
+      <div id="public-big-event-content" class="space-y-6"></div>
     </div>
   </section>
 
@@ -2982,25 +2982,23 @@
     </div>
   </div>
 
-  <!-- 17. Custom Page Builder Modal (ADs) -->
-  <div id="page-builder-modal" class="hidden fixed inset-0 z-[80] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
-    <div class="bg-white rounded-2xl max-w-6xl w-full shadow-2xl border border-slate-200 max-h-[94vh] flex flex-col overflow-hidden">
-      <div class="p-4 sm:p-5 border-b border-slate-200 flex items-start justify-between gap-3">
-        <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Page Builder</span>
-          <h3 id="page-builder-title" class="font-display text-2xl font-bold text-christwood-blue uppercase">Edit Page</h3>
-          <p class="text-xs text-slate-500 mt-1">Drag blocks to reorder. Changes stay in draft until you publish the page.</p>
-        </div>
-        <button type="button" onclick="closeModal('page-builder-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100" aria-label="Close page builder">✕</button>
+  <!-- 17. Custom Page Editor View (ADs) -->
+  <section id="page-editor-view" class="hidden min-h-screen bg-slate-50">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <div class="pb-4 mb-5 border-b border-slate-200">
+        <button type="button" onclick="closePageBuilder()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline mb-2">← Back to Pages</button>
+        <span class="block text-xs font-bold uppercase tracking-wider text-christwood-royal">Page Builder</span>
+        <h3 id="page-builder-title" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Edit Page</h3>
+        <p class="text-xs text-slate-500 mt-1">Only the page heading is required. Drag blocks to reorder; changes stay in draft until you publish the page.</p>
       </div>
 
-      <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-5">
+      <div class="space-y-5">
         <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <label class="block text-xs font-bold uppercase text-slate-600">Page title
+          <label class="block text-xs font-bold uppercase text-slate-600">Page heading (required)
             <input id="page-builder-title-input" type="text" required maxlength="120" placeholder="e.g., Summer Camps" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </label>
-          <label class="block text-xs font-bold uppercase text-slate-600">Web address slug
-            <input id="page-builder-slug-input" type="text" required maxlength="80" placeholder="summer-camps" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <label class="block text-xs font-bold uppercase text-slate-600">Web address slug (optional)
+            <input id="page-builder-slug-input" type="text" maxlength="80" placeholder="Generated from the heading" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </label>
           <label class="block text-xs font-bold uppercase text-slate-600">Nav label (optional)
             <input id="page-builder-nav-input" type="text" maxlength="40" placeholder="Camps" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
@@ -3036,15 +3034,30 @@
         </div>
       </div>
 
-      <div class="p-4 sm:p-5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div class="sticky bottom-0 mt-5 border-t border-slate-200 bg-slate-50/95 py-4 backdrop-blur flex flex-wrap items-center justify-between gap-3">
         <button id="page-builder-delete-btn" type="button" onclick="deletePageFromBuilder()" class="hidden px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold hover:bg-rose-100">Delete Page</button>
         <div class="flex items-center gap-2 ml-auto">
-          <button type="button" onclick="closeModal('page-builder-modal')" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="button" onclick="closePageBuilder()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
           <button type="button" onclick="savePageBuilder()" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-sm font-bold">Save Page</button>
         </div>
       </div>
     </div>
-  </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- BIG EVENT EDITOR VIEW                                     -->
+  <!-- ========================================================= -->
+  <section id="big-event-editor-view" class="hidden min-h-screen bg-slate-50">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <div class="pb-4 mb-5 border-b border-slate-200">
+        <button type="button" onclick="EventPlanner.closeBigEventEditor()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline mb-2">← Back to Big Events</button>
+        <span id="big-event-editor-kicker" class="block text-xs font-bold uppercase tracking-wider text-christwood-royal">Big event project</span>
+        <h1 id="big-event-editor-title" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Big event</h1>
+        <p class="text-xs text-slate-500 mt-1">Only the event heading is required. Save the project first to add collaborators and sharing.</p>
+      </div>
+      <div id="big-event-editor-body"></div>
+    </div>
+  </section>
 
   <!-- ========================================================= -->
   <!-- EVENT PLANNER MODAL                                       -->

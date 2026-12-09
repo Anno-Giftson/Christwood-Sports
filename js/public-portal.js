@@ -836,7 +836,7 @@
       activeSportPageId = teamId;
       if (typeof updateSportPageFavoriteButton === "function") updateSportPageFavoriteButton(teamId);
 
-      ["public-view", "big-event-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view"].forEach(id => {
+      ["public-view", "big-event-view", "page-editor-view", "big-event-editor-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view"].forEach(id => {
         document.getElementById(id).classList.add("hidden");
       });
       document.getElementById("sport-detail-view").classList.remove("hidden");

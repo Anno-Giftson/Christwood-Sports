@@ -213,7 +213,7 @@ function openCustomPage(slug, fromHistory = false) {
   }
   activeSportPageId = null;
   activeCustomPageSlug = slug;
-  ["public-view", "sport-detail-view", "big-event-view", "team-chat-view", "student-portal-view", "feature-guide-view", "admin-view"].forEach(id => {
+  ["public-view", "sport-detail-view", "big-event-view", "page-editor-view", "big-event-editor-view", "team-chat-view", "student-portal-view", "feature-guide-view", "admin-view"].forEach(id => {
     document.getElementById(id)?.classList.add("hidden");
   });
   document.getElementById("custom-page-view")?.classList.remove("hidden");
@@ -439,7 +439,7 @@ function renderAdminPages() {
     return;
   }
   container.innerHTML = customPages.map(page => `
-    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-col justify-between gap-3">
+    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-col justify-between gap-3 cursor-pointer hover:border-christwood-royal hover:shadow-sm transition" role="button" tabindex="0" onclick="openPageBuilderFromCard(event, '${escapeHtml(page.id)}')" onkeydown="if((event.key==='Enter'||event.key===' ')&&!event.target.closest('button,a,input,select,textarea')){event.preventDefault();openPageBuilder('${escapeHtml(page.id)}')}">
       <div>
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -461,6 +461,28 @@ function renderAdminPages() {
   `).join("");
 }
 
+function showPageEditorView() {
+  ["public-view", "sport-detail-view", "custom-page-view", "big-event-view", "big-event-editor-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view", "attendance-checkin-view"].forEach(id => {
+    document.getElementById(id)?.classList.add("hidden");
+  });
+  document.getElementById("page-editor-view")?.classList.remove("hidden");
+  document.body.classList.remove("overflow-hidden");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function closePageBuilder() {
+  pageBuilderDraft = null;
+  pageBuilderIsNew = false;
+  document.getElementById("page-editor-view")?.classList.add("hidden");
+  if (typeof switchMainView === "function") switchMainView("admin", true);
+  if (typeof switchAdminTab === "function") switchAdminTab("pages", { scroll: false });
+}
+
+function openPageBuilderFromCard(event, pageId) {
+  if (event.target.closest("button, a, input, select, textarea")) return;
+  openPageBuilder(pageId);
+}
+
 function openPageBuilder(pageId = "") {
   if (currentSession?.role !== "AD") {
     showToast("Only an Athletic Director can build pages.", "error");
@@ -474,7 +496,7 @@ function openPageBuilder(pageId = "") {
     pageBuilderDraft = {
       id: `page-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       slug: "",
-      title: "Untitled Page",
+      title: "",
       summary: "",
       navLabel: "",
       status: "draft",
@@ -483,6 +505,7 @@ function openPageBuilder(pageId = "") {
     };
     pageBuilderIsNew = true;
   }
+  showPageEditorView();
   document.getElementById("page-builder-title").textContent = pageBuilderIsNew ? "Create New Page" : `Edit: ${pageBuilderDraft.title}`;
   document.getElementById("page-builder-title-input").value = pageBuilderDraft.title;
   document.getElementById("page-builder-slug-input").value = pageBuilderDraft.slug;
@@ -491,7 +514,6 @@ function openPageBuilder(pageId = "") {
   document.getElementById("page-builder-summary-input").value = pageBuilderDraft.summary || "";
   document.getElementById("page-builder-delete-btn").classList.toggle("hidden", pageBuilderIsNew);
   renderPageBuilderBlocks();
-  document.getElementById("page-builder-modal").classList.remove("hidden");
 }
 
 function pageBuilderInput(block, field, label, options = {}) {
@@ -803,7 +825,7 @@ async function savePageBuilder() {
   const summary = document.getElementById("page-builder-summary-input").value.trim();
   const status = document.getElementById("page-builder-status-input").value;
   if (!title) {
-    showToast("Enter a page title.", "error");
+    showToast("Enter a page heading.", "error");
     return;
   }
   if (title.length > 120 || summary.length > 300 || navLabel.length > 40) {
@@ -853,9 +875,7 @@ async function savePageBuilder() {
   if (index >= 0) customPages[index] = saved;
   else customPages.push(saved);
   customPages.sort((a, b) => (a.sortOrder - b.sortOrder) || a.title.localeCompare(b.title));
-  pageBuilderDraft = null;
-  pageBuilderIsNew = false;
-  closeModal("page-builder-modal");
+  closePageBuilder();
   renderAdminPages();
   renderCustomPages();
   if (activeCustomPageSlug === saved.slug) renderCustomPageView(saved);
@@ -904,8 +924,7 @@ async function deletePageFromBuilder() {
     confirmLabel: "Delete Page"
   }))) return;
   const pageId = pageBuilderDraft.id;
-  pageBuilderDraft = null;
-  closeModal("page-builder-modal");
+  closePageBuilder();
   await deleteCustomPage(pageId, true);
 }
 

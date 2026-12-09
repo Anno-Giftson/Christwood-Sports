@@ -2100,13 +2100,13 @@
       view.classList.add("hidden");
       stopAttendanceCheckinPoll();
       const publicView = $("public-view");
-      if (publicView && !document.querySelector("#sport-detail-view:not(.hidden), #custom-page-view:not(.hidden), #big-event-view:not(.hidden), #team-chat-view:not(.hidden), #student-portal-view:not(.hidden), #feature-guide-view:not(.hidden), #admin-view:not(.hidden), #parent-portal-view:not(.hidden)")) {
+      if (publicView && !document.querySelector("#sport-detail-view:not(.hidden), #custom-page-view:not(.hidden), #big-event-view:not(.hidden), #page-editor-view:not(.hidden), #big-event-editor-view:not(.hidden), #team-chat-view:not(.hidden), #student-portal-view:not(.hidden), #feature-guide-view:not(.hidden), #admin-view:not(.hidden), #parent-portal-view:not(.hidden)")) {
         publicView.classList.remove("hidden");
       }
       return;
     }
     document.body.classList.add("attendance-route-active");
-    ["public-view", "sport-detail-view", "custom-page-view", "big-event-view", "team-chat-view", "student-portal-view", "feature-guide-view", "admin-view", "parent-portal-view"].forEach(id => $(id)?.classList.add("hidden"));
+    ["public-view", "sport-detail-view", "custom-page-view", "big-event-view", "page-editor-view", "big-event-editor-view", "team-chat-view", "student-portal-view", "feature-guide-view", "admin-view", "parent-portal-view"].forEach(id => $(id)?.classList.add("hidden"));
     view.classList.remove("hidden");
     window.scrollTo(0, 0);
     renderAttendanceCheckinPage(decodeURIComponent(match[1]));
