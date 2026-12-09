@@ -1,12 +1,56 @@
     function normalizeChatSettings(source = {}) {
+      const retention = Number(source.retentionDays ?? source.retention_days);
       return {
         description: typeof source.description === "string" ? source.description.slice(0, 200) : "",
         allowReactions: source.allowReactions !== false,
         allowAttachments: source.allowAttachments !== false,
         deletePermission: ["AUTHOR_OR_AD", "STAFF", "AD"].includes(source.deletePermission)
           ? source.deletePermission
-          : "AUTHOR_OR_AD"
+          : "AUTHOR_OR_AD",
+        retentionDays: [0, 30, 60, 90].includes(retention) ? retention : 0,
+        quietHoursEnabled: source.quietHoursEnabled === true || source.quiet_hours_enabled === true,
+        quietStart: /^\d{2}:\d{2}$/.test(source.quietStart || source.quiet_start || "") ? (source.quietStart || source.quiet_start) : "21:00",
+        quietEnd: /^\d{2}:\d{2}$/.test(source.quietEnd || source.quiet_end || "") ? (source.quietEnd || source.quiet_end) : "06:00",
+        staffOnlyMode: source.staffOnlyMode === true || source.staff_only_mode === true
       };
+    }
+
+    function chatSchoolMinutes() {
+      try {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Kolkata",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false
+        }).formatToParts(new Date());
+        const hour = Number(parts.find(part => part.type === "hour")?.value || 0) % 24;
+        const minute = Number(parts.find(part => part.type === "minute")?.value || 0);
+        return (hour * 60) + minute;
+      } catch {
+        const now = new Date();
+        return (now.getHours() * 60) + now.getMinutes();
+      }
+    }
+
+    function chatTimeToMinutes(value, fallback) {
+      const match = /^(\d{2}):(\d{2})$/.exec(String(value || ""));
+      if (!match) return fallback;
+      const hours = Number(match[1]);
+      const minutes = Number(match[2]);
+      if (hours > 23 || minutes > 59) return fallback;
+      return (hours * 60) + minutes;
+    }
+
+    function isChatQuietNow(active) {
+      if (!active) return false;
+      if (active.staffOnlyMode === true) return true;
+      if (active.quietHoursEnabled !== true) return false;
+      const now = chatSchoolMinutes();
+      const start = chatTimeToMinutes(active.quietStart, 21 * 60);
+      const end = chatTimeToMinutes(active.quietEnd, 6 * 60);
+      return start <= end
+        ? now >= start && now < end
+        : now >= start || now < end;
     }
 
     function getAccessibleChatChannels() {
@@ -63,6 +107,8 @@
         const isCreator = (grp.createdByEmail || "").toLowerCase() === myEmail;
         const coachesTeam = grp.teamId && canStaffManageTeam(currentSession, grp.teamId);
 
+        const expired = grp.expiresAt && new Date(grp.expiresAt).getTime() <= Date.now();
+        if (expired && role !== "AD") return;
         if (role === "AD" || isMember || isCreator || coachesTeam) {
           const team = state.teams.find(t => t.id === grp.teamId);
           channels.push({
@@ -70,9 +116,11 @@
             type: "GROUP",
             teamId: grp.teamId,
             name: grp.name,
-            subtitle: `${team ? team.name : "Custom Group"} • ${(grp.memberEmails || []).length} Members`,
+            subtitle: `${team ? team.name : "Custom Group"} • ${(grp.memberEmails || []).length} Members${expired ? " • Expired" : ""}`,
             permission: grp.permission || "ALL",
             memberEmails: grp.memberEmails || [],
+            expiresAt: grp.expiresAt || null,
+            syncRoster: grp.syncRoster === true,
             ...normalizeChatSettings(grp)
           });
         }
@@ -182,16 +230,13 @@
         createBtn.classList.remove("inline-flex");
       }
 
-      const archiveBtn = document.getElementById("btn-chat-archives");
-      if (archiveBtn) {
-        if (currentSession.role === "AD") {
-          archiveBtn.classList.remove("hidden");
-          archiveBtn.classList.add("inline-flex");
-        } else {
-          archiveBtn.classList.add("hidden");
-          archiveBtn.classList.remove("inline-flex");
-        }
-      }
+      const adToolIds = ["btn-chat-archives", "btn-chat-broadcast", "btn-chat-scheduled", "btn-chat-moderation", "btn-chat-audit"];
+      adToolIds.forEach(id => {
+        const button = document.getElementById(id);
+        if (!button) return;
+        button.classList.toggle("hidden", currentSession.role !== "AD");
+        button.classList.toggle("inline-flex", currentSession.role === "AD");
+      });
 
       const mediaLimitNote = document.getElementById("chat-media-limit-note");
       if (mediaLimitNote) {
@@ -331,6 +376,48 @@
     const chatMediaSignedUrlCache = new Map();
     let sendingChat = false;
     let audioCtx = null;
+    let rosterSyncInFlight = false;
+    const chatReadReceiptTimers = new Map();
+    const CHAT_ATTACHMENT_LIMITS = {
+      image: {
+        maxBytes: 15 * 1024 * 1024,
+        label: "15 MB",
+        types: ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"],
+        extensions: /\.(jpe?g|png|webp|heic|heif)$/i
+      },
+      video: {
+        maxBytes: 75 * 1024 * 1024,
+        label: "75 MB",
+        types: ["video/mp4", "video/webm", "video/quicktime"],
+        extensions: /\.(mp4|webm|mov|m4v)$/i
+      }
+    };
+
+    function chatAttachmentKind(file) {
+      const type = String(file?.type || "").toLowerCase();
+      if (type.startsWith("video/")) return "video";
+      if (type.startsWith("image/")) return "image";
+      const name = String(file?.name || "");
+      if (CHAT_ATTACHMENT_LIMITS.video.extensions.test(name)) return "video";
+      if (CHAT_ATTACHMENT_LIMITS.image.extensions.test(name)) return "image";
+      return null;
+    }
+
+    function validateChatAttachment(file) {
+      const kind = chatAttachmentKind(file);
+      if (!kind) {
+        return { ok: false, message: "Attach a photo (JPG, PNG, WEBP, HEIC) or a short video (MP4, WEBM, MOV)." };
+      }
+      const limit = CHAT_ATTACHMENT_LIMITS[kind];
+      const type = String(file?.type || "").toLowerCase();
+      if (type && !limit.types.includes(type)) {
+        return { ok: false, message: `That ${kind} type is not supported. Use ${limit.types.map(value => value.split("/")[1]).join(", ")}.` };
+      }
+      if (Number(file?.size) > limit.maxBytes) {
+        return { ok: false, message: `That ${kind} is too large. Keep ${kind}s under ${limit.label}.` };
+      }
+      return { ok: true, kind, limit };
+    }
 
     function getChatPrefs() {
       try {
@@ -479,7 +566,10 @@
         senderRole: m.sender_role || "STUDENT",
         text: m.message,
         timestamp: dt.getTime(),
-        timeLabel: dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        timeLabel: dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        pinnedAt: m.pinned_at || null,
+        editedAt: m.edited_at || null,
+        editedBy: m.edited_by || null
       };
     }
 
@@ -508,6 +598,12 @@
       if (active && active.allowAttachments === false) {
         clearChatAttachment();
         showToast("Photos and videos are turned off for this group.", "error");
+        return;
+      }
+      const validation = validateChatAttachment(file);
+      if (!validation.ok) {
+        clearChatAttachment();
+        showToast(validation.message, "error");
         return;
       }
       pendingChatMediaFile = file;
@@ -740,13 +836,19 @@
           description: row.description || "",
           allowReactions: row.allow_reactions !== false,
           allowAttachments: row.allow_attachments !== false,
-          deletePermission: row.delete_permission || "AUTHOR_OR_AD"
+          deletePermission: row.delete_permission || "AUTHOR_OR_AD",
+          retentionDays: [0, 30, 60, 90].includes(Number(row.retention_days)) ? Number(row.retention_days) : 0,
+          quietHoursEnabled: row.quiet_hours_enabled === true,
+          quietStart: row.quiet_start ? String(row.quiet_start).slice(0, 5) : "21:00",
+          quietEnd: row.quiet_end ? String(row.quiet_end).slice(0, 5) : "06:00",
+          staffOnlyMode: row.staff_only_mode === true
         };
       });
     }
 
     async function fetchChatData() {
       if (!supabaseClient || !currentSession) return;
+      if (typeof triggerScheduledChatMessages === "function") await triggerScheduledChatMessages();
       const { data, error } = await supabaseClient
         .from("csw_chat_messages")
         .select("*")
@@ -758,6 +860,7 @@
       }
       await fetchChatChannelSettings();
       await fetchChatReactions();
+      if (typeof syncRosterGroupMemberships === "function") await syncRosterGroupMemberships();
       seedReadMapIfFirstVisit();
       updateUnreadChatBadges();
       if (isChatViewOpen()) renderTeamChatHub();
@@ -889,6 +992,13 @@
         allowReactions: row.allow_reactions !== false,
         allowAttachments: row.allow_attachments !== false,
         deletePermission: row.delete_permission || "AUTHOR_OR_AD",
+        retentionDays: [0, 30, 60, 90].includes(Number(row.retention_days)) ? Number(row.retention_days) : 0,
+        quietHoursEnabled: row.quiet_hours_enabled === true,
+        quietStart: row.quiet_start ? String(row.quiet_start).slice(0, 5) : "21:00",
+        quietEnd: row.quiet_end ? String(row.quiet_end).slice(0, 5) : "06:00",
+        staffOnlyMode: row.staff_only_mode === true,
+        syncRoster: row.sync_roster === true,
+        expiresAt: row.expires_at || null,
         createdByEmail: row.created_by_email || ""
       };
     }
@@ -1051,6 +1161,7 @@
       }
 
       if (!document.hidden) markChannelAsRead(active.id);
+      if (!document.hidden && typeof markChannelReadReceipt === "function") void markChannelReadReceipt(active.id);
       titleEl.textContent = active.name;
       subEl.textContent = active.subtitle;
       if (descriptionEl) {
@@ -1083,16 +1194,20 @@
 
       const canSend = currentSession.role === "AD" ||
         (currentSession.role === "COACH" && active.permission !== "AD_ONLY") ||
-        active.permission === "ALL";
+        (active.permission === "ALL" && !isChatQuietNow(active));
       if (canSend) {
         composerForm.classList.remove("hidden");
         readonlyNotice.classList.add("hidden");
       } else {
         composerForm.classList.add("hidden");
         readonlyNotice.classList.remove("hidden");
-        readonlyNotice.textContent = active.permission === "AD_ONLY"
-          ? "Athletic Director Channel: Only Athletic Directors can send messages in this group."
-          : "Announcement-Only Channel: Only Coaches and Athletic Directors can send messages in this group.";
+        readonlyNotice.textContent = active.staffOnlyMode
+          ? "Game-day lockdown: Only coaches and Athletic Directors can send messages right now."
+          : isChatQuietNow(active)
+            ? "Quiet hours: Only coaches and Athletic Directors can send messages right now."
+            : active.permission === "AD_ONLY"
+              ? "Athletic Director Channel: Only Athletic Directors can send messages in this group."
+              : "Announcement-Only Channel: Only Coaches and Athletic Directors can send messages in this group.";
       }
 
       if (attachBtn) attachBtn.classList.toggle("hidden", !active.allowAttachments);
@@ -1104,6 +1219,8 @@
       const prevScrollTop = streamEl.scrollTop;
       const sameChannel = lastRenderedChannelId === active.id;
       lastRenderedChannelId = active.id;
+
+      if (typeof renderPinnedChatMessages === "function") renderPinnedChatMessages(active);
 
       const msgs = state.chatMessages.filter(m => m.channelId === active.id);
       if (msgs.length === 0) {
@@ -1120,6 +1237,8 @@
         const canDelete = currentSession.role === "AD" ||
           (active.deletePermission === "STAFF" && (currentSession.role === "COACH" || isMine)) ||
           (active.deletePermission === "AUTHOR_OR_AD" && isMine);
+        const canPin = canManage && active.type !== "DM";
+        const hasMedia = /\[MEDIA:(?:image|video):[^\]]+\]/.test(m.text || "");
         const roleChip = m.senderRole === "AD"
           ? `<span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">AD</span>`
           : m.senderRole === "COACH"
@@ -1140,7 +1259,17 @@
               <span class="text-[11px] font-bold text-slate-700">${escapeHtml(m.senderName)}</span>
               ${roleChip}
               <span class="text-[10px] text-slate-400">${escapeHtml(m.timeLabel || "")}</span>
-              ${canDelete ? `<button type="button" data-chat-delete-id="${escapeHtml(mid)}" class="text-[10px] text-rose-500 hover:underline ml-1" title="Delete message">Delete</button>` : ""}
+              ${m.pinnedAt ? `<span class="text-[10px] text-amber-600 font-bold" title="Pinned message">📌 Pinned</span>` : ""}
+              ${m.editedAt ? `<span class="text-[10px] text-slate-400 italic">edited</span>` : ""}
+              <span class="flex flex-wrap items-center gap-1">
+                ${canPin ? `<button type="button" data-chat-pin-id="${escapeHtml(mid)}" data-chat-pinned="${m.pinnedAt ? "true" : "false"}" class="text-[10px] text-amber-600 hover:underline" title="${m.pinnedAt ? "Unpin message" : "Pin message"}">${m.pinnedAt ? "Unpin" : "Pin"}</button>` : ""}
+                ${isMine ? `<button type="button" data-chat-edit-id="${escapeHtml(mid)}" class="text-[10px] text-sky-600 hover:underline" title="Edit message">Edit</button>` : ""}
+                ${!isMine ? `<button type="button" data-chat-report-id="${escapeHtml(mid)}" class="text-[10px] text-slate-500 hover:underline" title="Report message">Report</button>` : ""}
+                ${canManage ? `<button type="button" data-chat-readers-id="${escapeHtml(mid)}" class="text-[10px] text-emerald-600 hover:underline" title="See who has read this message">Seen by</button>` : ""}
+                ${hasMedia && (canManage || isMine) ? `<button type="button" data-chat-remove-media-id="${escapeHtml(mid)}" class="text-[10px] text-rose-500 hover:underline" title="Remove attachment only">Remove media</button>` : ""}
+                ${m.editedAt && (isMine || currentSession.role === "AD") ? `<button type="button" data-chat-history-id="${escapeHtml(mid)}" class="text-[10px] text-slate-500 hover:underline" title="View edit history">History</button>` : ""}
+                ${canDelete ? `<button type="button" data-chat-delete-id="${escapeHtml(mid)}" class="text-[10px] text-rose-500 hover:underline" title="Delete message">Delete</button>` : ""}
+              </span>
             </div>
             <div class="max-w-[82%] sm:max-w-[70%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm break-words ${
               isMine
@@ -1166,6 +1295,42 @@
           const deleteButton = target.closest("button[data-chat-delete-id]");
           if (deleteButton && streamEl.contains(deleteButton)) {
             void deleteChatMessage(deleteButton.dataset.chatDeleteId);
+            return;
+          }
+
+          const pinButton = target.closest("button[data-chat-pin-id]");
+          if (pinButton && streamEl.contains(pinButton)) {
+            void toggleChatMessagePin(pinButton.dataset.chatPinId, pinButton.dataset.chatPinned !== "true");
+            return;
+          }
+
+          const editButton = target.closest("button[data-chat-edit-id]");
+          if (editButton && streamEl.contains(editButton)) {
+            void editChatMessage(editButton.dataset.chatEditId);
+            return;
+          }
+
+          const reportButton = target.closest("button[data-chat-report-id]");
+          if (reportButton && streamEl.contains(reportButton)) {
+            void reportChatMessage(reportButton.dataset.chatReportId);
+            return;
+          }
+
+          const readersButton = target.closest("button[data-chat-readers-id]");
+          if (readersButton && streamEl.contains(readersButton)) {
+            void openChatReadReceipts(readersButton.dataset.chatReadersId);
+            return;
+          }
+
+          const removeMediaButton = target.closest("button[data-chat-remove-media-id]");
+          if (removeMediaButton && streamEl.contains(removeMediaButton)) {
+            void removeChatMessageMedia(removeMediaButton.dataset.chatRemoveMediaId);
+            return;
+          }
+
+          const historyButton = target.closest("button[data-chat-history-id]");
+          if (historyButton && streamEl.contains(historyButton)) {
+            void openChatMessageEditHistory(historyButton.dataset.chatHistoryId);
             return;
           }
 
@@ -1260,16 +1425,27 @@
         showToast("This conversation is no longer available.", "error");
         return;
       }
+      const isStaffSender = currentSession.role === "AD" || currentSession.role === "COACH";
       const canSend = currentSession.role === "AD" ||
         (currentSession.role === "COACH" && active.permission !== "AD_ONLY") ||
-        active.permission === "ALL";
+        (active.permission === "ALL" && !isChatQuietNow(active));
       if (!canSend) {
-        showToast("Only staff can send messages in this group.", "error");
+        showToast(isChatQuietNow(active) && !isStaffSender
+          ? "This chat is in quiet hours or game-day lockdown. Only coaches and ADs can send right now."
+          : "Only staff can send messages in this group.", "error");
         return;
       }
       if (file && active.allowAttachments === false) {
         showToast("Photos and videos are turned off for this group.", "error");
         return;
+      }
+      if (file) {
+        const validation = validateChatAttachment(file);
+        if (!validation.ok) {
+          clearChatAttachment();
+          showToast(validation.message, "error");
+          return;
+        }
       }
 
       sendingChat = true;
@@ -1467,6 +1643,9 @@
       const teamId = document.getElementById("new-group-team").value;
       const permission = document.getElementById("new-group-permission").value;
       const memberEmails = [...document.querySelectorAll('input[name="new-group-member"]:checked')].map(b => b.value);
+      const syncRoster = document.getElementById("new-group-sync-roster")?.checked === true;
+      const expiresValue = document.getElementById("new-group-expires")?.value || "";
+      const expiresAt = expiresValue ? new Date(`${expiresValue}T23:59:59`).toISOString() : null;
       if (!name || !teamId || !["ALL", "STAFF_ONLY", "AD_ONLY"].includes(permission)) {
         showToast("Enter a group name, team, and choose who can send messages.", "error");
         return;
@@ -1484,7 +1663,9 @@
         member_emails: memberEmails,
         created_by: currentSession.id,
         created_by_email: currentSession.email,
-        is_direct: false
+        is_direct: false,
+        sync_roster: syncRoster,
+        expires_at: expiresAt
       }).select("*").single();
       if (error) {
         showToast("Could not create chat group: " + error.message, "error");
@@ -1496,6 +1677,8 @@
       activeChatChannelId = newGroup.id;
       closeModal("create-group-modal");
       document.getElementById("new-group-name").value = "";
+      document.getElementById("new-group-expires").value = "";
+      document.getElementById("new-group-sync-roster").checked = false;
       renderTeamChatHub();
       showToast(`Created group "${name}"!`, "success");
     }
@@ -1518,6 +1701,24 @@
       const deleteBtn = document.getElementById("btn-delete-custom-group");
       const dangerZone = document.getElementById("manage-chat-danger-zone");
       if (dangerZone) dangerZone.classList.toggle("hidden", currentSession?.role !== "AD" || active.type === "DM");
+
+      const retentionEl = document.getElementById("manage-group-retention");
+      if (retentionEl) retentionEl.value = String([0, 30, 60, 90].includes(Number(active.retentionDays)) ? active.retentionDays : 0);
+      const quietEnabledEl = document.getElementById("manage-group-quiet-enabled");
+      const quietStartEl = document.getElementById("manage-group-quiet-start");
+      const quietEndEl = document.getElementById("manage-group-quiet-end");
+      const staffOnlyEl = document.getElementById("manage-group-staff-only");
+      if (quietEnabledEl) quietEnabledEl.checked = active.quietHoursEnabled === true;
+      if (quietStartEl) quietStartEl.value = active.quietStart || "21:00";
+      if (quietEndEl) quietEndEl.value = active.quietEnd || "06:00";
+      if (staffOnlyEl) staffOnlyEl.checked = active.staffOnlyMode === true;
+
+      const groupOnly = document.getElementById("manage-group-only-settings");
+      if (groupOnly) groupOnly.classList.toggle("hidden", active.type !== "GROUP");
+      const expiresEl = document.getElementById("manage-group-expires");
+      if (expiresEl) expiresEl.value = active.expiresAt ? new Date(active.expiresAt).toISOString().slice(0, 10) : "";
+      const syncEl = document.getElementById("manage-group-sync-roster");
+      if (syncEl) syncEl.checked = active.type === "GROUP" && active.syncRoster === true;
 
       if (active.type === "GROUP") {
         nameWrap.classList.remove("hidden");
@@ -1554,6 +1755,17 @@
       const description = document.getElementById("manage-group-description").value.trim().slice(0, 200);
       const allowReactions = document.getElementById("manage-group-allow-reactions").checked;
       const allowAttachments = document.getElementById("manage-group-allow-attachments").checked;
+      const retentionValue = Number(document.getElementById("manage-group-retention").value);
+      const retentionDays = [0, 30, 60, 90].includes(retentionValue) ? retentionValue : 0;
+      const quietHoursEnabled = document.getElementById("manage-group-quiet-enabled").checked;
+      const quietStart = document.getElementById("manage-group-quiet-start").value || "21:00";
+      const quietEnd = document.getElementById("manage-group-quiet-end").value || "06:00";
+      const staffOnlyMode = document.getElementById("manage-group-staff-only").checked;
+      const syncRoster = document.getElementById("manage-group-sync-roster")?.checked === true;
+      const expiresValue = document.getElementById("manage-group-expires")?.value || "";
+      const expiresAt = activeChatChannelId.startsWith("team:") || !expiresValue
+        ? null
+        : new Date(`${expiresValue}T23:59:59`).toISOString();
       if (!["ALL", "STAFF_ONLY", "AD_ONLY"].includes(perm)) {
         showToast("Choose who can send messages in this group.", "error");
         return;
@@ -1573,6 +1785,11 @@
           allow_reactions: allowReactions,
           allow_attachments: allowAttachments,
           delete_permission: deletePermission,
+          retention_days: retentionDays,
+          quiet_hours_enabled: quietHoursEnabled,
+          quiet_start: quietStart,
+          quiet_end: quietEnd,
+          staff_only_mode: staffOnlyMode,
           updated_by: currentSession.id,
           updated_at: new Date().toISOString()
         };
@@ -1598,7 +1815,12 @@
           description,
           allowReactions,
           allowAttachments,
-          deletePermission
+          deletePermission,
+          retentionDays,
+          quietHoursEnabled,
+          quietStart,
+          quietEnd,
+          staffOnlyMode
         };
         if (currentSession.role === "AD") persistState();
         else saveLocalCache();
@@ -1610,7 +1832,11 @@
             showToast("Enter a group name.", "error");
             return;
           }
-          const checkedMembers = [...document.querySelectorAll('input[name="manage-group-member"]:checked')].map(b => b.value);
+          let checkedMembers = [...document.querySelectorAll('input[name="manage-group-member"]:checked')].map(b => b.value);
+          if (syncRoster) {
+            const team = state.teams.find(t => t.id === grp.teamId);
+            checkedMembers = (team?.roster || []).map(r => r.email).filter(Boolean);
+          }
           if (!checkedMembers.includes(currentSession.email)) checkedMembers.push(currentSession.email);
           const { data: row, error } = await supabaseClient.from("csw_chat_channels")
             .update({
@@ -1620,7 +1846,14 @@
               description,
               allow_reactions: allowReactions,
               allow_attachments: allowAttachments,
-              delete_permission: deletePermission
+              delete_permission: deletePermission,
+              retention_days: retentionDays,
+              quiet_hours_enabled: quietHoursEnabled,
+              quiet_start: quietStart,
+              quiet_end: quietEnd,
+              staff_only_mode: staffOnlyMode,
+              sync_roster: syncRoster,
+              expires_at: expiresAt
             })
             .eq("id", grp.id)
             .select("*")

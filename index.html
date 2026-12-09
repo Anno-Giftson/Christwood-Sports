@@ -796,6 +796,18 @@
         <button id="btn-chat-archives" onclick="openChatArchives()" class="hidden px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-bold text-sm transition items-center gap-1.5">
           Archives
         </button>
+        <button id="btn-chat-broadcast" onclick="openChatBroadcastModal()" class="hidden px-4 py-2.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 font-bold text-sm transition items-center gap-1.5">
+          Broadcast
+        </button>
+        <button id="btn-chat-scheduled" onclick="openScheduledChatModal()" class="hidden px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-sm transition items-center gap-1.5">
+          Scheduled
+        </button>
+        <button id="btn-chat-moderation" onclick="openChatModerationModal()" class="hidden px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-sm transition items-center gap-1.5">
+          Moderation
+        </button>
+        <button id="btn-chat-audit" onclick="openChatAuditLogModal()" class="hidden px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-bold text-sm transition items-center gap-1.5">
+          Audit Log
+        </button>
         <button onclick="openDirectMessageModal()" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 font-bold text-sm transition flex items-center gap-1.5">
           <svg class="w-4 h-4 text-christwood-royal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
           Direct Message
@@ -844,6 +856,9 @@
           </div>
         </div>
 
+        <!-- Pinned Messages -->
+        <div id="chat-pinned-banner" class="hidden border-b border-amber-200 bg-amber-50 px-4 sm:px-6 py-2.5"></div>
+
         <!-- Messages Stream -->
         <div id="chat-messages-stream" class="flex-1 p-4 sm:p-6 overflow-y-auto space-y-3 bg-slate-50/50 max-h-[420px] min-h-[340px]"></div>
 
@@ -856,9 +871,9 @@
             <span id="chat-attachment-label" class="font-semibold text-christwood-blue truncate"></span>
             <button type="button" onclick="clearChatAttachment()" class="text-rose-600 font-bold hover:underline shrink-0">Remove</button>
           </div>
-          <p id="chat-media-limit-note" class="hidden text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-2.5">Coach/AD note: keep videos short — about 30–60 seconds per clip — and use photos when possible. Video uses storage and bandwidth much faster than photos.</p>
+          <p id="chat-media-limit-note" class="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 mb-2.5">Photos up to 15 MB: JPG, PNG, WEBP, HEIC. Videos up to 75 MB: MP4, WEBM, MOV. Keep videos short.</p>
           <form id="chat-composer-form" onsubmit="sendChatMessage(event)" class="flex items-center gap-2">
-            <input type="file" id="chat-media-input" accept="image/*,video/*" onchange="handleChatAttachmentSelect(event)" class="hidden" />
+            <input type="file" id="chat-media-input" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/webm,video/quicktime" onchange="handleChatAttachmentSelect(event)" class="hidden" />
             <button type="button" id="chat-attach-btn" onclick="document.getElementById('chat-media-input').click()" title="Attach Photo or Video" aria-label="Attach Photo or Video" class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition shrink-0 flex items-center gap-1.5">
               <span>📎</span>
               <span class="hidden sm:inline">Photo / Video</span>
@@ -2631,6 +2646,15 @@
         <button onclick="closeModal('create-group-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
       </div>
 
+      <div class="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-3">
+        <p class="text-xs font-bold uppercase text-sky-900 mb-2">Quick templates</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="applyChatGroupTemplate('announcements')" class="px-3 py-1.5 rounded-lg bg-white border border-sky-200 text-christwood-blue text-[11px] font-bold hover:bg-sky-100">Team announcements</button>
+          <button type="button" onclick="applyChatGroupTemplate('staff')" class="px-3 py-1.5 rounded-lg bg-white border border-sky-200 text-christwood-blue text-[11px] font-bold hover:bg-sky-100">Staff huddle</button>
+          <button type="button" onclick="applyChatGroupTemplate('travel')" class="px-3 py-1.5 rounded-lg bg-white border border-sky-200 text-christwood-blue text-[11px] font-bold hover:bg-sky-100">Travel squad</button>
+        </div>
+      </div>
+
       <form data-ui-submit="createCustomChatGroup" class="space-y-4">
         <div>
           <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Group Name</label>
@@ -2648,6 +2672,19 @@
             <option value="AD_ONLY">Athletic Directors Only</option>
           </select>
         </div>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="block text-xs font-bold uppercase text-slate-600">Auto-hide after
+            <input id="new-group-expires" type="date" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" />
+          </label>
+          <label class="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 cursor-pointer">
+            <input id="new-group-sync-roster" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-christwood-blue" />
+            <span>
+              <span class="block text-xs font-bold text-slate-700">Sync with team roster</span>
+              <span class="block text-[11px] text-slate-500 mt-0.5">Keep members current automatically.</span>
+            </span>
+          </label>
+        </div>
+
         <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs font-bold uppercase text-slate-700">Select Group Members</span>
@@ -2720,14 +2757,81 @@
           </select>
         </div>
 
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="block text-xs font-bold uppercase text-slate-600">Keep messages for
+            <select id="manage-group-retention" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-normal normal-case">
+              <option value="0">Keep forever</option>
+              <option value="30">30 days</option>
+              <option value="60">60 days</option>
+              <option value="90">90 days</option>
+            </select>
+            <span class="mt-1 block text-[11px] font-normal normal-case text-slate-500">Older messages clear automatically when a new message arrives.</span>
+          </label>
+          <div id="manage-group-only-settings" class="space-y-3">
+            <label class="block text-xs font-bold uppercase text-slate-600">Auto-hide group after
+              <input id="manage-group-expires" type="date" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" />
+              <span class="mt-1 block text-[11px] font-normal normal-case text-slate-500">Members stop seeing the group after this date. ADs still see it.</span>
+            </label>
+            <label class="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 cursor-pointer">
+              <input id="manage-group-sync-roster" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-christwood-blue" />
+              <span>
+                <span class="block text-xs font-bold text-slate-700">Keep members synced with roster</span>
+                <span class="block text-[11px] text-slate-500 mt-0.5">Athletes are added or removed as the team roster changes.</span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-amber-200 bg-amber-50 p-3.5 space-y-3">
+          <div>
+            <h4 class="text-xs font-bold uppercase text-amber-900">Quiet Hours &amp; Lockdown</h4>
+            <p class="text-[11px] text-amber-800 mt-1">During quiet hours or game-day lockdown, only coaches and ADs can send messages.</p>
+          </div>
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input id="manage-group-quiet-enabled" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-christwood-blue" />
+            <span class="text-xs font-bold text-slate-700">Enable quiet hours</span>
+          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block text-xs font-bold uppercase text-slate-600">Starts
+              <input id="manage-group-quiet-start" type="time" value="21:00" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-normal normal-case" />
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Ends
+              <input id="manage-group-quiet-end" type="time" value="06:00" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-normal normal-case" />
+            </label>
+          </div>
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input id="manage-group-staff-only" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-christwood-blue" />
+            <span>
+              <span class="block text-xs font-bold text-slate-700">Game-day lockdown</span>
+              <span class="block text-[11px] text-slate-500 mt-0.5">Only coaches and ADs can send until this is turned off.</span>
+            </span>
+          </label>
+        </div>
+
         <div id="manage-chat-danger-zone" class="hidden rounded-xl border border-rose-200 bg-rose-50 p-3.5 space-y-2">
           <div>
             <h4 class="text-xs font-bold uppercase text-rose-800">Clear Chat History</h4>
             <p class="text-[11px] text-rose-700 mt-1">Permanently remove every message and reaction from this chat for everyone. Chat archives are not affected.</p>
           </div>
-          <button type="button" id="btn-clear-chat-history" onclick="clearActiveChatHistory()" class="px-4 py-2.5 rounded-xl bg-white border border-rose-300 text-rose-700 font-bold text-xs hover:bg-rose-100 transition">
-            Clear Chat History
-          </button>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="btn-clear-chat-history" onclick="clearActiveChatHistory()" class="px-4 py-2.5 rounded-xl bg-white border border-rose-300 text-rose-700 font-bold text-xs hover:bg-rose-100 transition">
+              Clear All History
+            </button>
+            <button type="button" onclick="exportActiveChatHistory()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-100 transition">
+              Export CSV
+            </button>
+            <button type="button" onclick="printActiveChatHistory()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-100 transition">
+              Print / PDF
+            </button>
+          </div>
+          <div class="grid sm:grid-cols-[1fr_auto] gap-2 items-end pt-2 border-t border-rose-200">
+            <label class="block text-[11px] font-bold uppercase text-rose-800">Clear messages before
+              <input id="manage-clear-before-date" type="date" class="mt-1 w-full px-3 py-2 rounded-xl border border-rose-300 bg-white text-sm font-normal normal-case" />
+            </label>
+            <button type="button" onclick="clearActiveChatHistoryBefore()" class="px-4 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs hover:bg-rose-700 transition">
+              Clear Before Date
+            </button>
+          </div>
         </div>
 
         <div id="manage-custom-members-wrapper" class="hidden bg-slate-50 p-3.5 rounded-xl border border-slate-200">
@@ -2924,6 +3028,7 @@
   <script src="./js/public-portal.js"></script>
   <script src="./js/engagement.js"></script>
   <script src="./js/chat.js"></script>
+  <script src="./js/chat-advanced.js"></script>
   <script src="./js/admin-portal.js"></script>
   <script src="./js/page-builder.js"></script>
   <script src="./js/admin-productivity.js"></script>
