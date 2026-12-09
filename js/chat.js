@@ -230,13 +230,20 @@
         createBtn.classList.remove("inline-flex");
       }
 
-      const adToolIds = ["btn-chat-archives", "btn-chat-broadcast", "btn-chat-scheduled", "btn-chat-moderation", "btn-chat-audit"];
+      const adToolIds = ["btn-chat-archives", "btn-chat-broadcast", "btn-chat-scheduled", "btn-chat-audit"];
       adToolIds.forEach(id => {
         const button = document.getElementById(id);
         if (!button) return;
         button.classList.toggle("hidden", currentSession.role !== "AD");
         button.classList.toggle("inline-flex", currentSession.role === "AD");
       });
+
+      const moderationBtn = document.getElementById("btn-chat-moderation");
+      if (moderationBtn) {
+        const canModerate = currentSession.role === "AD" || currentSession.role === "COACH";
+        moderationBtn.classList.toggle("hidden", !canModerate);
+        moderationBtn.classList.toggle("inline-flex", canModerate);
+      }
 
       const mediaLimitNote = document.getElementById("chat-media-limit-note");
       if (mediaLimitNote) {
@@ -1683,10 +1690,23 @@
       showToast(`Created group "${name}"!`, "success");
     }
 
-    function openManageGroupModal() {
+    async function openManageGroupModal() {
       const channels = getAccessibleChatChannels();
       const active = channels.find(c => c.id === activeChatChannelId);
       if (!active) return;
+
+      let moderationOverride = null;
+      let moderationData = null;
+      if (supabaseClient) {
+        const { data, error } = await supabaseClient.rpc("get_chat_moderation_channel_setting", {
+          p_channel_id: active.id
+        });
+        if (error) showToast("Could not load chat moderation setting: " + error.message, "error");
+        if (!error && data) {
+          moderationData = data;
+          moderationOverride = data.override;
+        }
+      }
 
       document.getElementById("manage-group-title").textContent = active.name;
       document.getElementById("manage-group-name").value = active.name;
@@ -1719,6 +1739,14 @@
       if (expiresEl) expiresEl.value = active.expiresAt ? new Date(active.expiresAt).toISOString().slice(0, 10) : "";
       const syncEl = document.getElementById("manage-group-sync-roster");
       if (syncEl) syncEl.checked = active.type === "GROUP" && active.syncRoster === true;
+      const autoModEl = document.getElementById("manage-group-auto-moderation");
+      if (autoModEl) {
+        autoModEl.value = moderationOverride === true ? "on" : moderationOverride === false ? "off" : "inherit";
+      }
+      const autoModNote = document.getElementById("manage-group-auto-moderation-note");
+      if (autoModNote && moderationData) {
+        autoModNote.textContent = `School default: ${moderationData.global ? "enabled" : "disabled"}. This chat: ${moderationData.effective ? "enabled" : "disabled"}.`;
+      }
 
       if (active.type === "GROUP") {
         nameWrap.classList.remove("hidden");
@@ -1762,6 +1790,8 @@
       const quietEnd = document.getElementById("manage-group-quiet-end").value || "06:00";
       const staffOnlyMode = document.getElementById("manage-group-staff-only").checked;
       const syncRoster = document.getElementById("manage-group-sync-roster")?.checked === true;
+      const autoModerationValue = document.getElementById("manage-group-auto-moderation")?.value || "inherit";
+      const autoModeration = autoModerationValue === "on" ? true : autoModerationValue === "off" ? false : null;
       const expiresValue = document.getElementById("manage-group-expires")?.value || "";
       const expiresAt = activeChatChannelId.startsWith("team:") || !expiresValue
         ? null
@@ -1865,6 +1895,16 @@
           Object.assign(grp, mapChatChannelRow(row));
         }
       }
+
+      const { error: moderationError } = await supabaseClient.rpc("set_chat_moderation_channel_setting", {
+        p_channel_id: activeChatChannelId,
+        p_enabled: autoModeration
+      });
+      if (moderationError) {
+        showToast("Could not update automatic flagging for this chat: " + moderationError.message, "error");
+        return;
+      }
+
       closeModal("manage-group-modal");
       renderTeamChatHub();
       showToast("Group settings updated.", "success");

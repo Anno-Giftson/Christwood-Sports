@@ -19,7 +19,8 @@ vm.runInContext(`${chatSource}\n${advancedSource}\n;globalThis.__chatAdvanced = 
   validateChatAttachment,
   isChatQuietNow,
   chatPlainMessage,
-  chatCsvEscape
+  chatCsvEscape,
+  chatMaskModerationTerm
 };`, context);
 const chat = context.__chatAdvanced;
 
@@ -48,4 +49,11 @@ test("chat helpers strip media tags and escape CSV values", () => {
   assert.equal(chat.chatPlainMessage("Practice moved [MEDIA:image:chat-media/a/b.jpg]"), "Practice moved");
   assert.equal(chat.chatCsvEscape('He said "go"'), '"He said ""go"""');
   assert.equal(chat.chatCsvEscape("plain"), "plain");
+});
+
+test("moderation terms are masked before display", () => {
+  const masked = chat.chatMaskModerationTerm("alpha beta");
+  assert.equal(masked, "a**** b***");
+  assert.equal(masked.includes("alpha"), false);
+  assert.equal(masked.includes("beta"), false);
 });

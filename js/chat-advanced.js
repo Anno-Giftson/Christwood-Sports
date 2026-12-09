@@ -563,37 +563,136 @@ async function cancelScheduledChatMessage(id) {
   loadScheduledChatMessages();
 }
 
+function chatCanManageModeration() {
+  return Boolean(currentSession && ["AD", "COACH"].includes(currentSession.role));
+}
+
+function chatMaskModerationTerm(term) {
+  return String(term || "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(word => word.slice(0, 1) + "*".repeat(Math.max(2, word.length - 1)))
+    .join(" ");
+}
+
+function chatModerationConfigHtml(config, isAd) {
+  const terms = Array.isArray(config?.terms) ? config.terms : [];
+  const enabled = config?.enabled !== false;
+  return `
+    <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-xs font-extrabold uppercase tracking-wide text-slate-700">Automatic flagging</p>
+          <p class="mt-1 text-[11px] text-slate-500">Team and group messages that match a saved term go into the report queue. Direct messages are not scanned.</p>
+        </div>
+        <label class="flex items-center gap-2 text-[11px] font-bold text-slate-700 ${isAd ? "" : "opacity-60"}">
+          <input type="checkbox" id="chat-auto-moderation-enabled" onchange="toggleChatAutoModeration(this.checked)" ${enabled ? "checked" : ""} ${isAd ? "" : "disabled"} class="h-4 w-4 rounded border-slate-300">
+          School-wide
+        </label>
+      </div>
+      <form onsubmit="addChatModerationTerm(event)" class="mt-3 flex flex-col sm:flex-row gap-2">
+        <input id="chat-moderation-term-input" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Add a word or phrase" class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm">
+        <button type="submit" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold hover:bg-christwood-royal">Add term</button>
+      </form>
+      <div class="mt-3 flex flex-wrap gap-2">
+        ${terms.length ? terms.map(item => `
+          <span class="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-mono text-slate-600">
+            ${escapeHtml(item.masked || chatMaskModerationTerm(item.term))}
+            <button type="button" onclick="removeChatModerationTerm('${escapeHtml(item.id)}')" class="text-rose-500 hover:text-rose-700 font-bold" title="Remove term" aria-label="Remove term">×</button>
+          </span>
+        `).join("") : '<p class="text-[11px] text-slate-500">No terms saved yet.</p>'}
+      </div>
+      <p class="mt-2 text-[10px] text-slate-400">Saved terms are stored in Supabase and masked here. ${isAd ? "Coaches can override individual chats from Manage Chat." : "The school-wide switch and report review are AD-only. Coaches can override individual chats from Manage Chat."}</p>
+    </div>
+  `;
+}
+
 async function openChatModerationModal() {
-  if (!chatAdOnly()) return;
-  const { data, error } = await supabaseClient.rpc("get_chat_message_reports");
-  if (error) {
-    showToast("Could not load chat reports: " + error.message, "error");
+  if (!chatCanManageModeration()) return;
+  const isAd = chatAdOnly();
+  const [configResult, reportResult] = await Promise.all([
+    supabaseClient.rpc("get_chat_moderation_config"),
+    isAd ? supabaseClient.rpc("get_chat_message_reports") : Promise.resolve({ data: [], error: null })
+  ]);
+  if (configResult.error) {
+    showToast("Could not load moderation settings: " + configResult.error.message, "error");
     return;
   }
-  const reports = Array.isArray(data) ? data : [];
-  openChatToolModal("Chat Moderation", `
-    <div class="space-y-3">
-      ${reports.length ? reports.map(report => `
-        <div class="rounded-xl border ${report.status === "OPEN" ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-white"} p-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${report.status === "OPEN" ? "bg-amber-200 text-amber-900" : "bg-slate-200 text-slate-700"}">${escapeHtml(report.status)}</span>
-            <span class="text-[11px] text-slate-500">${escapeHtml(chatShortDate(report.created_at))}</span>
-            <span class="text-[11px] text-slate-500">Reported by ${escapeHtml(report.reporter_email || "member")}</span>
+  if (isAd && reportResult.error) {
+    showToast("Could not load chat reports: " + reportResult.error.message, "error");
+  }
+  const config = configResult.data || { enabled: true, terms: [] };
+  const reports = isAd && Array.isArray(reportResult.data) ? reportResult.data : [];
+  openChatToolModal(isAd ? "Chat Moderation" : "Chat Safety", `
+    <div class="space-y-4">
+      ${chatModerationConfigHtml(config, isAd)}
+      ${isAd ? `<div class="space-y-3">
+        ${reports.length ? reports.map(report => `
+          <div class="rounded-xl border ${report.status === "OPEN" ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-white"} p-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${report.status === "OPEN" ? "bg-amber-200 text-amber-900" : "bg-slate-200 text-slate-700"}">${escapeHtml(report.status)}</span>
+              <span class="text-[11px] text-slate-500">${escapeHtml(chatShortDate(report.created_at))}</span>
+              <span class="text-[11px] text-slate-500">Reported by ${escapeHtml(report.reporter_email || "member")}</span>
+            </div>
+            <p class="mt-2 text-xs font-semibold text-slate-700">Reason: ${escapeHtml(report.reason)}</p>
+            <div class="mt-2 rounded-lg border border-slate-200 bg-white p-2">
+              <p class="text-[11px] font-bold text-slate-500">${escapeHtml(report.sender_name || "Unknown")}</p>
+              <p class="text-sm text-slate-800 whitespace-pre-wrap">${escapeHtml(chatPlainMessage(report.message) || "Attachment")}</p>
+            </div>
+            ${report.status === "OPEN" ? `
+              <div class="mt-2 flex flex-wrap gap-2">
+                <button type="button" onclick="resolveChatReport('${escapeHtml(report.id)}', 'DISMISSED')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold hover:bg-slate-200">Dismiss</button>
+                <button type="button" onclick="resolveChatReport('${escapeHtml(report.id)}', 'RESOLVED')" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold hover:bg-emerald-100">Mark Resolved</button>
+                <button type="button" onclick="deleteReportedChatMessage('${escapeHtml(report.message_id)}')" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-bold hover:bg-rose-100">Delete Message</button>
+              </div>` : ""}
           </div>
-          <p class="mt-2 text-xs font-semibold text-slate-700">Reason: ${escapeHtml(report.reason)}</p>
-          <div class="mt-2 rounded-lg border border-slate-200 bg-white p-2">
-            <p class="text-[11px] font-bold text-slate-500">${escapeHtml(report.sender_name || "Unknown")}</p>
-            <p class="text-sm text-slate-800 whitespace-pre-wrap">${escapeHtml(chatPlainMessage(report.message) || "Attachment")}</p>
-          </div>
-          ${report.status === "OPEN" ? `
-            <div class="mt-2 flex flex-wrap gap-2">
-              <button type="button" onclick="resolveChatReport('${escapeHtml(report.id)}', 'DISMISSED')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold hover:bg-slate-200">Dismiss</button>
-              <button type="button" onclick="resolveChatReport('${escapeHtml(report.id)}', 'RESOLVED')" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold hover:bg-emerald-100">Mark Resolved</button>
-              <button type="button" onclick="deleteReportedChatMessage('${escapeHtml(report.message_id)}')" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-bold hover:bg-rose-100">Delete Message</button>
-            </div>` : ""}
-        </div>
-      `).join("") : '<p class="text-sm text-slate-500">No chat reports yet.</p>'}
+        `).join("") : '<p class="text-sm text-slate-500">No chat reports yet.</p>'}
+      </div>` : ""}
     </div>`, { wide: true });
+}
+
+async function toggleChatAutoModeration(enabled) {
+  const { error } = await supabaseClient.rpc("set_chat_moderation_enabled", { p_enabled: enabled });
+  if (error) {
+    showToast("Could not update automatic flagging: " + error.message, "error");
+    openChatModerationModal();
+    return;
+  }
+  showToast(enabled ? "Automatic flagging enabled." : "Automatic flagging disabled.", "success");
+}
+
+async function addChatModerationTerm(event) {
+  event.preventDefault();
+  const input = document.getElementById("chat-moderation-term-input");
+  const term = input?.value.trim() || "";
+  if (term.length < 2) {
+    showToast("Enter at least two characters.", "error");
+    return;
+  }
+  const { error } = await supabaseClient.rpc("add_chat_moderation_term", { p_term: term });
+  if (error) {
+    showToast("Could not add moderation term: " + error.message, "error");
+    return;
+  }
+  if (input) input.value = "";
+  showToast("Moderation term saved.", "success");
+  openChatModerationModal();
+}
+
+async function removeChatModerationTerm(id) {
+  if (!(await appConfirm({
+    title: "Remove this moderation term?",
+    message: "Messages will stop being auto-flagged for this term.",
+    confirmLabel: "Remove Term",
+    tone: "warning"
+  }))) return;
+  const { error } = await supabaseClient.rpc("remove_chat_moderation_term", { p_id: id });
+  if (error) {
+    showToast("Could not remove moderation term: " + error.message, "error");
+    return;
+  }
+  showToast("Moderation term removed.", "success");
+  openChatModerationModal();
 }
 
 async function resolveChatReport(reportId, status) {
@@ -633,7 +732,7 @@ async function openChatAuditLogModal() {
   const { data, error } = await supabaseClient
     .from("csw_audit_log")
     .select("id, actor_id, action, entity, record_id, team_id, occurred_at")
-    .in("entity", ["csw_chat_messages", "csw_chat_channels", "csw_chat_archives", "csw_chat_message_reports", "csw_chat_channel_settings"])
+    .in("entity", ["csw_chat_messages", "csw_chat_channels", "csw_chat_archives", "csw_chat_message_reports", "csw_chat_channel_settings", "csw_chat_moderation_terms", "csw_chat_moderation_settings", "csw_chat_moderation_channel_settings"])
     .order("occurred_at", { ascending: false })
     .limit(100);
   if (error) {
