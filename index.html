@@ -99,7 +99,7 @@
         </a>
 
         <!-- Desktop Nav Links -->
-        <nav class="hidden min-[1440px]:flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 xl:gap-2">
+        <nav class="hidden min-[1200px]:flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1 xl:gap-1.5">
           <button onclick="switchMainView('public', true); scrollToSection('announcements-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">News</button>
           <button onclick="switchMainView('public', true); scrollToSection('family-resources-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Families</button>
           <button onclick="switchMainView('public', true); scrollToSection('schedules-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Schedules &amp; Scores</button>
@@ -146,7 +146,7 @@
         </nav>
 
         <!-- Mobile Menu Button -->
-        <div class="flex flex-wrap items-center justify-end gap-1.5 min-[1440px]:hidden">
+        <div class="flex flex-wrap items-center justify-end gap-1.5 min-[1200px]:hidden">
           <button id="mobile-chat-btn" onclick="switchMainView('chat')" class="hidden whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-50 text-christwood-blue border border-sky-200 items-center gap-1">
             <span>Chat</span>
             <span id="mobile-chat-unread-badge" class="hidden px-1.5 py-0.2 text-[10px] font-extrabold rounded-full bg-red-600 text-white">0</span>
@@ -165,7 +165,7 @@
     </div>
 
     <!-- Mobile Dropdown Menu -->
-    <div id="mobile-menu" class="hidden min-[1440px]:hidden bg-white border-t border-slate-200 px-4 py-3 space-y-1">
+    <div id="mobile-menu" class="hidden min-[1200px]:hidden bg-white border-t border-slate-200 px-4 py-3 space-y-1">
       <button onclick="openGlobalSearch(); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Search the portal</button>
       <button onclick="switchMainView('public', true); scrollToSection('announcements-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">News &amp; Updates</button>
       <button onclick="switchMainView('public', true); scrollToSection('family-resources-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Resources</button>
