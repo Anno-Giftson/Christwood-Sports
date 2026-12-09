@@ -2011,6 +2011,7 @@
       const pub = document.getElementById("public-view");
       const sportView = document.getElementById("sport-detail-view");
       const customView = document.getElementById("custom-page-view");
+      const bigEventView = document.getElementById("big-event-view");
       const chat = document.getElementById("team-chat-view");
       const stu = document.getElementById("student-portal-view");
       const parent = document.getElementById("parent-portal-view");
@@ -2028,6 +2029,11 @@
       pub.classList.add("hidden");
       sportView.classList.add("hidden");
       customView?.classList.add("hidden");
+      bigEventView?.classList.add("hidden");
+      if (window.location.hash.startsWith("#event/")) {
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+        window.EventPlanner?.resetPublicState?.();
+      }
       chat.classList.add("hidden");
       stu.classList.add("hidden");
       parent?.classList.add("hidden");

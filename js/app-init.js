@@ -81,6 +81,8 @@
       window.addEventListener("hashchange", syncSportPageWithLocation);
       window.addEventListener("popstate", syncCustomPageWithLocation);
       window.addEventListener("hashchange", syncCustomPageWithLocation);
+      window.addEventListener("popstate", syncBigEventWithLocation);
+      window.addEventListener("hashchange", syncBigEventWithLocation);
       ["click", "change", "input", "submit", "keydown"].forEach(eventName => {
         document.addEventListener(eventName, handleDynamicUiAction);
       });
@@ -110,6 +112,7 @@
       renderAll();
       syncSportPageWithLocation();
       syncCustomPageWithLocation();
+      syncBigEventWithLocation();
       registerPortalServiceWorker();
       startPublicScheduleRefresh();
       startSessionIdleTimer();
@@ -128,6 +131,7 @@
       initSupabaseCloudSync().finally(() => {
         finalizeRecoveryLanding();
         if (typeof handlePushLanding === "function") handlePushLanding();
+        syncBigEventWithLocation();
         if (typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.restoreAttendanceKiosk) {
           AdvancedFeatures.restoreAttendanceKiosk().catch(() => {});
         }

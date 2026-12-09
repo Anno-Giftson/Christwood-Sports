@@ -10,7 +10,7 @@
     const ADMIN_NAV_GROUPS = [
       { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
       { id: "people", label: "People", tabs: ["students", "staff", "parents", "progress", "volunteers"] },
-      { id: "programs", label: "Programs & Teams", tabs: ["teams", "tryouts", "teamops", "awards", "honors"] },
+      { id: "programs", label: "Programs & Teams", tabs: ["teams", "bigevents", "tryouts", "teamops", "awards", "honors"] },
       { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "excusals", "operations"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
       { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "access", "dataquality", "rollover"] }
@@ -26,6 +26,7 @@
       parents: { label: "Parents", adOnly: true },
       volunteers: { label: "Volunteers", adOnly: false },
       teams: { label: "Programs & Rosters", adOnly: false },
+      bigevents: { label: "Big Events", adOnly: false },
       tryouts: { label: "Tryouts", adOnly: false },
       teamops: { label: "Team Ops", adOnly: false },
       progress: { label: "Student Progress", adOnly: false },
@@ -1418,6 +1419,7 @@
       const location = document.getElementById("new-game-location").value.trim();
       const busTime = document.getElementById("new-game-bus-time").value.trim();
       const busNum = document.getElementById("new-game-bus-num").value.trim();
+      const includePlanner = Boolean(document.getElementById("new-game-planner")?.checked);
 
       if (!PortalTools.hasAmPm(time)) {
         showToast("Start time must include AM or PM (for example, 4:00 PM).", "error");
@@ -1481,6 +1483,7 @@
       renderPublicPortal();
       e.target.reset();
       showToast("Contest added to schedule!", "success");
+      if (includePlanner) window.EventPlanner?.openForEvent("game", data.id);
 
       const team = state.teams.find(t => t.id === teamId);
       callScheduleAlertService({
@@ -1842,6 +1845,7 @@
             </td>
             <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
               <button type="button" data-ui-action="saveGameScore" data-game-id="${escapeHtml(g.id)}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Save</button>
+              <button type="button" onclick="EventPlanner.openForEvent('game', '${escapeHtml(g.id)}')" class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-christwood-blue text-xs font-bold">Planner</button>
               <button type="button" data-ui-action="deleteGame" data-game-id="${escapeHtml(g.id)}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">Delete</button>
             </td>
           </tr>
@@ -1953,6 +1957,7 @@
       const date = document.getElementById("prac-date").value;
       const time = document.getElementById("prac-time").value.trim();
       const location = document.getElementById("prac-location").value.trim();
+      const includePlanner = Boolean(document.getElementById("prac-planner")?.checked);
       if (!PortalTools.hasAmPm(time)) {
         showToast("Practice time must include AM or PM for the start and end time (for example, 3:15 PM - 5:15 PM).", "error");
         return;
@@ -2000,6 +2005,7 @@
       renderPublicPortal();
       e.target.reset();
       showToast("Practice session added!", "success");
+      if (includePlanner) window.EventPlanner?.openForEvent("practice", data.id);
     }
 
     function renderAdminPractices() {
@@ -2033,6 +2039,7 @@
               </div>
               <div class="flex items-center gap-3">
                 <button type="button" data-ui-action="startPracticeAttendance" data-team-id="${escapeHtml(p.teamId)}" data-practice-id="${escapeHtml(p.id)}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Start Attendance</button>
+                <button type="button" onclick="EventPlanner.openForEvent('practice', '${escapeHtml(p.id)}')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-christwood-blue text-xs font-bold">Planner</button>
                 <button type="button" data-ui-action="deletePractice" data-practice-id="${escapeHtml(p.id)}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
               </div>
             </div>

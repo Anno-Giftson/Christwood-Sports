@@ -213,7 +213,7 @@ function openCustomPage(slug, fromHistory = false) {
   }
   activeSportPageId = null;
   activeCustomPageSlug = slug;
-  ["public-view", "sport-detail-view", "team-chat-view", "student-portal-view", "feature-guide-view", "admin-view"].forEach(id => {
+  ["public-view", "sport-detail-view", "big-event-view", "team-chat-view", "student-portal-view", "feature-guide-view", "admin-view"].forEach(id => {
     document.getElementById(id)?.classList.add("hidden");
   });
   document.getElementById("custom-page-view")?.classList.remove("hidden");

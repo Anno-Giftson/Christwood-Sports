@@ -776,6 +776,26 @@
   </section>
 
   <!-- ========================================================= -->
+  <!-- VIEW 1D: PUBLIC BIG EVENT PAGE                            -->
+  <!-- ========================================================= -->
+  <section id="big-event-view" class="hidden min-h-screen bg-slate-50">
+    <div class="hero-pattern text-white py-10 sm:py-14 border-b border-slate-800">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <button onclick="EventPlanner.closePublicEvent()" class="flex w-fit items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300 hover:text-white mb-4 transition">
+          ← Back to Portal
+        </button>
+        <span id="big-event-kicker" class="block text-xs font-bold uppercase tracking-widest text-sky-300">Big event</span>
+        <h1 id="big-event-title" class="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight mt-1">Event</h1>
+        <p id="big-event-summary" class="text-sm sm:text-base text-slate-300 mt-2 max-w-3xl"></p>
+        <p id="big-event-meta" class="text-xs sm:text-sm font-semibold text-sky-200 mt-3"></p>
+      </div>
+    </div>
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      <div id="big-event-content" class="space-y-6"></div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
   <!-- VIEW 2: INTERNAL TEAM CHAT & GROUP MESSAGING              -->
   <!-- (Accessible ONLY when logged in as AD, Coach, or Athlete) -->
   <!-- ========================================================= -->
@@ -1162,6 +1182,12 @@
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Bus # / Notes (Optional)</label>
             <input type="text" id="new-game-bus-num" placeholder="e.g., Bus #14" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
+          <div class="sm:col-span-2 lg:col-span-4">
+            <label class="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-xs font-bold text-christwood-blue">
+              <input id="new-game-planner" type="checkbox" class="h-4 w-4 rounded border-slate-300" />
+              Include an event planner for this game
+            </label>
+          </div>
           <div class="sm:col-span-2 lg:col-span-4 flex justify-end pt-2">
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-sm">
               + Add Contest to Schedule
@@ -1229,6 +1255,12 @@
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Facility / Field</label>
             <input type="text" id="prac-location" required placeholder="Main Ground / Indoor Court" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div class="sm:col-span-2 lg:col-span-4">
+            <label class="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-xs font-bold text-christwood-blue">
+              <input id="prac-planner" type="checkbox" class="h-4 w-4 rounded border-slate-300" />
+              Include an event planner for this practice
+            </label>
           </div>
           <div class="flex items-end">
             <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
@@ -3015,6 +3047,22 @@
   </div>
 
   <!-- ========================================================= -->
+  <!-- EVENT PLANNER MODAL                                       -->
+  <!-- ========================================================= -->
+  <div id="event-planner-modal" class="hidden fixed inset-0 z-[120] bg-slate-900/75 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-6">
+    <div class="w-full max-w-6xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4">
+        <div>
+          <span id="event-planner-kicker" class="text-[10px] font-bold uppercase tracking-widest text-christwood-royal">Event planner</span>
+          <h2 id="event-planner-title" class="font-display text-xl font-bold uppercase text-christwood-blue">Event planner</h2>
+        </div>
+        <button type="button" onclick="EventPlanner.close()" aria-label="Close planner" class="text-2xl leading-none text-slate-400 hover:text-slate-700">&times;</button>
+      </div>
+      <div id="event-planner-body" class="max-h-[82vh] overflow-y-auto p-4 sm:p-5"></div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
   <!-- APPLICATION LOGIC & SUPABASE / APPS SCRIPT SYNC           -->
   <!-- ========================================================= -->
   <!-- Application scripts are classic scripts; keep this dependency order. -->
@@ -3040,6 +3088,7 @@
   <script src="./js/chat.js"></script>
   <script src="./js/chat-advanced.js"></script>
   <script src="./js/admin-portal.js"></script>
+  <script src="./js/event-planner.js"></script>
   <script src="./js/page-builder.js"></script>
   <script src="./js/admin-productivity.js"></script>
   <script src="./js/admin-tools.js"></script>

@@ -1,0 +1,1237 @@
+// Event planners for games/practices and AD-managed big-event projects.
+(function () {
+  "use strict";
+
+  const esc = value => (typeof escapeHtml === "function"
+    ? escapeHtml(value)
+    : String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])));
+  const toast = (message, tone = "info") => (typeof showToast === "function" ? showToast(message, tone) : console.log(message));
+  const isAd = () => currentSession?.role === "AD";
+  const modal = () => document.getElementById("event-planner-modal");
+  const modalBody = () => document.getElementById("event-planner-body");
+  const modalTitle = () => document.getElementById("event-planner-title");
+  const modalKicker = () => document.getElementById("event-planner-kicker");
+
+  const TIMELINE_CATEGORIES = ["General", "Setup", "Warm-up", "Competition", "Ceremony", "Logistics", "Communications", "Safety", "Cleanup"];
+  const CHECKLIST_CATEGORIES = ["General", "Logistics", "Volunteers", "Equipment", "Communications", "Safety", "Permissions", "Ceremony", "Competition", "Cleanup"];
+
+  const EventPlanner = {};
+
+  const plannerState = {
+    mode: null,
+    eventType: null,
+    eventId: null,
+    teamId: null,
+    label: "",
+    enabled: true,
+    title: "",
+    notes: "",
+    items: [],
+    reuse: { templates: [], plans: [] },
+    bigEvent: null,
+    timeline: [],
+    checklist: [],
+    links: [],
+    publicOpen: false,
+    activeSlug: null
+  };
+
+  function uid() {
+    return (crypto?.randomUUID ? crypto.randomUUID() : `plan-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  }
+
+  function parseTimeValue(value) {
+    const text = String(value || "").trim();
+    if (!text) return null;
+    const match24 = text.match(/^(\d{1,2}):(\d{2})$/);
+    if (match24) {
+      const hours = Number(match24[1]);
+      const minutes = Number(match24[2]);
+      if (hours <= 23 && minutes <= 59) return hours * 60 + minutes;
+    }
+    const match12 = text.match(/^(\d{1,2})(?::(\d{2}))?\s*([AaPp][Mm])$/);
+    if (match12) {
+      let hours = Number(match12[1]) % 12;
+      const minutes = Number(match12[2] || 0);
+      if (minutes <= 59) return hours * 60 + minutes + (match12[3].toLowerCase() === "pm" ? 12 * 60 : 0);
+    }
+    return null;
+  }
+
+  function timeInputValue(minutes) {
+    const normalized = ((Number(minutes) || 0) % 1440 + 1440) % 1440;
+    return `${String(Math.floor(normalized / 60)).padStart(2, "0")}:${String(normalized % 60).padStart(2, "0")}`;
+  }
+
+  function timeLabel(minutes) {
+    const normalized = ((Number(minutes) || 0) % 1440 + 1440) % 1440;
+    const hours = Math.floor(normalized / 60);
+    const suffix = hours >= 12 ? "PM" : "AM";
+    const display = hours % 12 || 12;
+    return `${display}:${String(normalized % 60).padStart(2, "0")} ${suffix}`;
+  }
+
+  function timeRange(startTime, durationMinutes) {
+    const start = parseTimeValue(startTime);
+    if (start === null) return "";
+    const duration = Math.min(1440, Math.max(1, Number(durationMinutes) || 30));
+    return `${timeLabel(start)} – ${timeLabel(start + duration)}`;
+  }
+
+  function normalizeItems(items, fallbackStart = "09:00") {
+    const list = Array.isArray(items) ? items : [];
+    const times = list.map(item => parseTimeValue(item?.startTime)).filter(value => value !== null);
+    let cursor = times.length ? Math.min(...times) : (parseTimeValue(fallbackStart) ?? 9 * 60);
+    list.forEach(item => {
+      const duration = Math.min(1440, Math.max(1, Number(item?.durationMinutes) || 30));
+      item.durationMinutes = duration;
+      item.startTime = timeInputValue(cursor);
+      cursor += duration;
+    });
+    return list;
+  }
+
+  function defaultTimelineItem(startTime = "09:00") {
+    return {
+      id: uid(),
+      title: "",
+      details: "",
+      watchOut: "",
+      owner: "",
+      category: "General",
+      startTime,
+      durationMinutes: 30
+    };
+  }
+
+  function defaultChecklistItem() {
+    return {
+      id: uid(),
+      title: "",
+      details: "",
+      watchOut: "",
+      owner: "",
+      category: "General",
+      dueDate: "",
+      completed: false
+    };
+  }
+
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value || []));
+  }
+
+  function categoryOptions(categories, selected) {
+    return categories.map(category => `<option value="${esc(category)}" ${category === selected ? "selected" : ""}>${esc(category)}</option>`).join("");
+  }
+
+  function setModal(title, kicker) {
+    if (modalTitle()) modalTitle().textContent = title;
+    if (modalKicker()) modalKicker().textContent = kicker || "";
+    modal()?.classList.remove("hidden");
+    document.body.classList.add("overflow-hidden");
+  }
+
+  function closeModal() {
+    modal()?.classList.add("hidden");
+    document.body.classList.remove("overflow-hidden");
+  }
+
+  function preserveScroll(render) {
+    const body = modalBody();
+    const top = body?.scrollTop || 0;
+    render();
+    if (body) body.scrollTop = top;
+  }
+
+  function timelineItems() {
+    return plannerState.mode === "big" ? plannerState.timeline : plannerState.items;
+  }
+
+  function timelineHtml() {
+    const items = timelineItems();
+    if (!items.length) {
+      return `<p class="text-xs text-slate-500 rounded-xl border border-dashed border-slate-300 p-4">No planner points yet. Add the first point to build the run sheet.</p>`;
+    }
+    return items.map((item, index) => `
+      <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2" draggable="true" data-planner-index="${index}">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="cursor-grab active:cursor-grabbing text-slate-400 font-bold" title="Drag to reorder">⋮⋮</span>
+          <span class="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-christwood-blue text-white text-[11px] font-bold">${index + 1}</span>
+          <input type="time" value="${esc(item.startTime)}" onchange="EventPlanner.updateItem('timeline', ${index}, 'startTime', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold" aria-label="Start time" />
+          <input type="number" min="1" max="1440" value="${Number(item.durationMinutes) || 30}" onchange="EventPlanner.updateItem('timeline', ${index}, 'durationMinutes', this.value)" class="w-20 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold" aria-label="Duration in minutes" />
+          <span class="text-[11px] font-semibold text-slate-500">${esc(timeRange(item.startTime, item.durationMinutes))}</span>
+          <span class="flex-1"></span>
+          <button type="button" onclick="EventPlanner.moveItem('timeline', ${index}, -1)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50" aria-label="Move up">↑</button>
+          <button type="button" onclick="EventPlanner.moveItem('timeline', ${index}, 1)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50" aria-label="Move down">↓</button>
+          <button type="button" onclick="EventPlanner.removeItem('timeline', ${index})" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100" aria-label="Remove point">Remove</button>
+        </div>
+        <input value="${esc(item.title)}" oninput="EventPlanner.updateItem('timeline', ${index}, 'title', this.value)" placeholder="What happens at this time?" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold" />
+        <div class="grid sm:grid-cols-2 gap-2">
+          <textarea rows="2" oninput="EventPlanner.updateItem('timeline', ${index}, 'details', this.value)" placeholder="Details and instructions" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs">${esc(item.details)}</textarea>
+          <textarea rows="2" oninput="EventPlanner.updateItem('timeline', ${index}, 'watchOut', this.value)" placeholder="What to look out for" class="w-full px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-xs">${esc(item.watchOut)}</textarea>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-2">
+          <input value="${esc(item.owner)}" oninput="EventPlanner.updateItem('timeline', ${index}, 'owner', this.value)" placeholder="Lead / owner (optional)" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          <select onchange="EventPlanner.updateItem('timeline', ${index}, 'category', this.value)" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">${categoryOptions(TIMELINE_CATEGORIES, item.category || "General")}</select>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function checklistHtml() {
+    if (!plannerState.checklist.length) {
+      return `<p class="text-xs text-slate-500 rounded-xl border border-dashed border-slate-300 p-4">No checklist items yet. Add tasks for permissions, equipment, volunteers, safety, and cleanup.</p>`;
+    }
+    return plannerState.checklist.map((item, index) => `
+      <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2" draggable="true" data-checklist-index="${index}">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="cursor-grab active:cursor-grabbing text-slate-400 font-bold" title="Drag to reorder">⋮⋮</span>
+          <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700">
+            <input type="checkbox" ${item.completed ? "checked" : ""} onchange="EventPlanner.updateChecklist(${index}, 'completed', this.checked)" />
+            Done
+          </label>
+          <span class="flex-1"></span>
+          <button type="button" onclick="EventPlanner.moveItem('checklist', ${index}, -1)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50">↑</button>
+          <button type="button" onclick="EventPlanner.moveItem('checklist', ${index}, 1)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50">↓</button>
+          <button type="button" onclick="EventPlanner.removeItem('checklist', ${index})" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">Remove</button>
+        </div>
+        <input value="${esc(item.title)}" oninput="EventPlanner.updateChecklist(${index}, 'title', this.value)" placeholder="Task to complete" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold ${item.completed ? "line-through text-slate-400" : ""}" />
+        <div class="grid sm:grid-cols-2 gap-2">
+          <textarea rows="2" oninput="EventPlanner.updateChecklist(${index}, 'details', this.value)" placeholder="Notes / instructions" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs">${esc(item.details)}</textarea>
+          <textarea rows="2" oninput="EventPlanner.updateChecklist(${index}, 'watchOut', this.value)" placeholder="What to look out for" class="w-full px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-xs">${esc(item.watchOut)}</textarea>
+        </div>
+        <div class="grid sm:grid-cols-3 gap-2">
+          <input value="${esc(item.owner)}" oninput="EventPlanner.updateChecklist(${index}, 'owner', this.value)" placeholder="Owner" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          <input type="date" value="${esc(item.dueDate)}" onchange="EventPlanner.updateChecklist(${index}, 'dueDate', this.value)" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          <select onchange="EventPlanner.updateChecklist(${index}, 'category', this.value)" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">${categoryOptions(CHECKLIST_CATEGORIES, item.category || "General")}</select>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function bindDragAndDrop(containerId, listKey, dataAttribute) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    let dragIndex = null;
+    container.querySelectorAll(`[${dataAttribute}]`).forEach(card => {
+      card.addEventListener("dragstart", event => {
+        dragIndex = Number(card.getAttribute(dataAttribute));
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", String(dragIndex));
+        card.classList.add("opacity-50");
+      });
+      card.addEventListener("dragend", () => card.classList.remove("opacity-50"));
+      card.addEventListener("dragover", event => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+      });
+      card.addEventListener("drop", event => {
+        event.preventDefault();
+        const target = Number(card.getAttribute(dataAttribute));
+        if (dragIndex === null || dragIndex === target) return;
+        moveItem(listKey, dragIndex, target - dragIndex);
+      });
+    });
+  }
+
+  function bindPlannerDragAndDrop() {
+    bindDragAndDrop("event-plan-timeline", "timeline", "data-planner-index");
+    bindDragAndDrop("event-plan-checklist", "checklist", "data-checklist-index");
+  }
+
+  function reuseOptions() {
+    const templates = (plannerState.reuse.templates || []).map(template =>
+      `<option value="template:${esc(template.id)}">Template · ${esc(template.name)}</option>`).join("");
+    const plans = (plannerState.reuse.plans || []).map(plan =>
+      `<option value="plan:${esc(plan.id)}">Previous plan · ${esc(plan.eventLabel || plan.title || "Event")}</option>`).join("");
+    if (!templates && !plans) return `<option value="">No saved plans available</option>`;
+    return `${templates ? `<optgroup label="Saved templates">${templates}</optgroup>` : ""}${plans ? `<optgroup label="Previous plans">${plans}</optgroup>` : ""}`;
+  }
+
+  function renderEventPlanner() {
+    setModal(plannerState.label || "Event planner", "Run sheet");
+    const body = modalBody();
+    if (!body) return;
+    body.innerHTML = `
+      <div class="space-y-5">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+          <label class="inline-flex items-center gap-2 text-sm font-bold text-slate-700">
+            <input id="event-plan-enabled" type="checkbox" ${plannerState.enabled ? "checked" : ""} class="h-4 w-4 rounded border-slate-300" />
+            Include the planning feature for this ${plannerState.eventType === "game" ? "game" : "practice"}
+          </label>
+          <div class="grid sm:grid-cols-2 gap-3">
+            <label class="block text-xs font-bold uppercase text-slate-600">Plan title
+              <input id="event-plan-title" value="${esc(plannerState.title)}" maxlength="160" placeholder="Run sheet" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Notes
+              <input id="event-plan-notes" value="${esc(plannerState.notes)}" maxlength="4000" placeholder="Overall notes for staff" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            </label>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Run sheet</h3>
+              <p class="text-[11px] text-slate-500">Drag points or use the arrows. Start times are recalculated in list order so the timeline never runs backward.</p>
+            </div>
+            <button type="button" onclick="EventPlanner.addItem('timeline')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">+ Add point</button>
+          </div>
+          <div id="event-plan-timeline" class="space-y-3">${timelineHtml()}</div>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 p-4 space-y-3">
+          <div>
+            <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Reuse a saved plan</h3>
+            <p class="text-[11px] text-slate-500">Load a previous plan for this team or a reusable template. You can save the current list as a template for next time.</p>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <select id="event-plan-reuse" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">${reuseOptions()}</select>
+            <button type="button" onclick="EventPlanner.loadReuse()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Load selected plan</button>
+            <button type="button" onclick="EventPlanner.saveAsTemplate()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Save as reusable template</button>
+          </div>
+        </div>
+
+        <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-slate-200 pt-4">
+          <button type="button" onclick="EventPlanner.deletePlan()" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">Delete plan</button>
+          <div class="flex gap-2 justify-end">
+            <button type="button" onclick="EventPlanner.close()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button type="button" onclick="EventPlanner.savePlan()" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Save plan</button>
+          </div>
+        </div>
+      </div>`;
+    bindPlannerDragAndDrop();
+  }
+
+  async function loadReuseOptions(teamId) {
+    if (!teamId || !supabaseClient) return;
+    const { data, error } = await supabaseClient.rpc("list_csw_event_plan_reuse", { p_team_id: teamId });
+    if (error) {
+      console.warn("Could not load reusable plans:", error.message);
+      return;
+    }
+    plannerState.reuse = data || { templates: [], plans: [] };
+  }
+
+  async function openForEvent(eventType, eventId) {
+    if (!supabaseClient || !currentSession) {
+      toast("Sign in as staff to open an event planner.", "error");
+      return;
+    }
+    const game = eventType === "game" ? (state.games || []).find(item => String(item.id) === String(eventId)) : null;
+    const practice = eventType === "practice" ? (state.practices || []).find(item => String(item.id) === String(eventId)) : null;
+    const teamId = game?.teamId || practice?.teamId || "";
+    const teamName = (state.teams || []).find(team => team.id === teamId)?.name || "Team";
+    const label = eventType === "game"
+      ? `Game plan · ${teamName} vs ${game?.opponent || "Opponent"}`
+      : `Practice plan · ${teamName}`;
+    setModal(label, "Event planner");
+    if (modalBody()) modalBody().innerHTML = `<div class="p-8 text-center text-sm text-slate-500">Loading planner…</div>`;
+
+    const [{ data, error }] = await Promise.all([
+      supabaseClient.rpc("get_csw_event_plan", { p_event_type: eventType, p_event_id: String(eventId) }),
+      loadReuseOptions(teamId)
+    ]);
+    if (error) {
+      closeModal();
+      toast("Could not load the event planner: " + error.message, "error");
+      return;
+    }
+
+    plannerState.mode = "event";
+    plannerState.eventType = eventType;
+    plannerState.eventId = String(eventId);
+    plannerState.teamId = data?.teamId || teamId;
+    plannerState.label = label;
+    plannerState.enabled = data?.exists ? Boolean(data.enabled) : true;
+    plannerState.title = data?.title || (eventType === "game" ? "Game day run sheet" : "Practice run sheet");
+    plannerState.notes = data?.notes || "";
+    plannerState.items = normalizeItems(clone(data?.items || []), eventType === "game" ? (game?.time || "09:00") : (practice?.time?.split("-")[0] || "09:00"));
+    renderEventPlanner();
+  }
+
+  async function savePlan() {
+    const enabled = document.getElementById("event-plan-enabled")?.checked ?? true;
+    const title = document.getElementById("event-plan-title")?.value.trim() || "Event plan";
+    const notes = document.getElementById("event-plan-notes")?.value.trim() || "";
+    if (!supabaseClient) return;
+    const { error } = await supabaseClient.rpc("save_csw_event_plan", {
+      p_event_type: plannerState.eventType,
+      p_event_id: plannerState.eventId,
+      p_enabled: enabled,
+      p_title: title,
+      p_notes: notes,
+      p_items: plannerState.items
+    });
+    if (error) {
+      toast("Could not save the plan: " + error.message, "error");
+      return;
+    }
+    plannerState.enabled = enabled;
+    plannerState.title = title;
+    plannerState.notes = notes;
+    toast("Event plan saved.", "success");
+    if (typeof renderAdminGamesTable === "function") renderAdminGamesTable();
+    if (typeof renderAdminPractices === "function") renderAdminPractices();
+  }
+
+  async function saveAsTemplate() {
+    if (!plannerState.teamId || !supabaseClient) return;
+    const name = await appPrompt({
+      title: "Save reusable plan",
+      message: "Give this run sheet a name so it can be loaded for another game or practice.",
+      label: "Template name",
+      value: plannerState.title || "Reusable plan",
+      confirmLabel: "Save template"
+    });
+    if (!name) return;
+    const { error } = await supabaseClient.rpc("save_csw_event_plan_template", {
+      p_name: name,
+      p_team_id: plannerState.teamId,
+      p_items: plannerState.items
+    });
+    if (error) {
+      toast("Could not save the template: " + error.message, "error");
+      return;
+    }
+    await loadReuseOptions(plannerState.teamId);
+    renderEventPlanner();
+    toast("Reusable plan template saved.", "success");
+  }
+
+  function loadReuse() {
+    const selected = document.getElementById("event-plan-reuse")?.value || "";
+    if (!selected) {
+      toast("Choose a saved plan first.", "info");
+      return;
+    }
+    const [kind, id] = selected.split(":");
+    const source = kind === "template"
+      ? (plannerState.reuse.templates || []).find(item => String(item.id) === id)
+      : (plannerState.reuse.plans || []).find(item => String(item.id) === id);
+    if (!source?.items?.length) {
+      toast("That saved plan has no points yet.", "info");
+      return;
+    }
+    plannerState.items = normalizeItems(clone(source.items), plannerState.items[0]?.startTime || "09:00");
+    renderEventPlanner();
+    toast("Plan loaded. Reorder or edit it before saving.", "success");
+  }
+
+  async function deletePlan() {
+    if (!plannerState.eventType || !plannerState.eventId) return;
+    const confirmed = await appConfirm({
+      title: "Delete event plan?",
+      message: "Remove this run sheet from the game or practice? The game or practice itself will stay on the schedule.",
+      confirmLabel: "Delete plan"
+    });
+    if (!confirmed) return;
+    const { error } = await supabaseClient.rpc("delete_csw_event_plan", {
+      p_event_type: plannerState.eventType,
+      p_event_id: plannerState.eventId
+    });
+    if (error) {
+      toast("Could not delete the plan: " + error.message, "error");
+      return;
+    }
+    closeModal();
+    toast("Event plan removed.", "success");
+    if (typeof renderAdminGamesTable === "function") renderAdminGamesTable();
+    if (typeof renderAdminPractices === "function") renderAdminPractices();
+  }
+
+  function listFor(listKey) {
+    if (listKey === "checklist") return plannerState.checklist;
+    return timelineItems();
+  }
+
+  function addItem(listKey) {
+    const list = listFor(listKey);
+    if (listKey === "checklist") {
+      list.push(defaultChecklistItem());
+    } else {
+      const last = list[list.length - 1];
+      const start = last ? timeInputValue((parseTimeValue(last.startTime) ?? 9 * 60) + (Number(last.durationMinutes) || 30)) : "09:00";
+      list.push(defaultTimelineItem(start));
+      normalizeItems(list, list[0]?.startTime || "09:00");
+    }
+    preserveScroll(plannerState.mode === "big" ? renderBigEventModal : renderEventPlanner);
+  }
+
+  function removeItem(listKey, index) {
+    const list = listFor(listKey);
+    if (!Array.isArray(list) || index < 0 || index >= list.length) return;
+    list.splice(index, 1);
+    if (listKey === "timeline") normalizeItems(list, "09:00");
+    preserveScroll(plannerState.mode === "big" ? renderBigEventModal : renderEventPlanner);
+  }
+
+  function moveItem(listKey, index, delta) {
+    const list = listFor(listKey);
+    if (!Array.isArray(list) || index < 0 || index >= list.length) return;
+    const target = index + delta;
+    if (target < 0 || target >= list.length) return;
+    const [item] = list.splice(index, 1);
+    list.splice(target, 0, item);
+    if (listKey === "timeline") normalizeItems(list, "09:00");
+    preserveScroll(plannerState.mode === "big" ? renderBigEventModal : renderEventPlanner);
+  }
+
+  function updateItem(listKey, index, field, value) {
+    const list = listFor(listKey);
+    if (!list?.[index]) return;
+    list[index][field] = value;
+    if (listKey === "timeline" && (field === "startTime" || field === "durationMinutes")) {
+      normalizeItems(list, list[0]?.startTime || "09:00");
+      preserveScroll(plannerState.mode === "big" ? renderBigEventModal : renderEventPlanner);
+    }
+  }
+
+  function updateChecklist(index, field, value) {
+    if (!plannerState.checklist[index]) return;
+    plannerState.checklist[index][field] = value;
+    if (field === "completed") preserveScroll(plannerState.mode === "big" ? renderBigEventModal : renderEventPlanner);
+  }
+
+  EventPlanner.openForEvent = openForEvent;
+  EventPlanner.close = closeModal;
+  EventPlanner.addItem = addItem;
+  EventPlanner.removeItem = removeItem;
+  EventPlanner.moveItem = moveItem;
+  EventPlanner.updateItem = updateItem;
+  EventPlanner.updateChecklist = updateChecklist;
+  EventPlanner.loadReuse = loadReuse;
+  EventPlanner.savePlan = savePlan;
+  EventPlanner.saveAsTemplate = saveAsTemplate;
+  EventPlanner.deletePlan = deletePlan;
+  EventPlanner.normalizeItems = normalizeItems;
+  EventPlanner.parseTimeValue = parseTimeValue;
+  EventPlanner.timeInputValue = timeInputValue;
+  EventPlanner.timeRange = timeRange;
+
+  let bigEventsCache = [];
+
+  function statusBadge(status) {
+    const styles = {
+      Draft: "bg-slate-100 text-slate-700",
+      Planning: "bg-sky-100 text-sky-800",
+      Ready: "bg-emerald-100 text-emerald-800",
+      Live: "bg-amber-100 text-amber-900",
+      Complete: "bg-violet-100 text-violet-800",
+      Cancelled: "bg-rose-100 text-rose-800"
+    };
+    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${styles[status] || styles.Draft}">${esc(status || "Draft")}</span>`;
+  }
+
+  function bigEventCard(event) {
+    const publicUrl = event.visibility === "public" ? publicEventUrl(event.slug) : "";
+    return `
+      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+          ${statusBadge(event.status)}
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${event.visibility === "public" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}">${event.visibility === "public" ? "Public page" : "Private"}</span>
+          <span class="text-[11px] text-slate-500">${esc(event.eventDate || "Date TBD")}${event.startTime ? ` · ${esc(event.startTime)}` : ""}</span>
+        </div>
+        <div>
+          <h3 class="font-display text-xl font-bold text-christwood-blue uppercase">${esc(event.title)}</h3>
+          <p class="text-sm text-slate-600 mt-1">${esc(event.summary || "No summary yet.")}</p>
+          ${event.location ? `<p class="text-xs text-slate-500 mt-1">${esc(event.location)}</p>` : ""}
+        </div>
+        <div class="flex flex-wrap gap-2 text-[11px] font-semibold text-slate-600">
+          <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.timelineCount) || 0} timeline points</span>
+          <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.checklistCount) || 0} tasks</span>
+          <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.rsvpCount) || 0} responses</span>
+          <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.collaboratorCount) || 0} collaborators</span>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+          <button type="button" onclick="EventPlanner.openBigEvent('${esc(event.id)}')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Open project</button>
+          ${publicUrl ? `<button type="button" onclick="EventPlanner.openPublicPreview('${esc(event.slug)}')" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Preview public page</button><button type="button" onclick="EventPlanner.copyPublicLink('${esc(event.slug)}')" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Copy public link</button>` : ""}
+          ${isAd() ? `<button type="button" onclick="EventPlanner.deleteBigEvent('${esc(event.id)}')" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100 ml-auto">Delete</button>` : ""}
+        </div>
+      </article>`;
+  }
+
+  async function loadBigEvents() {
+    const target = document.getElementById("big-events-list");
+    if (!target) return;
+    if (!supabaseClient || !currentSession) {
+      target.innerHTML = `<p class="text-sm text-slate-500">Sign in as staff to manage big events.</p>`;
+      return;
+    }
+    const { data, error } = await supabaseClient.rpc("list_csw_big_events");
+    if (error) {
+      target.innerHTML = `<p class="text-sm text-rose-600">Could not load big events: ${esc(error.message)}</p>`;
+      return;
+    }
+    bigEventsCache = data || [];
+    target.innerHTML = bigEventsCache.length
+      ? `<div class="grid lg:grid-cols-2 gap-4">${bigEventsCache.map(bigEventCard).join("")}</div>`
+      : `<div class="rounded-2xl border border-dashed border-slate-300 p-8 text-center"><p class="font-semibold text-slate-700">No big events yet.</p><p class="text-xs text-slate-500 mt-1">Create a project for sports day, a tournament, a school fixture, or any event that needs a full plan.</p></div>`;
+  }
+
+  async function renderAdminPanel() {
+    const panel = document.getElementById("admin-panel-bigevents");
+    if (!panel) return;
+    panel.innerHTML = `
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Large-scale event projects</span>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mt-1">Big Events</h2>
+            <p class="text-xs text-slate-500 mt-1 max-w-3xl">Plan sports day, tournaments, and school-wide fixtures as projects. Add a run sheet, task checklist, owners, public page, collaborators, RSVP responses, and email/in-app sharing.</p>
+          </div>
+          ${isAd() ? `<button type="button" onclick="EventPlanner.openBigEvent()" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">+ New Big Event</button>` : ""}
+        </div>
+      </div>
+      <div id="big-events-list" class="mt-4"><p class="text-sm text-slate-500">Loading big events…</p></div>`;
+    await loadBigEvents();
+  }
+
+  EventPlanner.renderAdminPanel = renderAdminPanel;
+  EventPlanner.loadBigEvents = loadBigEvents;
+
+  function defaultBigEvent() {
+    return {
+      id: null,
+      slug: "",
+      title: "",
+      summary: "",
+      description: "",
+      eventDate: "",
+      startTime: "",
+      endTime: "",
+      location: "",
+      meetingPoint: "",
+      eventLead: "",
+      contactEmail: "",
+      status: "Draft",
+      visibility: "private",
+      publicSummary: "",
+      logisticsNotes: "",
+      links: [],
+      timeline: [],
+      checklist: [],
+      collaborators: [],
+      rsvps: [],
+      shares: [],
+      canManage: true
+    };
+  }
+
+  function linksHtml() {
+    if (!plannerState.links.length) {
+      return `<p class="text-xs text-slate-500">No links added. Add a map, permission form, volunteer sheet, or transport document.</p>`;
+    }
+    return plannerState.links.map((link, index) => `
+      <div class="grid sm:grid-cols-[1fr_2fr_auto] gap-2">
+        <input value="${esc(link.label)}" oninput="EventPlanner.updateLink(${index}, 'label', this.value)" placeholder="Link label" class="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+        <input value="${esc(link.url)}" oninput="EventPlanner.updateLink(${index}, 'url', this.value)" placeholder="https://…" class="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+        <button type="button" onclick="EventPlanner.removeLink(${index})" class="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold">Remove</button>
+      </div>`).join("");
+  }
+
+  function responseLabel(value) {
+    return ({ attending: "Attending", maybe: "Maybe", not_attending: "Not attending", volunteer: "Can volunteer" })[value] || value;
+  }
+
+  function responsesHtml() {
+    const rsvps = plannerState.bigEvent?.rsvps || [];
+    if (!rsvps.length) return `<p class="text-xs text-slate-500">No responses yet. Share the public page to start collecting RSVPs and volunteer offers.</p>`;
+    return `<div class="overflow-x-auto"><table class="w-full text-left text-xs border-collapse">
+      <thead><tr class="bg-slate-100 text-slate-600 uppercase"><th class="py-2 px-3">Name</th><th class="py-2 px-3">Email</th><th class="py-2 px-3">Role</th><th class="py-2 px-3">Response</th><th class="py-2 px-3">Notes</th></tr></thead>
+      <tbody class="divide-y divide-slate-200">${rsvps.map(rsvp => `<tr><td class="py-2 px-3 font-semibold">${esc(rsvp.name)}</td><td class="py-2 px-3">${esc(rsvp.email)}</td><td class="py-2 px-3">${esc(rsvp.role || "—")}</td><td class="py-2 px-3 font-bold">${esc(responseLabel(rsvp.response))}</td><td class="py-2 px-3">${esc(rsvp.notes || "—")}</td></tr>`).join("")}</tbody>
+    </table></div>`;
+  }
+
+  function sharesHtml() {
+    const shares = plannerState.bigEvent?.shares || [];
+    if (!shares.length) return `<p class="text-xs text-slate-500">No shares sent yet.</p>`;
+    return `<div class="space-y-1">${shares.slice(0, 8).map(share => `<div class="flex flex-wrap justify-between gap-2 text-[11px] text-slate-600"><span class="font-semibold">${esc(share.channel === "email" ? "Email" : "In-app")} · ${esc((share.audience || []).join(", ") || "audience")}</span><span>${Number(share.recipientCount) || 0} recipient(s) · ${esc(share.status)}</span></div>`).join("")}</div>`;
+  }
+
+  async function openBigEvent(eventId = null) {
+    if (!supabaseClient || !currentSession) {
+      toast("Sign in as staff to open a big event.", "error");
+      return;
+    }
+    if (!eventId && !isAd()) {
+      toast("Only an Athletic Director can create a big event.", "error");
+      return;
+    }
+    plannerState.mode = "big";
+    plannerState.bigEvent = defaultBigEvent();
+    plannerState.timeline = [];
+    plannerState.checklist = [];
+    plannerState.links = [];
+    setModal(eventId ? "Big event project" : "New big event", "Event project");
+    if (modalBody()) modalBody().innerHTML = `<div class="p-8 text-center text-sm text-slate-500">Loading project…</div>`;
+    if (eventId) {
+      const { data, error } = await supabaseClient.rpc("get_csw_big_event", { p_event_id: eventId });
+      if (error) {
+        closeModal();
+        toast("Could not load the big event: " + error.message, "error");
+        return;
+      }
+      plannerState.bigEvent = data;
+      plannerState.timeline = normalizeItems(clone(data.timeline || []), data.startTime || "09:00");
+      plannerState.checklist = clone(data.checklist || []);
+      plannerState.links = clone(data.links || []);
+    }
+    renderBigEventModal();
+  }
+
+  function bigEventFormValues() {
+    const value = id => document.getElementById(id)?.value.trim() || "";
+    return {
+      title: value("big-event-title"),
+      slug: value("big-event-slug"),
+      summary: value("big-event-summary"),
+      description: value("big-event-description"),
+      eventDate: value("big-event-date"),
+      startTime: value("big-event-start"),
+      endTime: value("big-event-end"),
+      location: value("big-event-location"),
+      meetingPoint: value("big-event-meeting"),
+      eventLead: value("big-event-lead"),
+      contactEmail: value("big-event-contact"),
+      status: value("big-event-status"),
+      visibility: value("big-event-visibility"),
+      publicSummary: value("big-event-public-summary"),
+      logisticsNotes: value("big-event-logistics"),
+      links: plannerState.links
+    };
+  }
+
+  function renderBigEventModal() {
+    const event = plannerState.bigEvent || defaultBigEvent();
+    setModal(event.title || "New big event", "Big event project");
+    const body = modalBody();
+    if (!body) return;
+    const saved = Boolean(event.id);
+    const publicLink = saved && event.visibility === "public" ? publicEventUrl(event.slug) : "";
+    body.innerHTML = `
+      <form id="big-event-form" onsubmit="event.preventDefault(); EventPlanner.saveBigEvent();" class="space-y-5">
+        <section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Event details</h3>
+              <p class="text-[11px] text-slate-500">The core information coaches, students, and parents will see.</p>
+            </div>
+            ${saved ? `<span class="text-[11px] font-semibold text-slate-500">Project ID: ${esc(event.id)}</span>` : `<span class="text-[11px] font-semibold text-amber-700">Save the project first to add collaborators and share it.</span>`}
+          </div>
+          <div class="grid sm:grid-cols-2 gap-3">
+            <label class="block text-xs font-bold uppercase text-slate-600">Event title
+              <input id="big-event-title" value="${esc(event.title)}" required maxlength="180" placeholder="Christwood Sports Day" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Public page slug
+              <input id="big-event-slug" value="${esc(event.slug)}" maxlength="120" placeholder="christwood-sports-day" ${isAd() ? "" : "disabled title=\"Only an Athletic Director can change the public page address.\""} class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case disabled:bg-slate-100 disabled:text-slate-500" />
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Date
+              <input id="big-event-date" type="date" value="${esc(event.eventDate)}" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            </label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-xs font-bold uppercase text-slate-600">Start
+                <input id="big-event-start" value="${esc(event.startTime)}" placeholder="8:30 AM" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+              </label>
+              <label class="block text-xs font-bold uppercase text-slate-600">End
+                <input id="big-event-end" value="${esc(event.endTime)}" placeholder="3:00 PM" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+              </label>
+            </div>
+            <label class="block text-xs font-bold uppercase text-slate-600">Venue / location
+              <input id="big-event-location" value="${esc(event.location)}" maxlength="500" placeholder="Christwood Sports Ground" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Meeting point
+              <input id="big-event-meeting" value="${esc(event.meetingPoint)}" maxlength="500" placeholder="Main gate / assembly hall" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Event lead
+              <input id="big-event-lead" value="${esc(event.eventLead)}" maxlength="160" placeholder="Name or role" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Contact email
+              <input id="big-event-contact" type="email" value="${esc(event.contactEmail)}" maxlength="320" placeholder="askus@christwood.edu.in" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Status
+              <select id="big-event-status" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case bg-white">${["Draft", "Planning", "Ready", "Live", "Complete", "Cancelled"].map(status => `<option value="${status}" ${status === event.status ? "selected" : ""}>${status}</option>`).join("")}</select>
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Public page
+              <select id="big-event-visibility" ${isAd() ? "" : "disabled title=\"Only an Athletic Director can publish or unpublish the public page.\""} class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case bg-white disabled:bg-slate-100 disabled:text-slate-500"><option value="private" ${event.visibility !== "public" ? "selected" : ""}>Private — staff only</option><option value="public" ${event.visibility === "public" ? "selected" : ""}>Public — anyone with the link</option></select>
+            </label>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-3">
+            <label class="block text-xs font-bold uppercase text-slate-600">Short summary
+              <textarea id="big-event-summary" rows="2" maxlength="600" placeholder="One or two lines for the project card" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(event.summary)}</textarea>
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Public summary
+              <textarea id="big-event-public-summary" rows="2" maxlength="2000" placeholder="What students and parents should know first" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(event.publicSummary)}</textarea>
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Full description
+              <textarea id="big-event-description" rows="3" maxlength="6000" placeholder="Purpose, format, rules, what to bring" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(event.description)}</textarea>
+            </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Logistics notes
+              <textarea id="big-event-logistics" rows="3" maxlength="6000" placeholder="Transport, equipment, permissions, safety, contingencies" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(event.logisticsNotes)}</textarea>
+            </label>
+          </div>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2"><h4 class="text-xs font-bold uppercase text-slate-600">Links and documents</h4><button type="button" onclick="EventPlanner.addLink()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">+ Add link</button></div>
+            <div class="space-y-2">${linksHtml()}</div>
+          </div>
+        </section>
+
+        <section class="rounded-xl border border-slate-200 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Run sheet</h3><p class="text-[11px] text-slate-500">Reorder points and the start times will follow the list order.</p></div>
+            <button type="button" onclick="EventPlanner.addItem('timeline')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">+ Add point</button>
+          </div>
+          <div id="event-plan-timeline" class="space-y-3">${timelineHtml()}</div>
+        </section>
+
+        <section class="rounded-xl border border-slate-200 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Task checklist</h3><p class="text-[11px] text-slate-500">Permissions, equipment, volunteers, safety, communications, and cleanup.</p></div>
+            <button type="button" onclick="EventPlanner.addItem('checklist')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">+ Add task</button>
+          </div>
+          <div id="event-plan-checklist" class="space-y-3">${checklistHtml()}</div>
+        </section>
+
+        ${saved ? `
+        <section class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3">
+          <div>
+            <h3 class="font-display text-lg font-bold uppercase text-emerald-900">Share and publish</h3>
+            <p class="text-[11px] text-emerald-800">In-app notifications go to the notification bell. Email is sent through the event-share service when configured.</p>
+          </div>
+          ${isAd() ? `
+          <div class="grid sm:grid-cols-3 gap-2">
+            <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-coaches" type="checkbox" checked /> Coaches</label>
+            <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-students" type="checkbox" /> Students</label>
+            <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-parents" type="checkbox" /> Parents</label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="EventPlanner.shareBigEvent()" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Share now</button>
+            <span class="text-[11px] text-emerald-800">Students and parents need the public page switched on.</span>
+          </div>` : `<p class="text-xs text-emerald-800">Only an Athletic Director can change public sharing.</p>`}
+          ${publicLink ? `<div class="rounded-xl bg-white border border-emerald-200 p-3 space-y-2"><div class="text-[11px] font-bold uppercase text-slate-500">Public page link</div><div class="break-all text-xs font-semibold text-christwood-blue">${esc(publicLink)}</div><div class="flex gap-2"><button type="button" onclick="EventPlanner.copyPublicLink('${esc(event.slug)}')" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">Copy link</button><button type="button" onclick="EventPlanner.openPublicPreview('${esc(event.slug)}')" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">Open public page</button></div></div>` : `<p class="text-[11px] text-emerald-800">Set Public page to “Public” and save to create the shareable page.</p>`}
+          ${sharesHtml()}
+        </section>
+
+        <section class="rounded-xl border border-slate-200 p-4 space-y-3">
+          <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Collaborators</h3><p class="text-[11px] text-slate-500">Collaborating coaches can open and edit this project. Only an AD can add or remove them.</p></div>
+          <div class="space-y-2">${(event.collaborators || []).length ? event.collaborators.map(collaborator => `<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"><div><div class="text-xs font-bold text-slate-800">${esc(collaborator.name || collaborator.email)}</div><div class="text-[11px] text-slate-500">${esc(collaborator.email)} · ${esc(collaborator.role)}</div></div>${isAd() ? `<button type="button" onclick="EventPlanner.removeCollaborator('${esc(collaborator.profileId)}')" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>` : ""}</div>`).join("") : `<p class="text-xs text-slate-500">No collaborators yet.</p>`}</div>
+          ${isAd() ? `<div class="flex flex-col sm:flex-row gap-2"><input id="big-event-collaborator-email" type="email" placeholder="Coach email" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm" /><button type="button" onclick="EventPlanner.addCollaborator()" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add coach</button></div>` : ""}
+        </section>
+
+        <section class="rounded-xl border border-slate-200 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Responses</h3><p class="text-[11px] text-slate-500">RSVPs and volunteer offers submitted from the public page.</p></div>
+            <button type="button" onclick="EventPlanner.exportRsvpsCsv()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Download CSV</button>
+          </div>
+          ${responsesHtml()}
+        </section>` : ""}
+
+        <div class="sticky bottom-0 -mx-1 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-slate-200 bg-white/95 px-1 pt-4 pb-1 backdrop-blur">
+          <button type="button" onclick="EventPlanner.close()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Close</button>
+          <div class="flex gap-2 justify-end">
+            ${saved ? `<button type="button" onclick="EventPlanner.deleteBigEvent('${esc(event.id)}')" class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">Delete project</button>` : ""}
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Save project</button>
+          </div>
+        </div>
+      </form>`;
+    bindPlannerDragAndDrop();
+  }
+
+  function addLink() {
+    plannerState.links.push({ label: "", url: "" });
+    preserveScroll(renderBigEventModal);
+  }
+
+  function updateLink(index, field, value) {
+    if (!plannerState.links[index]) return;
+    plannerState.links[index][field] = value;
+  }
+
+  function removeLink(index) {
+    plannerState.links.splice(index, 1);
+    preserveScroll(renderBigEventModal);
+  }
+
+  async function reloadBigEvent(id) {
+    const { data, error } = await supabaseClient.rpc("get_csw_big_event", { p_event_id: id });
+    if (error) {
+      toast("Could not reload the big event: " + error.message, "error");
+      return;
+    }
+    plannerState.bigEvent = data;
+    plannerState.timeline = normalizeItems(clone(data.timeline || []), data.startTime || "09:00");
+    plannerState.checklist = clone(data.checklist || []);
+    plannerState.links = clone(data.links || []);
+    preserveScroll(renderBigEventModal);
+  }
+
+  async function saveBigEvent() {
+    if (!supabaseClient) return;
+    const payload = bigEventFormValues();
+    if (!payload.title) {
+      toast("Add an event title before saving.", "error");
+      return;
+    }
+    const items = plannerState.timeline.map(item => ({
+      title: item.title,
+      details: item.details,
+      watchOut: item.watchOut,
+      owner: item.owner,
+      category: item.category,
+      startTime: item.startTime,
+      durationMinutes: item.durationMinutes
+    }));
+    const checklist = plannerState.checklist.map(item => ({
+      title: item.title,
+      details: item.details,
+      watchOut: item.watchOut,
+      owner: item.owner,
+      category: item.category,
+      dueDate: item.dueDate,
+      completed: Boolean(item.completed)
+    }));
+    const { data, error } = await supabaseClient.rpc("save_csw_big_event", {
+      p_event_id: plannerState.bigEvent?.id || null,
+      p_payload: payload,
+      p_items: items,
+      p_checklist: checklist
+    });
+    if (error) {
+      toast("Could not save the big event: " + error.message, "error");
+      return;
+    }
+    toast("Big event project saved.", "success");
+    await reloadBigEvent(data.id);
+    if (typeof EventPlanner.loadBigEvents === "function") EventPlanner.loadBigEvents();
+  }
+
+  async function deleteBigEvent(id) {
+    if (!id) return;
+    const confirmed = await appConfirm({
+      title: "Delete big event?",
+      message: "Delete this project, its run sheet, checklist, collaborators, shares, and responses? This cannot be undone.",
+      confirmLabel: "Delete project"
+    });
+    if (!confirmed) return;
+    const { error } = await supabaseClient.rpc("delete_csw_big_event", { p_event_id: id });
+    if (error) {
+      toast("Could not delete the big event: " + error.message, "error");
+      return;
+    }
+    closeModal();
+    toast("Big event project deleted.", "success");
+    if (typeof EventPlanner.loadBigEvents === "function") EventPlanner.loadBigEvents();
+  }
+
+  async function addCollaborator() {
+    const email = document.getElementById("big-event-collaborator-email")?.value.trim() || "";
+    if (!plannerState.bigEvent?.id) return;
+    if (!email) {
+      toast("Enter the coach's email address.", "info");
+      return;
+    }
+    const { error } = await supabaseClient.rpc("add_csw_big_event_collaborator", {
+      p_event_id: plannerState.bigEvent.id,
+      p_email: email
+    });
+    if (error) {
+      toast("Could not add the collaborator: " + error.message, "error");
+      return;
+    }
+    await reloadBigEvent(plannerState.bigEvent.id);
+    toast("Collaborator added.", "success");
+  }
+
+  async function removeCollaborator(profileId) {
+    if (!plannerState.bigEvent?.id) return;
+    const confirmed = await appConfirm({
+      title: "Remove collaborator?",
+      message: "This coach will lose access to the project.",
+      confirmLabel: "Remove"
+    });
+    if (!confirmed) return;
+    const { error } = await supabaseClient.rpc("remove_csw_big_event_collaborator", {
+      p_event_id: plannerState.bigEvent.id,
+      p_profile_id: profileId
+    });
+    if (error) {
+      toast("Could not remove the collaborator: " + error.message, "error");
+      return;
+    }
+    await reloadBigEvent(plannerState.bigEvent.id);
+    toast("Collaborator removed.", "success");
+  }
+
+  async function shareBigEvent() {
+    const event = plannerState.bigEvent;
+    if (!event?.id) return;
+    const audience = [
+      document.getElementById("big-share-coaches")?.checked ? "coaches" : null,
+      document.getElementById("big-share-students")?.checked ? "students" : null,
+      document.getElementById("big-share-parents")?.checked ? "parents" : null
+    ].filter(Boolean);
+    if (!audience.length) {
+      toast("Choose at least one audience.", "info");
+      return;
+    }
+    if ((audience.includes("students") || audience.includes("parents")) && event.visibility !== "public") {
+      toast("Switch the public page to Public and save before sharing with students or parents.", "error");
+      return;
+    }
+    const { data, error } = await supabaseClient.rpc("share_csw_big_event", {
+      p_event_id: event.id,
+      p_audience: audience
+    });
+    if (error) {
+      toast("Could not share the event: " + error.message, "error");
+      return;
+    }
+
+    let emailMessage = "Email service is not configured.";
+    try {
+      const { data: emailData, error: emailError } = await supabaseClient.functions.invoke("big-event-share", {
+        body: { event_id: event.id, audience }
+      });
+      if (emailError) {
+        emailMessage = "Email could not be sent: " + emailError.message;
+      } else {
+        emailMessage = `${Number(emailData?.sent) || 0} email(s) sent.`;
+      }
+    } catch (emailError) {
+      emailMessage = "Email could not be sent: " + (emailError?.message || "service unavailable");
+    }
+
+    toast(`In-app notifications: ${Number(data?.total) || 0}. ${emailMessage}`, "success");
+    await reloadBigEvent(event.id);
+  }
+
+  function exportRsvpsCsv() {
+    const rsvps = plannerState.bigEvent?.rsvps || [];
+    if (!rsvps.length) {
+      toast("There are no responses to export yet.", "info");
+      return;
+    }
+    const rows = [
+      ["Name", "Email", "Role", "Response", "Notes", "Submitted"],
+      ...rsvps.map(rsvp => [rsvp.name, rsvp.email, rsvp.role, responseLabel(rsvp.response), rsvp.notes, rsvp.createdAt])
+    ];
+    const csv = rows.map(row => row.map(cell => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `big-event-${plannerState.bigEvent?.slug || "responses"}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  EventPlanner.openBigEvent = openBigEvent;
+  EventPlanner.saveBigEvent = saveBigEvent;
+  EventPlanner.deleteBigEvent = deleteBigEvent;
+  EventPlanner.addCollaborator = addCollaborator;
+  EventPlanner.removeCollaborator = removeCollaborator;
+  EventPlanner.shareBigEvent = shareBigEvent;
+  EventPlanner.addLink = addLink;
+  EventPlanner.updateLink = updateLink;
+  EventPlanner.removeLink = removeLink;
+  EventPlanner.exportRsvpsCsv = exportRsvpsCsv;
+
+  function publicEventUrl(slug) {
+    const base = window.location.href.split("#")[0];
+    return `${base}#event/${encodeURIComponent(slug)}`;
+  }
+
+  function safeLink(value) {
+    const url = String(value || "").trim();
+    return /^(https?:\/\/|mailto:)/i.test(url) ? url : "";
+  }
+
+  async function copyPublicLink(slug) {
+    const url = publicEventUrl(slug);
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Public event link copied.", "success");
+    } catch {
+      await appPrompt({
+        title: "Copy public event link",
+        message: "Automatic copy was blocked. Select and copy the link below.",
+        label: "Public link",
+        value: url,
+        confirmLabel: "Done"
+      });
+    }
+  }
+
+  function openPublicPreview(slug) {
+    window.open(publicEventUrl(slug), "_blank", "noopener,noreferrer");
+  }
+
+  function publicTimelineHtml(items) {
+    if (!items?.length) return `<p class="text-sm text-slate-500">The run sheet has not been published yet.</p>`;
+    return `<div class="space-y-3">${items.map((item, index) => `
+      <div class="rounded-xl border border-slate-200 bg-white p-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-christwood-blue text-white text-xs font-bold">${index + 1}</span>
+          <span class="text-sm font-bold text-christwood-blue">${esc(item.startTime ? timeRange(item.startTime, item.durationMinutes) : "Time TBD")}</span>
+          ${item.category ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold uppercase text-slate-600">${esc(item.category)}</span>` : ""}
+          ${item.owner ? `<span class="text-[11px] text-slate-500">Lead: ${esc(item.owner)}</span>` : ""}
+        </div>
+        <h3 class="font-display text-lg font-bold text-slate-900 mt-2">${esc(item.title || "Planner point")}</h3>
+        ${item.details ? `<p class="text-sm text-slate-600 mt-1 whitespace-pre-line">${esc(item.details)}</p>` : ""}
+        ${item.watchOut ? `<p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2 mt-2 whitespace-pre-line"><strong>Look out for:</strong> ${esc(item.watchOut)}</p>` : ""}
+      </div>`).join("")}</div>`;
+  }
+
+  function publicChecklistHtml(items) {
+    if (!items?.length) return `<p class="text-sm text-slate-500">No public checklist items.</p>`;
+    return `<div class="space-y-2">${items.map(item => `
+      <div class="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3">
+        <span class="mt-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full ${item.completed ? "bg-emerald-600 text-white" : "border border-slate-300 text-transparent"} text-[11px] font-bold">✓</span>
+        <div class="min-w-0">
+          <div class="text-sm font-semibold ${item.completed ? "line-through text-slate-400" : "text-slate-800"}">${esc(item.title)}</div>
+          ${item.details ? `<div class="text-xs text-slate-500 mt-0.5 whitespace-pre-line">${esc(item.details)}</div>` : ""}
+          ${item.owner ? `<div class="text-[11px] text-slate-500 mt-1">Owner: ${esc(item.owner)}</div>` : ""}
+        </div>
+      </div>`).join("")}</div>`;
+  }
+
+  function publicLinksHtml(links) {
+    const safe = (links || []).map(link => ({ label: link.label || link.url, url: safeLink(link.url) })).filter(link => link.url);
+    if (!safe.length) return "";
+    return `<div class="flex flex-wrap gap-2">${safe.map(link => `<a href="${esc(link.url)}" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-christwood-royal hover:bg-slate-50">${esc(link.label)} ↗</a>`).join("")}</div>`;
+  }
+
+  function publicEventContent(event) {
+    const details = [
+      ["Date", event.eventDate],
+      ["Time", [event.startTime, event.endTime].filter(Boolean).join(" – ")],
+      ["Venue", event.location],
+      ["Meeting point", event.meetingPoint],
+      ["Event lead", event.eventLead],
+      ["Contact", event.contactEmail]
+    ].filter(([, value]) => value);
+    return `
+      <div class="grid lg:grid-cols-[2fr_1fr] gap-6">
+        <div class="space-y-6">
+          ${event.publicSummary || event.summary ? `<div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-sm text-slate-700 whitespace-pre-line">${esc(event.publicSummary || event.summary)}</p></div>` : ""}
+          ${event.description ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">About this event</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.description)}</p></section>` : ""}
+          <section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Run sheet</h2><p class="text-xs text-slate-500 mt-1">Plan for the day. Times may shift; listen for staff announcements.</p><div class="mt-4">${publicTimelineHtml(event.timeline)}</div></section>
+          <section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Checklist</h2><div class="mt-4">${publicChecklistHtml(event.checklist)}</div></section>
+          ${event.logisticsNotes ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Logistics</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.logisticsNotes)}</p></section>` : ""}
+          ${publicLinksHtml(event.links) ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Links and documents</h2><div class="mt-3">${publicLinksHtml(event.links)}</div></section>` : ""}
+        </div>
+        <aside class="space-y-4">
+          <section class="rounded-2xl border border-slate-200 bg-white p-5">
+            <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">Event information</h2>
+            <dl class="mt-3 space-y-2 text-sm">${details.map(([label, value]) => `<div><dt class="text-[10px] font-bold uppercase text-slate-500">${esc(label)}</dt><dd class="text-slate-800 font-semibold">${esc(value)}</dd></div>`).join("")}</dl>
+            ${event.canManage ? `<button type="button" onclick="EventPlanner.openBigEvent('${esc(event.id)}')" class="mt-4 w-full px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Edit this project</button>` : ""}
+          </section>
+          <section class="rounded-2xl border border-slate-200 bg-white p-5">
+            <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">RSVP / volunteer</h2>
+            <p class="text-xs text-slate-500 mt-1">${Number(event.rsvpCount) || 0} response(s) so far. Submit again with the same email to update your answer.</p>
+            ${event.status === "Cancelled" ? `<p class="text-xs text-rose-700 mt-2">This event has been cancelled.</p>` : `
+            <form onsubmit="event.preventDefault(); EventPlanner.submitPublicRsvp(this)" class="mt-3 space-y-2">
+              <input name="name" required maxlength="160" placeholder="Your name" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+              <input name="email" type="email" required maxlength="320" placeholder="Email address" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+              <select name="role" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"><option value="Student">Student</option><option value="Parent">Parent</option><option value="Coach">Coach</option><option value="Community">Community</option></select>
+              <select name="response" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"><option value="attending">Attending</option><option value="maybe">Maybe</option><option value="not_attending">Not attending</option><option value="volunteer">I can volunteer</option></select>
+              <textarea name="notes" rows="2" maxlength="2000" placeholder="Notes or volunteer offer" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"></textarea>
+              <button type="submit" class="w-full px-3 py-2.5 rounded-xl bg-christwood-blue text-white text-xs font-bold">Send response</button>
+            </form>`}
+          </section>
+        </aside>
+      </div>`;
+  }
+
+  async function openPublicEvent(slug, fromHistory = false) {
+    if (!supabaseClient) return;
+    const view = document.getElementById("big-event-view");
+    const content = document.getElementById("big-event-content");
+    if (!view || !content) return;
+    content.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading event…</div>`;
+    ["public-view", "sport-detail-view", "custom-page-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view"].forEach(id => document.getElementById(id)?.classList.add("hidden"));
+    view.classList.remove("hidden");
+    const { data, error } = await supabaseClient.rpc("get_public_csw_big_event", { p_slug: slug });
+    if (error || !data) {
+      view.classList.add("hidden");
+      if (!fromHistory) history.replaceState(null, "", window.location.pathname + window.location.search);
+      toast("That event page is not available.", "error");
+      switchMainView("public", true);
+      return;
+    }
+    plannerState.publicOpen = true;
+    plannerState.activeSlug = slug;
+    document.getElementById("big-event-kicker").textContent = "Big event";
+    document.getElementById("big-event-title").textContent = data.title;
+    document.getElementById("big-event-summary").textContent = data.publicSummary || data.summary || "";
+    const meta = [data.eventDate, [data.startTime, data.endTime].filter(Boolean).join(" – "), data.location].filter(Boolean).join(" · ");
+    document.getElementById("big-event-meta").textContent = meta;
+    content.innerHTML = publicEventContent(data);
+    if (!fromHistory) history.pushState({ christwoodBigEvent: true, slug }, "", `#event/${encodeURIComponent(slug)}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function syncBigEventWithLocation() {
+    const match = window.location.hash.match(/^#event\/([^/]+)$/);
+    if (!match) {
+      if (plannerState.publicOpen) {
+        plannerState.publicOpen = false;
+        plannerState.activeSlug = null;
+        document.getElementById("big-event-view")?.classList.add("hidden");
+        if (document.getElementById("public-view")?.classList.contains("hidden")) switchMainView("public", true);
+      }
+      return;
+    }
+    const slug = decodeURIComponent(match[1]);
+    if (plannerState.publicOpen && plannerState.activeSlug === slug && !document.getElementById("big-event-view")?.classList.contains("hidden")) return;
+    openPublicEvent(slug, true);
+  }
+
+  function closePublicEvent() {
+    plannerState.publicOpen = false;
+    plannerState.activeSlug = null;
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    switchMainView("public", true);
+  }
+
+  function resetPublicState() {
+    plannerState.publicOpen = false;
+    plannerState.activeSlug = null;
+  }
+
+  async function submitPublicRsvp(form) {
+    if (!form || !plannerState.activeSlug) return;
+    const values = Object.fromEntries(new FormData(form).entries());
+    const { error } = await supabaseClient.rpc("submit_csw_big_event_rsvp", {
+      p_slug: plannerState.activeSlug,
+      p_name: values.name || "",
+      p_email: values.email || "",
+      p_role: values.role || "",
+      p_response: values.response || "attending",
+      p_notes: values.notes || ""
+    });
+    if (error) {
+      toast("Could not send your response: " + error.message, "error");
+      return;
+    }
+    toast("Response sent. Thank you!", "success");
+    form.reset();
+    await openPublicEvent(plannerState.activeSlug, true);
+  }
+
+  EventPlanner.publicEventUrl = publicEventUrl;
+  EventPlanner.copyPublicLink = copyPublicLink;
+  EventPlanner.openPublicPreview = openPublicPreview;
+  EventPlanner.openPublicEvent = openPublicEvent;
+  EventPlanner.syncBigEventWithLocation = syncBigEventWithLocation;
+  EventPlanner.closePublicEvent = closePublicEvent;
+  EventPlanner.resetPublicState = resetPublicState;
+  EventPlanner.submitPublicRsvp = submitPublicRsvp;
+  EventPlanner.normalizeItems = normalizeItems;
+
+  window.EventPlanner = EventPlanner;
+  window.syncBigEventWithLocation = syncBigEventWithLocation;
+})();

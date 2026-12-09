@@ -21,3 +21,6 @@ verify_jwt = true
 
 [functions.submission-push]
 verify_jwt = false
+
+[functions.big-event-share]
+verify_jwt = true
