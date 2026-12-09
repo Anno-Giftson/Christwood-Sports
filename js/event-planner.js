@@ -16,6 +16,193 @@
   const bigEventEditorTitle = () => document.getElementById("big-event-editor-title");
   const bigEventEditorKicker = () => document.getElementById("big-event-editor-kicker");
   const editorBody = () => plannerState.mode === "big" ? bigEventEditorBody() : modalBody();
+  let bigEventDraftTimer = null;
+  let bigEventDraftDirty = false;
+  let bigEventDraftLastSnapshot = "";
+
+  function setBigEventAutosaveStatus(text, tone = "text-emerald-600") {
+    const status = document.getElementById("big-event-editor-autosave-status");
+    if (!status) return;
+    status.textContent = text;
+    status.className = `ml-2 text-[11px] font-semibold ${tone}`;
+  }
+
+  function bigEventDraftId() {
+    return plannerState.bigEvent?.id || "new";
+  }
+
+  function captureBigEventDraft() {
+    if (!plannerState.bigEvent || plannerState.mode !== "big") return null;
+    const form = bigEventEditorBody()?.querySelector("#big-event-form");
+    const values = form ? bigEventFormValues() : {};
+    const { links, ...eventValues } = values;
+    return {
+      event: { ...plannerState.bigEvent, ...eventValues },
+      timeline: clone(plannerState.timeline || []),
+      checklist: clone(plannerState.checklist || []),
+      links: clone(plannerState.links || [])
+    };
+  }
+
+  function persistBigEventDraft() {
+    if (!bigEventDraftDirty || plannerState.mode !== "big" || !window.CswDrafts) return;
+    const data = captureBigEventDraft();
+    if (!data) return;
+    const serialized = JSON.stringify(data);
+    if (serialized === bigEventDraftLastSnapshot) {
+      bigEventDraftDirty = false;
+      return;
+    }
+    if (!CswDrafts.save("big-event", bigEventDraftId(), data)) return;
+    bigEventDraftLastSnapshot = serialized;
+    bigEventDraftDirty = false;
+    setBigEventAutosaveStatus(`Draft auto-saved ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+  }
+
+  function startBigEventAutosave() {
+    if (plannerState.mode !== "big" || !plannerState.bigEvent) return;
+    if (!window.CswDrafts) {
+      setBigEventAutosaveStatus("Autosave unavailable", "text-rose-600");
+      return;
+    }
+    stopBigEventAutosave();
+    window.CswDrafts.activate("big-event", bigEventDraftId());
+    bigEventDraftLastSnapshot = JSON.stringify(captureBigEventDraft());
+    bigEventDraftDirty = false;
+    setBigEventAutosaveStatus("Draft autosave on", "text-slate-500");
+    bigEventDraftTimer = window.setInterval(persistBigEventDraft, 1500);
+  }
+
+  function stopBigEventAutosave() {
+    if (bigEventDraftTimer) window.clearInterval(bigEventDraftTimer);
+    bigEventDraftTimer = null;
+  }
+
+  function markBigEventDraftDirty() {
+    if (plannerState.mode !== "big" || !plannerState.bigEvent) return;
+    bigEventDraftDirty = true;
+    setBigEventAutosaveStatus("Unsaved changes — autosaving…", "text-amber-600");
+  }
+
+  function syncBigEventFormToState() {
+    if (!plannerState.bigEvent || !bigEventEditorBody()?.querySelector("#big-event-form")) return;
+    const { links, ...values } = bigEventFormValues();
+    Object.assign(plannerState.bigEvent, values);
+    markBigEventDraftDirty();
+  }
+
+  function applyBigEventDraft(draft) {
+    const event = draft.event || draft;
+    plannerState.bigEvent = clone(event);
+    plannerState.timeline = normalizeItems(clone(draft.timeline || event.timeline || []), event.startTime || "09:00");
+    plannerState.checklist = clone(draft.checklist || event.checklist || []);
+    plannerState.links = clone(draft.links || event.links || []);
+  }
+
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("input", event => {
+      if (event.target.closest("#big-event-editor-view")) markBigEventDraftDirty();
+    });
+    document.addEventListener("change", event => {
+      if (event.target.closest("#big-event-editor-view")) markBigEventDraftDirty();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) persistBigEventDraft();
+    });
+  }
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("pagehide", persistBigEventDraft);
+  }
+
+  let planDraftTimer = null;
+  let planDraftDirty = false;
+  let planDraftLastSnapshot = "";
+
+  function planDraftId() {
+    return plannerState.eventType && plannerState.eventId ? `${plannerState.eventType}:${plannerState.eventId}` : "";
+  }
+
+  function capturePlanDraft() {
+    const id = planDraftId();
+    if (plannerState.mode !== "event" || !id) return null;
+    const hasForm = Boolean(modalBody()?.querySelector("#event-plan-enabled"));
+    return {
+      eventType: plannerState.eventType,
+      eventId: plannerState.eventId,
+      teamId: plannerState.teamId,
+      label: plannerState.label,
+      enabled: hasForm ? Boolean(document.getElementById("event-plan-enabled")?.checked) : Boolean(plannerState.enabled),
+      title: hasForm ? document.getElementById("event-plan-title")?.value || "" : plannerState.title,
+      notes: hasForm ? document.getElementById("event-plan-notes")?.value || "" : plannerState.notes,
+      items: clone(plannerState.items || [])
+    };
+  }
+
+  function persistPlanDraft() {
+    if (!planDraftDirty || plannerState.mode !== "event" || !window.CswDrafts) return;
+    const data = capturePlanDraft();
+    if (!data) return;
+    const serialized = JSON.stringify(data);
+    if (serialized === planDraftLastSnapshot) {
+      planDraftDirty = false;
+      return;
+    }
+    if (!CswDrafts.save("event-plan", planDraftId(), data)) return;
+    planDraftLastSnapshot = serialized;
+    planDraftDirty = false;
+  }
+
+  function startPlanAutosave() {
+    if (plannerState.mode !== "event" || !planDraftId()) return;
+    if (!window.CswDrafts) return;
+    stopPlanAutosave();
+    window.CswDrafts.activate("event-plan", planDraftId());
+    planDraftLastSnapshot = JSON.stringify(capturePlanDraft());
+    planDraftDirty = false;
+    planDraftTimer = window.setInterval(persistPlanDraft, 1500);
+  }
+
+  function stopPlanAutosave() {
+    if (planDraftTimer) window.clearInterval(planDraftTimer);
+    planDraftTimer = null;
+  }
+
+  function markPlanDraftDirty() {
+    if (plannerState.mode !== "event") return;
+    planDraftDirty = true;
+  }
+
+  function syncPlanFormToState() {
+    if (plannerState.mode !== "event" || !modalBody()?.querySelector("#event-plan-enabled")) return;
+    plannerState.enabled = Boolean(document.getElementById("event-plan-enabled")?.checked);
+    plannerState.title = document.getElementById("event-plan-title")?.value || "";
+    plannerState.notes = document.getElementById("event-plan-notes")?.value || "";
+    markPlanDraftDirty();
+  }
+
+  function closeEventPlanner() {
+    persistPlanDraft();
+    stopPlanAutosave();
+    if (window.CswDrafts) CswDrafts.clearActive("event-plan", planDraftId());
+    planDraftDirty = false;
+    plannerState.mode = null;
+    closeModal();
+  }
+
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("input", event => {
+      if (event.target.closest("#event-planner-modal")) markPlanDraftDirty();
+    });
+    document.addEventListener("change", event => {
+      if (event.target.closest("#event-planner-modal")) markPlanDraftDirty();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) persistPlanDraft();
+    });
+  }
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("pagehide", persistPlanDraft);
+  }
 
   const TIMELINE_CATEGORIES = ["General", "Setup", "Warm-up", "Competition", "Ceremony", "Logistics", "Communications", "Safety", "Cleanup"];
   const CHECKLIST_CATEGORIES = ["General", "Logistics", "Volunteers", "Equipment", "Communications", "Safety", "Permissions", "Ceremony", "Competition", "Cleanup"];
@@ -160,6 +347,10 @@
   }
 
   function closeBigEventEditor() {
+    const draftId = bigEventDraftId();
+    stopBigEventAutosave();
+    if (window.CswDrafts) CswDrafts.clearActive("big-event", draftId);
+    setBigEventAutosaveStatus("");
     bigEventEditorView()?.classList.add("hidden");
     if (bigEventEditorBody()) bigEventEditorBody().innerHTML = "";
     plannerState.mode = null;
@@ -171,10 +362,10 @@
     if (typeof switchAdminTab === "function") switchAdminTab("bigevents", { scroll: false });
   }
 
-  function preserveScroll(render) {
+  function preserveScroll(render, ...args) {
     const body = editorBody();
     const top = body?.scrollTop || 0;
-    render();
+    render(...args);
     if (body) body.scrollTop = top;
   }
 
@@ -285,6 +476,7 @@
   }
 
   function renderEventPlanner() {
+    syncPlanFormToState();
     setModal(plannerState.label || "Event planner", "Run sheet");
     const body = modalBody();
     if (!body) return;
@@ -377,13 +569,18 @@
     plannerState.mode = "event";
     plannerState.eventType = eventType;
     plannerState.eventId = String(eventId);
-    plannerState.teamId = data?.teamId || teamId;
-    plannerState.label = label;
-    plannerState.enabled = data?.exists ? Boolean(data.enabled) : true;
-    plannerState.title = data?.title || (eventType === "game" ? "Game day run sheet" : "Practice run sheet");
-    plannerState.notes = data?.notes || "";
-    plannerState.items = normalizeItems(clone(data?.items || []), eventType === "game" ? (game?.time || "09:00") : (practice?.time?.split("-")[0] || "09:00"));
+    const draftId = `${eventType}:${String(eventId)}`;
+    const stored = window.CswDrafts?.load("event-plan", draftId);
+    const source = stored?.data || null;
+    plannerState.teamId = source?.teamId || data?.teamId || teamId;
+    plannerState.label = source?.label || label;
+    plannerState.enabled = source ? Boolean(source.enabled) : (data?.exists ? Boolean(data.enabled) : true);
+    plannerState.title = source?.title || data?.title || (eventType === "game" ? "Game day run sheet" : "Practice run sheet");
+    plannerState.notes = source?.notes || data?.notes || "";
+    plannerState.items = normalizeItems(clone(source?.items || data?.items || []), eventType === "game" ? (game?.time || "09:00") : (practice?.time?.split("-")[0] || "09:00"));
     renderEventPlanner();
+    startPlanAutosave();
+    if (source) toast("Unsaved event planner draft restored.", "info");
   }
 
   async function savePlan() {
@@ -406,7 +603,10 @@
     plannerState.enabled = enabled;
     plannerState.title = title;
     plannerState.notes = notes;
+    if (window.CswDrafts) CswDrafts.clear("event-plan", planDraftId());
+    planDraftDirty = false;
     toast("Event plan saved.", "success");
+    startPlanAutosave();
     if (typeof renderAdminGamesTable === "function") renderAdminGamesTable();
     if (typeof renderAdminPractices === "function") renderAdminPractices();
   }
@@ -470,6 +670,10 @@
       toast("Could not delete the plan: " + error.message, "error");
       return;
     }
+    if (window.CswDrafts) CswDrafts.clear("event-plan", planDraftId());
+    planDraftDirty = false;
+    stopPlanAutosave();
+    plannerState.mode = null;
     closeModal();
     toast("Event plan removed.", "success");
     if (typeof renderAdminGamesTable === "function") renderAdminGamesTable();
@@ -530,7 +734,7 @@
   }
 
   EventPlanner.openForEvent = openForEvent;
-  EventPlanner.close = () => plannerState.mode === "big" ? closeBigEventEditor() : closeModal();
+  EventPlanner.close = () => plannerState.mode === "big" ? closeBigEventEditor() : closeEventPlanner();
   EventPlanner.addItem = addItem;
   EventPlanner.removeItem = removeItem;
   EventPlanner.moveItem = moveItem;
@@ -690,7 +894,7 @@
     return `<div class="space-y-1">${shares.slice(0, 8).map(share => `<div class="flex flex-wrap justify-between gap-2 text-[11px] text-slate-600"><span class="font-semibold">${esc(share.channel === "email" ? "Email" : "In-app")} · ${esc((share.audience || []).join(", ") || "audience")}</span><span>${Number(share.recipientCount) || 0} recipient(s) · ${esc(share.status)}</span></div>`).join("")}</div>`;
   }
 
-  async function openBigEvent(eventId = null) {
+  async function openBigEvent(eventId = null, restoredDraft = null) {
     if (!supabaseClient || !currentSession) {
       toast("Sign in as staff to open a big event.", "error");
       return;
@@ -700,12 +904,22 @@
       return;
     }
     plannerState.mode = "big";
+    if (restoredDraft) {
+      applyBigEventDraft(restoredDraft);
+      setBigEventEditor(plannerState.bigEvent.title || "New big event", "Event project");
+      renderBigEventModal(false);
+      startBigEventAutosave();
+      setBigEventAutosaveStatus("Unsaved draft restored", "text-sky-600");
+      toast("Unsaved big event draft restored.", "info");
+      return;
+    }
     plannerState.bigEvent = defaultBigEvent();
     plannerState.timeline = [];
     plannerState.checklist = [];
     plannerState.links = [];
     setBigEventEditor(eventId ? "Big event project" : "New big event", "Event project");
     if (bigEventEditorBody()) bigEventEditorBody().innerHTML = `<div class="p-8 text-center text-sm text-slate-500">Loading project…</div>`;
+    let restored = false;
     if (eventId) {
       const { data, error } = await supabaseClient.rpc("get_csw_big_event", { p_event_id: eventId });
       if (error) {
@@ -713,12 +927,16 @@
         toast("Could not load the big event: " + error.message, "error");
         return;
       }
-      plannerState.bigEvent = data;
-      plannerState.timeline = normalizeItems(clone(data.timeline || []), data.startTime || "09:00");
-      plannerState.checklist = clone(data.checklist || []);
-      plannerState.links = clone(data.links || []);
+      const stored = window.CswDrafts?.load("big-event", eventId);
+      applyBigEventDraft(stored?.data || data);
+      restored = Boolean(stored?.data);
     }
     renderBigEventModal();
+    startBigEventAutosave();
+    if (restored) {
+      setBigEventAutosaveStatus("Unsaved draft restored", "text-sky-600");
+      toast("Unsaved big event draft restored.", "info");
+    }
   }
 
   function bigEventFormValues() {
@@ -743,7 +961,8 @@
     };
   }
 
-  function renderBigEventModal() {
+  function renderBigEventModal(preserveForm = true) {
+    if (preserveForm) syncBigEventFormToState();
     const event = plannerState.bigEvent || defaultBigEvent();
     setBigEventEditor(event.title || "New big event", "Big event project");
     const body = bigEventEditorBody();
@@ -899,11 +1118,8 @@
       toast("Could not reload the big event: " + error.message, "error");
       return;
     }
-    plannerState.bigEvent = data;
-    plannerState.timeline = normalizeItems(clone(data.timeline || []), data.startTime || "09:00");
-    plannerState.checklist = clone(data.checklist || []);
-    plannerState.links = clone(data.links || []);
-    preserveScroll(renderBigEventModal);
+    applyBigEventDraft(data);
+    preserveScroll(renderBigEventModal, false);
   }
 
   async function saveBigEvent() {
@@ -941,8 +1157,11 @@
       toast("Could not save the big event: " + error.message, "error");
       return;
     }
+    if (window.CswDrafts) CswDrafts.clear("big-event", plannerState.bigEvent?.id || "new");
+    bigEventDraftDirty = false;
     toast("Big event project saved.", "success");
     await reloadBigEvent(data.id);
+    startBigEventAutosave();
     if (typeof EventPlanner.loadBigEvents === "function") EventPlanner.loadBigEvents();
   }
 
@@ -959,6 +1178,7 @@
       toast("Could not delete the big event: " + error.message, "error");
       return;
     }
+    if (window.CswDrafts) CswDrafts.clear("big-event", id);
     closeBigEventEditor();
     toast("Big event project deleted.", "success");
     if (typeof EventPlanner.loadBigEvents === "function") EventPlanner.loadBigEvents();

@@ -2989,7 +2989,7 @@
         <button type="button" onclick="closePageBuilder()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline mb-2">← Back to Pages</button>
         <span class="block text-xs font-bold uppercase tracking-wider text-christwood-royal">Page Builder</span>
         <h3 id="page-builder-title" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Edit Page</h3>
-        <p class="text-xs text-slate-500 mt-1">Only the page heading is required. Drag blocks to reorder; changes stay in draft until you publish the page.</p>
+        <p class="text-xs text-slate-500 mt-1">Only the page heading is required. Drag blocks to reorder; changes stay in draft until you publish the page.<span id="page-builder-autosave-status" class="ml-2 text-[11px] font-semibold text-slate-500"></span></p>
       </div>
 
       <div class="space-y-5">
@@ -3053,7 +3053,7 @@
         <button type="button" onclick="EventPlanner.closeBigEventEditor()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline mb-2">← Back to Big Events</button>
         <span id="big-event-editor-kicker" class="block text-xs font-bold uppercase tracking-wider text-christwood-royal">Big event project</span>
         <h1 id="big-event-editor-title" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Big event</h1>
-        <p class="text-xs text-slate-500 mt-1">Only the event heading is required. Save the project first to add collaborators and sharing.</p>
+        <p class="text-xs text-slate-500 mt-1">Only the event heading is required. Save the project first to add collaborators and sharing.<span id="big-event-editor-autosave-status" class="ml-2 text-[11px] font-semibold text-slate-500"></span></p>
       </div>
       <div id="big-event-editor-body"></div>
     </div>
@@ -3101,6 +3101,7 @@
   <script src="./js/chat.js"></script>
   <script src="./js/chat-advanced.js"></script>
   <script src="./js/admin-portal.js"></script>
+  <script src="./js/draft-store.js"></script>
   <script src="./js/event-planner.js"></script>
   <script src="./js/page-builder.js"></script>
   <script src="./js/admin-productivity.js"></script>

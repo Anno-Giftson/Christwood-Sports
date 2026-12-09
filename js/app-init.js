@@ -31,6 +31,40 @@
     let idleWarningShown = false;
     let publicScheduleRefreshTimer = null;
 
+    async function resumeEditorDraft() {
+      if (!currentSession || !window.CswDrafts) return;
+      const active = CswDrafts.active();
+      if (!active) return;
+      if (active.type === "page") {
+        if (currentSession.role !== "AD" || typeof openPageBuilder !== "function") {
+          window.CswDrafts.clearActive("page", active.id);
+          return;
+        }
+        const entry = window.CswDrafts.load("page", active.id);
+        if (entry?.data?.draft) {
+          openPageBuilder("", { draft: entry.data.draft, isNew: entry.data.isNew });
+          return;
+        }
+        window.CswDrafts.clearActive("page", active.id);
+      }
+      if (active.type === "big-event" && typeof EventPlanner !== "undefined") {
+        const entry = window.CswDrafts.load("big-event", active.id);
+        if (entry?.data) {
+          await EventPlanner.openBigEvent(entry.data.event?.id || null, entry.data);
+          return;
+        }
+        window.CswDrafts.clearActive("big-event", active.id);
+      }
+      if (active.type === "event-plan" && typeof EventPlanner !== "undefined" && typeof EventPlanner.openForEvent === "function") {
+        const entry = window.CswDrafts.load("event-plan", active.id);
+        if (entry?.data?.eventType && entry.data.eventId) {
+          await EventPlanner.openForEvent(entry.data.eventType, entry.data.eventId);
+          return;
+        }
+        window.CswDrafts.clearActive("event-plan", active.id);
+      }
+    }
+
     function registerPortalServiceWorker() {
       if (!("serviceWorker" in navigator) || !/^https?:$/.test(window.location.protocol)) return;
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(error => {
@@ -132,6 +166,7 @@
         finalizeRecoveryLanding();
         if (typeof handlePushLanding === "function") handlePushLanding();
         syncBigEventWithLocation();
+        resumeEditorDraft();
         if (typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.restoreAttendanceKiosk) {
           AdvancedFeatures.restoreAttendanceKiosk().catch(() => {});
         }

@@ -2,6 +2,84 @@ let activeCustomPageSlug = null;
 let pageBuilderDraft = null;
 let pageBuilderIsNew = false;
 let pageBuilderDragBlockId = null;
+let pageDraftAutosaveTimer = null;
+let pageDraftDirty = false;
+let pageDraftLastSnapshot = "";
+
+function setPageAutosaveStatus(text, tone = "text-emerald-600") {
+  const status = document.getElementById("page-builder-autosave-status");
+  if (!status) return;
+  status.textContent = text;
+  status.className = `ml-2 text-[11px] font-semibold ${tone}`;
+}
+
+function capturePageBuilderDraft() {
+  if (!pageBuilderDraft) return null;
+  const value = id => document.getElementById(id)?.value ?? "";
+  return {
+    ...pageBuilderDraft,
+    title: value("page-builder-title-input"),
+    slug: value("page-builder-slug-input"),
+    navLabel: value("page-builder-nav-input"),
+    summary: value("page-builder-summary-input"),
+    status: value("page-builder-status-input") || pageBuilderDraft.status,
+    blocks: pageBuilderDraft.blocks
+  };
+}
+
+function persistPageBuilderDraft() {
+  if (!pageBuilderDraft || !pageDraftDirty || !window.CswDrafts) return;
+  const draft = capturePageBuilderDraft();
+  const serialized = JSON.stringify(draft);
+  if (serialized === pageDraftLastSnapshot) {
+    pageDraftDirty = false;
+    return;
+  }
+  if (!CswDrafts.save("page", draft.id, { draft, isNew: pageBuilderIsNew })) return;
+  pageDraftLastSnapshot = serialized;
+  pageDraftDirty = false;
+  setPageAutosaveStatus(`Draft auto-saved ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+}
+
+function startPageDraftAutosave() {
+  if (!pageBuilderDraft) return;
+  if (!window.CswDrafts) {
+    setPageAutosaveStatus("Autosave unavailable", "text-rose-600");
+    return;
+  }
+  stopPageDraftAutosave();
+  window.CswDrafts.activate("page", pageBuilderDraft.id);
+  pageDraftLastSnapshot = JSON.stringify(capturePageBuilderDraft());
+  pageDraftDirty = false;
+  setPageAutosaveStatus("Draft autosave on", "text-slate-500");
+  pageDraftAutosaveTimer = window.setInterval(persistPageBuilderDraft, 1500);
+}
+
+function stopPageDraftAutosave() {
+  if (pageDraftAutosaveTimer) window.clearInterval(pageDraftAutosaveTimer);
+  pageDraftAutosaveTimer = null;
+}
+
+function markPageDraftDirty() {
+  if (!pageBuilderDraft) return;
+  pageDraftDirty = true;
+  setPageAutosaveStatus("Unsaved changes — autosaving…", "text-amber-600");
+}
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("input", event => {
+    if (event.target.closest("#page-editor-view")) markPageDraftDirty();
+  });
+  document.addEventListener("change", event => {
+    if (event.target.closest("#page-editor-view")) markPageDraftDirty();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) persistPageBuilderDraft();
+  });
+}
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("pagehide", persistPageBuilderDraft);
+}
 
 const PAGE_FORM_FILE_ACCEPT = "image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv";
 const PAGE_FORM_FILE_MAX_BYTES = 25 * 1024 * 1024;
@@ -470,9 +548,17 @@ function showPageEditorView() {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function closePageBuilder() {
+function closePageBuilder({ clearDraft = false } = {}) {
+  const draftId = pageBuilderDraft?.id;
+  stopPageDraftAutosave();
+  if (draftId && window.CswDrafts) {
+    if (clearDraft) CswDrafts.clear("page", draftId);
+    else CswDrafts.clearActive("page", draftId);
+  }
   pageBuilderDraft = null;
   pageBuilderIsNew = false;
+  pageDraftDirty = false;
+  setPageAutosaveStatus("");
   document.getElementById("page-editor-view")?.classList.add("hidden");
   if (typeof switchMainView === "function") switchMainView("admin", true);
   if (typeof switchAdminTab === "function") switchAdminTab("pages", { scroll: false });
@@ -483,13 +569,18 @@ function openPageBuilderFromCard(event, pageId) {
   openPageBuilder(pageId);
 }
 
-function openPageBuilder(pageId = "") {
+function openPageBuilder(pageId = "", restoredDraft = null) {
   if (currentSession?.role !== "AD") {
     showToast("Only an Athletic Director can build pages.", "error");
     return;
   }
   const existing = pageId ? customPages.find(page => page.id === pageId) : null;
-  if (existing) {
+  const stored = !restoredDraft && pageId ? window.CswDrafts?.load("page", pageId) : null;
+  const draftToRestore = restoredDraft?.draft || stored?.data?.draft || null;
+  if (draftToRestore) {
+    pageBuilderDraft = JSON.parse(JSON.stringify(draftToRestore));
+    pageBuilderIsNew = Boolean(restoredDraft ? restoredDraft.isNew : stored?.data?.isNew);
+  } else if (existing) {
     pageBuilderDraft = JSON.parse(JSON.stringify(existing));
     pageBuilderIsNew = false;
   } else {
@@ -514,6 +605,11 @@ function openPageBuilder(pageId = "") {
   document.getElementById("page-builder-summary-input").value = pageBuilderDraft.summary || "";
   document.getElementById("page-builder-delete-btn").classList.toggle("hidden", pageBuilderIsNew);
   renderPageBuilderBlocks();
+  startPageDraftAutosave();
+  if (draftToRestore) {
+    setPageAutosaveStatus("Unsaved draft restored", "text-sky-600");
+    showToast("Unsaved page draft restored.", "info");
+  }
 }
 
 function pageBuilderInput(block, field, label, options = {}) {
@@ -625,6 +721,7 @@ function renderPageBuilderBlocks() {
     return pageBuilderBlockShell(block, body);
   }).join("") + `<div data-page-builder-drop-end class="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs font-bold text-slate-400">Drop a block here to move it to the end</div>`;
   attachPageBuilderDragEvents();
+  if (pageDraftAutosaveTimer) markPageDraftDirty();
 }
 
 function attachPageBuilderDragEvents() {
@@ -875,7 +972,7 @@ async function savePageBuilder() {
   if (index >= 0) customPages[index] = saved;
   else customPages.push(saved);
   customPages.sort((a, b) => (a.sortOrder - b.sortOrder) || a.title.localeCompare(b.title));
-  closePageBuilder();
+  closePageBuilder({ clearDraft: true });
   renderAdminPages();
   renderCustomPages();
   if (activeCustomPageSlug === saved.slug) renderCustomPageView(saved);
@@ -924,7 +1021,7 @@ async function deletePageFromBuilder() {
     confirmLabel: "Delete Page"
   }))) return;
   const pageId = pageBuilderDraft.id;
-  closePageBuilder();
+  closePageBuilder({ clearDraft: true });
   await deleteCustomPage(pageId, true);
 }
 
