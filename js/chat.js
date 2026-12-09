@@ -1697,6 +1697,7 @@
 
       let moderationOverride = null;
       let moderationData = null;
+      const canSetAutoModeration = currentSession?.role === "AD";
       if (supabaseClient) {
         const { data, error } = await supabaseClient.rpc("get_chat_moderation_channel_setting", {
           p_channel_id: active.id
@@ -1742,10 +1743,12 @@
       const autoModEl = document.getElementById("manage-group-auto-moderation");
       if (autoModEl) {
         autoModEl.value = moderationOverride === true ? "on" : moderationOverride === false ? "off" : "inherit";
+        autoModEl.disabled = !canSetAutoModeration;
+        autoModEl.classList.toggle("opacity-60", !canSetAutoModeration);
       }
       const autoModNote = document.getElementById("manage-group-auto-moderation-note");
       if (autoModNote && moderationData) {
-        autoModNote.textContent = `School default: ${moderationData.global ? "enabled" : "disabled"}. This chat: ${moderationData.effective ? "enabled" : "disabled"}.`;
+        autoModNote.textContent = `School default: ${moderationData.global ? "enabled" : "disabled"}. This chat: ${moderationData.effective ? "enabled" : "disabled"}.${canSetAutoModeration ? "" : " Only ADs can change this."}`;
       }
 
       if (active.type === "GROUP") {
@@ -1896,13 +1899,15 @@
         }
       }
 
-      const { error: moderationError } = await supabaseClient.rpc("set_chat_moderation_channel_setting", {
-        p_channel_id: activeChatChannelId,
-        p_enabled: autoModeration
-      });
-      if (moderationError) {
-        showToast("Could not update automatic flagging for this chat: " + moderationError.message, "error");
-        return;
+      if (currentSession?.role === "AD") {
+        const { error: moderationError } = await supabaseClient.rpc("set_chat_moderation_channel_setting", {
+          p_channel_id: activeChatChannelId,
+          p_enabled: autoModeration
+        });
+        if (moderationError) {
+          showToast("Could not update automatic flagging for this chat: " + moderationError.message, "error");
+          return;
+        }
       }
 
       closeModal("manage-group-modal");

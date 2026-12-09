@@ -602,7 +602,7 @@ function chatModerationConfigHtml(config, isAd) {
           </span>
         `).join("") : '<p class="text-[11px] text-slate-500">No terms saved yet.</p>'}
       </div>
-      <p class="mt-2 text-[10px] text-slate-400">Saved terms are stored in Supabase and masked here. ${isAd ? "Coaches can override individual chats from Manage Chat." : "The school-wide switch and report review are AD-only. Coaches can override individual chats from Manage Chat."}</p>
+      <p class="mt-2 text-[10px] text-slate-400">Saved terms are stored in Supabase and masked here. ${isAd ? "Coaches can view these settings and manage the term list, but cannot change the on/off switches." : "Only Athletic Directors can change the school-wide or per-chat on/off switches. You can still manage this term list."}</p>
     </div>
   `;
 }

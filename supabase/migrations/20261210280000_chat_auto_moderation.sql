@@ -280,7 +280,7 @@ DECLARE
   v_override boolean;
 BEGIN
   IF NOT (public.is_csw_ad_user() OR public.can_manage_csw_chat_channel(p_channel_id)) THEN
-    RAISE EXCEPTION 'Only an Athletic Director or a coach who manages this chat can change its moderation setting.';
+    RAISE EXCEPTION 'Only an Athletic Director or a coach who manages this chat can view its moderation setting.';
   END IF;
 
   SELECT settings.auto_flag_enabled INTO v_global
@@ -311,8 +311,8 @@ AS $function$
 DECLARE
   v_role text;
 BEGIN
-  IF NOT (public.is_csw_ad_user() OR public.can_manage_csw_chat_channel(p_channel_id)) THEN
-    RAISE EXCEPTION 'Only an Athletic Director or a coach who manages this chat can change its moderation setting.';
+  IF NOT public.is_csw_ad_user() THEN
+    RAISE EXCEPTION 'Only an Athletic Director can change chat moderation settings.';
   END IF;
 
   IF p_enabled IS NULL THEN
