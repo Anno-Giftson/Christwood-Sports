@@ -615,9 +615,9 @@
       `);
     }
 
-    const footer = document.querySelector("footer");
-    if (footer && !$("volunteer-section")) {
-      footer.insertAdjacentHTML("beforebegin", `
+    const publicView = $("public-view");
+    if (publicView && !$("volunteer-section")) {
+      publicView.insertAdjacentHTML("beforeend", `
         <section id="volunteer-section" class="py-12 sm:py-16 bg-white border-t border-slate-200">
           <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex items-end justify-between gap-4 mb-5">
