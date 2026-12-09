@@ -487,6 +487,7 @@
       return {
         id: r.id,
         messageId: String(r.message_id),
+        channelId: r.channel_id || null,
         emoji: r.emoji,
         email: (r.user_email || "").toLowerCase(),
         name: r.user_name || r.user_email || "Someone"
@@ -1515,6 +1516,8 @@
       const nameWrap = document.getElementById("manage-group-name-wrapper");
       const membersWrap = document.getElementById("manage-custom-members-wrapper");
       const deleteBtn = document.getElementById("btn-delete-custom-group");
+      const dangerZone = document.getElementById("manage-chat-danger-zone");
+      if (dangerZone) dangerZone.classList.toggle("hidden", currentSession?.role !== "AD" || active.type === "DM");
 
       if (active.type === "GROUP") {
         nameWrap.classList.remove("hidden");
@@ -1632,6 +1635,56 @@
       closeModal("manage-group-modal");
       renderTeamChatHub();
       showToast("Group settings updated.", "success");
+    }
+
+    async function clearActiveChatHistory() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can clear chat history.", "error");
+        return;
+      }
+      const active = getAccessibleChatChannels().find(channel => channel.id === activeChatChannelId);
+      if (!active || active.type === "DM") {
+        showToast("Choose a team or group chat to clear.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("Chat history cannot be cleared while the portal is offline.", "error");
+        return;
+      }
+      const confirmed = await appConfirm({
+        title: `Clear ${active.name} history?`,
+        message: "This permanently removes every message and reaction in this chat for everyone. Chat archives are not affected.",
+        confirmLabel: "Clear History",
+        tone: "warning"
+      });
+      if (!confirmed) return;
+
+      const button = document.getElementById("btn-clear-chat-history");
+      if (button) button.disabled = true;
+      try {
+        const { data, error } = await supabaseClient.rpc("admin_clear_chat_history", { p_channel_id: active.id });
+        if (error) {
+          showToast("Could not clear chat history: " + error.message, "error");
+          return;
+        }
+        const clearedMessageIds = new Set(
+          state.chatMessages
+            .filter(message => message.channelId === active.id)
+            .map(message => String(message.id))
+        );
+        state.chatMessages = state.chatMessages.filter(message => message.channelId !== active.id);
+        state.chatReactions = state.chatReactions.filter(reaction =>
+          reaction.channelId !== active.id && !clearedMessageIds.has(reaction.messageId)
+        );
+        saveLocalCache();
+        closeModal("manage-group-modal");
+        renderTeamChatHub();
+        updateUnreadChatBadges();
+        const count = Number(data?.messages) || 0;
+        showToast(`${count} message${count === 1 ? "" : "s"} cleared from ${active.name}.`, "success");
+      } finally {
+        if (button) button.disabled = false;
+      }
     }
 
     async function deleteActiveCustomGroup() {
