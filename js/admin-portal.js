@@ -64,6 +64,26 @@
       return `christwood-admin-pins:${currentSession?.id || "guest"}`;
     }
 
+    function adminNavOpenStorageKey() {
+      return `christwood-admin-nav-open:${currentSession?.id || "guest"}`;
+    }
+
+    function getStoredAdminNavOpenGroup() {
+      try {
+        return localStorage.getItem(adminNavOpenStorageKey());
+      } catch {
+        return null;
+      }
+    }
+
+    function setStoredAdminNavOpenGroup(groupId) {
+      try {
+        localStorage.setItem(adminNavOpenStorageKey(), groupId || "");
+      } catch {
+        // Navigation still works without persisted group state.
+      }
+    }
+
     function getPinnedAdminTabs() {
       try {
         const parsed = JSON.parse(localStorage.getItem(adminPinStorageKey()) || "[]");
@@ -100,6 +120,10 @@
       if (!nav) return;
       const isAd = currentSession?.role === "AD";
       const activeTab = getActiveAdminTab();
+      const activeGroupId = ADMIN_NAV_GROUPS.find(group => group.tabs.includes(activeTab))?.id || "";
+      const defaultOpenGroupId = activeGroupId || ADMIN_NAV_GROUPS[0]?.id || "";
+      const storedOpenGroup = getStoredAdminNavOpenGroup();
+      const openGroupId = storedOpenGroup === null ? defaultOpenGroupId : storedOpenGroup;
       const pinnedTabs = getPinnedAdminTabs().filter(tab => isAdminTabAllowed(tab, isAd));
       const pinnedHtml = pinnedTabs.length ? `
         <div class="admin-nav-pinned">
@@ -109,7 +133,7 @@
       const groupHtml = ADMIN_NAV_GROUPS.map(group => {
         const tabs = group.tabs.filter(tab => isAdminTabAllowed(tab, isAd));
         if (!tabs.length) return "";
-        const open = tabs.includes(activeTab);
+        const open = group.id === openGroupId;
         return `
           <details class="admin-nav-group" data-admin-group="${escapeHtml(group.id)}" ${open ? "open" : ""}>
             <summary class="admin-nav-group-summary">
@@ -122,11 +146,15 @@
           </details>`;
       }).join("");
       nav.innerHTML = pinnedHtml + groupHtml || `<p class="px-3 py-2 text-xs text-slate-500">No sections available.</p>`;
-      if (!nav.querySelector("details[open]")) {
-        nav.querySelector("details[data-admin-group]")?.setAttribute("open", "");
-      }
       nav.querySelectorAll("details[data-admin-group]").forEach(details => {
+        details.querySelector("summary")?.addEventListener("click", () => {
+          details.dataset.userToggle = "1";
+        });
         details.addEventListener("toggle", () => {
+          if (details.dataset.userToggle === "1") {
+            delete details.dataset.userToggle;
+            setStoredAdminNavOpenGroup(details.open ? details.dataset.adminGroup : "");
+          }
           if (!details.open) return;
           nav.querySelectorAll("details[data-admin-group]").forEach(other => {
             if (other !== details) other.open = false;
@@ -156,12 +184,13 @@
       });
       const activeButton = nav.querySelector(`details[data-admin-group] [data-admin-tab="${tab}"]`) ||
         nav.querySelector(`[data-admin-tab="${tab}"]`);
-      const activeGroup = activeButton?.closest("details[data-admin-group]");
-      if (activeGroup) {
-        nav.querySelectorAll("details[data-admin-group]").forEach(details => {
-          details.open = details === activeGroup;
-        });
-      }
+      const activeGroupId = activeButton?.closest("details[data-admin-group]")?.dataset.adminGroup || "";
+      const defaultOpenGroupId = activeGroupId || ADMIN_NAV_GROUPS[0]?.id || "";
+      const storedOpenGroup = getStoredAdminNavOpenGroup();
+      const openGroupId = storedOpenGroup === null ? defaultOpenGroupId : storedOpenGroup;
+      nav.querySelectorAll("details[data-admin-group]").forEach(details => {
+        details.open = details.dataset.adminGroup === openGroupId;
+      });
     }
 
     function renderAdminPortal() {
