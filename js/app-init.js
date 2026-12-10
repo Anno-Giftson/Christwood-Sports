@@ -208,7 +208,7 @@
 
       document.addEventListener("visibilitychange", () => {
         if (document.hidden || !currentSession) return;
-        void refreshCurrentSessionEmailFromProfile();
+        void signOutIfSessionEmailChanged();
         if (isChatViewOpen() && activeChatChannelId) {
           markChannelAsRead(activeChatChannelId);
           renderChatSidebar();
@@ -218,8 +218,11 @@
         if (!chatRealtimeConnected) pollChat();
       });
       window.addEventListener("focus", () => {
-        if (currentSession) void refreshCurrentSessionEmailFromProfile();
+        if (currentSession) void signOutIfSessionEmailChanged();
       });
+      window.setInterval(() => {
+        if (currentSession) void signOutIfSessionEmailChanged();
+      }, 60 * 1000);
       window.setInterval(() => maybeAutoArchiveEndedSports(), 15 * 60 * 1000);
     });
 

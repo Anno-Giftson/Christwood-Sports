@@ -5229,6 +5229,11 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       user.name = name;
       user.email = (data?.email || email).toLowerCase();
       user.phone = phone;
+      if (id === currentSession.id) {
+        currentSession.email = user.email;
+        sanitizeStoredSession();
+        await supabaseClient.auth.refreshSession().catch(() => {});
+      }
       if (user.role === "COACH") {
         user.assignedTeamIds = [...document.querySelectorAll('input[name="edit-staff-sport"]:checked')].map(b => b.value);
         user.assignedTeamIds.forEach(tid => {
