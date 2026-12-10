@@ -2726,6 +2726,7 @@
     const sensitive = (window.FeatureAccessTools?.CATALOG || []).filter(feature => feature.sensitive);
     const pending = Array.isArray(requests) ? requests : [];
     const fullAccess = profiles.filter(profile => profile.role === "AD");
+    const grantableProfiles = profiles.filter(profile => profile.role !== "AD");
 
     target.innerHTML = panel("Access & Permissions", "Give staff or students access to specific tools. Sensitive tools stay AD-only, and limited access requires review before it takes effect.", `
       <div class="grid sm:grid-cols-3 gap-3 mb-5">
@@ -2739,7 +2740,9 @@
         <div class="grid lg:grid-cols-5 gap-3">
           <label class="lg:col-span-2 text-[11px] font-bold uppercase text-slate-600">Person
             <select id="af-access-user" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
-              ${profiles.map(profile => `<option value="${esc(profile.id)}">${esc(profile.full_name || profile.email)} · ${esc(profile.role)}</option>`).join("")}
+              ${grantableProfiles.length
+                ? grantableProfiles.map(profile => `<option value="${esc(profile.id)}">${esc(profile.full_name || profile.email)} · ${esc(profile.role)}</option>`).join("")
+                : `<option value="">No coaches or students available</option>`}
             </select>
           </label>
           <label class="text-[11px] font-bold uppercase text-slate-600">Feature
@@ -2762,7 +2765,7 @@
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 mt-3">
           <p class="text-[11px] text-slate-500">AD accounts already have full access. Grants add specific tools for coaches or students; limited access sends changes to the review queue instead of applying them immediately.</p>
-          <button type="button" onclick="AdvancedFeatures.grantFeatureAccess()" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Grant Access</button>
+          <button type="button" onclick="AdvancedFeatures.grantFeatureAccess()" ${grantableProfiles.length ? "" : "disabled"} class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold disabled:opacity-50">Grant Access</button>
         </div>
       </div>
 
