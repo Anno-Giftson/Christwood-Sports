@@ -807,10 +807,7 @@
       document.title = label ? `${label} | Christwood Athletics` : PORTAL_DEFAULT_TITLE;
     }
 
-    function scrollToSection(id, options = {}) {
-      if (id && options.updateRoute !== false && typeof setPublicSectionRoute === "function") {
-        setPublicSectionRoute(id, { replace: Boolean(options.replaceRoute) });
-      }
+    function scrollToSection(id) {
       const token = ++sectionScrollToken;
       setTimeout(() => {
         if (token !== sectionScrollToken) return;
@@ -2002,6 +1999,89 @@
     }
     window.scrollPortalViewToTop = scrollPortalViewToTop;
 
+    const VIEW_ROUTE_MODES = {
+      admin: "admin",
+      coach: "admin",
+      student: "student",
+      parent: "parent",
+      chat: "chat"
+    };
+
+    const VIEW_ROUTE_ROLES = {
+      admin: ["AD", "COACH"],
+      coach: ["AD", "COACH"],
+      student: ["STUDENT"],
+      parent: ["PARENT"],
+      chat: ["AD", "COACH", "STUDENT"]
+    };
+
+    function getViewRouteName() {
+      const match = window.location.hash.match(/^#view\/([a-z-]+)$/);
+      return match && VIEW_ROUTE_MODES[match[1]] ? match[1] : "";
+    }
+
+    function viewRouteForSession(session = currentSession) {
+      if (!session) return "";
+      if (session.role === "AD") return "admin";
+      if (session.role === "COACH") return "coach";
+      if (session.role === "STUDENT") return "student";
+      if (session.role === "PARENT") return "parent";
+      return "";
+    }
+
+    function setViewRoute(view) {
+      if (!view || /^#attendance=/.test(window.location.hash)) return;
+      const routeName = view === "admin" ? viewRouteForSession() : view;
+      if (!routeName) return;
+      const nextHash = `#view/${routeName}`;
+      if (window.location.hash === nextHash) return;
+      history.replaceState({ ...(history.state || {}), christwoodView: routeName }, "",
+        `${window.location.pathname}${window.location.search}${nextHash}`);
+    }
+
+    function clearViewRoute() {
+      if (!/^#view\//.test(window.location.hash)) return;
+      history.replaceState({ ...(history.state || {}), christwoodView: null }, "",
+        `${window.location.pathname}${window.location.search}`);
+    }
+
+    function openLoginForViewRoute(routeName) {
+      if (routeName === "student") {
+        if (document.getElementById("student-login-modal")?.classList.contains("hidden")) openStudentLoginModal();
+        return;
+      }
+      if (routeName === "parent") {
+        const modal = document.getElementById("parent-login-modal");
+        if (modal?.classList.contains("hidden")) window.AdvancedFeatures?.openParentLoginModal?.();
+        else if (!modal) openLoginModal();
+        return;
+      }
+      if (document.getElementById("login-modal")?.classList.contains("hidden")) openLoginModal();
+    }
+
+    function syncViewWithLocation() {
+      const routeName = getViewRouteName();
+      if (routeName) {
+        if (!currentSession) {
+          openLoginForViewRoute(routeName);
+          return;
+        }
+        if (!(VIEW_ROUTE_ROLES[routeName] || []).includes(currentSession.role)) {
+          showToast("This link belongs to a different account type. Showing the public site.", "error");
+          switchMainView("public", true);
+          return;
+        }
+        switchMainView(VIEW_ROUTE_MODES[routeName]);
+        return;
+      }
+      const privateViewVisible = ["admin-view", "student-portal-view", "parent-portal-view", "team-chat-view"]
+        .some(id => document.getElementById(id) && !document.getElementById(id).classList.contains("hidden"));
+      if (privateViewVisible && !activeSportPageId && !activeCustomPageSlug &&
+          document.getElementById("big-event-view")?.classList.contains("hidden")) {
+        switchMainView("public", true);
+      }
+    }
+
     function switchMainView(view, preserveScroll = false) {
       if (requiresFirstLoginPasswordChange(currentSession?.role) && currentSession.mustChangePassword) {
         openMandatoryStudentPasswordModal();
@@ -2071,6 +2151,8 @@
         }
         chat.classList.remove("hidden");
         renderTeamChatHub();
+        setViewRoute("chat");
+        setPortalDocumentTitle("Team Chat");
       } else if (view === "parent") {
         if (!currentSession || currentSession.role !== "PARENT") {
           pub.classList.remove("hidden");
@@ -2079,6 +2161,8 @@
         }
         parent?.classList.remove("hidden");
         if (typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.renderParentPortal) AdvancedFeatures.renderParentPortal();
+        setViewRoute("parent");
+        setPortalDocumentTitle("My Family");
       } else if (view === "student") {
         if (!currentSession || currentSession.role !== "STUDENT") {
           pub.classList.remove("hidden");
@@ -2087,6 +2171,8 @@
         }
         stu.classList.remove("hidden");
         renderStudentPortal();
+        setViewRoute("student");
+        setPortalDocumentTitle("My Sports");
       } else if (view === "admin") {
         if (!currentSession || (currentSession.role !== "AD" && currentSession.role !== "COACH")) {
           pub.classList.remove("hidden");
@@ -2095,6 +2181,8 @@
         }
         adm.classList.remove("hidden");
         renderAdminPortal();
+        setViewRoute("admin");
+        setPortalDocumentTitle(currentSession.role === "AD" ? "AD Admin Center" : "Coach Portal");
         if (!preserveScroll) scrollPortalViewToTop(adm);
       } else if (view === "guide") {
         if (!currentSession || !["AD", "COACH", "STUDENT"].includes(currentSession.role)) {
@@ -2115,6 +2203,8 @@
       } else {
         pub.classList.remove("hidden");
         renderPublicPortal();
+        clearViewRoute();
+        setPortalDocumentTitle("");
       }
       finishViewSwitch();
     }

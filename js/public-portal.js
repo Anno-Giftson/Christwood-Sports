@@ -1093,99 +1093,6 @@
 
     let activeSportPageId = null;
 
-    const PUBLIC_SECTION_ROUTES = {
-      top: "top",
-      home: "top",
-      today: "today-at-christwood",
-      news: "announcements-section",
-      announcements: "announcements-section",
-      family: "family-resources-section",
-      families: "family-resources-section",
-      schedules: "schedules-section",
-      schedule: "schedules-section",
-      calendar: "calendar-section",
-      records: "records-section",
-      leaderboards: "leaderboards-section",
-      honors: "honors-section",
-      "trophy-room": "trophy-room-section",
-      teams: "teams-section",
-      facilities: "facilities-section",
-      pages: "custom-pages-section",
-      volunteer: "volunteer-section",
-      photos: "photo-submissions-section",
-      sponsors: "sponsors-section",
-      "game-day": "game-day-section",
-      "my-teams": "my-teams-section"
-    };
-
-    function isPublicPortalVisible() {
-      const publicView = document.getElementById("public-view");
-      return Boolean(publicView && !publicView.classList.contains("hidden"));
-    }
-
-    function getPublicSectionRoute() {
-      const match = window.location.hash.match(/^#section\/([^/]+)$/);
-      if (match) {
-        try {
-          return decodeURIComponent(match[1]);
-        } catch {
-          return null;
-        }
-      }
-      return PUBLIC_SECTION_ROUTES[window.location.hash.replace(/^#/, "")] || null;
-    }
-
-    function publicSectionTitle(sectionId) {
-      const section = document.getElementById(sectionId);
-      const heading = section?.querySelector("h1, h2");
-      return heading?.textContent?.replace(/\s+/g, " ").trim() || "";
-    }
-
-    function setPublicSectionRoute(sectionId, options = {}) {
-      if (!sectionId || !isPublicPortalVisible() || !document.getElementById(sectionId)) return;
-      if (/^#(?:team|page|event)\//.test(window.location.hash) || /^#attendance=/.test(window.location.hash)) return;
-      if (activeSportPageId || activeCustomPageSlug) return;
-      if (!document.getElementById("big-event-view")?.classList.contains("hidden")) return;
-      const nextHash = `#section/${encodeURIComponent(sectionId)}`;
-      if (window.location.hash !== nextHash) {
-        const url = `${window.location.pathname}${window.location.search}${nextHash}`;
-        const routeState = { ...(history.state || {}), christwoodSection: sectionId };
-        if (options.replace) history.replaceState(routeState, "", url);
-        else history.pushState(routeState, "", url);
-      }
-      if (typeof setPortalDocumentTitle === "function") {
-        setPortalDocumentTitle(publicSectionTitle(sectionId));
-      }
-    }
-
-    function syncPublicSectionWithLocation() {
-      const sectionId = getPublicSectionRoute();
-      if (!sectionId || !document.getElementById(sectionId)) return;
-      const canonicalHash = `#section/${encodeURIComponent(sectionId)}`;
-      if (window.location.hash !== canonicalHash) {
-        history.replaceState({ ...(history.state || {}), christwoodSection: sectionId }, "",
-          `${window.location.pathname}${window.location.search}${canonicalHash}`);
-      }
-      if (!isPublicPortalVisible()) switchMainView("public", true);
-      scrollToSection(sectionId, { updateRoute: false });
-      if (typeof setPortalDocumentTitle === "function") {
-        setPortalDocumentTitle(publicSectionTitle(sectionId));
-      }
-    }
-
-    function getCurrentPublicSectionId() {
-      if (!isPublicPortalVisible()) return "";
-      const header = document.querySelector("header.sticky");
-      const cutoff = Math.max((header?.getBoundingClientRect().bottom || 0) + 24, window.innerHeight * 0.45);
-      const sections = Array.from(document.querySelectorAll("#public-view section[id]"))
-        .filter(section => section.offsetParent !== null);
-      let current = "";
-      sections.forEach(section => {
-        if (section.getBoundingClientRect().top <= cutoff) current = section.id;
-      });
-      return current || sections[0]?.id || "";
-    }
-
     async function copyPortalLink(url, successMessage) {
       try {
         await navigator.clipboard.writeText(url);
@@ -1196,12 +1103,8 @@
     }
 
     function shareCurrentPortalView() {
-      let hash = window.location.hash;
-      if (isPublicPortalVisible() && !activeSportPageId && !activeCustomPageSlug &&
-          document.getElementById("big-event-view")?.classList.contains("hidden")) {
-        const sectionId = getCurrentPublicSectionId();
-        if (sectionId) hash = `#section/${encodeURIComponent(sectionId)}`;
-      }
+      const publicVisible = !document.getElementById("public-view")?.classList.contains("hidden");
+      const hash = publicVisible ? "" : window.location.hash;
       const url = `${window.location.origin}${window.location.pathname}${window.location.search}${hash}`;
       if (navigator.share) {
         navigator.share({ title: document.title, url }).catch(error => {

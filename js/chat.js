@@ -202,9 +202,10 @@
         }
       });
 
+      const baseTitle = document.title.replace(/^\(\d+\+?\)\s*/, "") || ORIGINAL_PAGE_TITLE;
       document.title = (currentSession && totalUnread > 0)
-        ? `(${totalUnread > 99 ? "99+" : totalUnread}) ${ORIGINAL_PAGE_TITLE}`
-        : ORIGINAL_PAGE_TITLE;
+        ? `(${totalUnread > 99 ? "99+" : totalUnread}) ${baseTitle}`
+        : baseTitle;
     }
 
     function openTeamChatDirect(teamId) {
