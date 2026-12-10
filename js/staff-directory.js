@@ -274,15 +274,14 @@
     if (!isAd() || !supabaseClient) return;
     const person = staff().find(item => item.id === id);
     if (!person) return;
-    const confirmed = typeof appConfirm === "function"
-      ? await appConfirm({
-          title: "Remove from administration?",
-          message: `${person.name} will be removed from the administration roster and staff directory cards. Their AD account stays active.`,
-          confirmLabel: "Remove from administration",
-          tone: "warning",
-          icon: "🛡️"
-        })
-      : window.confirm(`Remove ${person.name} from the administration roster? Their account stays active.`);
+    if (typeof appConfirm !== "function") return;
+    const confirmed = await appConfirm({
+      title: "Remove from administration?",
+      message: `${person.name} will be removed from the administration roster and staff directory cards. Their AD account stays active.`,
+      confirmLabel: "Remove from administration",
+      tone: "warning",
+      icon: "🛡️"
+    });
     if (!confirmed) return;
     const { error } = await supabaseClient.from("csw_profiles").update({
       is_administrator: false,
