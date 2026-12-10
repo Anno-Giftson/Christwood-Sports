@@ -217,6 +217,7 @@
     await renderAdministrationPanel({ reload: false });
     await renderStaffDirectoryPanel({ reload: false });
     if (typeof renderStaffDirectory === "function") renderStaffDirectory();
+    if (typeof refreshPublicStaffDirectory === "function") refreshPublicStaffDirectory();
   }
 
   async function uploadAvatarFile(file, profileId) {

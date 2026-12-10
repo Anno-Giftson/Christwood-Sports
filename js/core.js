@@ -2313,6 +2313,7 @@
         setPortalDocumentTitle(`${role === "AD" ? "AD" : role === "COACH" ? "Coach" : "Student"} Guide`);
       } else {
         pub.classList.remove("hidden");
+        if (typeof refreshPublicStaffDirectory === "function") refreshPublicStaffDirectory();
         renderPublicPortal();
         clearViewRoute();
         clearGuideRoute();

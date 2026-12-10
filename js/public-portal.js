@@ -5,6 +5,7 @@
     let publicExcusalsLoaded = false;
     let publicStaffRows = [];
     let publicStaffLoaded = false;
+    let publicStaffLoading = false;
 
     const FORM_UPLOAD_BUCKET = "form-uploads";
     const FORM_FILE_ACCEPT = "image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv";
@@ -890,7 +891,7 @@
       renderAthleticExcusals();
       if (!publicExcusalsLoaded && supabaseClient) void loadPublicExcusals();
       renderPublicStaffDirectory();
-      if (!publicStaffLoaded && supabaseClient) void loadPublicStaffDirectory();
+      if (!publicStaffLoaded) void loadPublicStaffDirectory();
       renderTeamsGrid();
       renderAnnouncementsGrid();
     }
@@ -945,7 +946,7 @@
       renderAthleticExcusals();
       if (!publicExcusalsLoaded && supabaseClient) void loadPublicExcusals();
       renderPublicStaffDirectory();
-      if (!publicStaffLoaded && supabaseClient) void loadPublicStaffDirectory();
+      if (!publicStaffLoaded) void loadPublicStaffDirectory();
       renderTeamsGrid();
       renderAnnouncementsGrid();
       renderFamilyResources();
@@ -1087,20 +1088,29 @@
       }).join("");
     }
 
-    async function loadPublicStaffDirectory() {
-      if (!supabaseClient || publicStaffLoaded) return;
-      publicStaffLoaded = true;
+    async function loadPublicStaffDirectory(force = false) {
+      if (!supabaseClient || publicStaffLoading || (publicStaffLoaded && !force)) return;
+      publicStaffLoading = true;
       try {
         const { data, error } = await supabaseClient.rpc("get_csw_public_staff_directory");
-        if (error) {
-          console.warn("Could not load the public staff directory:", error.message);
-          return;
-        }
+        if (error) throw error;
         publicStaffRows = Array.isArray(data) ? data : [];
-        renderPublicStaffDirectory();
+        publicStaffLoaded = true;
       } catch (error) {
         console.warn("Could not load the public staff directory:", error?.message || error);
+        publicStaffRows = [];
+        publicStaffLoaded = true;
+      } finally {
+        publicStaffLoading = false;
+        renderPublicStaffDirectory();
       }
+    }
+
+    function refreshPublicStaffDirectory() {
+      publicStaffLoaded = false;
+      publicStaffRows = [];
+      renderPublicStaffDirectory();
+      void loadPublicStaffDirectory(true);
     }
 
     function publicStaffInitials(name) {
