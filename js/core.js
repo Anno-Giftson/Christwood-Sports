@@ -1736,6 +1736,7 @@
           }
           currentSession.name = parentProfile.full_name;
           currentSession.email = parentProfile.email;
+          sanitizeStoredSession();
           updateAuthUI();
           renderAll();
           return;
@@ -1743,7 +1744,7 @@
         if (["AD", "COACH", "NURSE", "STUDENT"].includes(currentSession.role)) {
           const { data: profile, error: profileError } = await supabaseClient
             .from("csw_profiles")
-            .select("role,grade,full_name")
+            .select("role,grade,full_name,email")
             .eq("id", currentSession.id)
             .maybeSingle();
           if (profileError) {
@@ -1760,7 +1761,29 @@
           if (typeof profile.full_name === "string" && profile.full_name.trim()) {
             currentSession.name = profile.full_name.trim();
           }
+          const profileEmail = typeof profile.email === "string" ? profile.email.trim().toLowerCase() : "";
+          if (profileEmail && profileEmail !== String(currentSession.email || "").toLowerCase()) {
+            const authEmail = String(authUser?.email || "").toLowerCase();
+            if (profileEmail === authEmail) {
+              currentSession.email = profileEmail;
+            } else {
+              const { data: refreshed, error: refreshError } = await supabaseClient.auth.refreshSession();
+              if (refreshError) {
+                if (refreshError.status && refreshError.status < 500) {
+                  logoutUser("Your sign-in email was changed. Please sign in again with the new email.");
+                  return;
+                }
+                console.warn("Could not refresh the session email:", refreshError.message || refreshError);
+              } else if (String(refreshed?.session?.user?.email || "").toLowerCase() !== profileEmail) {
+                logoutUser("Your sign-in email was changed. Please sign in again with the new email.");
+                return;
+              } else {
+                currentSession.email = profileEmail;
+              }
+            }
+          }
         }
+        sanitizeStoredSession();
         updateAuthUI();
         renderAll();
         if (requiresFirstLoginPasswordChange(currentSession.role) && currentSession.mustChangePassword) return;
@@ -1768,6 +1791,46 @@
         if (currentSession.role !== "NURSE") initChatSession();
       } catch (e) {
         console.warn("Session validation skipped:", e);
+      }
+    }
+
+    let lastSessionEmailCheckAt = 0;
+
+    async function refreshCurrentSessionEmailFromProfile() {
+      if (!currentSession || !supabaseClient) return;
+      if (!["AD", "COACH", "NURSE", "STUDENT"].includes(currentSession.role)) return;
+      if (Date.now() - lastSessionEmailCheckAt < 30000) return;
+      lastSessionEmailCheckAt = Date.now();
+      try {
+        const { data: profile, error } = await supabaseClient
+          .from("csw_profiles")
+          .select("email")
+          .eq("id", currentSession.id)
+          .maybeSingle();
+        if (error || !profile?.email) return;
+        const profileEmail = profile.email.trim().toLowerCase();
+        if (profileEmail === String(currentSession.email || "").toLowerCase()) return;
+        const { data: sessData } = await supabaseClient.auth.getSession();
+        const authEmail = String(sessData?.session?.user?.email || "").toLowerCase();
+        if (profileEmail !== authEmail) {
+          const { data: refreshed, error: refreshError } = await supabaseClient.auth.refreshSession();
+          if (refreshError) {
+            if (!refreshError.status || refreshError.status >= 500) return;
+            logoutUser("Your sign-in email was changed. Please sign in again with the new email.");
+            return;
+          }
+          if (String(refreshed?.session?.user?.email || "").toLowerCase() !== profileEmail) {
+            logoutUser("Your sign-in email was changed. Please sign in again with the new email.");
+            return;
+          }
+        }
+        currentSession.email = profileEmail;
+        sanitizeStoredSession();
+        updateAuthUI();
+        renderAll();
+        showToast("Your sign-in email was updated. Use the new email next time you sign in.", "info");
+      } catch (error) {
+        console.warn("Could not refresh the session email:", error);
       }
     }
 

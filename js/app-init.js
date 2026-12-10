@@ -208,6 +208,7 @@
 
       document.addEventListener("visibilitychange", () => {
         if (document.hidden || !currentSession) return;
+        void refreshCurrentSessionEmailFromProfile();
         if (isChatViewOpen() && activeChatChannelId) {
           markChannelAsRead(activeChatChannelId);
           renderChatSidebar();
@@ -215,6 +216,9 @@
           updateUnreadChatBadges();
         }
         if (!chatRealtimeConnected) pollChat();
+      });
+      window.addEventListener("focus", () => {
+        if (currentSession) void refreshCurrentSessionEmailFromProfile();
       });
       window.setInterval(() => maybeAutoArchiveEndedSports(), 15 * 60 * 1000);
     });
