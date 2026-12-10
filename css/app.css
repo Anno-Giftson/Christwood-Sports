@@ -559,8 +559,8 @@ html.dark #session-email-banner {
 }
 
 html.dark #top-utility-bar {
-  background-color: #0f172a !important;
-  border-bottom-color: #334155 !important;
+  background-color: #111827 !important;
+  border-bottom-color: transparent !important;
 }
 
 html.dark .hero-pattern {

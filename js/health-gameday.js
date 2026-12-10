@@ -131,11 +131,14 @@
   let editingLineupId = "";
   let editingScoutingId = "";
   let editingVenueId = "";
+  let eligibilityAutoSyncPromise = null;
+  let eligibilityAutoSyncAt = 0;
 
   // ---------- Safety & eligibility ----------
   async function renderSafetyPanel() {
     const target = $("admin-panel-safety");
     if (!target || !supabaseClient) return;
+    if (isAd()) await HG.autoSyncEligibility();
     const [eligibility, injuries] = await Promise.all([loadEligibility(), loadInjuries()]);
     const physicalCurrent = eligibility.filter(row => row.physical_status === "current").length;
     const consentHold = eligibility.filter(row => row.media_consent === false).length;
@@ -182,9 +185,9 @@
         <div class="rounded-xl border border-slate-200 p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-display text-sm font-bold uppercase text-christwood-blue">Eligibility & media consent</h3>
-            ${isAd() ? `<button type="button" onclick="HealthGameday.syncEligibility()" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-[10px] font-bold">Sync student athletes</button>` : ""}
+            ${isAd() ? `<button type="button" onclick="HealthGameday.syncEligibility()" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-[10px] font-bold">Refresh student list</button>` : ""}
           </div>
-          <p class="text-[11px] text-slate-500 mt-1">Physical status is updated in the Physicals view. Sync copies students and roster athletes into that list; it does not upload medical records. Media consent controls whether tagged photos can appear publicly.</p>
+          <p class="text-[11px] text-slate-500 mt-1">Physical status is updated in the Physicals view. Students are added to that list automatically; Refresh copies any missing students or roster athletes. It does not upload medical records. Media consent controls whether tagged photos can appear publicly.</p>
           <div class="overflow-x-auto mt-3 max-h-[560px] overflow-y-auto">
             <table class="w-full text-left text-[11px]"><thead class="sticky top-0 bg-white text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Physical</th><th>Expires</th><th>Consent</th></tr></thead><tbody class="divide-y divide-slate-200">
               ${eligibility.length ? eligibility.map(row => `<tr>
@@ -192,7 +195,7 @@
                 <td class="py-2 pr-2">${statusBadge(row.physical_status)}</td>
                 <td class="py-2 pr-2 whitespace-nowrap">${esc(formatDate(row.physical_expires_on) || "—")}</td>
                 <td class="py-2"><label class="flex items-center gap-1 text-[10px] font-bold ${row.media_consent === false ? "text-rose-700" : "text-emerald-700"}"><input type="checkbox" ${row.media_consent !== false ? "checked" : ""} ${isAd() ? "" : "disabled"} onchange="HealthGameday.setMediaConsent('${esc(row.id)}', this.checked)" class="rounded" />${row.media_consent === false ? "No" : "Yes"}</label></td>
-              </tr>`).join("") : emptyRow("No eligibility records yet. Use Sync student athletes to copy students and roster athletes into the Physicals list.", 4)}
+              </tr>`).join("") : emptyRow("No eligibility records yet. Students are added automatically; an AD can use Refresh student list if someone is missing.", 4)}
             </tbody></table>
           </div>
         </div>
@@ -248,8 +251,7 @@
     renderSafetyPanel();
   };
 
-  HG.syncEligibility = async function () {
-    if (!isAd()) return toast("Only an Athletic Director can sync eligibility records.", "error");
+  function eligibilityRowsFromState() {
     const byEmail = new Map();
     (state.studentDirectory || []).forEach(student => {
       const email = String(student.email || "").trim().toLowerCase();
@@ -272,10 +274,42 @@
         byEmail.set(email, row);
       });
     });
-    if (!byEmail.size) return toast("No students or roster athletes with email addresses were found.", "error");
-    const { error } = await supabaseClient.from("csw_athlete_eligibility").upsert([...byEmail.values()], { onConflict: "student_email" });
+    return [...byEmail.values()];
+  }
+
+  async function writeEligibilityRows(rows) {
+    const { error } = await supabaseClient.from("csw_athlete_eligibility").upsert(rows, { onConflict: "student_email" });
+    return error;
+  }
+
+  HG.autoSyncEligibility = async function ({ force = false } = {}) {
+    if (!isAd() || !supabaseClient) return 0;
+    if (eligibilityAutoSyncPromise) return eligibilityAutoSyncPromise;
+    if (!force && Date.now() - eligibilityAutoSyncAt < 15000) return 0;
+    eligibilityAutoSyncPromise = (async () => {
+      const rows = eligibilityRowsFromState();
+      if (!rows.length) return 0;
+      const error = await writeEligibilityRows(rows);
+      if (error) {
+        console.warn("Could not auto-sync student eligibility:", error.message);
+        return 0;
+      }
+      eligibilityAutoSyncAt = Date.now();
+      return rows.length;
+    })().finally(() => {
+      eligibilityAutoSyncPromise = null;
+    });
+    return eligibilityAutoSyncPromise;
+  };
+
+  HG.syncEligibility = async function () {
+    if (!isAd()) return toast("Only an Athletic Director can sync eligibility records.", "error");
+    const rows = eligibilityRowsFromState();
+    if (!rows.length) return toast("No students or roster athletes with email addresses were found.", "error");
+    const error = await writeEligibilityRows(rows);
     if (error) return toast("Could not sync eligibility records: " + error.message, "error");
-    toast(`${byEmail.size} student athlete record${byEmail.size === 1 ? "" : "s"} synced. Existing physical dates and notes were kept.`, "success");
+    eligibilityAutoSyncAt = Date.now();
+    toast(`${rows.length} student athlete record${rows.length === 1 ? "" : "s"} refreshed. Existing physical dates and notes were kept.`, "success");
     renderSafetyPanel();
     if (!$("admin-panel-nurse")?.classList.contains("hidden")) renderNursePanel();
   };
@@ -295,15 +329,16 @@
   async function renderNursePanel() {
     const target = $("admin-panel-nurse");
     if (!target || !supabaseClient) return;
+    if (isAd()) await HG.autoSyncEligibility();
     const rows = await loadEligibility();
     const current = rows.filter(row => row.physical_status === "current").length;
     const expired = rows.filter(row => row.physical_status === "expired").length;
     const pending = rows.filter(row => row.physical_status === "pending").length;
     target.innerHTML = panel("Physicals", "Update physical clearance status only. Actual physical documents and medical records stay outside the portal.", `
       <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 mb-4 text-xs text-slate-700">
-        <p><strong>What “sync” means:</strong> The Physicals list starts empty. “Sync student athletes” copies every student account and roster athlete into this list with their name, email, grade, and teams. It does not upload physical documents or medical records. Existing physical dates and notes are kept.</p>
-        <p class="mt-1">Only an Athletic Director can run the sync. Nurses and Athletic Directors with Physicals access can update physical status, dates, and notes. Other staff cannot open this section.</p>
-        ${isAd() ? `<button type="button" onclick="HealthGameday.syncEligibility()" class="mt-2 px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-[10px] font-bold">Sync student athletes</button>` : `<p class="mt-2 font-bold text-sky-900">Ask an Athletic Director to click “Sync student athletes” once.</p>`}
+        <p><strong>How this list works:</strong> Student accounts are added automatically, along with roster athletes. It does not upload physical documents or medical records. Existing physical dates and notes are kept.</p>
+        <p class="mt-1">If a student was just added and is not showing yet, an Athletic Director can refresh the list. Nurses and Athletic Directors with Physicals access can update physical status, dates, and notes. Other staff cannot open this section.</p>
+        ${isAd() ? `<button type="button" onclick="HealthGameday.syncEligibility()" class="mt-2 px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-[10px] font-bold">Refresh student list</button>` : `<p class="mt-2 font-bold text-sky-900">New students appear automatically. Ask an Athletic Director if someone is missing.</p>`}
       </div>
       <div class="grid sm:grid-cols-4 gap-3 mb-4">
         <div class="rounded-xl bg-sky-50 border border-sky-200 p-3"><div class="text-[10px] font-bold uppercase text-sky-700">Total athletes</div><div class="font-display text-2xl font-bold text-sky-800">${rows.length}</div></div>
@@ -323,7 +358,7 @@
             <td class="py-2 pr-2 max-w-xs"><input form="${esc(formId)}" name="notes" maxlength="2000" value="${esc(row.notes || "")}" placeholder="Notes" class="w-full px-2 py-1 rounded-lg border border-slate-300 text-[10px]" /></td>
             <td class="py-2"><form id="${esc(formId)}" onsubmit="HealthGameday.savePhysical(event, '${esc(row.id)}')"><button type="submit" class="px-2 py-1 rounded-lg bg-christwood-blue text-white text-[10px] font-bold">Save</button></form></td>
           </tr>`;
-          }).join("") : emptyRow("No students in the Physicals list yet. An Athletic Director needs to click Sync student athletes once. This copies students into the list; it does not upload medical records.", 6)}
+          }).join("") : emptyRow("No students in the Physicals list yet. The list updates automatically. If a student was just added, an Athletic Director can click Refresh student list.", 6)}
         </tbody></table>
       </div>
     `);

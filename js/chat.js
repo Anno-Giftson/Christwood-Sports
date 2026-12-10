@@ -989,6 +989,10 @@
           }));
         }
 
+        if (currentSession.role === "AD") {
+          void window.HealthGameday?.autoSyncEligibility?.({ force: true });
+        }
+
         await fetchChatData();
         startChatRealtime();
         saveLocalCache();
