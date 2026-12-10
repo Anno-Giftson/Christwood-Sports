@@ -1426,7 +1426,7 @@
       </div>
     </div>
 
-    <!-- TAB C: Program Info & Rosters -->
+    <!-- TAB C: Programs -->
     <div id="admin-panel-teams" class="hidden space-y-6">
       <details id="add-sport-details" class="hidden rounded-xl border border-sky-200 bg-sky-50 p-4">
         <summary class="cursor-pointer font-bold text-christwood-blue text-sm">Add a New Sport / Program</summary>
@@ -1482,8 +1482,8 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Program Details &amp; Roster Management</h2>
-            <p class="text-xs text-slate-500">Assign rostered students from the school directory, keep private coach notes, and email the roster. Keep notes non-medical; manage medical information through the school office.</p>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Program Details</h2>
+            <p class="text-xs text-slate-500">Update program contacts, season record, public overview, and coaching staff. Roster management now lives in its own tab.</p>
           </div>
           <select id="admin-team-selector" onchange="loadAdminTeamEditor()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-christwood-blue bg-white"></select>
         </div>
@@ -1511,11 +1511,7 @@
          <textarea id="edit-team-bio" rows="2" placeholder="Welcome to Christwood School Athletics..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
        </div>
           
-          <div class="sm:col-span-3 flex flex-wrap justify-between items-center gap-3">
-            <button type="button" onclick="openRosterEmailBlastModal()" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 font-bold text-xs transition flex items-center gap-1.5">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-              Email Full Roster
-            </button>
+          <div class="sm:col-span-3 flex justify-end">
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
               Save Program Info
             </button>
@@ -1579,72 +1575,6 @@
           <div id="admin-program-coaches-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
         </div>
         
-        <!-- Roster Management -->
-        <div class="pt-6 space-y-5">
-          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Team Roster</h3>
-
-          <div class="space-y-3">
-            <p class="text-xs text-slate-500">Add named tabs (e.g., Senior School, Middle School) to organize athletes into groups within this sport.</p>
-            <div id="admin-roster-group-tabs" role="tablist" aria-label="Roster tabs" class="flex flex-wrap items-center gap-2"></div>
-            <div class="grid sm:grid-cols-2 gap-3">
-              <form onsubmit="addRosterGroup(event)" class="flex gap-2">
-                <label for="roster-group-name" class="sr-only">New tab name</label>
-                <input type="text" id="roster-group-name" required maxlength="40" placeholder="New tab name, e.g., Senior School" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
-                <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs whitespace-nowrap transition">+ Add Tab</button>
-              </form>
-              <form id="roster-group-edit-form" onsubmit="renameRosterGroup(event)" class="hidden flex gap-2">
-                <label for="roster-group-rename" class="sr-only">Rename selected tab</label>
-                <input type="text" id="roster-group-rename" required maxlength="40" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
-                <button type="submit" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-christwood-blue border border-slate-300 font-bold text-xs whitespace-nowrap transition">Rename</button>
-                <button type="button" onclick="deleteActiveRosterGroup()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs whitespace-nowrap transition">Delete Tab</button>
-              </form>
-            </div>
-          </div>
-
-          <form onsubmit="addStudentFromDirectoryToRoster(event)" class="grid sm:grid-cols-12 gap-3 bg-sky-50/70 p-4 rounded-xl border border-sky-200">
-            <div class="sm:col-span-4">
-              <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Select Student from Directory</label>
-              <select id="roster-directory-select" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-medium"></select>
-            </div>
-            <div class="sm:col-span-1">
-              <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Jersey #</label>
-              <input type="text" id="roster-player-num" required placeholder="#" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
-            </div>
-            <div class="sm:col-span-2">
-              <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Position / Event</label>
-              <input type="text" id="roster-player-pos" required placeholder="e.g., Midfield / Distance" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
-            </div>
-            <div class="sm:col-span-2">
-              <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Team title</label>
-              <input type="text" id="roster-player-title" maxlength="80" placeholder="e.g., Captain / Leader" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
-            </div>
-            <div class="sm:col-span-2">
-              <label for="roster-player-group" class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Tab</label>
-              <select id="roster-player-group" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-medium"></select>
-            </div>
-            <div class="sm:col-span-1 flex items-end">
-              <button type="submit" class="w-full px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
-                + Add
-              </button>
-            </div>
-          </form>
-
-          <details class="bg-white p-4 rounded-xl border border-slate-200">
-            <summary class="cursor-pointer text-xs font-bold text-christwood-royal">Bulk import roster from a spreadsheet</summary>
-            <p class="text-[11px] text-slate-500 mt-2">Columns: <span class="font-mono">name,email,grade,number,position</span>. A header row is optional. Imported athletes are added to the selected roster tab.</p>
-            <div class="mt-3 space-y-2">
-              <input id="roster-csv-file" type="file" accept=".csv,text/csv" onchange="loadRosterCsvFile(this)" class="block w-full text-xs text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 file:text-xs file:font-bold hover:file:bg-slate-200" />
-              <textarea id="roster-csv-input" rows="5" placeholder="name,email,grade,number,position&#10;Jordan Example,jordan@example.com,11,12,Midfield" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"></textarea>
-              <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="downloadRosterCsvTemplate()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Download Template</button>
-                <button type="button" onclick="importRosterCsv(event)" class="px-3 py-2 rounded-lg bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Import Spreadsheet</button>
-              </div>
-            </div>
-          </details>
-
-          <div id="admin-roster-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-        </div>
-
       <!-- Custom Team Forms Builder (Coaches & ADs) -->
      <div class="pt-6 mt-6 border-t border-slate-200 space-y-5">
        <div>
@@ -1745,6 +1675,89 @@
         <div id="admin-payments-list" class="mt-4 space-y-2"><p class="text-xs text-slate-500">Loading payments...</p></div>
       </div>
 
+      </div>
+    </div>
+
+    <!-- TAB C1: Rosters -->
+    <div id="admin-panel-rosters" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Roster Management</h2>
+            <p class="text-xs text-slate-500">Add rostered students from the school directory, organize them into tabs, keep private coach notes, and email the roster. Keep notes non-medical; manage medical information through the school office.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="admin-roster-team-selector" onchange="loadAdminRosterEditor()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-christwood-blue bg-white"></select>
+            <button type="button" onclick="openRosterEmailBlastModal()" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 font-bold text-xs transition flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+              Email Full Roster
+            </button>
+          </div>
+        </div>
+            <div class="space-y-5">
+              <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Team Roster</h3>
+
+              <div class="space-y-3">
+                <p class="text-xs text-slate-500">Add named tabs (e.g., Senior School, Middle School) to organize athletes into groups within this sport.</p>
+                <div id="admin-roster-group-tabs" role="tablist" aria-label="Roster tabs" class="flex flex-wrap items-center gap-2"></div>
+                <div class="grid sm:grid-cols-2 gap-3">
+                  <form onsubmit="addRosterGroup(event)" class="flex gap-2">
+                    <label for="roster-group-name" class="sr-only">New tab name</label>
+                    <input type="text" id="roster-group-name" required maxlength="40" placeholder="New tab name, e.g., Senior School" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs whitespace-nowrap transition">+ Add Tab</button>
+                  </form>
+                  <form id="roster-group-edit-form" onsubmit="renameRosterGroup(event)" class="hidden flex gap-2">
+                    <label for="roster-group-rename" class="sr-only">Rename selected tab</label>
+                    <input type="text" id="roster-group-rename" required maxlength="40" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+                    <button type="submit" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-christwood-blue border border-slate-300 font-bold text-xs whitespace-nowrap transition">Rename</button>
+                    <button type="button" onclick="deleteActiveRosterGroup()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs whitespace-nowrap transition">Delete Tab</button>
+                  </form>
+                </div>
+              </div>
+
+              <form onsubmit="addStudentFromDirectoryToRoster(event)" class="grid sm:grid-cols-12 gap-3 bg-sky-50/70 p-4 rounded-xl border border-sky-200">
+                <div class="sm:col-span-4">
+                  <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Select Student from Directory</label>
+                  <select id="roster-directory-select" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-medium"></select>
+                </div>
+                <div class="sm:col-span-1">
+                  <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Jersey #</label>
+                  <input type="text" id="roster-player-num" required placeholder="#" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+                </div>
+                <div class="sm:col-span-2">
+                  <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Position / Event</label>
+                  <input type="text" id="roster-player-pos" required placeholder="e.g., Midfield / Distance" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+                </div>
+                <div class="sm:col-span-2">
+                  <label class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Team title</label>
+                  <input type="text" id="roster-player-title" maxlength="80" placeholder="e.g., Captain / Leader" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+                </div>
+                <div class="sm:col-span-2">
+                  <label for="roster-player-group" class="block text-[11px] font-bold uppercase text-christwood-blue mb-1">Tab</label>
+                  <select id="roster-player-group" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-medium"></select>
+                </div>
+                <div class="sm:col-span-1 flex items-end">
+                  <button type="submit" class="w-full px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
+                    + Add
+                  </button>
+                </div>
+              </form>
+
+              <details class="bg-white p-4 rounded-xl border border-slate-200">
+                <summary class="cursor-pointer text-xs font-bold text-christwood-royal">Bulk import roster from a spreadsheet</summary>
+                <p class="text-[11px] text-slate-500 mt-2">Columns: <span class="font-mono">name,email,grade,number,position</span>. A header row is optional. Imported athletes are added to the selected roster tab.</p>
+                <div class="mt-3 space-y-2">
+                  <input id="roster-csv-file" type="file" accept=".csv,text/csv" onchange="loadRosterCsvFile(this)" class="block w-full text-xs text-slate-600 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 file:text-xs file:font-bold hover:file:bg-slate-200" />
+                  <textarea id="roster-csv-input" rows="5" placeholder="name,email,grade,number,position&#10;Jordan Example,jordan@example.com,11,12,Midfield" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"></textarea>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="downloadRosterCsvTemplate()" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Download Template</button>
+                    <button type="button" onclick="importRosterCsv(event)" class="px-3 py-2 rounded-lg bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Import Spreadsheet</button>
+                  </div>
+                </div>
+              </details>
+
+              <div id="admin-roster-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            </div>
       </div>
     </div>
 

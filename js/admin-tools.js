@@ -97,7 +97,7 @@ async function loadRosterCsvFile(input) {
 
 function importRosterCsv(event) {
   event.preventDefault();
-  const teamId = document.getElementById("admin-team-selector")?.value;
+  const teamId = document.getElementById("admin-roster-team-selector")?.value;
   const team = getRosterTeamForEdit(teamId);
   if (!team) return;
   const input = document.getElementById("roster-csv-input");
@@ -169,7 +169,7 @@ function importRosterCsv(event) {
   }
   if (input) input.value = "";
   persistRosterChange(team);
-  loadAdminTeamEditor();
+  loadAdminRosterEditor();
   renderPublicPortal();
   showToast(`Imported ${added} athlete(s)${skipped ? `; skipped ${skipped}` : ""}.`, "success");
 }

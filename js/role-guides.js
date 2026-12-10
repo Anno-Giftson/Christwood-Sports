@@ -15,7 +15,7 @@
         },
         {
           title: "Run programs and people",
-          body: "Programs & Rosters, Student Directory, Student Progress, Volunteers, Tryouts, and Team Ops all live in the left navigation. Each program keeps its own roster tabs, titles, schedule, attendance, forms, and media."
+          body: "Programs and Rosters have separate tabs in the left navigation, alongside Student Directory, Student Progress, Volunteers, Tryouts, and Team Ops. Each program keeps its own roster tabs, titles, schedule, attendance, forms, and media."
         },
         {
           title: "Communicate and control access",
@@ -30,7 +30,7 @@
       steps: [
         {
           title: "Your assigned programs",
-          body: "Your portal shows only the sports you lead. Open Programs & Rosters to manage athletes, roster tabs, titles, and public program details for those teams."
+          body: "Your portal shows only the sports you lead. Open Programs to update public program details, or Rosters to manage athletes, roster tabs, and titles for those teams."
         },
         {
           title: "Game day and attendance",
@@ -82,7 +82,8 @@
         {
           title: "Programs, people, and operations",
           features: [
-            { name: "Programs & Rosters", where: "Details → Programs & Rosters", body: "Create sports, edit public program details, assign coaching staff, build roster tabs, add student titles, import or export rosters, and archive a sport." },
+            { name: "Programs", where: "Programs & Teams → Programs", body: "Create sports, edit public program details, assign coaching staff, build team forms, and archive a sport." },
+            { name: "Rosters", where: "Programs & Teams → Rosters", body: "Build roster tabs, add student titles, import or export rosters, and email a full roster." },
             { name: "Student Directory", where: "Details → Student Directory", body: "Register or bulk-import student accounts, assign teams, export student information, promote a grade, archive graduates, and delete accounts when required." },
             { name: "Student Progress", where: "Details → Student Progress", body: "Private, non-medical coach notes and progress observations. Keep medical and eligibility records with the school office." },
             { name: "Volunteers", where: "Details → Volunteers", body: "Create volunteer events, review sign-ups, and send reminders to families." },
@@ -146,8 +147,9 @@
         {
           title: "Roster and student progress",
           features: [
-            { name: "Programs & Rosters", where: "Details → Programs & Rosters", body: "Edit your team roster, add or remove athletes, organize roster tabs, set a student title such as Captain, and update public program details." },
-            { name: "Student titles", where: "Programs & Rosters → Team Roster", body: "Titles appear beside the athlete's name on the public roster and in the student portal." },
+            { name: "Programs", where: "Programs & Teams → Programs", body: "Update public program details and coaching staff for your teams." },
+            { name: "Rosters", where: "Programs & Teams → Rosters", body: "Add or remove athletes, organize roster tabs, and set a student title such as Captain." },
+            { name: "Student titles", where: "Programs & Teams → Rosters", body: "Titles appear beside the athlete's name on the public roster and in the student portal." },
             { name: "Student Progress", where: "Details → Student Progress", body: "Record private, non-medical progress notes for athletes on your teams. Do not store medical or eligibility records here." }
           ]
         },

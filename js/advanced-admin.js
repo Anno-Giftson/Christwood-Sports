@@ -327,7 +327,7 @@
     if (!cloud.ok) return toast("Could not create the form: " + (cloud.error?.message || "cloud unavailable."), "error");
     state.teamForms.unshift(form);
     if (typeof saveLocalCache === "function") saveLocalCache();
-    toast("Form created from template. Edit it in Programs & Rosters.", "success");
+    toast("Form created from template. Edit it in Programs.", "success");
     renderFormsPanel();
   };
 

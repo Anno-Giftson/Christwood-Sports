@@ -26,7 +26,7 @@ function cleanText(value: unknown, maxLength: number) {
 }
 
 function validAudience(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every(item => ["coaches", "students", "parents"].includes(String(item)));
+  return Array.isArray(value) && value.every(item => ["coaches", "students", "students_all", "parents"].includes(String(item)));
 }
 
 async function authenticatedAd(request: Request) {
@@ -62,7 +62,8 @@ async function recipientsFor(eventId: string, audience: string[]) {
       const { data: profiles, error: profileError } = await serviceClient!
         .from("csw_profiles")
         .select("email")
-        .in("id", ids);
+        .in("id", ids)
+        .in("role", ["COACH", "AD"]);
       if (profileError) throw new Error("Could not load coach emails.");
       (profiles || []).forEach(profile => {
         const email = cleanText(profile.email, 320).toLowerCase();
@@ -71,13 +72,43 @@ async function recipientsFor(eventId: string, audience: string[]) {
     }
   }
 
-  for (const [audienceKey, role] of [["students", "STUDENT"], ["parents", "PARENT"]] as const) {
-    if (!audience.includes(audienceKey)) continue;
+  if (audience.includes("students_all")) {
     const { data: profiles, error } = await serviceClient!
       .from("csw_profiles")
       .select("email")
-      .eq("role", role);
-    if (error) throw new Error(`Could not load ${audienceKey} emails.`);
+      .eq("role", "STUDENT");
+    if (error) throw new Error("Could not load student emails.");
+    (profiles || []).forEach(profile => {
+      const email = cleanText(profile.email, 320).toLowerCase();
+      if (email) emails.add(email);
+    });
+  } else if (audience.includes("students")) {
+    const { data: collaborators, error } = await serviceClient!
+      .from("csw_big_event_collaborators")
+      .select("profile_id")
+      .eq("event_id", eventId);
+    if (error) throw new Error("Could not load event students.");
+    const ids = (collaborators || []).map(row => row.profile_id).filter(Boolean);
+    if (ids.length) {
+      const { data: profiles, error: profileError } = await serviceClient!
+        .from("csw_profiles")
+        .select("email")
+        .in("id", ids)
+        .eq("role", "STUDENT");
+      if (profileError) throw new Error("Could not load assigned student emails.");
+      (profiles || []).forEach(profile => {
+        const email = cleanText(profile.email, 320).toLowerCase();
+        if (email) emails.add(email);
+      });
+    }
+  }
+
+  if (audience.includes("parents")) {
+    const { data: profiles, error } = await serviceClient!
+      .from("csw_profiles")
+      .select("email")
+      .eq("role", "PARENT");
+    if (error) throw new Error("Could not load parent emails.");
     (profiles || []).forEach(profile => {
       const email = cleanText(profile.email, 320).toLowerCase();
       if (email) emails.add(email);
@@ -131,8 +162,8 @@ Deno.serve(async request => {
     .eq("id", eventId)
     .maybeSingle();
   if (eventError || !event) return jsonResponse({ error: "Big event not found." }, 404);
-  if ((audience.includes("students") || audience.includes("parents")) && event.visibility !== "public") {
-    return jsonResponse({ error: "Make the public page public before emailing students or parents." }, 400);
+  if ((audience.includes("students_all") || audience.includes("parents")) && event.visibility !== "public") {
+    return jsonResponse({ error: "Make the event public before emailing every student or parent." }, 400);
   }
 
   let recipients: string[];

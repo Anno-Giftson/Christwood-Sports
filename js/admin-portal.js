@@ -10,7 +10,7 @@
     const ADMIN_NAV_GROUPS = [
       { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
       { id: "people", label: "People", tabs: ["students", "staff", "parents", "progress", "volunteers"] },
-      { id: "programs", label: "Programs & Teams", tabs: ["teams", "bigevents", "tryouts", "teamops", "awards", "honors"] },
+      { id: "programs", label: "Programs & Teams", tabs: ["teams", "rosters", "bigevents", "tryouts", "teamops", "awards", "honors"] },
       { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "excusals", "operations"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
       { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "access", "dataquality", "rollover"] }
@@ -25,7 +25,8 @@
       staff: { label: "Staff Accounts", adOnly: true },
       parents: { label: "Parents", adOnly: true },
       volunteers: { label: "Volunteers", adOnly: false },
-      teams: { label: "Programs & Rosters", adOnly: false },
+      teams: { label: "Programs", adOnly: false },
+      rosters: { label: "Rosters", adOnly: false },
       bigevents: { label: "Big Events", adOnly: false },
       tryouts: { label: "Tryouts", adOnly: false },
       teamops: { label: "Team Ops", adOnly: false },
@@ -219,7 +220,7 @@
           const element = document.getElementById(id);
           if (element) element.innerHTML = "";
         });
-        const visibleAllowedTab = ["games", "practices", "teams", "excusals", "media", "forms", "attendance", "gameday", "tryouts", "teamops", "progress", "volunteers", "facilities", "photos", "settings"]
+        const visibleAllowedTab = ["games", "practices", "teams", "rosters", "excusals", "media", "forms", "attendance", "gameday", "tryouts", "teamops", "progress", "volunteers", "facilities", "photos", "settings"]
           .find(tab => !document.getElementById(`admin-panel-${tab}`)?.classList.contains("hidden"));
         if (!visibleAllowedTab) switchAdminTab("games", { scroll: false });
       }
@@ -239,6 +240,7 @@
       renderAdminPractices();
       renderAttendanceSummary();
       loadAdminTeamEditor();
+      loadAdminRosterEditor();
       renderAdminExcusals();
       renderAdminMediaManager();
 
@@ -266,7 +268,7 @@
         return;
       }
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
-      const allTabs = ["dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", ...extraTabs];
+      const allTabs = ["dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", ...extraTabs];
       allTabs.forEach(t => {
         const panel = document.getElementById(`admin-panel-${t}`);
         if (!panel) return;
@@ -278,6 +280,7 @@
       if (tab === "media") renderAdminMediaManager();
       if (tab === "pages") renderAdminPages();
       if (tab === "teams") void renderAdminPayments();
+      if (tab === "rosters") loadAdminRosterEditor();
       if (tab === "archives") {
         renderChatArchivePanel();
         renderArchiveEditorOptions();
@@ -490,6 +493,7 @@
       renderAdminMediaManager();
       renderPublicPortal();
       loadAdminTeamEditor();
+      loadAdminRosterEditor();
       showToast(`${team.name} deleted permanently.`, "success");
     }
 
@@ -1484,7 +1488,7 @@
         const label = teamSeason?.name || t.season || "";
         return `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(label)})</option>`;
       }).join("");
-      ["new-game-team", "prac-team-select", "attendance-summary-team", "admin-team-selector", "excusal-team-select", "admin-media-team-select"].forEach(id => {
+      ["new-game-team", "prac-team-select", "attendance-summary-team", "admin-team-selector", "admin-roster-team-selector", "excusal-team-select", "admin-media-team-select"].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
         const prev = el.value;
@@ -2825,15 +2829,30 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         `).join("");
 
       refreshCoachAssignmentControls();
+      renderAdminTeamForms();
+    }
 
+    function loadAdminRosterEditor() {
+      const sel = document.getElementById("admin-roster-team-selector");
+      const team = state.teams.find(t => t.id === sel?.value);
+      const tabsEl = document.getElementById("admin-roster-group-tabs");
+      const listEl = document.getElementById("admin-roster-list");
       const dirSel = document.getElementById("roster-directory-select");
-      dirSel.innerHTML = state.studentDirectory.length === 0
-        ? `<option value="">No registered students in directory yet</option>`
-        : state.studentDirectory.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (Grade ${escapeHtml(s.grade)})</option>`).join("");
+
+      if (!team) {
+        if (tabsEl) tabsEl.innerHTML = "";
+        if (listEl) listEl.innerHTML = `<p class="text-xs text-slate-500 col-span-3">Select a program to manage its roster.</p>`;
+        if (dirSel) dirSel.innerHTML = `<option value="">No program selected</option>`;
+        return;
+      }
+
+      if (dirSel) {
+        dirSel.innerHTML = state.studentDirectory.length === 0
+          ? `<option value="">No registered students in directory yet</option>`
+          : state.studentDirectory.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (Grade ${escapeHtml(s.grade)})</option>`).join("");
+      }
 
       renderAdminRoster(team);
-
-      renderAdminTeamForms();
     }
 
     const activeAdminRosterGroups = new Map();
@@ -2980,7 +2999,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
     function refreshRosterViews(team) {
       persistRosterChange(team);
-      if (document.getElementById("admin-team-selector")?.value === team.id) renderAdminRoster(team);
+      if (document.getElementById("admin-roster-team-selector")?.value === team.id) renderAdminRoster(team);
       renderPublicPortal();
       if (activeSportPageId === team.id) renderSportPageContent(team);
     }
@@ -2994,7 +3013,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
     function addRosterGroup(e) {
       e.preventDefault();
-      const team = getRosterTeamForEdit(document.getElementById("admin-team-selector").value);
+      const team = getRosterTeamForEdit(document.getElementById("admin-roster-team-selector").value);
       if (!team) return;
       const groups = TeamOperationsTools.getRosterGroups(team);
       const result = TeamOperationsTools.validateRosterGroupName(groups, document.getElementById("roster-group-name").value);
@@ -3012,7 +3031,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
     function renameRosterGroup(e) {
       e.preventDefault();
-      const team = getRosterTeamForEdit(document.getElementById("admin-team-selector").value);
+      const team = getRosterTeamForEdit(document.getElementById("admin-roster-team-selector").value);
       if (!team) return;
       const groups = TeamOperationsTools.getRosterGroups(team);
       const group = groups.find(item => item.id === getActiveRosterGroupId(team, activeAdminRosterGroups));
@@ -3028,7 +3047,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     }
 
     async function deleteActiveRosterGroup() {
-      const team = getRosterTeamForEdit(document.getElementById("admin-team-selector").value);
+      const team = getRosterTeamForEdit(document.getElementById("admin-roster-team-selector").value);
       if (!team) return;
       const groups = TeamOperationsTools.getRosterGroups(team);
       const group = groups.find(item => item.id === getActiveRosterGroupId(team, activeAdminRosterGroups));
@@ -3408,12 +3427,14 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       persistState();
       populateAdminTeamDropdowns();
       document.getElementById("admin-team-selector").value = team.id;
+      document.getElementById("admin-roster-team-selector").value = team.id;
       document.getElementById("admin-media-team-select").value = team.id;
       document.getElementById("new-game-team").value = team.id;
       document.getElementById("prac-team-select").value = team.id;
       document.getElementById("attendance-summary-team").value = team.id;
       document.getElementById("excusal-team-select").value = team.id;
       loadAdminTeamEditor();
+      loadAdminRosterEditor();
       currentTeamSeasonTab = season.name;
       setTeamSeasonTab(season.name);
       renderAdminMediaManager();
@@ -3428,7 +3449,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
     function addStudentFromDirectoryToRoster(e) {
       e.preventDefault();
-      const teamId = document.getElementById("admin-team-selector").value;
+      const teamId = document.getElementById("admin-roster-team-selector").value;
       const team = state.teams.find(t => t.id === teamId);
       const stuId = document.getElementById("roster-directory-select").value;
       const stu = state.studentDirectory.find(s => s.id === stuId);
@@ -3460,7 +3481,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
 
       persistRosterChange(team);
-      loadAdminTeamEditor();
+      loadAdminRosterEditor();
       renderPublicPortal();
       e.target.reset();
       showToast(`${stu.name} added to ${team.name}${group ? ` (${group.name})` : ""}!`, "success");
@@ -3471,7 +3492,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       if (!team) return;
       team.roster.splice(idx, 1);
       persistRosterChange(team);
-      loadAdminTeamEditor();
+      loadAdminRosterEditor();
       renderPublicPortal();
     }
 
@@ -3486,7 +3507,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     }
 
     function openRosterEmailBlastModal() {
-      const teamId = document.getElementById("admin-team-selector").value;
+      const teamId = document.getElementById("admin-roster-team-selector").value;
       const team = state.teams.find(t => t.id === teamId);
       if (!team) return;
       const count = (team.roster || []).length;
@@ -3500,7 +3521,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
     async function sendRosterEmailBlast(e) {
       e.preventDefault();
-      const teamId = document.getElementById("admin-team-selector").value;
+      const teamId = document.getElementById("admin-roster-team-selector").value;
       const team = state.teams.find(t => t.id === teamId);
       if (!team) return;
       const recipients = (team.roster || []).map(r => safeEmailAddress(r.email)).filter(Boolean);
@@ -3763,7 +3784,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         state.studentDirectory.push({ id: data.accountId, name, email, grade });
         persistState();
         renderStudentDirectoryTable();
-        loadAdminTeamEditor();
+        loadAdminRosterEditor();
         e.target.reset();
         if (data.temporaryPassword) {
           showStudentCredentialsModal({
@@ -3972,7 +3993,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
       persistState();
       renderStudentDirectoryTable();
-      loadAdminTeamEditor();
+      loadAdminRosterEditor();
       renderPublicPortal();
     }
 
@@ -4146,7 +4167,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
       persistState();
       renderStudentDirectoryTable();
-      loadAdminTeamEditor();
+      loadAdminRosterEditor();
 
       btn.disabled = false;
       btn.classList.remove("opacity-60", "cursor-not-allowed");
@@ -4516,7 +4537,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
       persistState();
       renderStudentDirectoryTable();
-      loadAdminTeamEditor();
+      loadAdminRosterEditor();
       renderPublicPortal();
       showToast(`Deleted ${data?.deleted ?? targets.length} ${label} account(s).`, "success");
     }
@@ -4593,7 +4614,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
       persistState();
       renderStudentDirectoryTable();
-      loadAdminTeamEditor();
+      loadAdminRosterEditor();
       renderPublicPortal();
       showToast(`Deleted ${data?.deleted ?? targets.length}${targetLabel} student account(s).`, "success");
     }
@@ -5077,6 +5098,12 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     const programSelect = document.getElementById("prog-coach-select");
     const addButton = document.getElementById("prog-coach-add-btn");
     if (programSelect) {
+      if (!team) {
+        programSelect.innerHTML = `<option value="">Select a program first</option>`;
+        programSelect.disabled = true;
+        if (addButton) addButton.disabled = true;
+        return;
+      }
       const assignedEmails = new Set(getProgramCoachesList(team).map(c => safeEmailAddress(c.email).toLowerCase()));
       const available = getRegisteredCoachAccounts().filter(user => !assignedEmails.has(safeEmailAddress(user.email).toLowerCase()));
       programSelect.innerHTML = available.length
@@ -5134,6 +5161,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
   }
 
   function getProgramCoachesList(team) {
+    if (!team) return [];
     const list = [];
     const seen = new Set();
     (team.coaches || []).forEach((c, sourceIndex) => {

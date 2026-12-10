@@ -1287,6 +1287,11 @@
         sel.value = activeSportPageId;
         loadAdminTeamEditor();
       }
+      const rosterSel = document.getElementById("admin-roster-team-selector");
+      if (rosterSel) {
+        rosterSel.value = activeSportPageId;
+        loadAdminRosterEditor();
+      }
     }
 
     function switchSportSubTab(tab) {
