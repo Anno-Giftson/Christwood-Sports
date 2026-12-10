@@ -301,9 +301,45 @@ function renderAdminDashboard() {
   refreshAuditLog();
 }
 
+const NOTIFICATION_LOG_COLLAPSED_KEY = "christwood_notification_log_collapsed";
+
+function setNotificationLogCollapsed(collapsed, persist = true) {
+  const body = document.getElementById("notification-log-body");
+  const button = document.getElementById("notification-log-toggle");
+  if (!body || !button) return;
+  body.classList.toggle("hidden", collapsed);
+  button.textContent = collapsed ? "Expand" : "Collapse";
+  button.setAttribute("aria-expanded", String(!collapsed));
+  if (persist) {
+    try {
+      localStorage.setItem(NOTIFICATION_LOG_COLLAPSED_KEY, collapsed ? "1" : "0");
+    } catch {
+      // Storage can be unavailable in private browsing; keep the in-memory state.
+    }
+  }
+}
+
+function restoreNotificationLogState() {
+  let collapsed = false;
+  try {
+    collapsed = localStorage.getItem(NOTIFICATION_LOG_COLLAPSED_KEY) === "1";
+  } catch {
+    collapsed = false;
+  }
+  setNotificationLogCollapsed(collapsed, false);
+}
+
+function toggleNotificationLog(expand) {
+  const body = document.getElementById("notification-log-body");
+  if (!body) return;
+  const collapsed = typeof expand === "boolean" ? !expand : !body.classList.contains("hidden");
+  setNotificationLogCollapsed(collapsed);
+}
+
 function renderNotificationLog() {
   const target = document.getElementById("admin-notification-log");
   if (!target) return;
+  restoreNotificationLogState();
   const logs = (state.notificationLogs || []).slice(0, 20);
   if (logs.length === 0) {
     target.innerHTML = `<p class="text-xs text-slate-500">No notification attempts have been logged yet.</p>`;

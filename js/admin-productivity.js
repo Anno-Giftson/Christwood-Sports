@@ -516,6 +516,40 @@
 
   // ---------- Notification center ----------
   let lastNotificationRows = [];
+  const NOTIFICATION_CENTER_LOG_COLLAPSED_KEY = "christwood_notification_center_log_collapsed";
+
+  function setNotificationCenterLogCollapsed(collapsed, persist = true) {
+    const body = $("notification-center-log-body");
+    const button = $("notification-center-log-toggle");
+    if (!body || !button) return;
+    body.classList.toggle("hidden", collapsed);
+    button.textContent = collapsed ? "Expand" : "Collapse";
+    button.setAttribute("aria-expanded", String(!collapsed));
+    if (persist) {
+      try {
+        localStorage.setItem(NOTIFICATION_CENTER_LOG_COLLAPSED_KEY, collapsed ? "1" : "0");
+      } catch {
+        // Storage can be unavailable in private browsing; keep the in-memory state.
+      }
+    }
+  }
+
+  function restoreNotificationCenterLogState() {
+    let collapsed = false;
+    try {
+      collapsed = localStorage.getItem(NOTIFICATION_CENTER_LOG_COLLAPSED_KEY) === "1";
+    } catch {
+      collapsed = false;
+    }
+    setNotificationCenterLogCollapsed(collapsed, false);
+  }
+
+  function toggleNotificationCenterLog(expand) {
+    const body = $("notification-center-log-body");
+    if (!body) return;
+    const collapsed = typeof expand === "boolean" ? !expand : !body.classList.contains("hidden");
+    setNotificationCenterLogCollapsed(collapsed);
+  }
 
   function filteredNotificationRows() {
     const channel = normalizeSearchText($("notification-channel-filter")?.value || "");
@@ -595,10 +629,13 @@
                 <option value="all">All statuses</option><option value="accepted">Accepted</option><option value="failed">Failed</option>
               </select>
             </label>
+            <button type="button" id="notification-center-log-toggle" onclick="AdminProductivity.toggleNotificationCenterLog()" aria-expanded="true" aria-controls="notification-center-log-body" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700">Collapse</button>
             <button type="button" onclick="AdminProductivity.exportNotificationLogCsv()" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700">Export CSV</button>
           </div>
         </div>
-        <div id="admin-notification-center-table"></div>
+        <div id="notification-center-log-body">
+          <div id="admin-notification-center-table"></div>
+        </div>
       </div>
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Schedule Changes</h3>
@@ -613,6 +650,7 @@
         </div>
       </div>`;
     renderNotificationTable();
+    restoreNotificationCenterLogState();
   }
 
   function exportNotificationLogCsv() {
@@ -772,6 +810,7 @@
     exportDataQualityCsv,
     renderNotificationCenter,
     renderNotificationTable,
+    toggleNotificationCenterLog,
     exportNotificationLogCsv,
     renderRolloverPanel,
     runRollover
