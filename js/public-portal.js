@@ -1,6 +1,8 @@
     let calendarCursor = null;
     let galleryPhotoLimit = 12;
     let galleryVideoLimit = 8;
+    let publicExcusalRows = [];
+    let publicExcusalsLoaded = false;
 
     const FORM_UPLOAD_BUCKET = "form-uploads";
     const FORM_FILE_ACCEPT = "image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv";
@@ -887,6 +889,8 @@
       selectedAcademicYear = document.getElementById("filter-academic-year").value;
       renderSportFilterOptions();
       renderPublicSchedule();
+      renderAthleticExcusals();
+      if (!publicExcusalsLoaded && supabaseClient) void loadPublicExcusals();
       renderTeamsGrid();
       renderAnnouncementsGrid();
     }
@@ -938,6 +942,8 @@
       renderSeasonFilterOptions();
 
       renderPublicSchedule();
+      renderAthleticExcusals();
+      if (!publicExcusalsLoaded && supabaseClient) void loadPublicExcusals();
       renderTeamsGrid();
       renderAnnouncementsGrid();
       renderFamilyResources();
@@ -973,6 +979,110 @@
         sessionStorage.setItem("dismissed_urgent_ann_id", activeUrgentAnnId);
       }
       document.getElementById("urgent-announcement-modal").classList.add("hidden");
+    }
+
+    function localDateValue(date = new Date()) {
+      const pad = value => String(value).padStart(2, "0");
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    }
+
+    function athleticExcusalsDefaultRange() {
+      const start = new Date();
+      start.setHours(12, 0, 0, 0);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 7);
+      return { start: localDateValue(start), end: localDateValue(end) };
+    }
+
+    function athleticExcusalDateParts(value) {
+      const date = new Date(`${value}T12:00:00`);
+      if (Number.isNaN(date.getTime())) return { short: value || "", day: "", long: value || "" };
+      return {
+        short: date.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "2-digit" }),
+        day: date.toLocaleDateString("en-US", { weekday: "short" }),
+        long: date.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" })
+      };
+    }
+
+    async function loadPublicExcusals() {
+      if (!supabaseClient || publicExcusalsLoaded) return;
+      publicExcusalsLoaded = true;
+      try {
+        const { data, error } = await supabaseClient.rpc("get_csw_public_excusals");
+        if (error) {
+          console.warn("Could not load public athletic excusals:", error.message);
+          return;
+        }
+        publicExcusalRows = Array.isArray(data) ? data : [];
+        renderAthleticExcusals();
+      } catch (error) {
+        console.warn("Could not load public athletic excusals:", error?.message || error);
+      }
+    }
+
+    function resetAthleticExcusalsDates() {
+      const range = athleticExcusalsDefaultRange();
+      const startInput = document.getElementById("athletic-excusals-start");
+      const endInput = document.getElementById("athletic-excusals-end");
+      if (startInput) startInput.value = range.start;
+      if (endInput) endInput.value = range.end;
+      renderAthleticExcusals();
+    }
+
+    function renderAthleticExcusals() {
+      const tbody = document.getElementById("athletic-excusals-tbody");
+      if (!tbody) return;
+      const range = athleticExcusalsDefaultRange();
+      const startInput = document.getElementById("athletic-excusals-start");
+      const endInput = document.getElementById("athletic-excusals-end");
+      if (startInput && !startInput.value) startInput.value = range.start;
+      if (endInput && !endInput.value) endInput.value = range.end;
+      const start = startInput?.value || range.start;
+      const end = endInput?.value || start;
+      const startParts = athleticExcusalDateParts(start);
+      const endParts = athleticExcusalDateParts(end);
+      const caption = document.getElementById("athletic-excusals-caption");
+      if (caption) {
+        caption.textContent = `Athletic Excusals Schedule - ${startParts.long} (${startParts.day}) - ${endParts.long} (${endParts.day})`;
+      }
+
+      const excusalsByTeamDate = new Map(
+        publicExcusalRows.map(row => [`${row.team_id}|${row.excusal_date}`, row])
+      );
+      const games = getPublicSeasonData().games
+        .filter(game => game.date && game.date >= start && game.date <= end)
+        .sort((left, right) => `${left.date} ${left.time || ""}`.localeCompare(`${right.date} ${right.time || ""}`));
+
+      if (!games.length) {
+        tbody.innerHTML = `<tr><td colspan="11" class="px-3 py-6 text-center text-sm text-slate-500">No contests are scheduled in this date range.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = games.map(game => {
+        const team = (state.teams || []).find(item => item.id === game.teamId);
+        const excusal = excusalsByTeamDate.get(`${game.teamId}|${game.date}`);
+        const parts = athleticExcusalDateParts(game.date);
+        const sportLabel = `${team?.name || "Christwood Athletics"}${game.level ? ` (${game.level})` : ""}`;
+        const status = ["Postponed", "Cancelled"].includes(game.status) ? game.status : "";
+        const comments = [status, excusal?.reason || ""].filter(Boolean).join(" · ");
+        const departure = [game.busTime, game.busNum].filter(Boolean).join(" · ");
+        const rosterButton = team
+          ? `<button type="button" onclick="openSportPage('${escapeHtml(team.id)}', 'roster')" class="font-bold text-christwood-royal underline hover:text-christwood-blue">Roster</button>`
+          : `<span class="text-slate-400">—</span>`;
+        return `<tr class="align-top">
+          <td class="whitespace-nowrap px-3 py-3 font-semibold text-slate-700">${escapeHtml(parts.short)}</td>
+          <td class="px-3 py-3 text-slate-600">${escapeHtml(parts.day)}</td>
+          <td class="px-3 py-3 font-bold text-christwood-blue">${escapeHtml(sportLabel)}</td>
+          <td class="px-3 py-3 text-slate-700">${escapeHtml(game.opponent || "TBD")}</td>
+          <td class="whitespace-nowrap px-3 py-3 text-slate-700">${escapeHtml(game.time || "TBD")}</td>
+          <td class="px-3 py-3 font-bold text-slate-700">${escapeHtml(game.homeAway === "Away" ? "A" : game.homeAway === "Home" ? "H" : (game.homeAway || ""))}</td>
+          <td class="px-3 py-3 text-slate-700">${escapeHtml(game.location || "TBD")}</td>
+          <td class="px-3 py-3 text-slate-600">${escapeHtml(comments)}</td>
+          <td class="px-3 py-3 font-semibold text-amber-800">${escapeHtml(excusal?.dismissal_time || "")}</td>
+          <td class="px-3 py-3 text-slate-700">${escapeHtml(departure)}</td>
+          <td class="px-3 py-3">${rosterButton}</td>
+        </tr>`;
+      }).join("");
     }
 
     function renderPublicSchedule() {
