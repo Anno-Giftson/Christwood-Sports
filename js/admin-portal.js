@@ -2548,10 +2548,7 @@
         privateNotesLoadedForUser = null;
       }
 
-      if (!supabaseClient) {
-        showToast("Private student notes require an internet connection.", "error");
-        return;
-      }
+      if (!supabaseClient) return;
 
       const teamIds = getCoachTeamIds(currentSession);
       if (teamIds.length === 0) {
@@ -2591,7 +2588,9 @@
       } catch (error) {
         if (requestId === privateNotesLoadRequest && currentSession?.id === userId) {
           console.error("Could not load private student notes:", error);
-          showToast("Could not load private notes. Check the notes migration and your staff access.", "error");
+          showToast(navigator.onLine === false
+            ? "Private student notes require an internet connection."
+            : "Could not load private notes. Check the notes migration and your staff access.", "error");
         }
       } finally {
         if (privateNotesLoadingForUser === userId) privateNotesLoadingForUser = null;
