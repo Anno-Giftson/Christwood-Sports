@@ -969,6 +969,7 @@
     const file = $("photo-submission-file")?.files?.[0];
     if (!teamId || !file) return toast("Choose a sport and a photo or video.", "error");
     if (file.size > 25 * 1024 * 1024) return toast("Choose a file smaller than 25 MB.", "error");
+    const publishNow = isStaff() && canManage(teamId) && featureLevel("photos_review", teamId) === "full";
     const extension = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 6);
     const path = `${teamId}/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${extension}`;
     const upload = await supabaseClient.storage.from("photo-submissions").upload(path, file, { contentType: file.type, upsert: false });
@@ -981,15 +982,18 @@
       caption: $("photo-submission-caption")?.value.trim() || "",
       media_type: file.type.startsWith("video/") ? "video" : "image",
       submitted_by: currentSession?.name || "Family submission",
-      status: "pending"
+      status: publishNow ? "approved" : "pending",
+      reviewed_by: publishNow ? currentSession.id : null,
+      reviewed_at: publishNow ? new Date().toISOString() : null
     });
     if (error) return toast("Could not submit the photo: " + error.message, "error");
-    if (typeof sendSubmissionPush === "function") {
+    if (!publishNow && typeof sendSubmissionPush === "function") {
       void sendSubmissionPush("photo", submissionId);
     }
     event.target.reset();
     fillTeamSelect($("photo-submission-team"));
-    toast("Photo submitted for review. Thank you!", "success");
+    if (publishNow) AF.loadPublicExtras(true);
+    toast(publishNow ? "Photo added to the family gallery." : "Photo submitted for review. Thank you!", "success");
   };
 
   function renderHonors() {

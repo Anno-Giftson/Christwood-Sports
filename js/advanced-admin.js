@@ -2311,8 +2311,20 @@
     const photos = (data || []).filter(photo => canManage(photo.team_id));
     photoTeamById.clear();
     photos.forEach(photo => photoTeamById.set(String(photo.id), String(photo.team_id || "")));
-    target.innerHTML = panel("Family Photo Submissions", "Approve or reject photos before they appear on the public site. Select several to review them together.", `
-      <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center gap-2">
+    const uploadTeams = staffTeams().filter(team => AF.featureLevel("photos_review", team.id) === "full");
+    target.innerHTML = panel("Family Photo Submissions", "Add photos directly to the public gallery, or approve and reject family uploads. Select several to review them together.", `
+      <div class="rounded-xl border border-slate-200 bg-white p-3">
+        <h3 class="font-display text-sm font-bold uppercase text-christwood-blue">Add a family photo</h3>
+        <p class="text-[11px] text-slate-500 mt-1">Upload an official photo or video straight to the public Family Photos gallery.</p>
+        ${uploadTeams.length ? `<form onsubmit="AdvancedFeatures.handleStaffPhotoUpload(event)" class="grid sm:grid-cols-2 lg:grid-cols-5 gap-2 mt-3">
+          <select name="team_id" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${uploadTeams.map(team => `<option value="${esc(team.id)}">${esc(team.name)}</option>`).join("")}</select>
+          <input name="file" type="file" accept="image/*,video/mp4,video/quicktime" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="caption" maxlength="500" placeholder="Caption (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="album" maxlength="120" placeholder="Album (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <button type="submit" class="px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add photo</button>
+        </form>` : `<p class="text-[11px] text-amber-700 mt-2">Adding photos requires full photo review access. Ask an AD for access.</p>`}
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 mt-3 flex flex-wrap items-center gap-2">
         <label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" id="photo-select-all" onchange="AdvancedFeatures.toggleAllPhotos(this)" class="rounded" /> Select all</label>
         <span id="photo-selection-count" class="text-xs font-bold text-slate-500">0 selected</span>
         <button type="button" onclick="AdvancedFeatures.setPhotoStatusBulk('approved')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">Approve selected</button>
@@ -2350,6 +2362,45 @@
     `);
   }
   AF.renderPhotosPanel = renderPhotosPanel;
+
+  AF.handleStaffPhotoUpload = async function (event) {
+    event.preventDefault();
+    if (!supabaseClient || !currentSession) return toast("Sign in to add family photos.", "error");
+    const form = event.target;
+    const teamId = form.elements.team_id.value;
+    const file = form.elements.file.files?.[0];
+    if (!teamId || !file) return toast("Choose a sport and a photo or video.", "error");
+    if (!canManage(teamId)) return toast("You can only add photos for your assigned teams.", "error");
+    if (AF.featureLevel("photos_review", teamId) !== "full") return toast("Adding photos requires full photo review access. Ask an AD.", "error");
+    if (file.size > 25 * 1024 * 1024) return toast("Choose a file smaller than 25 MB.", "error");
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime"];
+    if (!allowedTypes.includes(file.type)) return toast("Choose a JPG, PNG, WebP, GIF, MP4, or MOV file.", "error");
+    const extension = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 6);
+    const path = `${teamId}/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${extension}`;
+    const upload = await supabaseClient.storage.from("photo-submissions").upload(path, file, { contentType: file.type, upsert: false });
+    if (upload.error) return toast("Could not upload the file: " + upload.error.message, "error");
+    const submissionId = crypto.randomUUID();
+    const { error } = await supabaseClient.from("csw_photo_submissions").insert({
+      id: submissionId,
+      team_id: teamId,
+      storage_path: path,
+      caption: String(form.elements.caption.value || "").trim().slice(0, 500),
+      album: String(form.elements.album.value || "").trim().slice(0, 120),
+      media_type: file.type.startsWith("video/") ? "video" : "image",
+      submitted_by: currentSession.name || "Athletics staff",
+      status: "approved",
+      reviewed_by: currentSession.id,
+      reviewed_at: new Date().toISOString()
+    });
+    if (error) {
+      await supabaseClient.storage.from("photo-submissions").remove([path]);
+      return toast("Could not add the photo: " + error.message, "error");
+    }
+    form.reset();
+    toast("Family photo added to the public gallery.", "success");
+    renderPhotosPanel();
+    AF.loadPublicExtras(true);
+  };
 
   AF.updatePhotoSelectionCount = function () {
     const count = document.querySelectorAll(".photo-select-checkbox:checked").length;
