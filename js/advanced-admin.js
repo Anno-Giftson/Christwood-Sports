@@ -9,7 +9,7 @@
     : String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])));
   const toast = (message, tone = "info") => (typeof showToast === "function" ? showToast(message, tone) : console.log(message));
   const isAd = () => currentSession?.role === "AD";
-  const isStaff = () => currentSession?.role === "AD" || currentSession?.role === "COACH";
+  const isStaff = () => ["AD", "COACH", "NURSE"].includes(currentSession?.role);
   const canManage = teamId => isAd() || (typeof canStaffManageTeam === "function" && canStaffManageTeam(currentSession, teamId));
   const teams = () => (state.teams || []);
   const teamName = teamId => teams().find(team => team.id === teamId)?.name || teamId || "Program";
@@ -91,7 +91,14 @@
     { id: "awards", label: "Awards", adOnly: true },
     { id: "honors", label: "Honors", adOnly: true },
     { id: "settings", label: "Settings", adOnly: false },
-    { id: "access", label: "Access & Permissions", adOnly: true }
+    { id: "access", label: "Access & Permissions", adOnly: true },
+    { id: "staffdirectory", label: "Staff Directory", adOnly: false, roles: ["AD", "COACH"] },
+    { id: "administration", label: "Administration", adOnly: true, roles: ["AD"] },
+    { id: "safety", label: "Safety & Eligibility", adOnly: false, roles: ["AD", "COACH"] },
+    { id: "nurse", label: "Nurse — Physicals", adOnly: false, roles: ["AD", "NURSE"] },
+    { id: "matchprep", label: "Match Prep", adOnly: false, roles: ["AD", "COACH"] },
+    { id: "gamedaylive", label: "Game Day Live", adOnly: false, roles: ["AD", "COACH"] },
+    { id: "analytics", label: "Engagement", adOnly: true, roles: ["AD"] }
   ];
   AF.adminTabIds = () => adminTabs.map(tab => tab.id);
 
@@ -133,8 +140,16 @@
   AF.onAdminTab = function (tab) {
     if (!adminTabs.some(item => item.id === tab)) return;
     const config = adminTabs.find(item => item.id === tab);
+    if (currentSession?.role === "NURSE" && tab !== "nurse") {
+      toast("This section is not available for your role.", "error");
+      return;
+    }
     if (config?.adOnly && !isAd()) {
       toast("Only an Athletic Director can access this section.", "error");
+      return;
+    }
+    if (Array.isArray(config?.roles) && !config.roles.includes(currentSession?.role)) {
+      toast("This section is not available for your role.", "error");
       return;
     }
     const panelElement = $(`admin-panel-${tab}`);
@@ -157,7 +172,14 @@
       awards: renderAwardsPanel,
       honors: renderHonorsPanel,
       settings: renderSettingsPanel,
-      access: renderAccessPanel
+      access: renderAccessPanel,
+      staffdirectory: () => window.StaffDirectory?.renderStaffDirectoryPanel?.({}),
+      administration: () => window.StaffDirectory?.renderAdministrationPanel?.({}),
+      safety: () => window.HealthGameday?.renderSafetyPanel?.(),
+      nurse: () => window.HealthGameday?.renderNursePanel?.(),
+      matchprep: () => window.HealthGameday?.renderMatchPrepPanel?.(),
+      gamedaylive: () => window.HealthGameday?.renderGameDayLivePanel?.(),
+      analytics: () => window.HealthGameday?.renderEngagementPanel?.()
     };
     renderers[tab]?.();
   };
@@ -169,7 +191,9 @@
     adminTabs.forEach(tab => {
       const panelElement = $(`admin-panel-${tab.id}`);
       if (!panelElement) return;
+      if (currentSession?.role === "NURSE" && tab.id !== "nurse") panelElement.classList.add("hidden");
       if (tab.adOnly && !isAd()) panelElement.classList.add("hidden");
+      if (Array.isArray(tab.roles) && !tab.roles.includes(currentSession?.role)) panelElement.classList.add("hidden");
       if (!panelElement.classList.contains("hidden")) {
         const renderers = {
           forms: renderFormsPanel,
@@ -186,7 +210,14 @@
           awards: renderAwardsPanel,
           honors: renderHonorsPanel,
           settings: renderSettingsPanel,
-          access: renderAccessPanel
+          access: renderAccessPanel,
+          staffdirectory: () => window.StaffDirectory?.renderStaffDirectoryPanel?.({}),
+          administration: () => window.StaffDirectory?.renderAdministrationPanel?.({}),
+          safety: () => window.HealthGameday?.renderSafetyPanel?.(),
+          nurse: () => window.HealthGameday?.renderNursePanel?.(),
+          matchprep: () => window.HealthGameday?.renderMatchPrepPanel?.(),
+          gamedaylive: () => window.HealthGameday?.renderGameDayLivePanel?.(),
+          analytics: () => window.HealthGameday?.renderEngagementPanel?.()
         };
         renderers[tab.id]?.();
       }
@@ -1878,7 +1909,10 @@
           return `<div class="rounded-xl border border-slate-200 p-4">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div><div class="text-[10px] font-bold uppercase tracking-wider text-christwood-royal">${esc(teamName(event.team_id))}</div><div class="font-bold text-slate-900">${esc(event.title)}</div><div class="text-[11px] text-slate-500">${esc(formatDate(event.event_date))}${event.location ? ` · ${esc(event.location)}` : ""}</div></div>
-              <button type="button" onclick="AdvancedFeatures.deleteVolunteerEvent('${esc(event.id)}')" class="text-xs text-rose-600">Delete</button>
+              <div class="flex items-center gap-3">
+                <button type="button" onclick="HealthGameday.openVolunteerCheckin('${esc(event.id)}')" class="text-xs font-bold text-christwood-blue">Check-in QR</button>
+                <button type="button" onclick="AdvancedFeatures.deleteVolunteerEvent('${esc(event.id)}')" class="text-xs text-rose-600">Delete</button>
+              </div>
             </div>
             <div class="mt-3 space-y-2">
               ${eventSignups.length ? eventSignups.map(signup => `<div class="rounded-lg bg-slate-50 p-2 space-y-2 text-xs">
@@ -2316,11 +2350,12 @@
       <div class="rounded-xl border border-slate-200 bg-white p-3">
         <h3 class="font-display text-sm font-bold uppercase text-christwood-blue">Add a family photo</h3>
         <p class="text-[11px] text-slate-500 mt-1">Upload an official photo or video straight to the public Family Photos gallery.</p>
-        ${uploadTeams.length ? `<form onsubmit="AdvancedFeatures.handleStaffPhotoUpload(event)" class="grid sm:grid-cols-2 lg:grid-cols-5 gap-2 mt-3">
+        ${uploadTeams.length ? `<form onsubmit="AdvancedFeatures.handleStaffPhotoUpload(event)" class="grid sm:grid-cols-2 lg:grid-cols-6 gap-2 mt-3">
           <select name="team_id" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${uploadTeams.map(team => `<option value="${esc(team.id)}">${esc(team.name)}</option>`).join("")}</select>
           <input name="file" type="file" accept="image/*,video/mp4,video/quicktime" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <input name="caption" maxlength="500" placeholder="Caption (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <input name="album" maxlength="120" placeholder="Album (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="athlete_emails" maxlength="1000" placeholder="Tag athletes (emails, comma separated)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <button type="submit" class="px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add photo</button>
         </form>` : `<p class="text-[11px] text-amber-700 mt-2">Adding photos requires full photo review access. Ask an AD for access.</p>`}
       </div>
@@ -2341,7 +2376,10 @@
           return `<div class="rounded-xl border border-slate-200 overflow-hidden bg-white">
             <div class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-200">
               <label class="flex items-center gap-2 text-[10px] font-bold uppercase text-slate-600"><input type="checkbox" class="photo-select-checkbox rounded" value="${esc(photo.id)}" onchange="AdvancedFeatures.updatePhotoSelectionCount()" /> Select</label>
-              <span class="text-[10px] font-bold uppercase text-christwood-royal">${esc(photo.status)}</span>
+              <div class="flex items-center gap-2">
+                ${photo.consent_ok === false ? `<span class="text-[9px] font-bold uppercase text-rose-700">Consent hold</span>` : ""}
+                <span class="text-[10px] font-bold uppercase text-christwood-royal">${esc(photo.status)}</span>
+              </div>
             </div>
             <button type="button" onclick="AdvancedFeatures.openPhotoSubmission(this)" data-photo-url="${esc(url)}" data-photo-type="${esc(photo.media_type)}" class="block w-full cursor-zoom-in bg-slate-900" aria-label="View ${esc(photo.media_type)} submission full size">${media}</button>
             <div class="p-3">
@@ -2380,12 +2418,18 @@
     const upload = await supabaseClient.storage.from("photo-submissions").upload(path, file, { contentType: file.type, upsert: false });
     if (upload.error) return toast("Could not upload the file: " + upload.error.message, "error");
     const submissionId = crypto.randomUUID();
+    const athleteEmails = String(form.elements.athlete_emails?.value || "")
+      .split(/[,;\n]/)
+      .map(value => value.trim().toLowerCase())
+      .filter(value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+      .slice(0, 40);
     const { error } = await supabaseClient.from("csw_photo_submissions").insert({
       id: submissionId,
       team_id: teamId,
       storage_path: path,
       caption: String(form.elements.caption.value || "").trim().slice(0, 500),
       album: String(form.elements.album.value || "").trim().slice(0, 120),
+      athlete_emails: athleteEmails,
       media_type: file.type.startsWith("video/") ? "video" : "image",
       submitted_by: currentSession.name || "Athletics staff",
       status: "approved",

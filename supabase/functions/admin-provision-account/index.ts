@@ -15,7 +15,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
 
-type AccountRole = "AD" | "COACH" | "STUDENT" | "PARENT";
+type AccountRole = "AD" | "COACH" | "NURSE" | "STUDENT" | "PARENT";
 
 function jsonResponse(body: unknown, status = 200) {
   return Response.json(body, { status, headers: corsHeaders });
@@ -42,7 +42,7 @@ function requiredText(value: unknown, maxLength: number) {
 }
 
 function isAccountRole(value: unknown): value is AccountRole {
-  return value === "AD" || value === "COACH" || value === "STUDENT" || value === "PARENT";
+  return value === "AD" || value === "COACH" || value === "NURSE" || value === "STUDENT" || value === "PARENT";
 }
 
 function isUuid(value: unknown): value is string {
@@ -96,8 +96,8 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
       isParent = true;
     }
     if (!targetProfile) return jsonResponse({ error: "Account not found." }, 404);
-    if (!isParent && !["STUDENT", "AD", "COACH"].includes(targetProfile.role)) {
-      return jsonResponse({ error: "Only student, parent, coach, and AD accounts can receive a temporary password here." }, 403);
+    if (!isParent && !["STUDENT", "AD", "COACH", "NURSE"].includes(targetProfile.role)) {
+      return jsonResponse({ error: "Only student, parent, coach, nurse, and AD accounts can receive a temporary password here." }, 403);
     }
     if (!isParent && targetProfile.role === "STUDENT" && targetProfile.grade === "Archived") {
       return jsonResponse({ error: "Archived student accounts cannot receive a temporary password. Restore the account first." }, 403);
@@ -128,7 +128,9 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
         ? "Athletic Director"
         : targetProfile.role === "COACH"
           ? "coach"
-          : "student";
+          : targetProfile.role === "NURSE"
+            ? "school nurse"
+            : "student";
     return jsonResponse({
       userId,
       email: targetProfile.email,
@@ -142,6 +144,8 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const fullName = requiredText(body.fullName, 200);
   const phone = typeof body.phone === "string" ? body.phone.trim().slice(0, 100) : "";
+  const rawAdminTitle = typeof body.adminTitle === "string" ? body.adminTitle.trim() : "";
+  const adminTitle = role === "AD" ? requiredText(body.adminTitle, 120) : "";
   if (!validEmail(email) || !fullName || !isAccountRole(role)) {
     return jsonResponse({ error: "Enter a valid email, name, and account role." }, 400);
   }
@@ -166,8 +170,14 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
   if (role !== "STUDENT" && grade) {
     return jsonResponse({ error: "Only student accounts can be assigned a grade." }, 400);
   }
-  if ((role === "AD" || role === "COACH") && !phone) {
+  if ((role === "AD" || role === "COACH" || role === "NURSE") && !phone) {
     return jsonResponse({ error: "Enter a staff contact phone number." }, 400);
+  }
+  if (role !== "AD" && rawAdminTitle) {
+    return jsonResponse({ error: "Only Athletic Director accounts can receive an administrator title." }, 400);
+  }
+  if (rawAdminTitle && !adminTitle) {
+    return jsonResponse({ error: "Administrator titles must be 120 characters or fewer." }, 400);
   }
   const rawStudentEmails = body.studentEmails ?? [];
   if (!Array.isArray(rawStudentEmails) || rawStudentEmails.some(email => !validEmail(email))) {
@@ -262,6 +272,15 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
         }, 409);
       }
       accountId = relinkedId;
+      if (role === "AD" && adminTitle) {
+        const { error: titleError } = await serviceClient!
+          .from("csw_profiles")
+          .update({ admin_title: adminTitle, is_administrator: true })
+          .eq("id", accountId);
+        if (titleError) {
+          return jsonResponse({ error: "The account was linked, but the administrator title could not be saved: " + titleError.message }, 400);
+        }
+      }
     } else if (!accountId) {
       return jsonResponse({ error: "Supabase did not return the new Auth account." }, 500);
     } else {
@@ -273,7 +292,9 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
         phone: phone || null,
         team_id: role === "COACH" ? teamIds[0] : null,
         assigned_team_ids: role === "COACH" ? teamIds : [],
-        grade: role === "STUDENT" ? grade : null
+        grade: role === "STUDENT" ? grade : null,
+        admin_title: role === "AD" && adminTitle ? adminTitle : null,
+        is_administrator: role === "AD" && Boolean(adminTitle)
       };
       const { error: profileError } = await serviceClient!.from("csw_profiles").insert(profile);
       if (profileError) {
@@ -300,7 +321,7 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     resetError = resetResult.error;
     passwordSetupRequested = !resetResult.error;
   }
-  const accountLabel = role === "AD" ? "Athletic Director" : role === "COACH" ? "coach" : "student";
+  const accountLabel = role === "AD" ? "Athletic Director" : role === "COACH" ? "coach" : role === "NURSE" ? "school nurse" : "student";
   let message: string;
   if (role === "PARENT") {
     message = issuedPassword

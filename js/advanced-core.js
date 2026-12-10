@@ -59,7 +59,7 @@
   });
   AF.askText = askText;
   const role = () => currentSession?.role || "";
-  const isStaff = () => role() === "AD" || role() === "COACH";
+  const isStaff = () => ["AD", "COACH", "NURSE"].includes(role());
   const isAd = () => role() === "AD";
   const canManage = teamId => {
     if (isAd()) return true;
@@ -697,6 +697,9 @@
                 <label class="text-[11px] font-bold uppercase text-slate-600">Caption
                   <input id="photo-submission-caption" maxlength="500" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 text-xs" placeholder="Optional caption" />
                 </label>
+                <label class="text-[11px] font-bold uppercase text-slate-600">Tag athletes
+                  <input id="photo-submission-athletes" maxlength="1000" class="block mt-1 px-3 py-2 rounded-xl border border-slate-300 text-xs" placeholder="Emails, comma separated" />
+                </label>
                 <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Submit for Review</button>
               </form>
             </div>
@@ -975,11 +978,17 @@
     const upload = await supabaseClient.storage.from("photo-submissions").upload(path, file, { contentType: file.type, upsert: false });
     if (upload.error) return toast("Could not upload the file: " + upload.error.message, "error");
     const submissionId = crypto.randomUUID();
+    const athleteEmails = String($("photo-submission-athletes")?.value || "")
+      .split(/[,;\n]/)
+      .map(value => value.trim().toLowerCase())
+      .filter(value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+      .slice(0, 40);
     const { error } = await supabaseClient.from("csw_photo_submissions").insert({
       id: submissionId,
       team_id: teamId,
       storage_path: path,
       caption: $("photo-submission-caption")?.value.trim() || "",
+      athlete_emails: athleteEmails,
       media_type: file.type.startsWith("video/") ? "video" : "image",
       submitted_by: currentSession?.name || "Family submission",
       status: publishNow ? "approved" : "pending",

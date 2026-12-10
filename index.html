@@ -2420,6 +2420,7 @@
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Staff Role</label>
               <select id="staff-new-role" onchange="toggleStaffSportField()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
                 <option value="COACH">Head Coach</option>
+                <option value="NURSE">School Nurse (Physicals)</option>
                 <option value="AD">Athletic Director (Full Access)</option>
               </select>
             </div>
@@ -2435,6 +2436,11 @@
               <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Mobile Phone (Contact)</label>
               <input type="tel" id="staff-new-phone" required placeholder="+91 98765 43210" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
             </div>
+          </div>
+          <div id="staff-admin-title-wrapper" class="hidden">
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Administration Title (AD accounts only)</label>
+            <input type="text" id="staff-new-title" maxlength="120" placeholder="e.g., Director of Athletics" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <p class="text-[11px] text-slate-500 mt-1">Adding a title places this AD on the Administration page and Staff Directory cards.</p>
           </div>
           <p class="text-xs text-slate-500">New staff accounts receive a temporary password shown once to the AD. Give it privately; the staff member must change it at first sign-in. A password setup email is also requested.</p>
 
@@ -3363,6 +3369,9 @@
   <script src="./js/push-notifications.js"></script>
   <script src="./js/advanced-core.js"></script>
   <script src="./js/advanced-admin.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+  <script src="./js/health-gameday.js"></script>
+  <script src="./js/staff-directory.js"></script>
   <script src="./js/role-guides.js"></script>
   <script src="./js/app-init.js"></script>
 </body>

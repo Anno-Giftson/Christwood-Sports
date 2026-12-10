@@ -463,7 +463,7 @@
         ? "STUDENTS"
         : session.role === "PARENT"
           ? "PARENTS"
-          : ["AD", "COACH"].includes(session.role) ? "STAFF" : "";
+          : ["AD", "COACH", "NURSE"].includes(session.role) ? "STAFF" : "";
       return roles.includes(roleKey) || roles.includes("PUBLIC");
     }
 
@@ -1738,7 +1738,7 @@
           renderAll();
           return;
         }
-        if (["AD", "COACH", "STUDENT"].includes(currentSession.role)) {
+        if (["AD", "COACH", "NURSE", "STUDENT"].includes(currentSession.role)) {
           const { data: profile, error: profileError } = await supabaseClient
             .from("csw_profiles")
             .select("role,grade,full_name")
@@ -1763,7 +1763,7 @@
         renderAll();
         if (requiresFirstLoginPasswordChange(currentSession.role) && currentSession.mustChangePassword) return;
         window.maybeShowRoleTutorial?.(currentSession.role);
-        initChatSession();
+        if (currentSession.role !== "NURSE") initChatSession();
       } catch (e) {
         console.warn("Session validation skipped:", e);
       }
@@ -1990,6 +1990,18 @@
         const navStudentLabel = navStudent.querySelector("span");
         if (navStudentLabel) navStudentLabel.textContent = "My Sports";
         if (mobStudent) mobStudent.textContent = "My Sports";
+      } else if (currentSession.role === "NURSE") {
+        if (roleLabel) roleLabel.textContent = `School Nurse: ${currentSession.name}`;
+        navAdmin.classList.remove("hidden");
+        navAdmin.classList.add("inline-flex");
+        mobAdmin.classList.remove("hidden");
+        if (navAdminLabel) navAdminLabel.textContent = "Nurse Physicals";
+        navStudent.classList.add("hidden");
+        mobStudent.classList.add("hidden");
+        navChat.classList.add("hidden");
+        navChat.classList.remove("inline-flex");
+        mobChat.classList.add("hidden");
+        mobChat.classList.remove("inline-flex");
       } else {
         if (roleLabel) roleLabel.textContent = `${currentSession.role === "AD" ? "Athletic Director" : "Coach"}: ${currentSession.name}`;
         navAdmin.classList.remove("hidden");
@@ -2048,7 +2060,7 @@
     };
 
     const VIEW_ROUTE_ROLES = {
-      admin: ["AD", "COACH"],
+      admin: ["AD", "COACH", "NURSE"],
       coach: ["AD", "COACH"],
       student: ["STUDENT"],
       parent: ["PARENT"],
@@ -2068,7 +2080,7 @@
 
     function viewRouteForSession(session = currentSession) {
       if (!session) return "";
-      if (session.role === "AD") return "admin";
+      if (session.role === "AD" || session.role === "NURSE") return "admin";
       if (session.role === "COACH") return "coach";
       if (session.role === "STUDENT") return "student";
       if (session.role === "PARENT") return "parent";
@@ -2271,7 +2283,7 @@
         setViewRoute("student");
         setPortalDocumentTitle("My Sports");
       } else if (view === "admin") {
-        if (!currentSession || (currentSession.role !== "AD" && currentSession.role !== "COACH")) {
+        if (!currentSession || !["AD", "COACH", "NURSE"].includes(currentSession.role)) {
           pub.classList.remove("hidden");
           finishViewSwitch();
           return;
@@ -2279,7 +2291,7 @@
         adm.classList.remove("hidden");
         renderAdminPortal();
         setViewRoute("admin");
-        setPortalDocumentTitle(currentSession.role === "AD" ? "AD Admin Center" : "Coach Portal");
+        setPortalDocumentTitle(currentSession.role === "AD" ? "AD Admin Center" : currentSession.role === "NURSE" ? "Nurse Portal" : "Coach Portal");
       } else if (view === "guide") {
         if (!currentSession || !["AD", "COACH", "STUDENT"].includes(currentSession.role)) {
           pub.classList.remove("hidden");
@@ -2464,7 +2476,7 @@
         let found = null;
         const { data: profileRow, error: profileErr } = await supabaseClient
           .from("csw_profiles")
-          .select("id,email,full_name,role,phone,team_id,assigned_team_ids")
+          .select("id,email,full_name,role,phone,team_id,assigned_team_ids,avatar_url,admin_title,is_administrator,directory_visible")
           .eq("id", data.user.id)
           .maybeSingle();
 
@@ -2473,7 +2485,7 @@
           await abort("Could not verify your staff profile: " + profileErr.message);
           return;
         }
-        if (profileRow && (profileRow.role === "AD" || profileRow.role === "COACH")) {
+        if (profileRow && ["AD", "COACH", "NURSE"].includes(profileRow.role)) {
           found = {
             id: profileRow.id,
             role: profileRow.role,
@@ -2481,6 +2493,10 @@
             email: profileRow.email,
             phone: profileRow.phone || "",
             assignedTeamIds: profileRow.assigned_team_ids || (profileRow.team_id ? [profileRow.team_id] : []),
+            avatarUrl: profileRow.avatar_url || "",
+            adminTitle: profileRow.admin_title || "",
+            isAdministrator: profileRow.is_administrator === true,
+            directoryVisible: profileRow.directory_visible !== false,
             mustChangePassword: data.user.user_metadata?.must_change_password === true
           };
           state.staffUsers = state.staffUsers.filter(u => u.id !== found.id);
@@ -2576,7 +2592,7 @@
     }
 
     function requiresFirstLoginPasswordChange(role) {
-      return ["STUDENT", "PARENT", "AD", "COACH"].includes(role);
+      return ["STUDENT", "PARENT", "AD", "COACH", "NURSE"].includes(role);
     }
 
     function finishPortalView(role) {
@@ -2609,7 +2625,7 @@
       closeModal("login-modal");
       closeModal("student-login-modal");
       resetStaffLoginModal();
-      await initChatSession(false);
+      if (currentSession.role !== "NURSE") await initChatSession(false);
       if (currentSession.mustChangePassword) {
         openMandatoryStudentPasswordModal();
         showToast(emailVerified
@@ -2840,7 +2856,7 @@
       if (document.getElementById("first-login-password-modal")) return;
       const portalLabel = currentSession?.role === "PARENT"
         ? "family portal"
-        : ["AD", "COACH"].includes(currentSession?.role)
+        : ["AD", "COACH", "NURSE"].includes(currentSession?.role)
           ? "staff portal"
           : "student portal";
       const wrap = document.createElement("div");
@@ -2898,7 +2914,7 @@
       document.getElementById("first-login-password-modal")?.remove();
       const targetView = currentSession.role === "PARENT"
         ? "parent"
-        : ["AD", "COACH"].includes(currentSession.role)
+        : ["AD", "COACH", "NURSE"].includes(currentSession.role)
           ? "admin"
           : "student";
       finishPortalView(targetView);

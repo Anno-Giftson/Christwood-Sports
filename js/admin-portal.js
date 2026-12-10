@@ -9,11 +9,11 @@
 
     const ADMIN_NAV_GROUPS = [
       { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
-      { id: "people", label: "People", tabs: ["students", "staff", "parents", "progress", "volunteers"] },
-      { id: "programs", label: "Programs & Teams", tabs: ["teams", "rosters", "bigevents", "tryouts", "teamops", "awards", "honors"] },
-      { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "excusals", "operations"] },
+      { id: "people", label: "People", tabs: ["students", "staff", "staffdirectory", "administration", "parents", "progress", "volunteers", "safety", "nurse"] },
+      { id: "programs", label: "Programs & Teams", tabs: ["teams", "rosters", "bigevents", "tryouts", "teamops", "matchprep", "awards", "honors"] },
+      { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
-      { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "access", "dataquality", "rollover"] }
+      { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "access", "dataquality", "rollover", "analytics"] }
     ];
 
     const ADMIN_TAB_META = {
@@ -23,6 +23,8 @@
       rollover: { label: "Season Rollover", adOnly: true },
       students: { label: "Student Directory", adOnly: true },
       staff: { label: "Staff Accounts", adOnly: true },
+      staffdirectory: { label: "Staff Directory", adOnly: false, roles: ["AD", "COACH"] },
+      administration: { label: "Administration", adOnly: true, roles: ["AD"] },
       parents: { label: "Parents", adOnly: true },
       volunteers: { label: "Volunteers", adOnly: false },
       teams: { label: "Programs", adOnly: false },
@@ -47,7 +49,12 @@
       facilities: { label: "Facilities", adOnly: false },
       archives: { label: "Archives", adOnly: true },
       settings: { label: "Settings", adOnly: false },
-      access: { label: "Access & Permissions", adOnly: true }
+      access: { label: "Access & Permissions", adOnly: true },
+      safety: { label: "Safety & Eligibility", adOnly: false, roles: ["AD", "COACH"] },
+      nurse: { label: "Nurse — Physicals", adOnly: false, roles: ["AD", "NURSE"] },
+      matchprep: { label: "Match Prep", adOnly: false, roles: ["AD", "COACH"] },
+      gamedaylive: { label: "Game Day Live", adOnly: false, roles: ["AD", "COACH"] },
+      analytics: { label: "Engagement", adOnly: true, roles: ["AD"] }
     };
 
     function getActiveAdminTab() {
@@ -97,7 +104,10 @@
 
     function isAdminTabAllowed(tab, isAd) {
       const meta = ADMIN_TAB_META[tab];
-      return Boolean(meta) && (!meta.adOnly || isAd);
+      if (!meta) return false;
+      if (currentSession?.role === "NURSE") return tab === "nurse";
+      if (Array.isArray(meta.roles) && !meta.roles.includes(currentSession?.role)) return false;
+      return !meta.adOnly || isAd;
     }
 
     function renderAdminNavItem(tab, activeTab, pinned) {
@@ -196,8 +206,29 @@
 
     function renderAdminPortal() {
       if (!currentSession) return;
+      if (currentSession.role === "NURSE") {
+        renderSchoolIdentity();
+        document.getElementById("admin-role-pill").textContent = "School Nurse";
+        document.getElementById("admin-portal-heading").textContent = "School Nurse — Physicals";
+        document.getElementById("admin-scope-subtitle").textContent = "Physical status updates only";
+        const guideButton = document.getElementById("staff-guide-btn");
+        if (guideButton) guideButton.classList.add("hidden");
+        document.querySelector('#admin-view button[onclick="switchMainView(\'chat\')"]')?.classList.add("hidden");
+        window.AdvancedFeatures?.injectAdminTabs?.();
+        const panelHost = document.getElementById("admin-panels");
+        if (panelHost) {
+          [...panelHost.children].forEach(panel => panel.classList.add("hidden"));
+          document.getElementById("admin-panel-nurse")?.classList.remove("hidden");
+        }
+        renderAdminNav();
+        setAdminNavActive("nurse");
+        window.AdvancedFeatures?.onAdminTab?.("nurse");
+        return;
+      }
       const isAd = currentSession.role === "AD";
       renderSchoolIdentity();
+      document.getElementById("staff-guide-btn")?.classList.remove("hidden");
+      document.querySelector('#admin-view button[onclick="switchMainView(\'chat\')"]')?.classList.remove("hidden");
 
       document.getElementById("admin-role-pill").textContent = isAd ? "Athletic Director" : "Head Coach";
       document.getElementById("admin-portal-heading").textContent = isAd
@@ -213,14 +244,14 @@
       if (staffGuideButton) staffGuideButton.textContent = isAd ? "AD Guide" : "Coach Guide";
 
       if (!isAd) {
-        ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "awards", "honors", "access"].forEach(tab => {
+        ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "administration", "pages", "parents", "awards", "honors", "access", "nurse", "analytics"].forEach(tab => {
           document.getElementById(`admin-panel-${tab}`)?.classList.add("hidden");
         });
         ["admin-dashboard-kpis", "admin-dashboard-upcoming", "admin-dashboard-attention", "admin-notification-log", "admin-audit-log"].forEach(id => {
           const element = document.getElementById(id);
           if (element) element.innerHTML = "";
         });
-        const visibleAllowedTab = ["games", "practices", "teams", "rosters", "excusals", "media", "forms", "attendance", "gameday", "tryouts", "teamops", "progress", "volunteers", "facilities", "photos", "settings"]
+        const visibleAllowedTab = ["games", "practices", "teams", "rosters", "excusals", "media", "forms", "attendance", "gameday", "tryouts", "teamops", "progress", "volunteers", "facilities", "photos", "settings", "staffdirectory"]
           .find(tab => !document.getElementById(`admin-panel-${tab}`)?.classList.contains("hidden"));
         if (!visibleAllowedTab) switchAdminTab("games", { scroll: false });
       }
@@ -262,9 +293,8 @@
     }
 
     function switchAdminTab(tab, options = {}) {
-      const adOnlyTabs = ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "pages", "parents", "awards", "honors", "access"];
-      if (adOnlyTabs.includes(tab) && (!currentSession || currentSession.role !== "AD")) {
-        showToast("Only an Athletic Director can access this section.", "error");
+      if (!isAdminTabAllowed(tab, currentSession?.role === "AD")) {
+        showToast("This section is not available for your role.", "error");
         return;
       }
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
@@ -4871,7 +4901,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
     function toggleStaffSportField() {
       const role = document.getElementById("staff-new-role").value;
-      document.getElementById("staff-sport-assign-wrapper").classList.toggle("hidden", role === "AD");
+      document.getElementById("staff-sport-assign-wrapper").classList.toggle("hidden", role === "AD" || role === "NURSE");
+      document.getElementById("staff-admin-title-wrapper").classList.toggle("hidden", role !== "AD");
     }
 
     function updateSelectedSportsCount() {
@@ -4889,6 +4920,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const name = document.getElementById("staff-new-name").value.trim();
       const email = document.getElementById("staff-new-email").value.trim().toLowerCase();
       const phone = document.getElementById("staff-new-phone").value.trim();
+      const adminTitle = role === "AD" ? document.getElementById("staff-new-title").value.trim() : "";
       const assignedTeamIds = role === "COACH"
         ? [...document.querySelectorAll('input[name="staff-new-sport"]:checked')].map(b => b.value)
         : [];
@@ -4902,6 +4934,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("Please select at least one sport for this Head Coach.", "error");
         return;
       }
+      if (adminTitle.length > 120) {
+        showToast("Administrator titles must be 120 characters or fewer.", "error");
+        return;
+      }
       if (!supabaseClient) {
         showToast("The portal cannot be reached right now; the staff account was not created.", "error");
         return;
@@ -4913,7 +4949,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       );
       try {
         const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
-          body: { role, fullName: name, email, phone, teamIds: assignedTeamIds }
+          body: { role, fullName: name, email, phone, teamIds: assignedTeamIds, adminTitle }
         });
         if (error) {
           showToast("Could not provision the staff account: " +
@@ -4932,7 +4968,11 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           name,
           email,
           phone,
-          assignedTeamIds
+          assignedTeamIds,
+          avatarUrl: "",
+          adminTitle,
+          isAdministrator: role === "AD" && Boolean(adminTitle),
+          directoryVisible: true
         });
         if (role === "COACH") {
           assignedTeamIds.forEach(teamId => {

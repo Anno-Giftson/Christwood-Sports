@@ -956,7 +956,11 @@
           name: profile.full_name,
           email: profile.email,
           phone: profile.phone || "",
-          assignedTeamIds: profile.assigned_team_ids || (profile.team_id ? [profile.team_id] : [])
+          assignedTeamIds: profile.assigned_team_ids || (profile.team_id ? [profile.team_id] : []),
+          avatarUrl: profile.avatar_url || "",
+          adminTitle: profile.admin_title || "",
+          isAdministrator: profile.is_administrator === true,
+          directoryVisible: profile.directory_visible !== false
         }));
         state.chatGroups = (channelRows.data || []).map(mapChatChannelRow);
         state.excusals = (excusalRows.data || []).map(mapExcusalRow);
