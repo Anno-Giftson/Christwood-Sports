@@ -3,6 +3,8 @@
     let galleryVideoLimit = 8;
     let publicExcusalRows = [];
     let publicExcusalsLoaded = false;
+    let publicStaffRows = [];
+    let publicStaffLoaded = false;
 
     const FORM_UPLOAD_BUCKET = "form-uploads";
     const FORM_FILE_ACCEPT = "image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv";
@@ -433,8 +435,7 @@
       const recordsEl = document.getElementById("leaderboard-records");
       const scorersEl = document.getElementById("leaderboard-scorers");
       const attendanceEl = document.getElementById("leaderboard-attendance");
-      const volunteersEl = document.getElementById("leaderboard-volunteers");
-      if (!recordsEl || !scorersEl || !attendanceEl || !volunteersEl || !supabaseClient) return;
+      if (!recordsEl || !scorersEl || !attendanceEl || !supabaseClient) return;
       const season = document.getElementById("filter-season")?.value || "ALL";
       const requestId = ++leaderboardRequestId;
       const { data, error } = await supabaseClient.rpc("get_public_season_leaders", { p_season: season });
@@ -443,7 +444,6 @@
         recordsEl.innerHTML = `<p class="text-slate-500">Leaderboards are unavailable right now.</p>`;
         scorersEl.innerHTML = "";
         attendanceEl.innerHTML = "";
-        volunteersEl.innerHTML = "";
         return;
       }
       const list = (items, render, empty) => items?.length
@@ -455,8 +455,6 @@
         `${escapeHtml(scorer.name)} <span class="text-slate-500">(${escapeHtml(scorer.teamName)})</span> <span class="font-bold text-christwood-blue">${scorer.goals || 0}g ${scorer.points || 0}pts</span>`, "No public scoring stats yet.");
       attendanceEl.innerHTML = list(data?.attendance, athlete =>
         `${escapeHtml(athlete.name)} <span class="text-slate-500">(${escapeHtml(athlete.teamName)})</span> <span class="font-bold text-christwood-blue">${athlete.presentCount}</span>`, "No attendance sessions yet.");
-      volunteersEl.innerHTML = list(data?.volunteerHours, volunteer =>
-        `${escapeHtml(volunteer.name)} <span class="text-slate-500">(${escapeHtml(volunteer.teamName)})</span> <span class="font-bold text-christwood-blue">${Number(volunteer.hours).toFixed(1)}h</span>`, "No volunteer hours recorded yet.");
     }
 
     function renderStudentPortal() {
@@ -891,6 +889,8 @@
       renderPublicSchedule();
       renderAthleticExcusals();
       if (!publicExcusalsLoaded && supabaseClient) void loadPublicExcusals();
+      renderPublicStaffDirectory();
+      if (!publicStaffLoaded && supabaseClient) void loadPublicStaffDirectory();
       renderTeamsGrid();
       renderAnnouncementsGrid();
     }
@@ -944,6 +944,8 @@
       renderPublicSchedule();
       renderAthleticExcusals();
       if (!publicExcusalsLoaded && supabaseClient) void loadPublicExcusals();
+      renderPublicStaffDirectory();
+      if (!publicStaffLoaded && supabaseClient) void loadPublicStaffDirectory();
       renderTeamsGrid();
       renderAnnouncementsGrid();
       renderFamilyResources();
@@ -1083,6 +1085,79 @@
           <td class="px-3 py-3">${rosterButton}</td>
         </tr>`;
       }).join("");
+    }
+
+    async function loadPublicStaffDirectory() {
+      if (!supabaseClient || publicStaffLoaded) return;
+      publicStaffLoaded = true;
+      try {
+        const { data, error } = await supabaseClient.rpc("get_csw_public_staff_directory");
+        if (error) {
+          console.warn("Could not load the public staff directory:", error.message);
+          return;
+        }
+        publicStaffRows = Array.isArray(data) ? data : [];
+        renderPublicStaffDirectory();
+      } catch (error) {
+        console.warn("Could not load the public staff directory:", error?.message || error);
+      }
+    }
+
+    function publicStaffInitials(name) {
+      return String(name || "?")
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map(part => part[0])
+        .join("")
+        .toUpperCase() || "?";
+    }
+
+    function publicStaffCard(person) {
+      const avatarUrl = safePublicMediaUrl(person.avatar_url);
+      const email = safeEmailAddress(person.email);
+      const isAdmin = person.role === "AD";
+      const sports = (person.assigned_team_ids || [])
+        .map(teamId => (state.teams || []).find(team => team.id === teamId)?.name || "")
+        .filter(Boolean)
+        .join(", ");
+      const subtitle = isAdmin
+        ? (person.admin_title || "Athletic Director")
+        : (sports ? `Head Coach · ${sports}` : "Head Coach");
+      const avatarHtml = avatarUrl
+        ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(person.full_name)}" class="h-20 w-20 shrink-0 rounded-2xl border border-slate-200 bg-slate-100 object-cover" loading="lazy" />`
+        : `<div class="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-christwood-blue font-display text-xl font-bold text-white" aria-hidden="true">${escapeHtml(publicStaffInitials(person.full_name))}</div>`;
+      return `<article class="flex gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm">
+        ${avatarHtml}
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="font-display text-base font-bold text-slate-900">${escapeHtml(person.full_name || "Staff member")}</h3>
+            <span class="rounded-full bg-white px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-christwood-royal border border-slate-200">${isAdmin ? "Admin" : "Coach"}</span>
+          </div>
+          <p class="mt-1 text-xs font-bold uppercase tracking-wide text-christwood-royal">${escapeHtml(subtitle)}</p>
+          ${email ? `<a href="mailto:${escapeHtml(email)}" class="mt-2 inline-block text-xs text-slate-600 underline hover:text-christwood-blue">${escapeHtml(email)}</a>` : ""}
+        </div>
+      </article>`;
+    }
+
+    function renderPublicStaffDirectory() {
+      const target = document.getElementById("public-staff-directory-content");
+      if (!target) return;
+      if (!publicStaffLoaded) {
+        target.innerHTML = `<p class="text-sm text-slate-500">Loading staff directory...</p>`;
+        return;
+      }
+      const admins = publicStaffRows.filter(person => person.role === "AD");
+      const coaches = publicStaffRows.filter(person => person.role === "COACH");
+      if (!admins.length && !coaches.length) {
+        target.innerHTML = `<p class="text-sm text-slate-500">No public staff directory entries yet.</p>`;
+        return;
+      }
+      const section = (title, people) => people.length ? `<div>
+        <h3 class="font-display text-xl font-bold uppercase text-christwood-blue mb-4">${escapeHtml(title)}</h3>
+        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">${people.map(publicStaffCard).join("")}</div>
+      </div>` : "";
+      target.innerHTML = `${section("Administration", admins)}${section("Coaches", coaches)}`;
     }
 
     function renderPublicSchedule() {

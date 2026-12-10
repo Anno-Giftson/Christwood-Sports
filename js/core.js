@@ -13,7 +13,8 @@
         const url = new URL(String(value || ""));
         const projectOrigin = new URL(SUPABASE_DEFAULT.url).origin;
         if (url.protocol === "https:" && url.origin === projectOrigin &&
-            url.pathname.startsWith("/storage/v1/object/public/team-photos/")) {
+            (url.pathname.startsWith("/storage/v1/object/public/team-photos/") ||
+             url.pathname.startsWith("/storage/v1/object/public/staff-avatars/"))) {
           return url.href;
         }
         if (typeof isCloudinaryMediaUrl === "function" && isCloudinaryMediaUrl(url.href)) {

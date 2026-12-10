@@ -191,6 +191,9 @@
       <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">${people.map(staffCard).join("")}</div>
     </div>` : "";
     target.innerHTML = panel("Staff Directory", "All ADs and coaches are public by default. Only people explicitly hidden are left out.", `
+      <div class="mb-4 flex justify-end">
+        <button type="button" onclick="switchMainView('public', true); scrollToSection('staff-directory-section')" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">View public staff page</button>
+      </div>
       ${section("Administration", admins)}
       ${section("Coaches", coaches)}
       ${!admins.length && !coaches.length ? emptyState("No staff cards to show yet.") : ""}
