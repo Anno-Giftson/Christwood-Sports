@@ -95,7 +95,7 @@
     { id: "staffdirectory", label: "Staff Directory", adOnly: false, roles: ["AD", "COACH"] },
     { id: "administration", label: "Administration", adOnly: true, roles: ["AD"] },
     { id: "safety", label: "Safety & Eligibility", adOnly: false, roles: ["AD", "COACH"] },
-    { id: "nurse", label: "Nurse — Physicals", adOnly: false, roles: ["AD", "NURSE"] },
+    { id: "nurse", label: "Physicals", adOnly: false, roles: ["AD", "NURSE"] },
     { id: "matchprep", label: "Match Prep", adOnly: false, roles: ["AD", "COACH"] },
     { id: "gamedaylive", label: "Game Day Live", adOnly: false, roles: ["AD", "COACH"] },
     { id: "analytics", label: "Engagement", adOnly: true, roles: ["AD"] }

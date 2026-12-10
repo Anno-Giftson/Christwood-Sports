@@ -184,7 +184,7 @@
             <h3 class="font-display text-sm font-bold uppercase text-christwood-blue">Eligibility & media consent</h3>
             ${isAd() ? `<button type="button" onclick="HealthGameday.syncEligibility()" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-[10px] font-bold">Sync roster athletes</button>` : ""}
           </div>
-          <p class="text-[11px] text-slate-500 mt-1">Physical status is updated in the Nurse — Physicals view. Media consent controls whether tagged photos can appear publicly.</p>
+          <p class="text-[11px] text-slate-500 mt-1">Physical status is updated in the Physicals view. Media consent controls whether tagged photos can appear publicly.</p>
           <div class="overflow-x-auto mt-3 max-h-[560px] overflow-y-auto">
             <table class="w-full text-left text-[11px]"><thead class="sticky top-0 bg-white text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Physical</th><th>Expires</th><th>Consent</th></tr></thead><tbody class="divide-y divide-slate-200">
               ${eligibility.length ? eligibility.map(row => `<tr>
@@ -286,7 +286,7 @@
     const current = rows.filter(row => row.physical_status === "current").length;
     const expired = rows.filter(row => row.physical_status === "expired").length;
     const pending = rows.filter(row => row.physical_status === "pending").length;
-    target.innerHTML = panel("Nurse — Physicals", "Update physical clearance status only. Actual physical documents and medical records stay outside the portal.", `
+    target.innerHTML = panel("Physicals", "Update physical clearance status only. Actual physical documents and medical records stay outside the portal.", `
       <div class="grid sm:grid-cols-4 gap-3 mb-4">
         <div class="rounded-xl bg-sky-50 border border-sky-200 p-3"><div class="text-[10px] font-bold uppercase text-sky-700">Total athletes</div><div class="font-display text-2xl font-bold text-sky-800">${rows.length}</div></div>
         <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3"><div class="text-[10px] font-bold uppercase text-emerald-700">Current</div><div class="font-display text-2xl font-bold text-emerald-800">${current}</div></div>

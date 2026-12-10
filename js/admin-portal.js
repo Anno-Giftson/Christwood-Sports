@@ -51,7 +51,7 @@
       settings: { label: "Settings", adOnly: false },
       access: { label: "Access & Permissions", adOnly: true },
       safety: { label: "Safety & Eligibility", adOnly: false, roles: ["AD", "COACH"] },
-      nurse: { label: "Nurse — Physicals", adOnly: false, roles: ["AD", "NURSE"] },
+      nurse: { label: "Physicals", adOnly: false, roles: ["AD", "NURSE"] },
       matchprep: { label: "Match Prep", adOnly: false, roles: ["AD", "COACH"] },
       gamedaylive: { label: "Game Day Live", adOnly: false, roles: ["AD", "COACH"] },
       analytics: { label: "Engagement", adOnly: true, roles: ["AD"] }
@@ -209,7 +209,7 @@
       if (currentSession.role === "NURSE") {
         renderSchoolIdentity();
         document.getElementById("admin-role-pill").textContent = "School Nurse";
-        document.getElementById("admin-portal-heading").textContent = "School Nurse — Physicals";
+        document.getElementById("admin-portal-heading").textContent = "School Nurse";
         document.getElementById("admin-scope-subtitle").textContent = "Physical status updates only";
         const guideButton = document.getElementById("staff-guide-btn");
         if (guideButton) guideButton.classList.add("hidden");
