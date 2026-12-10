@@ -558,6 +558,11 @@ html.dark #session-email-banner {
   color: #0f172a !important;
 }
 
+html.dark #top-utility-bar {
+  background-color: #0f172a !important;
+  border-bottom-color: #334155 !important;
+}
+
 html.dark .hero-pattern {
   background-color: #020617;
 }
