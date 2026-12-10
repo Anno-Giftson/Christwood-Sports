@@ -2725,6 +2725,7 @@
     const features = window.FeatureAccessTools?.grantableFeatures("AD") || [];
     const sensitive = (window.FeatureAccessTools?.CATALOG || []).filter(feature => feature.sensitive);
     const pending = Array.isArray(requests) ? requests : [];
+    const fullAccess = profiles.filter(profile => profile.role === "AD");
 
     target.innerHTML = panel("Access & Permissions", "Give staff or students access to specific tools. Sensitive tools stay AD-only, and limited access requires review before it takes effect.", `
       <div class="grid sm:grid-cols-3 gap-3 mb-5">
@@ -2760,22 +2761,36 @@
           </label>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 mt-3">
-          <p class="text-[11px] text-slate-500">Limited access sends changes to the review queue instead of applying them immediately.</p>
+          <p class="text-[11px] text-slate-500">AD accounts already have full access. Grants add specific tools for coaches or students; limited access sends changes to the review queue instead of applying them immediately.</p>
           <button type="button" onclick="AdvancedFeatures.grantFeatureAccess()" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Grant Access</button>
         </div>
       </div>
 
       <div class="grid lg:grid-cols-2 gap-4 mt-4">
         <div class="rounded-xl border border-slate-200 p-4">
-          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Current grants</h3>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Current access</h3>
           <div class="space-y-2 max-h-[26rem] overflow-y-auto">
-            ${grants.length ? grants.map(grant => `<div class="rounded-xl border border-slate-200 p-3 flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <div class="text-sm font-bold text-slate-900">${esc(grant.profile?.full_name || grant.profile?.email || grant.user_id)}</div>
-                <div class="text-[11px] text-slate-500">${esc(featureLabel(grant.feature_key))} · ${esc(accessLevelLabel(grant.access_level))}${grant.team_id ? ` · ${esc(teamName(grant.team_id))}` : " · all sports"}</div>
+            ${fullAccess.length ? `<div class="mb-2">
+              <div class="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">Athletic Directors · full access</div>
+              <div class="space-y-2">
+                ${fullAccess.map(profile => `<div class="rounded-xl border border-sky-200 bg-sky-50 p-3">
+                  <div class="text-sm font-bold text-slate-900">${esc(profile.full_name || profile.email)}</div>
+                  <div class="text-[11px] text-slate-500">Full access · All sports · AD account</div>
+                </div>`).join("")}
               </div>
-              <button type="button" onclick="AdvancedFeatures.revokeFeatureAccess('${esc(grant.user_id)}', '${esc(grant.feature_key)}', '${esc(grant.team_id || "")}')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">Revoke</button>
-            </div>`).join("") : `<p class="text-xs text-slate-500">No delegated access yet.</p>`}
+            </div>` : ""}
+            ${grants.length ? `<div>
+              <div class="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">Delegated grants</div>
+              <div class="space-y-2">
+                ${grants.map(grant => `<div class="rounded-xl border border-slate-200 p-3 flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div class="text-sm font-bold text-slate-900">${esc(grant.profile?.full_name || grant.profile?.email || grant.user_id)}</div>
+                    <div class="text-[11px] text-slate-500">${esc(featureLabel(grant.feature_key))} · ${esc(accessLevelLabel(grant.access_level))}${grant.team_id ? ` · ${esc(teamName(grant.team_id))}` : " · all sports"}</div>
+                  </div>
+                  <button type="button" onclick="AdvancedFeatures.revokeFeatureAccess('${esc(grant.user_id)}', '${esc(grant.feature_key)}', '${esc(grant.team_id || "")}')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">Revoke</button>
+                </div>`).join("")}
+              </div>
+            </div>` : `<p class="text-xs text-slate-500">No delegated grants yet.</p>`}
           </div>
         </div>
         <div class="rounded-xl border border-slate-200 p-4">
