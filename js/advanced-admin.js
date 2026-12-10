@@ -144,6 +144,10 @@
       toast("This section is not available for your role.", "error");
       return;
     }
+    if (tab === "nurse" && !(currentSession?.role === "NURSE" || (currentSession?.role === "AD" && currentSession?.nurseAccess === true))) {
+      toast("Physicals access has not been granted to this account.", "error");
+      return;
+    }
     if (config?.adOnly && !isAd()) {
       toast("Only an Athletic Director can access this section.", "error");
       return;
@@ -192,6 +196,7 @@
       const panelElement = $(`admin-panel-${tab.id}`);
       if (!panelElement) return;
       if (currentSession?.role === "NURSE" && tab.id !== "nurse") panelElement.classList.add("hidden");
+      if (tab.id === "nurse" && !(currentSession?.role === "NURSE" || (currentSession?.role === "AD" && currentSession?.nurseAccess === true))) panelElement.classList.add("hidden");
       if (tab.adOnly && !isAd()) panelElement.classList.add("hidden");
       if (Array.isArray(tab.roles) && !tab.roles.includes(currentSession?.role)) panelElement.classList.add("hidden");
       if (!panelElement.classList.contains("hidden")) {
@@ -2903,9 +2908,11 @@
     const retention = isAd() && supabaseClient ? (await supabaseClient.rpc("get_csw_retention_stats")).data || {} : null;
     const digest = await AF.loadWeeklyDigest();
     const { data: school } = supabaseClient
-      ? await supabaseClient.from("csw_school_settings").select("attendance_unmarked_status").eq("id", "primary").maybeSingle()
+      ? await supabaseClient.from("csw_school_settings").select("attendance_unmarked_status, student_avatar_updates_enabled, coach_avatar_updates_enabled").eq("id", "primary").maybeSingle()
       : { data: null };
     const unmarkedStatus = school?.attendance_unmarked_status || "Absent";
+    const studentAvatarUpdates = school?.student_avatar_updates_enabled !== false;
+    const coachAvatarUpdates = school?.coach_avatar_updates_enabled !== false;
     target.innerHTML = panel("Notification & Device Settings", "Control alerts, attendance lock behavior, and data retention.", `
       <div class="grid md:grid-cols-2 gap-4">
         <div class="rounded-xl border border-slate-200 p-4">
@@ -2939,6 +2946,16 @@
           <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Settings</button>
         </div>
       </div>
+
+      ${isAd() ? `<div class="rounded-xl border border-slate-200 p-4 mt-4">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Profile Photo Permissions</h3>
+        <p class="text-xs text-slate-600">Control whether students and coaches can change their own profile picture. Athletic Directors can always update staff photos from the Staff Directory.</p>
+        <div class="mt-3 space-y-2 text-xs text-slate-700">
+          <label class="flex items-start gap-2"><input type="checkbox" id="af-student-avatar-updates" ${studentAvatarUpdates ? "checked" : ""} class="rounded mt-0.5" /> Students can update their own profile photo.</label>
+          <label class="flex items-start gap-2"><input type="checkbox" id="af-coach-avatar-updates" ${coachAvatarUpdates ? "checked" : ""} class="rounded mt-0.5" /> Coaches can update their own profile photo.</label>
+        </div>
+        <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-3 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Photo Permissions</button>
+      </div>` : ""}
 
       <div class="rounded-xl border border-slate-200 p-4 mt-4">
         <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">This Week's Digest</h3>
@@ -2978,14 +2995,19 @@
     prefs.quietEnd = $("af-quiet-end")?.value || "07:00";
     const attendanceLock = $("af-attendance-lock-setting")?.checked !== false;
     const unmarkedStatus = $("af-attendance-unmarked-setting")?.value || "Absent";
+    const studentAvatarUpdates = $("af-student-avatar-updates")?.checked !== false;
+    const coachAvatarUpdates = $("af-coach-avatar-updates")?.checked !== false;
     const ok = await AF.savePreferences({ notification_preferences: prefs, attendance_lock: attendanceLock });
     if (ok && isAd()) {
       const { error } = await supabaseClient.from("csw_school_settings").upsert({
         id: "primary",
         attendance_unmarked_status: ["Present", "Tardy", "Excused", "Absent"].includes(unmarkedStatus) ? unmarkedStatus : "Absent",
+        student_avatar_updates_enabled: studentAvatarUpdates,
+        coach_avatar_updates_enabled: coachAvatarUpdates,
         updated_at: new Date().toISOString()
       }, { onConflict: "id" });
-      if (error) return toast("Settings saved, but the attendance default was not: " + error.message, "error");
+      if (error) return toast("Settings saved, but the school-wide options were not: " + error.message, "error");
+      void window.ProfilePhoto?.loadPermissions?.(true);
     }
     if (ok) toast("Settings saved.", "success");
   };

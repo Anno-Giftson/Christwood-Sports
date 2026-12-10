@@ -957,6 +957,7 @@
             avatarUrl: profile.avatar_url || "",
             adminTitle: profile.admin_title || "",
             isAdministrator: profile.is_administrator === true,
+            nurseAccess: profile.nurse_access === true,
             directoryVisible: profile.directory_visible !== false
           }));
         } else {
@@ -983,7 +984,8 @@
             name: profile.full_name,
             email: profile.email || "",
             grade: profile.grade || "9",
-            teamIds: Array.isArray(profile.team_ids) ? profile.team_ids : []
+            teamIds: Array.isArray(profile.team_ids) ? profile.team_ids : [],
+            avatarUrl: profile.avatar_url || ""
           }));
         }
 

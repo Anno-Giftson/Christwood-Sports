@@ -234,8 +234,12 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
   const phone = typeof body.phone === "string" ? body.phone.trim().slice(0, 100) : "";
   const rawAdminTitle = typeof body.adminTitle === "string" ? body.adminTitle.trim() : "";
   const adminTitle = role === "AD" ? requiredText(body.adminTitle, 120) : "";
+  const nurseAccess = role === "AD" && body.nurseAccess === true;
   if (!validEmail(email) || !fullName || !isAccountRole(role)) {
     return jsonResponse({ error: "Enter a valid email, name, and account role." }, 400);
+  }
+  if (body.nurseAccess === true && role !== "AD") {
+    return jsonResponse({ error: "Only Athletic Director accounts can also receive nurse access." }, 400);
   }
 
   const rawTeamIds = body.teamIds ?? [];
@@ -360,13 +364,16 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
         }, 409);
       }
       accountId = relinkedId;
-      if (role === "AD" && adminTitle) {
+      if (role === "AD") {
         const { error: titleError } = await serviceClient!
           .from("csw_profiles")
-          .update({ admin_title: adminTitle, is_administrator: true })
+          .update({
+            nurse_access: nurseAccess,
+            ...(adminTitle ? { admin_title: adminTitle, is_administrator: true } : {})
+          })
           .eq("id", accountId);
         if (titleError) {
-          return jsonResponse({ error: "The account was linked, but the administrator title could not be saved: " + titleError.message }, 400);
+          return jsonResponse({ error: "The account was linked, but the nurse or administrator settings could not be saved: " + titleError.message }, 400);
         }
       }
     } else if (!accountId) {
@@ -382,7 +389,8 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
         assigned_team_ids: role === "COACH" ? teamIds : [],
         grade: role === "STUDENT" ? grade : null,
         admin_title: role === "AD" && adminTitle ? adminTitle : null,
-        is_administrator: role === "AD" && Boolean(adminTitle)
+        is_administrator: role === "AD" && Boolean(adminTitle),
+        nurse_access: nurseAccess
       };
       const { error: profileError } = await serviceClient!.from("csw_profiles").insert(profile);
       if (profileError) {

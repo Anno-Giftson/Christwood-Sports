@@ -779,6 +779,7 @@
           case "demoteStudentGrade": result = demoteStudentGrade(id); break;
           case "setStudentTemporaryPassword": result = setStudentTemporaryPassword(id); break;
           case "setStaffTemporaryPassword": result = setStaffTemporaryPassword(id); break;
+          case "toggleStaffNurseAccess": result = toggleStaffNurseAccess(id); break;
           case "deleteStudentFromDirectory": result = deleteStudentFromDirectory(id); break;
           case "archiveStudentAccount": result = archiveStudentAccount(id); break;
           case "openEditStaffModal": result = openEditStaffModal(id); break;
@@ -1468,6 +1469,8 @@
         email: sessionObj.email || "",
         assignedTeamIds: Array.isArray(sessionObj.assignedTeamIds) ? [...sessionObj.assignedTeamIds] : [],
         grade: sessionObj.grade,
+        avatarUrl: sessionObj.avatarUrl || "",
+        nurseAccess: sessionObj.nurseAccess === true,
         mustChangePassword: sessionObj.mustChangePassword === true
       };
     }
@@ -1747,7 +1750,7 @@
         if (["AD", "COACH", "NURSE", "STUDENT"].includes(currentSession.role)) {
           const { data: profile, error: profileError } = await supabaseClient
             .from("csw_profiles")
-            .select("role,grade,full_name,email")
+            .select("role,grade,full_name,email,avatar_url,nurse_access")
             .eq("id", currentSession.id)
             .maybeSingle();
           if (profileError) {
@@ -1764,6 +1767,8 @@
           if (typeof profile.full_name === "string" && profile.full_name.trim()) {
             currentSession.name = profile.full_name.trim();
           }
+          currentSession.avatarUrl = profile.avatar_url || "";
+          currentSession.nurseAccess = profile.nurse_access === true;
           profileEmail = typeof profile.email === "string" ? profile.email.trim().toLowerCase() : "";
           if (profileEmail && storedSessionEmail && profileEmail !== storedSessionEmail) {
             if (currentSession.role === "STUDENT") {
@@ -2172,6 +2177,9 @@
       view.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     }
     window.scrollPortalViewToTop = scrollPortalViewToTop;
+    window.persistCurrentSession = function () {
+      if (currentSession) saveSession(currentSession, isSessionPersistent());
+    };
 
     function updateThemeToggle() {
       const button = document.getElementById("btn-theme-toggle");
@@ -2647,7 +2655,7 @@
         let found = null;
         const { data: profileRow, error: profileErr } = await supabaseClient
           .from("csw_profiles")
-          .select("id,email,full_name,role,phone,team_id,assigned_team_ids,avatar_url,admin_title,is_administrator,directory_visible")
+          .select("id,email,full_name,role,phone,team_id,assigned_team_ids,avatar_url,admin_title,is_administrator,directory_visible,nurse_access")
           .eq("id", data.user.id)
           .maybeSingle();
 
@@ -2668,6 +2676,7 @@
             adminTitle: profileRow.admin_title || "",
             isAdministrator: profileRow.is_administrator === true,
             directoryVisible: profileRow.directory_visible !== false,
+            nurseAccess: profileRow.nurse_access === true,
             mustChangePassword: data.user.user_metadata?.must_change_password === true
           };
           state.staffUsers = state.staffUsers.filter(u => u.id !== found.id);
@@ -2823,6 +2832,7 @@
         email: user.email,
         assignedTeamIds: [],
         grade: user.grade,
+        avatarUrl: user.avatarUrl || "",
         mustChangePassword: user.mustChangePassword
       }, staySignedIn);
       await initSupabaseCloudSync();
@@ -2942,7 +2952,7 @@
 
         const { data: profile, error: profileError } = await supabaseClient
           .from("csw_profiles")
-          .select("id,email,full_name,role,grade")
+          .select("id,email,full_name,role,grade,avatar_url")
           .eq("id", data.user.id)
           .maybeSingle();
         if (profileError || !profile || profile.role !== "STUDENT" || String(profile.grade).toLowerCase() === "archived") {
@@ -2961,6 +2971,7 @@
           email: profile.email,
           grade: profile.grade || "9",
           role: "STUDENT",
+          avatarUrl: profile.avatar_url || "",
           mustChangePassword: data.user.user_metadata?.must_change_password !== false
         };
         document.getElementById("stu-login-pass").value = "";

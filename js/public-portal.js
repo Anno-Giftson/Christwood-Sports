@@ -560,6 +560,7 @@
       void loadStudentBusRsvps(myGames);
       void loadStudentAttendanceSessions(myPractices, myGames);
       renderStudentDirectoryForStudents();
+      void window.ProfilePhoto?.renderStudentCard?.();
     }
 
     function renderStudentDirectoryForStudents() {
@@ -584,12 +585,21 @@
           ? student.grade
           : `Grade ${student.grade || ""}`;
         const isMe = student.id === currentSession.id;
+        const avatarUrl = safePublicMediaUrl(student.avatarUrl);
+        const avatarHtml = avatarUrl
+          ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(student.name || "Student")}" class="h-10 w-10 rounded-xl object-cover border border-slate-200 bg-white shrink-0" loading="lazy" />`
+          : `<div class="h-10 w-10 rounded-xl bg-christwood-blue text-white flex items-center justify-center text-sm font-bold shrink-0">${escapeHtml(String(student.name || "?").trim().charAt(0).toUpperCase() || "?")}</div>`;
         return `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div class="flex items-start justify-between gap-2">
-            <div class="font-bold text-sm text-slate-900">${escapeHtml(student.name || "Student")}${isMe ? ` <span class="text-[10px] font-bold uppercase text-christwood-royal">You</span>` : ""}</div>
-            <span class="shrink-0 rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">${escapeHtml(grade)}</span>
+          <div class="flex items-start gap-3">
+            ${avatarHtml}
+            <div class="min-w-0 flex-1">
+              <div class="flex items-start justify-between gap-2">
+                <div class="font-bold text-sm text-slate-900">${escapeHtml(student.name || "Student")}${isMe ? ` <span class="text-[10px] font-bold uppercase text-christwood-royal">You</span>` : ""}</div>
+                <span class="shrink-0 rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">${escapeHtml(grade)}</span>
+              </div>
+              <div class="mt-1 text-[11px] text-slate-500">${escapeHtml(student.teamNames.join(", ") || "No team listed")}</div>
+            </div>
           </div>
-          <div class="mt-1 text-[11px] text-slate-500">${escapeHtml(student.teamNames.join(", ") || "No team listed")}</div>
         </div>`;
       }).join("");
     }

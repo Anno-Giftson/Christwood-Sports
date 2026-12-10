@@ -34,6 +34,7 @@
       avatarUrl: profile.avatar_url || "",
       adminTitle: profile.admin_title || "",
       isAdministrator: profile.is_administrator === true,
+      nurseAccess: profile.nurse_access === true,
       directoryVisible: profile.directory_visible !== false
     };
   }
@@ -118,7 +119,9 @@
     const isAdmin = person.role === "AD";
     const isHidden = options.hidden === true;
     const sports = (person.assignedTeamIds || []).map(teamName).filter(Boolean).join(", ");
-    const subtitle = isAdmin ? (person.adminTitle || "Administrator") : (sports ? `Head Coach · ${sports}` : "Head Coach");
+    const adminSubtitle = person.nurseAccess ? `${person.adminTitle || "Administrator"} · Nurse access` : (person.adminTitle || "Administrator");
+    const subtitle = isAdmin ? adminSubtitle : (sports ? `Head Coach · ${sports}` : "Head Coach");
+    const isMe = person.id === currentSession?.id;
     return `<article class="rounded-2xl border ${isHidden ? "border-dashed border-slate-300" : "border-slate-200"} bg-white p-4 shadow-sm flex gap-4">
       ${avatar(person, "w-20 h-20")}
       <div class="min-w-0 flex-1">
@@ -132,10 +135,13 @@
         ${contact(person)}
         ${isAd() ? `<div class="mt-2 flex flex-wrap gap-2 text-xs font-bold">
           <button type="button" onclick="StaffDirectory.uploadAvatar('${esc(person.id)}')" class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800">Photo</button>
+          ${isAdmin && person.id !== currentSession?.id ? `<button type="button" onclick="StaffDirectory.setNurseAccess('${esc(person.id)}', ${person.nurseAccess ? "false" : "true"})" class="px-2.5 py-1.5 rounded-lg ${person.nurseAccess ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"}">${person.nurseAccess ? "Remove Physicals access" : "Give Physicals access"}</button>` : ""}
           ${isHidden
             ? `<button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', true)" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800">Show on public staff page</button>`
             : `<button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', false)" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700">Hide from public staff page</button>`}
-        </div>` : ""}
+        </div>` : (isMe && person.role === "COACH" ? `<div class="mt-2 text-xs font-bold">
+          <button type="button" onclick="ProfilePhoto.pick('COACH')" class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800">Change my photo</button>
+        </div>` : "")}
       </div>
     </article>`;
   }
@@ -296,6 +302,17 @@
     }).eq("id", id).eq("role", "AD");
     if (error) return toast("Could not remove the administrator: " + error.message, "error");
     toast(`${person.name} was removed from administration. The account is still active.`, "success");
+    await refreshViews();
+  };
+
+  SD.setNurseAccess = async function (id, enabled) {
+    if (!isAd() || !supabaseClient) return;
+    const person = staff().find(item => item.id === id);
+    if (!person || person.role !== "AD") return;
+    const { error } = await supabaseClient.from("csw_profiles").update({ nurse_access: Boolean(enabled) }).eq("id", id).eq("role", "AD");
+    if (error) return toast("Could not update Physicals access: " + error.message, "error");
+    person.nurseAccess = Boolean(enabled);
+    toast(enabled ? `${person.name} can now open Physicals.` : `${person.name} can no longer open Physicals.`, "success");
     await refreshViews();
   };
 

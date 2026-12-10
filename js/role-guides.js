@@ -116,7 +116,8 @@
           title: "Administration and security",
           features: [
             { name: "School settings and identity", where: "Administration → Settings", body: "Edit conference and division labels, public program identity, and family resources. Only ADs can change school-wide settings." },
-            { name: "Staff accounts and account health", where: "Administration → Settings → Staff Accounts", body: "Provision AD and head-coach accounts, assign programs, reset passwords or 2FA, and review profile and email-confirmation health." },
+            { name: "Staff accounts and account health", where: "Administration → Settings → Staff Accounts", body: "Provision AD, head-coach, nurse-only, and nurse + AD accounts. Assign programs, grant or remove Physicals access for AD accounts, reset passwords or 2FA, and review profile and email-confirmation health." },
+            { name: "Physicals list and profile photos", where: "Health & Safety → Physicals; Administration → Settings", body: "Click Sync student athletes once to copy students and roster athletes into the Physicals list. Sync does not upload medical records. Under Settings, turn student or coach profile-photo updates on or off." },
             { name: "Access Control", where: "Administration → Settings → Access Control", body: "Grant full or limited feature access to staff and students. Sensitive features cannot be delegated. Limited actions go to the review queue." },
             { name: "Archives and season rollover", where: "Administration → Archives", body: "Archive a sport or season, edit archived records, snapshot team chat, export archives, and run end-of-year cleanup." },
             { name: "Data Quality and cleanup", where: "Administration → Data Quality", body: "Find duplicate or incomplete records, clean stale data, and remove orphaned files. Destructive actions require confirmation." }
@@ -141,6 +142,7 @@
           title: "Your portal",
           features: [
             { name: "Assigned programs", where: "Coach Portal header", body: "The portal lists the sports you lead. You cannot see or edit another coach's program." },
+            { name: "My profile photo", where: "Coach Portal header", body: "Upload, change, or remove your own profile photo when the Athletic Director has enabled coach photo updates." },
             { name: "Dashboard shortcuts", where: "Coach Portal", body: "Use the navigation to reach schedules, rosters, attendance, forms, photos, volunteers, and team operations for your teams." }
           ]
         },
@@ -195,7 +197,8 @@
           features: [
             { name: "My teams", where: "My Sports", body: "See every program you are rostered on, your jersey number, position, and any team title such as Captain or Leader." },
             { name: "Program pages", where: "Teams & Rosters → Open Team Page", body: "View your team's public overview, roster, schedule, results, photos, and team forms." },
-            { name: "Student Directory", where: "My Sports → Student Directory", body: "See other student-athletes, their grades, and team memberships. Only Athletic Directors can edit accounts." }
+            { name: "Student Directory", where: "My Sports → Student Directory", body: "See other student-athletes, their grades, and team memberships. Only Athletic Directors can edit accounts." },
+            { name: "My profile photo", where: "My Sports → Profile Photo", body: "Upload, change, or remove your own profile photo when the Athletic Director has enabled student photo updates." }
           ]
         },
         {

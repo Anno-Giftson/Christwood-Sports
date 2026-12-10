@@ -134,10 +134,16 @@
       }
     }
 
+    function hasNurseAccess() {
+      return currentSession?.role === "NURSE" ||
+        (currentSession?.role === "AD" && currentSession?.nurseAccess === true);
+    }
+
     function isAdminTabAllowed(tab, isAd) {
       const meta = ADMIN_TAB_META[tab];
       if (!meta) return false;
       if (currentSession?.role === "NURSE") return tab === "nurse";
+      if (tab === "nurse" && currentSession?.role === "AD") return currentSession.nurseAccess === true;
       if (Array.isArray(meta.roles) && !meta.roles.includes(currentSession?.role)) return false;
       return !meta.adOnly || isAd;
     }
@@ -255,6 +261,7 @@
         renderAdminNav();
         setAdminNavActive("nurse");
         setStoredAdminTab("nurse");
+        window.ProfilePhoto?.renderStaffCard?.();
         window.AdvancedFeatures?.onAdminTab?.("nurse");
         return;
       }
@@ -285,7 +292,9 @@
           if (element) element.innerHTML = "";
         });
       }
+      document.getElementById("admin-panel-nurse")?.classList.toggle("hidden", !hasNurseAccess());
       renderAdminNav();
+      window.ProfilePhoto?.renderStaffCard?.();
       document.getElementById("admin-season-archive-card")?.classList.toggle("hidden", !isAd);
       document.getElementById("schedule-csv-import-panel")?.classList.toggle("hidden", !isAd);
       document.getElementById("add-sport-details")?.classList.toggle("hidden", !isAd);
@@ -4120,6 +4129,33 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
     }
 
+    async function toggleStaffNurseAccess(staffId) {
+      if (currentSession?.role !== "AD" || !supabaseClient) return;
+      const user = state.staffUsers.find(item => item.id === staffId);
+      if (!user || user.role !== "AD") return;
+      const next = !user.nurseAccess;
+      if (!(await appConfirm({
+        title: next ? "Give Physicals access?" : "Remove Physicals access?",
+        message: next
+          ? `${user.name} will be able to open the Physicals section and update physical status.`
+          : `${user.name} will lose access to the Physicals section. Their AD access will stay the same.`,
+        confirmLabel: next ? "Give access" : "Remove access",
+        tone: next ? "primary" : "warning"
+      }))) return;
+      const { error } = await supabaseClient
+        .from("csw_profiles")
+        .update({ nurse_access: next })
+        .eq("id", staffId)
+        .eq("role", "AD");
+      if (error) {
+        showToast("Could not update Physicals access: " + error.message, "error");
+        return;
+      }
+      user.nurseAccess = next;
+      renderStaffDirectory();
+      showToast(next ? "Physicals access granted." : "Physicals access removed.", "success");
+    }
+
     async function setStaffTemporaryPassword(staffId) {
       if (!currentSession || currentSession.role !== "AD") {
         showToast("Only an Athletic Director can set staff passwords.", "error");
@@ -5039,7 +5075,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             <td class="py-3 px-4"><input type="checkbox" class="staff-select-checkbox rounded" value="${escapeHtml(u.id)}" onchange="updateStaffSelectionCount()" aria-label="Select ${escapeHtml(u.name)}" /></td>
             <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(u.name)}</td>
             <td class="py-3 px-4">
-              <span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-christwood-blue"}">${escapeHtml(u.role)}</span>
+              <span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-christwood-blue"}">${escapeHtml(u.role === "AD" && u.nurseAccess ? "AD + NURSE" : u.role)}</span>
             </td>
             <td class="py-3 px-4 text-xs text-slate-600">
               <div>${escapeHtml(u.email)}</div>
@@ -5047,6 +5083,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             </td>
             <td class="py-3 px-4 text-xs text-slate-700 max-w-xs">${escapeHtml(sportNames)}</td>
             <td class="py-3 px-4 text-right whitespace-nowrap space-x-2">
+              ${currentSession.role === "AD" && u.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="toggleStaffNurseAccess" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-emerald-700 hover:underline">${u.nurseAccess ? "Remove Physicals" : "Give Physicals"}</button>` : ""}
               ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="setStaffTemporaryPassword" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-sky-700 hover:underline">Set Temp Password</button>` : ""}
               ${currentSession.role === "AD" && u.id !== currentSession.id ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(u.id)}" data-account-type="STAFF" class="text-xs font-bold text-amber-700 hover:underline">Send Password Reset</button>` : ""}
               <button type="button" data-ui-action="openEditStaffModal" data-user-id="${escapeHtml(u.id)}" class="text-xs font-bold text-christwood-royal hover:underline">Edit Info</button>
@@ -5247,8 +5284,9 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
     function toggleStaffSportField() {
       const role = document.getElementById("staff-new-role").value;
-      document.getElementById("staff-sport-assign-wrapper").classList.toggle("hidden", role === "AD" || role === "NURSE");
-      document.getElementById("staff-admin-title-wrapper").classList.toggle("hidden", role !== "AD");
+      const isAdRole = role === "AD" || role === "AD_NURSE";
+      document.getElementById("staff-sport-assign-wrapper").classList.toggle("hidden", isAdRole || role === "NURSE");
+      document.getElementById("staff-admin-title-wrapper").classList.toggle("hidden", !isAdRole);
     }
 
     function updateSelectedSportsCount() {
@@ -5262,7 +5300,9 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("Only an Athletic Director can create staff accounts.", "error");
         return;
       }
-      const role = document.getElementById("staff-new-role").value;
+      const selectedRole = document.getElementById("staff-new-role").value;
+      const nurseAccess = selectedRole === "AD_NURSE";
+      const role = nurseAccess ? "AD" : selectedRole;
       const name = document.getElementById("staff-new-name").value.trim();
       const email = document.getElementById("staff-new-email").value.trim().toLowerCase();
       const phone = document.getElementById("staff-new-phone").value.trim();
@@ -5295,7 +5335,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       );
       try {
         const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
-          body: { role, fullName: name, email, phone, teamIds: assignedTeamIds, adminTitle }
+          body: { role, fullName: name, email, phone, teamIds: assignedTeamIds, adminTitle, nurseAccess }
         });
         if (error) {
           showToast("Could not provision the staff account: " +
@@ -5318,6 +5358,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           avatarUrl: "",
           adminTitle,
           isAdministrator: role === "AD" && Boolean(adminTitle),
+          nurseAccess,
           directoryVisible: true
         });
         if (role === "COACH") {
