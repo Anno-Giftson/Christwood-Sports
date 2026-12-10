@@ -2799,7 +2799,6 @@
       document.getElementById("archive-selected-sport-btn")?.classList.toggle("hidden", currentSession?.role !== "AD");
       document.getElementById("delete-selected-sport-btn")?.classList.toggle("hidden", currentSession?.role !== "AD");
 
-      document.getElementById("edit-team-coach").value = team.coach;
       document.getElementById("edit-team-record").value = team.record;
       document.getElementById("edit-team-email").value = team.email;
       document.getElementById("edit-team-bio").value = team.bio || "";
@@ -2824,6 +2823,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             ${c.source === "team" ? `<button type="button" data-ui-action="removeProgramCoachEntry" data-team-id="${escapeHtml(team.id)}" data-entry-index="${c.sourceIndex}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>` : `<span class="text-[10px] font-bold text-slate-400">${c.source === "staff" ? "AD Synced" : "Team Contact"}</span>`}
           </div>
         `).join("");
+
+      refreshCoachAssignmentControls();
 
       const dirSel = document.getElementById("roster-directory-select");
       dirSel.innerHTML = state.studentDirectory.length === 0
@@ -3058,18 +3059,26 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       refreshRosterViews(team);
     }
 
-    function saveTeamDetails(e) {
+    async function saveTeamDetails(e) {
       e.preventDefault();
       const teamId = document.getElementById("admin-team-selector").value;
       const team = state.teams.find(t => t.id === teamId);
       if (!team) return;
 
-      team.coach = document.getElementById("edit-team-coach").value.trim();
+      const coachValue = document.getElementById("edit-team-coach").value;
+      const selectedCoach = findRegisteredCoachById(coachValue);
+      team.coach = selectedCoach?.name || (coachValue === "__legacy__" ? team.coach : "Coach TBD");
       team.record = document.getElementById("edit-team-record").value.trim();
       team.email = document.getElementById("edit-team-email").value.trim();
       team.bio = document.getElementById("edit-team-bio").value.trim();
+      if (selectedCoach) {
+        syncStaffCoachToTeam(team.id, selectedCoach.name, selectedCoach.email, "Head Coach", true);
+        await assignRegisteredCoachToTeam(selectedCoach, team.id);
+      }
 
       persistState();
+      loadAdminTeamEditor();
+      renderStaffDirectory();
       renderPublicPortal();
       showToast("Program info saved!", "success");
     }
@@ -3360,7 +3369,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       showToast(`${team.name} moved to ${season.name}.`, "success");
     }
 
-    function addNewSport(e) {
+    async function addNewSport(e) {
       e.preventDefault();
       if (!currentSession || currentSession.role !== "AD") {
         showToast("Only an Athletic Director can add sports.", "error");
@@ -3369,7 +3378,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const name = document.getElementById("new-sport-name").value.trim();
       const seasonId = document.getElementById("new-sport-season").value;
       const season = findSeasonById(seasonId);
-      const coach = document.getElementById("new-sport-coach").value.trim() || "Coach TBD";
+      const selectedCoach = findRegisteredCoachById(document.getElementById("new-sport-coach").value);
+      const coach = selectedCoach?.name || "Coach TBD";
       const email = document.getElementById("new-sport-email").value.trim().toLowerCase();
       if (!name || !season || !email) {
         showToast("Enter a sport name, valid season, and contact email.", "error");
@@ -3391,6 +3401,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         roster: []
       };
       state.teams.push(team);
+      if (selectedCoach) {
+        syncStaffCoachToTeam(team.id, selectedCoach.name, selectedCoach.email, "Head Coach", true);
+        await assignRegisteredCoachToTeam(selectedCoach, team.id);
+      }
       persistState();
       populateAdminTeamDropdowns();
       document.getElementById("admin-team-selector").value = team.id;
@@ -3408,6 +3422,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       renderPublicPortal();
       e.target.reset();
       document.getElementById("new-sport-email").value = "askus@christwood.edu.in";
+      refreshCoachAssignmentControls();
       showToast(`${name} added to ${season.name}.`, "success");
     }
 
@@ -4645,6 +4660,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         `;
       }).join("");
       updateStaffSelectionCount();
+      refreshCoachAssignmentControls();
     }
 
     function getSelectedStaffIds() {
@@ -5001,7 +5017,103 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       showToast("Staff account updated!", "success");
     }
 
-function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
+  function getRegisteredCoachAccounts() {
+    return (state.staffUsers || [])
+      .filter(user => user && user.role === "COACH" && safeEmailAddress(user.email))
+      .sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
+  }
+
+  function findRegisteredCoachById(id) {
+    return getRegisteredCoachAccounts().find(user => user.id === id) || null;
+  }
+
+  function findRegisteredCoachForTeam(team) {
+    if (!team) return null;
+    const email = safeEmailAddress(team.email).toLowerCase();
+    const name = String(team.coach || "").trim().toLowerCase();
+    return getRegisteredCoachAccounts().find(user => safeEmailAddress(user.email).toLowerCase() === email) ||
+      getRegisteredCoachAccounts().find(user => String(user.name || "").trim().toLowerCase() === name) ||
+      null;
+  }
+
+  function registeredCoachOption(user) {
+    return `<option value="${escapeHtml(user.id)}">${escapeHtml(user.name || user.email)} (${escapeHtml(user.email)})</option>`;
+  }
+
+  function populateRegisteredCoachSelect(select, { selectedId = "", blankLabel = "", legacyName = "" } = {}) {
+    if (!select) return;
+    const coaches = getRegisteredCoachAccounts();
+    const options = [];
+    if (blankLabel) options.push(`<option value="">${escapeHtml(blankLabel)}</option>`);
+    if (legacyName && !coaches.some(user => user.id === selectedId)) {
+      options.push(`<option value="__legacy__" selected>${escapeHtml(legacyName)} (not registered)</option>`);
+    }
+    options.push(...coaches.map(registeredCoachOption));
+    if (coaches.length === 0 && !legacyName && !blankLabel) {
+      options.push(`<option value="">No registered coach accounts available</option>`);
+    }
+    select.innerHTML = options.join("");
+    if (selectedId && coaches.some(user => user.id === selectedId)) select.value = selectedId;
+    else if (legacyName) select.value = "__legacy__";
+    else select.value = "";
+  }
+
+  function refreshCoachAssignmentControls() {
+    const newCoachSelect = document.getElementById("new-sport-coach");
+    populateRegisteredCoachSelect(newCoachSelect, { blankLabel: "No coach assigned yet" });
+
+    const teamId = document.getElementById("admin-team-selector")?.value || "";
+    const team = state.teams.find(item => item.id === teamId);
+    const editCoachSelect = document.getElementById("edit-team-coach");
+    if (editCoachSelect) {
+      const registered = findRegisteredCoachForTeam(team);
+      populateRegisteredCoachSelect(editCoachSelect, {
+        selectedId: registered?.id || "",
+        legacyName: !registered && team?.coach && team.coach !== "Coach TBD" ? team.coach : "",
+        blankLabel: team?.coach === "Coach TBD" ? "Coach TBD" : ""
+      });
+    }
+
+    const programSelect = document.getElementById("prog-coach-select");
+    const addButton = document.getElementById("prog-coach-add-btn");
+    if (programSelect) {
+      const assignedEmails = new Set(getProgramCoachesList(team).map(c => safeEmailAddress(c.email).toLowerCase()));
+      const available = getRegisteredCoachAccounts().filter(user => !assignedEmails.has(safeEmailAddress(user.email).toLowerCase()));
+      programSelect.innerHTML = available.length
+        ? available.map(registeredCoachOption).join("")
+        : `<option value="">All registered coaches are already assigned</option>`;
+      programSelect.disabled = available.length === 0;
+      if (addButton) addButton.disabled = available.length === 0;
+    }
+  }
+
+  function syncNewSportCoachEmail() {
+    const coach = findRegisteredCoachById(document.getElementById("new-sport-coach")?.value || "");
+    if (coach) document.getElementById("new-sport-email").value = coach.email;
+  }
+
+  function syncEditTeamCoachEmail() {
+    const coach = findRegisteredCoachById(document.getElementById("edit-team-coach")?.value || "");
+    if (coach) document.getElementById("edit-team-email").value = coach.email;
+  }
+
+  async function assignRegisteredCoachToTeam(coach, teamId) {
+    if (!coach || !teamId) return;
+    if (!Array.isArray(coach.assignedTeamIds)) coach.assignedTeamIds = [];
+    if (coach.assignedTeamIds.includes(teamId)) return;
+    coach.assignedTeamIds.push(teamId);
+    persistState();
+    if (!supabaseClient) return;
+    const { error } = await supabaseClient.from("csw_profiles").update({
+      team_id: coach.assignedTeamIds[0] || null,
+      assigned_team_ids: coach.assignedTeamIds
+    }).eq("id", coach.id);
+    if (error) {
+      showToast("Coach added to the program here, but the portal did not save their assignment: " + error.message, "error");
+    }
+  }
+
+  function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach", updateTitle = false) {
     const team = state.teams.find(t => t.id === teamId);
     const safeName = String(name || "").trim();
     const safeEmail = safeEmailAddress(email);
@@ -5011,6 +5123,7 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
     if (existing) {
       existing.name = safeName;
       existing.email = safeEmail;
+      if (updateTitle) existing.title = title;
     } else {
       team.coaches.push({ name: safeName, title, email: safeEmail });
     }
@@ -5049,34 +5162,42 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
     return list;
   }
 
-  function addProgramCoachEntry(e) {
+  async function addProgramCoachEntry(e) {
     e.preventDefault();
     const teamId = document.getElementById("admin-team-selector").value;
     const team = state.teams.find(t => t.id === teamId);
     if (!team) return;
     if (!Array.isArray(team.coaches)) team.coaches = [];
 
-    const name = document.getElementById("prog-coach-name").value.trim();
-    const title = document.getElementById("prog-coach-title").value.trim();
-    const email = safeEmailAddress(document.getElementById("prog-coach-email").value);
-
-    if (!name || !email) {
-      showToast("Enter a coach name and a valid email address.", "error");
+    const coach = findRegisteredCoachById(document.getElementById("prog-coach-select").value);
+    const title = document.getElementById("prog-coach-title").value.trim() || "Head Coach";
+    if (!coach) {
+      showToast("Select a registered coach account.", "error");
       return;
     }
 
-    team.coaches.push({ name, title, email });
+    const existing = team.coaches.find(c => safeEmailAddress(c.email).toLowerCase() === safeEmailAddress(coach.email).toLowerCase());
+    if (existing) {
+      existing.name = coach.name;
+      existing.email = coach.email;
+      existing.title = title;
+    } else {
+      team.coaches.push({ name: coach.name, title, email: coach.email });
+    }
     if (title.toLowerCase().includes("head")) {
-      team.coach = name;
-      team.email = email;
+      team.coach = coach.name;
+      team.email = coach.email;
     }
 
+    await assignRegisteredCoachToTeam(coach, team.id);
     persistState();
     loadAdminTeamEditor();
+    renderStaffDirectory();
     renderPublicPortal();
     e.target.reset();
     document.getElementById("prog-coach-title").value = "Head Coach";
-    showToast(`${name} added to coaching staff!`, "success");
+    refreshCoachAssignmentControls();
+    showToast(`${coach.name} added to coaching staff!`, "success");
   }
 
   function removeProgramCoachEntry(teamId, idx) {

@@ -1043,6 +1043,16 @@
         <div id="student-my-teams-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       </div>
 
+      <div id="student-event-plans-section" class="hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Assigned Event Plans</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Big-event plans your Athletic Director has given you access to.</p>
+          </div>
+        </div>
+        <div id="student-event-plans-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
       <div class="grid lg:grid-cols-2 gap-6">
         <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
           <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Upcoming Practice Schedule</h3>
@@ -1425,7 +1435,7 @@
           <label class="text-xs font-bold text-slate-600">Season
             <select id="new-sport-season" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"><option value="Fall">Season 1</option><option value="Winter">Season 2</option><option value="Spring">Season 3</option></select>
           </label>
-          <label class="text-xs font-bold text-slate-600">Head coach<input id="new-sport-coach" placeholder="Coach TBD" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
+          <label class="text-xs font-bold text-slate-600">Registered head coach<select id="new-sport-coach" onchange="syncNewSportCoachEmail()" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"></select></label>
           <label class="text-xs font-bold text-slate-600">Contact email<input id="new-sport-email" type="email" value="askus@christwood.edu.in" required class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></label>
           <button type="submit" class="sm:col-span-2 lg:col-span-4 justify-self-end px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add Sport</button>
         </form>
@@ -1484,8 +1494,8 @@
 
         <form onsubmit="saveTeamDetails(event)" class="grid sm:grid-cols-3 gap-4 pb-6 border-b border-slate-200">
           <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Head Coach Name</label>
-            <input type="text" id="edit-team-coach" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Registered Head Coach</label>
+            <select id="edit-team-coach" onchange="syncEditTeamCoachEmail()" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"></select>
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Season Record (W-L-T)</label>
@@ -1549,23 +1559,19 @@
         <div class="py-6 border-b border-slate-200 space-y-4">
           <div>
             <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Program Coaching Staff</h3>
-            <p class="text-xs text-slate-500">Coaches assigned to this sport by the AD appear automatically. You can also add assistant coaches or update titles below.</p>
+            <p class="text-xs text-slate-500">Only registered coach accounts can be added. Coaches assigned to this sport by the AD appear automatically; you can update their titles here.</p>
           </div>
           <form onsubmit="addProgramCoachEntry(event)" class="grid sm:grid-cols-12 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-            <div class="sm:col-span-4">
-              <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Coach Name</label>
-              <input type="text" id="prog-coach-name" required placeholder="e.g., Josh Robinson" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+            <div class="sm:col-span-5">
+              <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Registered Coach</label>
+              <select id="prog-coach-select" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
             </div>
-            <div class="sm:col-span-3">
+            <div class="sm:col-span-4">
               <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Title</label>
               <input type="text" id="prog-coach-title" required value="Head Coach" placeholder="e.g., Head Coach / Assistant" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
             </div>
-            <div class="sm:col-span-3">
-              <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Email</label>
-              <input type="email" id="prog-coach-email" required placeholder="coach@christwood.edu.in" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
-            </div>
-            <div class="sm:col-span-2 flex items-end">
-              <button type="submit" class="w-full px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs transition">
+            <div class="sm:col-span-3 flex items-end">
+              <button id="prog-coach-add-btn" type="submit" class="w-full px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-xs transition">
                 + Add Coach
               </button>
             </div>

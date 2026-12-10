@@ -470,13 +470,9 @@
       const emptyBox = document.getElementById("student-no-teams-box");
       const contentBox = document.getElementById("student-dashboard-content");
 
-      if (myTeams.length === 0) {
-        emptyBox.classList.remove("hidden");
-        contentBox.classList.add("hidden");
-        return;
-      }
-      emptyBox.classList.add("hidden");
+      emptyBox.classList.toggle("hidden", myTeams.length !== 0);
       contentBox.classList.remove("hidden");
+      void loadStudentEventPlans();
 
       document.getElementById("student-my-teams-grid").innerHTML = myTeams.map(t => {
         const me = (t.roster || []).find(r => (r.email || "").toLowerCase() === currentSession.email.toLowerCase())
@@ -562,6 +558,51 @@
           }).join("");
       void loadStudentBusRsvps(myGames);
       void loadStudentAttendanceSessions(myPractices, myGames);
+    }
+
+    async function loadStudentEventPlans() {
+      const section = document.getElementById("student-event-plans-section");
+      const list = document.getElementById("student-event-plans-list");
+      if (!section || !list) return;
+      if (!supabaseClient || currentSession?.role !== "STUDENT") {
+        section.classList.add("hidden");
+        return;
+      }
+      const { data, error } = await supabaseClient.rpc("list_csw_big_events");
+      if (error) {
+        console.warn("Could not load assigned event plans:", error.message);
+        section.classList.add("hidden");
+        return;
+      }
+      const plans = (data || []).filter(event => event.myAccessLevel);
+      if (!plans.length) {
+        section.classList.add("hidden");
+        list.innerHTML = "";
+        return;
+      }
+      section.classList.remove("hidden");
+      list.innerHTML = plans.map(event => {
+        const access = event.myAccessLevel === "edit" ? "Can edit plan" : "View only";
+        const eventRole = event.myEventRole || "Student";
+        return `
+          <article class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full bg-sky-100 text-christwood-blue text-[10px] font-bold uppercase">${escapeHtml(event.status || "Draft")}</span>
+              <span class="text-[11px] font-semibold text-slate-500">${escapeHtml(event.eventDate || "Date TBD")}${event.startTime ? ` · ${escapeHtml(event.startTime)}` : ""}</span>
+            </div>
+            <div>
+              <h3 class="font-display text-xl font-bold text-christwood-blue uppercase">${escapeHtml(event.title)}</h3>
+              <p class="text-xs text-slate-600 mt-1">${escapeHtml(event.summary || "Event plan assigned by the Athletic Director.")}</p>
+              ${event.location ? `<p class="text-[11px] text-slate-500 mt-1">${escapeHtml(event.location)}</p>` : ""}
+            </div>
+            <div class="text-[11px] text-slate-600">
+              <div><span class="font-bold text-slate-700">Your role:</span> ${escapeHtml(eventRole)} · ${escapeHtml(access)}</div>
+              ${event.myResponsibility ? `<div class="mt-0.5"><span class="font-bold text-slate-700">Responsibility:</span> ${escapeHtml(event.myResponsibility)}</div>` : ""}
+            </div>
+            <button type="button" onclick="EventPlanner.openBigEvent('${escapeHtml(event.id)}')" class="mt-auto px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Open event plan</button>
+          </article>
+        `;
+      }).join("");
     }
 
     function showStudentQrPass() {

@@ -363,8 +363,14 @@
     plannerState.timeline = [];
     plannerState.checklist = [];
     plannerState.links = [];
-    if (typeof switchMainView === "function") switchMainView("admin", true);
-    if (typeof switchAdminTab === "function") switchAdminTab("bigevents", { scroll: false });
+    if (typeof switchMainView === "function") {
+      if (currentSession?.role === "STUDENT") switchMainView("student", true);
+      else if (currentSession?.role === "PARENT") switchMainView("parent", true);
+      else switchMainView("admin", true);
+    }
+    if (currentSession?.role !== "STUDENT" && currentSession?.role !== "PARENT" && typeof switchAdminTab === "function") {
+      switchAdminTab("bigevents", { scroll: false });
+    }
   }
 
   function preserveScroll(render, ...args) {
@@ -952,7 +958,11 @@
       collaborators: [],
       rsvps: [],
       shares: [],
-      canManage: true
+      canManage: true,
+      canView: true,
+      accessLevel: "edit",
+      myEventRole: "Lead",
+      myResponsibility: ""
     };
   }
 
@@ -987,6 +997,87 @@
     return `<div class="space-y-1">${shares.slice(0, 8).map(share => `<div class="flex flex-wrap justify-between gap-2 text-[11px] text-slate-600"><span class="font-semibold">${esc(share.channel === "email" ? "Email" : "In-app")} · ${esc((share.audience || []).join(", ") || "audience")}</span><span>${Number(share.recipientCount) || 0} recipient(s) · ${esc(share.status)}</span></div>`).join("")}</div>`;
   }
 
+  const EVENT_ROLES = ["Lead", "Coach", "Student", "Volunteer", "Support"];
+
+  function eventMemberDirectory() {
+    const members = [];
+    const seen = new Set();
+    (state.staffUsers || []).forEach(user => {
+      if (!["COACH", "AD"].includes(user.role) || !user.email) return;
+      const key = String(user.email).toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      members.push({ id: user.id, email: user.email, name: user.name || user.email, accountRole: user.role });
+    });
+    (state.studentDirectory || []).forEach(student => {
+      if (!student.email) return;
+      const key = String(student.email).toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      members.push({ id: student.id, email: student.email, name: student.name || student.email, accountRole: "STUDENT" });
+    });
+    return members.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  function eventRoleOptions(selected) {
+    return EVENT_ROLES.map(role => `<option value="${esc(role)}" ${role === selected ? "selected" : ""}>${esc(role)}</option>`).join("");
+  }
+
+  function eventAccessOptions(selected) {
+    return `<option value="edit" ${selected === "edit" ? "selected" : ""}>Can edit plan</option><option value="view" ${selected === "view" ? "selected" : ""}>View only</option>`;
+  }
+
+  function eventMemberOptions() {
+    const members = eventMemberDirectory();
+    if (!members.length) return `<option value="">No registered accounts available</option>`;
+    const staff = members.filter(member => member.accountRole !== "STUDENT");
+    const students = members.filter(member => member.accountRole === "STUDENT");
+    return `<option value="">Choose a registered staff or student account</option>` +
+      (staff.length ? `<optgroup label="Staff">${staff.map(member => `<option value="${esc(member.email)}" data-account-role="${esc(member.accountRole)}">${esc(member.name)} (${esc(member.email)})</option>`).join("")}</optgroup>` : "") +
+      (students.length ? `<optgroup label="Students">${students.map(member => `<option value="${esc(member.email)}" data-account-role="STUDENT">${esc(member.name)} (${esc(member.email)})</option>`).join("")}</optgroup>` : "");
+  }
+
+  function syncCollaboratorDefaults() {
+    const email = document.getElementById("big-event-collaborator-select")?.value || "";
+    const member = eventMemberDirectory().find(item => item.email.toLowerCase() === email.toLowerCase());
+    if (!member) return;
+    const roleSelect = document.getElementById("big-event-collaborator-role");
+    const accessSelect = document.getElementById("big-event-collaborator-access");
+    if (roleSelect) roleSelect.value = member.accountRole === "STUDENT" ? "Student" : member.accountRole === "AD" ? "Lead" : "Coach";
+    if (accessSelect) accessSelect.value = member.accountRole === "STUDENT" ? "view" : "edit";
+  }
+
+  function collaboratorsHtml() {
+    const collaborators = plannerState.bigEvent?.collaborators || [];
+    if (!collaborators.length) return `<p class="text-xs text-slate-500">No one is assigned to this event yet.</p>`;
+    return collaborators.map(collaborator => {
+      const name = collaborator.name || collaborator.email;
+      const accountRole = collaborator.role || "COACH";
+      const eventRole = collaborator.eventRole || "Coach";
+      const accessLevel = collaborator.accessLevel || "edit";
+      const responsibility = collaborator.responsibility || "";
+      const leadBadge = eventRole === "Lead" ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase">Lead</span>` : "";
+      if (!isAd()) {
+        return `<div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+          <div class="flex flex-wrap items-center gap-2"><div class="text-xs font-bold text-slate-800">${esc(name)}</div>${leadBadge}</div>
+          <div class="text-[11px] text-slate-500">${esc(collaborator.email)} · ${esc(accountRole)} · ${esc(eventRole)} · ${accessLevel === "edit" ? "Can edit" : "View only"}</div>
+          ${responsibility ? `<div class="text-[11px] text-slate-600 mt-1">${esc(responsibility)}</div>` : ""}
+        </div>`;
+      }
+      return `<div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><div class="flex flex-wrap items-center gap-2"><span class="text-xs font-bold text-slate-800">${esc(name)}</span>${leadBadge}</div><div class="text-[11px] text-slate-500">${esc(collaborator.email)} · ${esc(accountRole)}</div></div>
+          <button type="button" onclick="EventPlanner.removeCollaborator('${esc(collaborator.profileId)}')" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
+        </div>
+        <div class="grid sm:grid-cols-3 gap-2">
+          <label class="text-[10px] font-bold uppercase text-slate-500">Event role<select onchange="EventPlanner.updateCollaborator('${esc(collaborator.profileId)}', 'eventRole', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-normal normal-case">${eventRoleOptions(eventRole)}</select></label>
+          <label class="text-[10px] font-bold uppercase text-slate-500">Access<select onchange="EventPlanner.updateCollaborator('${esc(collaborator.profileId)}', 'accessLevel', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-normal normal-case">${eventAccessOptions(accessLevel)}</select></label>
+          <label class="text-[10px] font-bold uppercase text-slate-500">Responsibility<input value="${esc(responsibility)}" onchange="EventPlanner.updateCollaborator('${esc(collaborator.profileId)}', 'responsibility', this.value)" placeholder="e.g., Track events lead" class="mt-1 w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-normal normal-case" /></label>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
   async function openBigEvent(eventId = null, restoredDraft = null) {
     if (!supabaseClient || !currentSession) {
       toast("Sign in as staff to open a big event.", "error");
@@ -1001,8 +1092,12 @@
       applyBigEventDraft(restoredDraft);
       setBigEventEditor(plannerState.bigEvent.title || "New big event", "Event project");
       renderBigEventModal(false);
-      startBigEventAutosave();
-      setBigEventAutosaveStatus("Unsaved draft restored", "text-sky-600");
+      if (plannerState.bigEvent?.canManage !== false) {
+        startBigEventAutosave();
+        setBigEventAutosaveStatus("Unsaved draft restored", "text-sky-600");
+      } else {
+        setBigEventAutosaveStatus("View only", "text-amber-600");
+      }
       toast("Unsaved big event draft restored.", "info");
       return;
     }
@@ -1025,9 +1120,10 @@
       restored = Boolean(stored?.data);
     }
     renderBigEventModal();
-    startBigEventAutosave();
+    if (plannerState.bigEvent?.canManage !== false) startBigEventAutosave();
+    else setBigEventAutosaveStatus("View only", "text-amber-600");
     if (restored) {
-      setBigEventAutosaveStatus("Unsaved draft restored", "text-sky-600");
+      if (plannerState.bigEvent?.canManage !== false) setBigEventAutosaveStatus("Unsaved draft restored", "text-sky-600");
       toast("Unsaved big event draft restored.", "info");
     }
   }
@@ -1062,7 +1158,9 @@
     if (!body) return;
     const saved = Boolean(event.id);
     const publicLink = saved && event.visibility === "public" ? publicEventUrl(event.slug) : "";
+    const canEdit = event.canManage !== false;
     body.innerHTML = `
+      ${canEdit ? "" : `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><strong>View-only event plan.</strong> Your Athletic Director has given you access to this event plan. You can read the details, run sheet, and checklist but cannot change them.</div>`}
       <form id="big-event-form" onsubmit="event.preventDefault(); EventPlanner.saveBigEvent();" class="space-y-5">
         <div class="flex flex-wrap items-center justify-end gap-2">
           <button type="button" onclick="EventPlanner.printBigEvent()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Print event packet</button>
@@ -1149,7 +1247,7 @@
         </section>
 
         ${saved ? `
-        <section class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3">
+        <section data-manage-only="true" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3">
           <div>
             <h3 class="font-display text-lg font-bold uppercase text-emerald-900">Share and publish</h3>
             <p class="text-[11px] text-emerald-800">In-app notifications go to the notification bell. Email is sent through the event-share service when configured.</p>
@@ -1169,12 +1267,21 @@
         </section>
 
         <section class="rounded-xl border border-slate-200 p-4 space-y-3">
-          <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Collaborators</h3><p class="text-[11px] text-slate-500">Collaborating coaches can open and edit this project. Only an AD can add or remove them.</p></div>
-          <div class="space-y-2">${(event.collaborators || []).length ? event.collaborators.map(collaborator => `<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"><div><div class="text-xs font-bold text-slate-800">${esc(collaborator.name || collaborator.email)}</div><div class="text-[11px] text-slate-500">${esc(collaborator.email)} · ${esc(collaborator.role)}</div></div>${isAd() ? `<button type="button" onclick="EventPlanner.removeCollaborator('${esc(collaborator.profileId)}')" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>` : ""}</div>`).join("") : `<p class="text-xs text-slate-500">No collaborators yet.</p>`}</div>
-          ${isAd() ? `<div class="flex flex-col sm:flex-row gap-2"><input id="big-event-collaborator-email" type="email" placeholder="Coach email" class="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm" /><button type="button" onclick="EventPlanner.addCollaborator()" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add coach</button></div>` : ""}
+          <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Event team &amp; responsibilities</h3><p class="text-[11px] text-slate-500">The Athletic Director assigns registered coaches and students, appoints leads, and controls who can view or edit this plan.</p></div>
+          <div class="space-y-2">${collaboratorsHtml()}</div>
+          ${isAd() ? `<div class="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
+            <div class="text-[11px] font-bold uppercase text-sky-900">Assign a registered account</div>
+            <div class="grid sm:grid-cols-2 gap-2">
+              <select id="big-event-collaborator-select" onchange="EventPlanner.syncCollaboratorDefaults()" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs">${eventMemberOptions()}</select>
+              <select id="big-event-collaborator-role" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs">${eventRoleOptions("Coach")}</select>
+              <input id="big-event-collaborator-responsibility" maxlength="240" placeholder="Responsibility (e.g., track events lead)" class="px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+              <select id="big-event-collaborator-access" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs">${eventAccessOptions("edit")}</select>
+            </div>
+            <button type="button" onclick="EventPlanner.addCollaborator()" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add person</button>
+          </div>` : ""}
         </section>
 
-        <section class="rounded-xl border border-slate-200 p-4 space-y-3">
+        <section data-manage-only="true" class="rounded-xl border border-slate-200 p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Responses</h3><p class="text-[11px] text-slate-500">RSVPs and volunteer offers submitted from the public page.</p></div>
             <button type="button" onclick="EventPlanner.exportRsvpsCsv()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Download CSV</button>
@@ -1185,11 +1292,19 @@
         <div class="sticky bottom-0 -mx-1 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-slate-200 bg-white/95 px-1 pt-4 pb-1 backdrop-blur">
           <button type="button" onclick="EventPlanner.close()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Close</button>
           <div class="flex gap-2 justify-end">
-            ${saved ? `<button type="button" onclick="EventPlanner.deleteBigEvent('${esc(event.id)}')" class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">Delete project</button>` : ""}
+            ${saved && isAd() ? `<button type="button" onclick="EventPlanner.deleteBigEvent('${esc(event.id)}')" class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">Delete project</button>` : ""}
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Save project</button>
           </div>
         </div>
       </form>`;
+    if (!canEdit) {
+      body.querySelectorAll("[data-manage-only]").forEach(element => element.remove());
+      body.querySelectorAll("input, textarea, select").forEach(element => { element.disabled = true; });
+      body.querySelectorAll("button").forEach(button => {
+        const label = button.textContent.trim().toLowerCase();
+        if (!label.includes("print") && !label.includes("close")) button.classList.add("hidden");
+      });
+    }
     bindPlannerDragAndDrop();
   }
 
@@ -1339,29 +1454,58 @@
   }
 
   async function addCollaborator() {
-    const email = document.getElementById("big-event-collaborator-email")?.value.trim() || "";
+    const email = document.getElementById("big-event-collaborator-select")?.value || "";
+    const eventRole = document.getElementById("big-event-collaborator-role")?.value || "Coach";
+    const responsibility = document.getElementById("big-event-collaborator-responsibility")?.value.trim() || "";
+    const accessLevel = document.getElementById("big-event-collaborator-access")?.value || "edit";
     if (!plannerState.bigEvent?.id) return;
     if (!email) {
-      toast("Enter the coach's email address.", "info");
+      toast("Choose a registered staff or student account.", "info");
       return;
     }
     const { error } = await supabaseClient.rpc("add_csw_big_event_collaborator", {
       p_event_id: plannerState.bigEvent.id,
-      p_email: email
+      p_email: email,
+      p_event_role: eventRole,
+      p_responsibility: responsibility,
+      p_access_level: accessLevel
     });
     if (error) {
-      toast("Could not add the collaborator: " + error.message, "error");
+      toast("Could not assign this person: " + error.message, "error");
       return;
     }
     await reloadBigEvent(plannerState.bigEvent.id);
-    toast("Collaborator added.", "success");
+    toast("Event assignment saved.", "success");
+  }
+
+  async function updateCollaborator(profileId, field, value) {
+    if (!plannerState.bigEvent?.id || !profileId) return;
+    const collaborator = (plannerState.bigEvent.collaborators || []).find(item => item.profileId === profileId);
+    if (!collaborator) return;
+    const payload = {
+      p_event_id: plannerState.bigEvent.id,
+      p_profile_id: profileId,
+      p_event_role: collaborator.eventRole || "Coach",
+      p_responsibility: collaborator.responsibility || "",
+      p_access_level: collaborator.accessLevel || "edit"
+    };
+    if (field === "eventRole") payload.p_event_role = value;
+    if (field === "responsibility") payload.p_responsibility = value;
+    if (field === "accessLevel") payload.p_access_level = value;
+    const { error } = await supabaseClient.rpc("update_csw_big_event_collaborator", payload);
+    if (error) {
+      toast("Could not update this assignment: " + error.message, "error");
+      return;
+    }
+    await reloadBigEvent(plannerState.bigEvent.id);
+    toast("Event assignment updated.", "success");
   }
 
   async function removeCollaborator(profileId) {
     if (!plannerState.bigEvent?.id) return;
     const confirmed = await appConfirm({
-      title: "Remove collaborator?",
-      message: "This coach will lose access to the project.",
+      title: "Remove event assignment?",
+      message: "This person will lose access to the event plan.",
       confirmLabel: "Remove"
     });
     if (!confirmed) return;
@@ -1449,6 +1593,8 @@
   EventPlanner.deleteBigEvent = deleteBigEvent;
   EventPlanner.duplicateBigEvent = duplicateBigEvent;
   EventPlanner.addCollaborator = addCollaborator;
+  EventPlanner.updateCollaborator = updateCollaborator;
+  EventPlanner.syncCollaboratorDefaults = syncCollaboratorDefaults;
   EventPlanner.removeCollaborator = removeCollaborator;
   EventPlanner.shareBigEvent = shareBigEvent;
   EventPlanner.addLink = addLink;
