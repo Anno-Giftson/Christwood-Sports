@@ -291,6 +291,7 @@
       }
       if (tab === "dashboard" && typeof renderAdminDashboard === "function") renderAdminDashboard();
       if (window.AdvancedFeatures?.onAdminTab) window.AdvancedFeatures.onAdminTab(tab);
+      window.animateViewIn?.(document.getElementById(`admin-panel-${tab}`));
       if (options.scroll !== false) window.scrollPortalViewToTop?.(document.getElementById("admin-view"));
     }
 

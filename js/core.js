@@ -809,7 +809,7 @@
 
     function scrollToSection(id) {
       const token = ++sectionScrollToken;
-      setTimeout(() => {
+      const run = () => {
         if (token !== sectionScrollToken) return;
         const el = document.getElementById(id);
         if (!el) return;
@@ -823,17 +823,35 @@
           window.scrollTo(0, target);
           return;
         }
-        const duration = Math.min(450, Math.max(250, Math.abs(distance) * 0.25));
+        const duration = Math.min(800, Math.max(360, Math.abs(distance) * 0.32));
         const startedAt = performance.now();
         const ease = value => value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
+        let cancelled = false;
+        const cleanup = () => {
+          window.removeEventListener("wheel", cancel);
+          window.removeEventListener("touchstart", cancel);
+          window.removeEventListener("keydown", cancel);
+        };
+        const cancel = () => {
+          cancelled = true;
+          cleanup();
+        };
+        window.addEventListener("wheel", cancel, { passive: true });
+        window.addEventListener("touchstart", cancel, { passive: true });
+        window.addEventListener("keydown", cancel);
         const step = now => {
-          if (token !== sectionScrollToken) return;
+          if (cancelled || token !== sectionScrollToken) {
+            cleanup();
+            return;
+          }
           const progress = Math.min(1, (now - startedAt) / duration);
           window.scrollTo(0, start + distance * ease(progress));
           if (progress < 1) requestAnimationFrame(step);
+          else cleanup();
         };
         requestAnimationFrame(step);
-      }, 60);
+      };
+      requestAnimationFrame(() => requestAnimationFrame(run));
     }
 
     function toggleMobileMenu() {
@@ -1999,6 +2017,27 @@
     }
     window.scrollPortalViewToTop = scrollPortalViewToTop;
 
+    function animateViewIn(element) {
+      if (!element || element.classList.contains("hidden")) return;
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+      window.clearTimeout(element.cswViewEnterTimer);
+      element.classList.remove("csw-view-enter");
+      void element.offsetWidth;
+      element.classList.add("csw-view-enter");
+      element.cswViewEnterTimer = window.setTimeout(() => element.classList.remove("csw-view-enter"), 400);
+    }
+    window.animateViewIn = animateViewIn;
+
+    function goToPortalHome() {
+      const pub = document.getElementById("public-view");
+      if (pub && !pub.classList.contains("hidden")) {
+        scrollToSection("top");
+        return;
+      }
+      switchMainView("public");
+    }
+    window.goToPortalHome = goToPortalHome;
+
     const VIEW_ROUTE_MODES = {
       admin: "admin",
       coach: "admin",
@@ -2162,6 +2201,8 @@
       const adm = document.getElementById("admin-view");
       const guide = document.getElementById("feature-guide-view");
       const attendance = document.getElementById("attendance-checkin-view");
+      const viewElements = [pub, sportView, customView, bigEventView, pageEditorView, bigEventEditorView, chat, stu, parent, adm, guide, attendance];
+      const activeViewBefore = viewElements.find(element => element && !element.classList.contains("hidden"));
 
       if (activeCustomPageSlug) {
         activeCustomPageSlug = null;
@@ -2191,7 +2232,10 @@
         if (/^#attendance=/.test(window.location.hash) && window.AdvancedFeatures?.routeAttendanceCheckin) {
           window.AdvancedFeatures.routeAttendanceCheckin();
         }
-        if (!preserveScroll) window.scrollTo({ top: 0, behavior: "smooth" });
+        if (!preserveScroll) {
+          const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+          window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+        }
       };
 
       if (view === "chat") {
@@ -2235,7 +2279,6 @@
         renderAdminPortal();
         setViewRoute("admin");
         setPortalDocumentTitle(currentSession.role === "AD" ? "AD Admin Center" : "Coach Portal");
-        if (!preserveScroll) scrollPortalViewToTop(adm);
       } else if (view === "guide") {
         if (!currentSession || !["AD", "COACH", "STUDENT"].includes(currentSession.role)) {
           pub.classList.remove("hidden");
@@ -2260,6 +2303,10 @@
         clearViewRoute();
         clearGuideRoute();
         setPortalDocumentTitle("");
+      }
+      const activeViewAfter = viewElements.find(element => element && !element.classList.contains("hidden"));
+      if (!preserveScroll && activeViewAfter && activeViewAfter !== activeViewBefore) {
+        animateViewIn(activeViewAfter);
       }
       finishViewSwitch();
     }

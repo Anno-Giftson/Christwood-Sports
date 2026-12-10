@@ -27,6 +27,23 @@
       if (typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.renderAll) AdvancedFeatures.renderAll();
     }
 
+    function initScrollReveal() {
+      if (!("IntersectionObserver" in window)) return;
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        });
+      }, { threshold: 0.08, rootMargin: "0px 0px -36px 0px" });
+      document.querySelectorAll("#public-view > section").forEach(section => {
+        if (section.classList.contains("hidden")) return;
+        section.classList.add("csw-reveal");
+        observer.observe(section);
+      });
+    }
+
     let lastUserActivityAt = Date.now();
     let idleWarningShown = false;
     let publicScheduleRefreshTimer = null;
@@ -146,6 +163,7 @@
       restoreSession();
       initializePrivacyStorageNotice();
       renderAll();
+      initScrollReveal();
       syncSportPageWithLocation();
       syncCustomPageWithLocation();
       syncBigEventWithLocation();

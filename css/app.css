@@ -140,15 +140,19 @@
     }
     @keyframes csw-pop-in {
       from { opacity: 0; transform: translateY(14px) scale(0.98); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 1; transform: none; }
     }
     @keyframes csw-pop-out {
-      from { opacity: 1; transform: translateY(0) scale(1); }
+      from { opacity: 1; transform: none; }
       to { opacity: 0; transform: translateY(8px) scale(0.985); }
     }
     @keyframes csw-rise-in {
       from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
+      to { opacity: 1; transform: none; }
+    }
+    @keyframes csw-reveal-in {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: none; }
     }
     .csw-modal-backdrop {
       animation: csw-fade-in 0.18s ease-out both;
@@ -170,6 +174,15 @@
     .csw-stagger > *:nth-child(4) { animation-delay: 0.12s; }
     .csw-view-enter {
       animation: csw-rise-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .csw-reveal {
+        opacity: 0;
+        transform: translateY(18px);
+      }
+      .csw-reveal.is-visible {
+        animation: csw-reveal-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+      }
     }
     details[open] > :not(summary) {
       animation: csw-rise-in 0.2s ease both;
