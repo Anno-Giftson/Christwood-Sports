@@ -70,7 +70,7 @@
 
   function contact(person) {
     return `<div class="mt-2 space-y-0.5 text-xs text-slate-600">
-      <div class="truncate"><span class="font-semibold text-slate-500">Email</span> ${esc(person.email || "Not provided")}</div>
+      <div class="break-all leading-relaxed"><span class="font-semibold text-slate-500">Email</span> ${esc(person.email || "Not provided")}</div>
       <div><span class="font-semibold text-slate-500">Phone</span> ${esc(person.phone || "Not shared")}</div>
     </div>`;
   }
@@ -95,8 +95,8 @@
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div class="min-w-0">
-            <h3 class="font-display text-base font-bold text-slate-900 truncate">${esc(person.name)}</h3>
-            <p class="text-xs font-bold uppercase tracking-wide text-christwood-royal truncate">${esc(person.adminTitle || "Administrator")}</p>
+            <h3 class="font-display text-base font-bold text-slate-900 break-words">${esc(person.name)}</h3>
+            <p class="text-xs font-bold uppercase tracking-wide text-christwood-royal break-words">${esc(person.adminTitle || "Administrator")}</p>
           </div>
           ${person.directoryVisible === false ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-[9px] font-bold uppercase text-slate-500">Hidden from staff page</span>` : ""}
         </div>
@@ -124,8 +124,8 @@
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div class="min-w-0">
-            <h3 class="font-display text-base font-bold text-slate-900 truncate">${esc(person.name)}</h3>
-            <p class="text-xs font-bold uppercase tracking-wide text-christwood-royal truncate">${esc(subtitle)}</p>
+            <h3 class="font-display text-base font-bold text-slate-900 break-words">${esc(person.name)}</h3>
+            <p class="text-xs font-bold uppercase tracking-wide text-christwood-royal break-words">${esc(subtitle)}</p>
           </div>
           ${isHidden ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-[9px] font-bold uppercase text-slate-500">Hidden from public staff page</span>` : ""}
         </div>
@@ -176,7 +176,7 @@
       ${addForm}
       <div class="mt-5">
         <h3 class="font-display text-sm font-bold uppercase text-christwood-blue mb-3">Administration roster</h3>
-        ${admins.length ? `<div class="grid md:grid-cols-2 gap-3">${admins.map(adminCard).join("")}</div>` : emptyState("No administrators have been added yet.")}
+        ${admins.length ? `<div class="grid gap-4 lg:grid-cols-2">${admins.map(adminCard).join("")}</div>` : emptyState("No administrators have been added yet.")}
       </div>
     `);
   }
@@ -196,7 +196,7 @@
       : [];
     const section = (title, people) => people.length ? `<div class="mb-5">
       <h3 class="font-display text-sm font-bold uppercase text-christwood-blue mb-3">${esc(title)}</h3>
-      <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">${people.map(staffCard).join("")}</div>
+      <div class="grid gap-4 lg:grid-cols-2">${people.map(person => staffCard(person)).join("")}</div>
     </div>` : "";
     target.innerHTML = panel("Staff Directory", "All ADs and coaches are public by default. Only people explicitly hidden are left out.", `
       <div class="mb-4 flex justify-end">
@@ -207,7 +207,7 @@
       ${!admins.length && !coaches.length ? emptyState("No staff cards to show yet.") : ""}
       ${isAd() && hidden.length ? `<div class="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
         <h3 class="font-display text-sm font-bold uppercase text-slate-700 mb-3">Hidden from public staff page</h3>
-        <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">${hidden.map(person => staffCard(person, { hidden: true })).join("")}</div>
+        <div class="grid gap-4 lg:grid-cols-2">${hidden.map(person => staffCard(person, { hidden: true })).join("")}</div>
       </div>` : ""}
     `);
   }
