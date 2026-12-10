@@ -2498,6 +2498,83 @@
     </div>
   </section>
 
+  <!-- 17. Custom Page Editor View (ADs) -->
+  <section id="page-editor-view" class="hidden min-h-screen bg-slate-50">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <div class="pb-4 mb-5 border-b border-slate-200">
+        <button type="button" onclick="closePageBuilder()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline mb-2">← Back to Pages</button>
+        <span class="block text-xs font-bold uppercase tracking-wider text-christwood-royal">Page Builder</span>
+        <h3 id="page-builder-title" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Edit Page</h3>
+        <p class="text-xs text-slate-500 mt-1">Only the page heading is required. Drag blocks to reorder; changes stay in draft until you publish the page.<span id="page-builder-autosave-status" class="ml-2 text-[11px] font-semibold text-slate-500"></span></p>
+      </div>
+
+      <div class="space-y-5">
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <label class="block text-xs font-bold uppercase text-slate-600">Page heading (required)
+            <input id="page-builder-title-input" type="text" required maxlength="120" placeholder="e.g., Summer Camps" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Web address slug (optional)
+            <input id="page-builder-slug-input" type="text" maxlength="80" placeholder="Generated from the heading" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Nav label (optional)
+            <input id="page-builder-nav-input" type="text" maxlength="40" placeholder="Camps" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Status
+            <select id="page-builder-status-input" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+              <option value="draft">Draft — hidden from public</option>
+              <option value="published">Published — visible to everyone</option>
+            </select>
+          </label>
+          <label class="sm:col-span-2 lg:col-span-4 block text-xs font-bold uppercase text-slate-600">Short summary (shown at the top of the page and on the page card)
+            <textarea id="page-builder-summary-input" rows="2" maxlength="300" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
+          </label>
+        </div>
+
+        <div class="grid lg:grid-cols-[220px_1fr] gap-4 items-start">
+          <aside class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 lg:sticky lg:top-0">
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Add a block</p>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="heading" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Heading</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="text" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Text</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="image" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Image</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="button" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Button / Link</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="callout" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Callout Box</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="divider" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Divider</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="spacer" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Spacer</button>
+            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="form" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Form</button>
+            <p class="text-[11px] text-slate-500 pt-2">Forms save responses in the admin portal. Do not ask for medical or sensitive information.</p>
+          </aside>
+
+          <div>
+            <div id="page-builder-blocks" class="space-y-3"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sticky bottom-0 mt-5 border-t border-slate-200 bg-slate-50/95 py-4 backdrop-blur flex flex-wrap items-center justify-between gap-3">
+        <button id="page-builder-delete-btn" type="button" onclick="deletePageFromBuilder()" class="hidden px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold hover:bg-rose-100">Delete Page</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closePageBuilder()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="button" onclick="savePageBuilder()" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-sm font-bold">Save Page</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- BIG EVENT EDITOR VIEW                                     -->
+  <!-- ========================================================= -->
+  <section id="big-event-editor-view" class="hidden min-h-screen bg-slate-50">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <div class="pb-4 mb-5 border-b border-slate-200">
+        <button type="button" onclick="EventPlanner.closeBigEventEditor()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline mb-2">← Back to Big Events</button>
+        <span id="big-event-editor-kicker" class="block text-xs font-bold uppercase tracking-wider text-christwood-royal">Big event project</span>
+        <h1 id="big-event-editor-title" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Big event</h1>
+        <p class="text-xs text-slate-500 mt-1">Only the event heading is required. Save the project first to add collaborators and sharing.<span id="big-event-editor-autosave-status" class="ml-2 text-[11px] font-semibold text-slate-500"></span></p>
+      </div>
+      <div id="big-event-editor-body"></div>
+    </div>
+  </section>
+
   <!-- Footer -->
   <footer class="bg-slate-900 text-slate-400 border-t border-slate-800 py-10">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
@@ -3121,83 +3198,6 @@
       <div id="chat-search-results" class="overflow-y-auto flex-1"></div>
     </div>
   </div>
-
-  <!-- 17. Custom Page Editor View (ADs) -->
-  <section id="page-editor-view" class="hidden min-h-screen bg-slate-50">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-      <div class="pb-4 mb-5 border-b border-slate-200">
-        <button type="button" onclick="closePageBuilder()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline mb-2">← Back to Pages</button>
-        <span class="block text-xs font-bold uppercase tracking-wider text-christwood-royal">Page Builder</span>
-        <h3 id="page-builder-title" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Edit Page</h3>
-        <p class="text-xs text-slate-500 mt-1">Only the page heading is required. Drag blocks to reorder; changes stay in draft until you publish the page.<span id="page-builder-autosave-status" class="ml-2 text-[11px] font-semibold text-slate-500"></span></p>
-      </div>
-
-      <div class="space-y-5">
-        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <label class="block text-xs font-bold uppercase text-slate-600">Page heading (required)
-            <input id="page-builder-title-input" type="text" required maxlength="120" placeholder="e.g., Summer Camps" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
-          </label>
-          <label class="block text-xs font-bold uppercase text-slate-600">Web address slug (optional)
-            <input id="page-builder-slug-input" type="text" maxlength="80" placeholder="Generated from the heading" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
-          </label>
-          <label class="block text-xs font-bold uppercase text-slate-600">Nav label (optional)
-            <input id="page-builder-nav-input" type="text" maxlength="40" placeholder="Camps" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
-          </label>
-          <label class="block text-xs font-bold uppercase text-slate-600">Status
-            <select id="page-builder-status-input" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
-              <option value="draft">Draft — hidden from public</option>
-              <option value="published">Published — visible to everyone</option>
-            </select>
-          </label>
-          <label class="sm:col-span-2 lg:col-span-4 block text-xs font-bold uppercase text-slate-600">Short summary (shown at the top of the page and on the page card)
-            <textarea id="page-builder-summary-input" rows="2" maxlength="300" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
-          </label>
-        </div>
-
-        <div class="grid lg:grid-cols-[220px_1fr] gap-4 items-start">
-          <aside class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 lg:sticky lg:top-0">
-            <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Add a block</p>
-            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="heading" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Heading</button>
-            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="text" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Text</button>
-            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="image" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Image</button>
-            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="button" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Button / Link</button>
-            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="callout" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Callout Box</button>
-            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="divider" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Divider</button>
-            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="spacer" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Spacer</button>
-            <button type="button" data-ui-action="pageBuilderAction" data-page-action="addBlock" data-block-type="form" class="w-full text-left px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-sky-50">Form</button>
-            <p class="text-[11px] text-slate-500 pt-2">Forms save responses in the admin portal. Do not ask for medical or sensitive information.</p>
-          </aside>
-
-          <div>
-            <div id="page-builder-blocks" class="space-y-3"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="sticky bottom-0 mt-5 border-t border-slate-200 bg-slate-50/95 py-4 backdrop-blur flex flex-wrap items-center justify-between gap-3">
-        <button id="page-builder-delete-btn" type="button" onclick="deletePageFromBuilder()" class="hidden px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold hover:bg-rose-100">Delete Page</button>
-        <div class="flex items-center gap-2 ml-auto">
-          <button type="button" onclick="closePageBuilder()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
-          <button type="button" onclick="savePageBuilder()" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-sm font-bold">Save Page</button>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ========================================================= -->
-  <!-- BIG EVENT EDITOR VIEW                                     -->
-  <!-- ========================================================= -->
-  <section id="big-event-editor-view" class="hidden min-h-screen bg-slate-50">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-      <div class="pb-4 mb-5 border-b border-slate-200">
-        <button type="button" onclick="EventPlanner.closeBigEventEditor()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline mb-2">← Back to Big Events</button>
-        <span id="big-event-editor-kicker" class="block text-xs font-bold uppercase tracking-wider text-christwood-royal">Big event project</span>
-        <h1 id="big-event-editor-title" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Big event</h1>
-        <p class="text-xs text-slate-500 mt-1">Only the event heading is required. Save the project first to add collaborators and sharing.<span id="big-event-editor-autosave-status" class="ml-2 text-[11px] font-semibold text-slate-500"></span></p>
-      </div>
-      <div id="big-event-editor-body"></div>
-    </div>
-  </section>
 
   <!-- ========================================================= -->
   <!-- EVENT PLANNER MODAL                                       -->

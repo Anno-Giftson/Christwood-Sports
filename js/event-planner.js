@@ -862,6 +862,92 @@
     return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${styles[status] || styles.Draft}">${esc(status || "Draft")}</span>`;
   }
 
+  function visibilityInfo(visibility) {
+    if (visibility === "public") {
+      return {
+        label: "Public page",
+        badge: "bg-emerald-50 text-emerald-700",
+        detail: "Anyone with the link can view the plan and submit an RSVP."
+      };
+    }
+    if (visibility === "staff") {
+      return {
+        label: "All staff",
+        badge: "bg-sky-50 text-sky-700",
+        detail: "Every AD and coach account can view this plan. Only assigned people with edit access can change it."
+      };
+    }
+    return {
+      label: "Private",
+      badge: "bg-slate-100 text-slate-600",
+      detail: "Only the Athletic Director and people assigned to this event can open it."
+    };
+  }
+
+  function todayIso() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  }
+
+  function daysUntilDate(dateValue) {
+    const match = String(dateValue || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return null;
+    const target = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return Math.round((target.getTime() - today.getTime()) / 86400000);
+  }
+
+  function durationLabel(minutes) {
+    const total = Math.max(0, Math.round(Number(minutes) || 0));
+    if (!total) return "0m";
+    const hours = Math.floor(total / 60);
+    const mins = total % 60;
+    return hours ? `${hours}h${mins ? ` ${mins}m` : ""}` : `${mins}m`;
+  }
+
+  function bigEventReadiness(event, checklist = null) {
+    const items = Array.isArray(checklist) ? checklist : null;
+    const total = items ? items.length : Number(event?.checklistCount) || 0;
+    const done = items ? items.filter(item => item.completed).length : Number(event?.checklistDoneCount) || 0;
+    const overdue = items
+      ? items.filter(item => !item.completed && item.dueDate && item.dueDate < todayIso()).length
+      : Number(event?.overdueChecklistCount) || 0;
+    return {
+      total,
+      done,
+      percent: total ? Math.round((done / total) * 100) : 0,
+      overdue,
+      days: daysUntilDate(event?.eventDate)
+    };
+  }
+
+  function readinessBadge(event) {
+    const readiness = bigEventReadiness(event);
+    const tone = readiness.percent >= 100
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+      : readiness.percent >= 50
+        ? "bg-sky-50 text-sky-700 border-sky-200"
+        : "bg-amber-50 text-amber-800 border-amber-200";
+    const label = readiness.total ? `${readiness.percent}% ready` : "No tasks yet";
+    return `<span class="px-2 py-1 rounded-lg border text-[11px] font-bold ${tone}">${label}</span>`;
+  }
+
+  function eventDateLabel(event) {
+    const days = daysUntilDate(event?.eventDate);
+    if (days === null) return "Date TBD";
+    if (days === 0) return "Today";
+    if (days === 1) return "Tomorrow";
+    if (days > 1) return `In ${days} days`;
+    return `${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"} ago`;
+  }
+
+  function timelineStats() {
+    const items = timelineItems();
+    const total = items.reduce((sum, item) => sum + (Number(item.durationMinutes) || 0), 0);
+    return { count: items.length, total };
+  }
+
   function openBigEventFromCard(clickEvent, eventId) {
     if (clickEvent.target.closest("button, a, input, select, textarea")) return;
     openBigEvent(eventId);
@@ -869,12 +955,14 @@
 
   function bigEventCard(event) {
     const publicUrl = event.visibility === "public" ? publicEventUrl(event.slug) : "";
+    const visibility = visibilityInfo(event.visibility);
     return `
       <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3 cursor-pointer hover:border-christwood-royal hover:shadow-md transition" role="button" tabindex="0" onclick="EventPlanner.openBigEventFromCard(event, '${esc(event.id)}')" onkeydown="if((event.key==='Enter'||event.key===' ')&&!event.target.closest('button,a,input,select,textarea')){event.preventDefault();EventPlanner.openBigEvent('${esc(event.id)}')}">
         <div class="flex flex-wrap items-center gap-2">
           ${statusBadge(event.status)}
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${event.visibility === "public" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}">${event.visibility === "public" ? "Public page" : "Private"}</span>
-          <span class="text-[11px] text-slate-500">${esc(event.eventDate || "Date TBD")}${event.startTime ? ` · ${esc(event.startTime)}` : ""}</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${visibility.badge}">${visibility.label}</span>
+          ${readinessBadge(event)}
+          <span class="text-[11px] text-slate-500">${esc(event.eventDate || "Date TBD")}${event.startTime ? ` · ${esc(event.startTime)}` : ""} · ${eventDateLabel(event)}</span>
         </div>
         <div>
           <h3 class="font-display text-xl font-bold text-christwood-blue uppercase">${esc(event.title)}</h3>
@@ -883,8 +971,9 @@
         </div>
         <div class="flex flex-wrap gap-2 text-[11px] font-semibold text-slate-600">
           <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.timelineCount) || 0} timeline points</span>
-          <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.checklistCount) || 0} tasks</span>
-          <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.rsvpCount) || 0} responses</span>
+          <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.checklistDoneCount) || 0}/${Number(event.checklistCount) || 0} tasks done</span>
+          <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.attendingCount) || 0} attending</span>
+          <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.volunteerCount) || 0} volunteers</span>
           <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.collaboratorCount) || 0} collaborators</span>
         </div>
         <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
@@ -985,7 +1074,14 @@
   function responsesHtml() {
     const rsvps = plannerState.bigEvent?.rsvps || [];
     if (!rsvps.length) return `<p class="text-xs text-slate-500">No responses yet. Share the public page to start collecting RSVPs and volunteer offers.</p>`;
-    return `<div class="overflow-x-auto"><table class="w-full text-left text-xs border-collapse">
+    const count = response => rsvps.filter(rsvp => rsvp.response === response).length;
+    return `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><div class="text-[10px] font-bold uppercase text-emerald-700">Attending</div><div class="text-xl font-bold text-emerald-900">${count("attending")}</div></div>
+        <div class="rounded-xl border border-amber-200 bg-amber-50 p-3"><div class="text-[10px] font-bold uppercase text-amber-700">Maybe</div><div class="text-xl font-bold text-amber-900">${count("maybe")}</div></div>
+        <div class="rounded-xl border border-rose-200 bg-rose-50 p-3"><div class="text-[10px] font-bold uppercase text-rose-700">Not attending</div><div class="text-xl font-bold text-rose-900">${count("not_attending")}</div></div>
+        <div class="rounded-xl border border-sky-200 bg-sky-50 p-3"><div class="text-[10px] font-bold uppercase text-sky-700">Volunteers</div><div class="text-xl font-bold text-sky-900">${count("volunteer")}</div></div>
+      </div>
+      <div class="overflow-x-auto"><table class="w-full text-left text-xs border-collapse">
       <thead><tr class="bg-slate-100 text-slate-600 uppercase"><th class="py-2 px-3">Name</th><th class="py-2 px-3">Email</th><th class="py-2 px-3">Role</th><th class="py-2 px-3">Response</th><th class="py-2 px-3">Notes</th></tr></thead>
       <tbody class="divide-y divide-slate-200">${rsvps.map(rsvp => `<tr><td class="py-2 px-3 font-semibold">${esc(rsvp.name)}</td><td class="py-2 px-3">${esc(rsvp.email)}</td><td class="py-2 px-3">${esc(rsvp.role || "—")}</td><td class="py-2 px-3 font-bold">${esc(responseLabel(rsvp.response))}</td><td class="py-2 px-3">${esc(rsvp.notes || "—")}</td></tr>`).join("")}</tbody>
     </table></div>`;
@@ -1150,6 +1246,73 @@
     };
   }
 
+  function visibilityOptionHtml(value, selected, label, description, disabled) {
+    const active = value === selected;
+    return `<label class="flex cursor-pointer gap-2 rounded-xl border p-3 transition ${active ? "border-christwood-blue bg-sky-50" : "border-slate-200 bg-white hover:border-slate-300"} ${disabled ? "cursor-not-allowed opacity-70" : ""}">
+      <input type="radio" name="big-event-visibility-choice" value="${value}" ${active ? "checked" : ""} ${disabled ? "disabled" : ""} onchange="document.getElementById('big-event-visibility').value=this.value; EventPlanner.updateVisibilityHelp();" class="mt-0.5" />
+      <span class="min-w-0"><span class="block text-xs font-bold uppercase text-slate-700">${label}</span><span class="mt-0.5 block text-[11px] leading-4 text-slate-500">${description}</span></span>
+    </label>`;
+  }
+
+  function shareHelpText(visibility) {
+    if (visibility === "public") return "Public plan: anyone with the link can view it and RSVP. Sharing only sends notifications to the selected groups.";
+    if (visibility === "staff") return "Staff plan: every AD and coach can already view it. Sharing notifies assigned coaches and students. Parents need the Public page.";
+    return "Private plan: only the AD and assigned event team can open it. Sharing notifies assigned people. Switch to Staff or Public before sharing with parents.";
+  }
+
+  function updateVisibilityHelp() {
+    const visibility = document.getElementById("big-event-visibility")?.value || "private";
+    const help = document.getElementById("big-event-visibility-help");
+    if (help) help.textContent = visibilityInfo(visibility).detail;
+    const shareHelp = document.getElementById("big-share-help");
+    if (shareHelp) shareHelp.textContent = shareHelpText(visibility);
+    const parentsCheckbox = document.getElementById("big-share-parents");
+    if (parentsCheckbox) {
+      parentsCheckbox.disabled = visibility !== "public";
+      if (visibility !== "public") parentsCheckbox.checked = false;
+    }
+    document.querySelectorAll('[name="big-event-visibility-choice"]').forEach(radio => {
+      const card = radio.closest("label");
+      if (!card) return;
+      card.classList.toggle("border-christwood-blue", radio.checked);
+      card.classList.toggle("bg-sky-50", radio.checked);
+    });
+  }
+
+  function readinessPanelHtml() {
+    const event = plannerState.bigEvent || defaultBigEvent();
+    const readiness = bigEventReadiness(event, plannerState.checklist);
+    const timeline = timelineStats();
+    const missing = [];
+    if (!event.eventDate) missing.push("date");
+    if (!event.startTime) missing.push("start time");
+    if (!event.location) missing.push("venue");
+    if (!event.eventLead) missing.push("event lead");
+    if (!event.contactEmail) missing.push("contact email");
+    if (!plannerState.timeline.length) missing.push("run sheet");
+    if (!plannerState.checklist.length) missing.push("checklist");
+    const dateText = readiness.days === null
+      ? "No date set"
+      : readiness.days === 0
+        ? "Today"
+        : readiness.days > 0
+          ? `${readiness.days} day${readiness.days === 1 ? "" : "s"} to go`
+          : `${Math.abs(readiness.days)} day${Math.abs(readiness.days) === 1 ? "" : "s"} ago`;
+    return `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Event readiness</h3><p class="text-[11px] text-slate-500">A quick check before the event goes live.</p></div>
+        <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${readiness.percent >= 100 ? "bg-emerald-50 text-emerald-700" : readiness.percent >= 50 ? "bg-sky-50 text-sky-700" : "bg-amber-50 text-amber-800"}">${readiness.total ? `${readiness.percent}% complete` : "No tasks yet"}</span>
+      </div>
+      <div class="grid sm:grid-cols-3 gap-3">
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><div class="text-[10px] font-bold uppercase text-slate-500">Checklist</div><div class="mt-1 text-xl font-bold text-christwood-blue">${readiness.done}/${readiness.total}</div><div class="text-[11px] text-slate-500">${readiness.overdue ? `${readiness.overdue} overdue` : "No overdue tasks"}</div></div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><div class="text-[10px] font-bold uppercase text-slate-500">Run sheet</div><div class="mt-1 text-xl font-bold text-christwood-blue">${timeline.total ? durationLabel(timeline.total) : "—"}</div><div class="text-[11px] text-slate-500">${timeline.count} point${timeline.count === 1 ? "" : "s"}</div></div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><div class="text-[10px] font-bold uppercase text-slate-500">Event date</div><div class="mt-1 text-xl font-bold text-christwood-blue">${esc(dateText)}</div><div class="text-[11px] text-slate-500">${esc(event.eventDate || "Set a date to count down")}</div></div>
+      </div>
+      <div class="h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-christwood-blue transition-all" style="width:${readiness.percent}%"></div></div>
+      <p class="text-[11px] ${missing.length ? "text-amber-800" : "text-emerald-700"}">${missing.length ? `Still to add: ${missing.join(", ")}.` : "Core event details, run sheet, and checklist are in place."}</p>
+    </section>`;
+  }
+
   function renderBigEventModal(preserveForm = true) {
     if (preserveForm) syncBigEventFormToState();
     const event = plannerState.bigEvent || defaultBigEvent();
@@ -1158,13 +1321,17 @@
     if (!body) return;
     const saved = Boolean(event.id);
     const publicLink = saved && event.visibility === "public" ? publicEventUrl(event.slug) : "";
+    const shareableLink = saved ? publicEventUrl(event.slug) : "";
     const canEdit = event.canManage !== false;
     body.innerHTML = `
       ${canEdit ? "" : `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><strong>View-only event plan.</strong> Your Athletic Director has given you access to this event plan. You can read the details, run sheet, and checklist but cannot change them.</div>`}
       <form id="big-event-form" onsubmit="event.preventDefault(); EventPlanner.saveBigEvent();" class="space-y-5">
         <div class="flex flex-wrap items-center justify-end gap-2">
+          <button type="button" onclick="EventPlanner.downloadIcs()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Add to calendar</button>
+          ${publicLink ? `<button type="button" onclick="EventPlanner.showPublicQr()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Signup QR</button>` : ""}
           <button type="button" onclick="EventPlanner.printBigEvent()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Print event packet</button>
         </div>
+        ${readinessPanelHtml()}
         <section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1203,12 +1370,23 @@
             <label class="block text-xs font-bold uppercase text-slate-600">Contact email
               <input id="big-event-contact" type="email" value="${esc(event.contactEmail)}" maxlength="320" placeholder="askus@christwood.edu.in" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
             </label>
-            <label class="block text-xs font-bold uppercase text-slate-600">Status
+            <label class="block text-xs font-bold uppercase text-slate-600">Planning status
               <select id="big-event-status" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case bg-white">${["Draft", "Planning", "Ready", "Live", "Complete", "Cancelled"].map(status => `<option value="${status}" ${status === event.status ? "selected" : ""}>${status}</option>`).join("")}</select>
+              <span class="mt-1 block text-[11px] font-normal normal-case text-slate-500">Internal progress only. It does not control who can see the event.</span>
             </label>
-            <label class="block text-xs font-bold uppercase text-slate-600">Public page
-              <select id="big-event-visibility" ${isAd() ? "" : "disabled title=\"Only an Athletic Director can publish or unpublish the public page.\""} class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case bg-white disabled:bg-slate-100 disabled:text-slate-500"><option value="private" ${event.visibility !== "public" ? "selected" : ""}>Private — staff only</option><option value="public" ${event.visibility === "public" ? "selected" : ""}>Public — anyone with the link</option></select>
-            </label>
+          </div>
+          <input type="hidden" id="big-event-visibility" value="${esc(event.visibility || "private")}" />
+          <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+            <div>
+              <h4 class="text-xs font-bold uppercase text-slate-600">Who can view this plan?</h4>
+              <p class="text-[11px] text-slate-500">Choose the audience separately from the planning status. Only an AD can change this.</p>
+            </div>
+            <div class="grid sm:grid-cols-3 gap-2">
+              ${visibilityOptionHtml("private", event.visibility || "private", "Private", "Only the AD and assigned event team can open it.", !isAd())}
+              ${visibilityOptionHtml("staff", event.visibility || "private", "All staff", "Every AD and coach can view it. Only assigned editors can change it.", !isAd())}
+              ${visibilityOptionHtml("public", event.visibility || "private", "Public page", "Anyone with the link can view it and submit an RSVP.", !isAd())}
+            </div>
+            <p id="big-event-visibility-help" class="rounded-lg bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-600">${visibilityInfo(event.visibility || "private").detail}</p>
           </div>
           <div class="grid sm:grid-cols-2 gap-3">
             <label class="block text-xs font-bold uppercase text-slate-600">Short summary
@@ -1232,7 +1410,7 @@
 
         <section class="rounded-xl border border-slate-200 p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Run sheet</h3><p class="text-[11px] text-slate-500">Reorder points and the start times will follow the list order.</p></div>
+            <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Run sheet</h3><p class="text-[11px] text-slate-500">Reorder points and the start times will follow the list order. ${timelineStats().count ? `<strong class="text-slate-700">${timelineStats().count} point${timelineStats().count === 1 ? "" : "s"} · ${durationLabel(timelineStats().total)} total.</strong>` : ""}</p></div>
             <button type="button" onclick="EventPlanner.addItem('timeline')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">+ Add point</button>
           </div>
           <div id="event-plan-timeline" class="space-y-3">${timelineHtml()}</div>
@@ -1249,20 +1427,20 @@
         ${saved ? `
         <section data-manage-only="true" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3">
           <div>
-            <h3 class="font-display text-lg font-bold uppercase text-emerald-900">Share and publish</h3>
-            <p class="text-[11px] text-emerald-800">In-app notifications go to the notification bell. Email is sent through the event-share service when configured.</p>
+            <h3 class="font-display text-lg font-bold uppercase text-emerald-900">Share and notify</h3>
+            <p class="text-[11px] text-emerald-800">Sharing sends a notification. It does not give someone access. Add people under Event team to grant access. Email is sent through the event-share service when configured.</p>
           </div>
           ${isAd() ? `
           <div class="grid sm:grid-cols-3 gap-2">
-            <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-coaches" type="checkbox" checked /> Coaches</label>
-            <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-students" type="checkbox" /> Students</label>
-            <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-parents" type="checkbox" /> Parents</label>
+            <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-coaches" type="checkbox" checked /> Assigned coaches &amp; ADs</label>
+            <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-students" type="checkbox" /> Assigned students</label>
+            <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-parents" type="checkbox" /> All parents <span class="text-[10px] font-normal text-slate-500">(public only)</span></label>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" onclick="EventPlanner.shareBigEvent()" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Share now</button>
-            <span class="text-[11px] text-emerald-800">Students and parents need the public page switched on.</span>
-          </div>` : `<p class="text-xs text-emerald-800">Only an Athletic Director can change public sharing.</p>`}
-          ${publicLink ? `<div class="rounded-xl bg-white border border-emerald-200 p-3 space-y-2"><div class="text-[11px] font-bold uppercase text-slate-500">Public page link</div><div class="break-all text-xs font-semibold text-christwood-blue">${esc(publicLink)}</div><div class="flex gap-2"><button type="button" onclick="EventPlanner.copyPublicLink('${esc(event.slug)}')" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">Copy link</button><button type="button" onclick="EventPlanner.openPublicPreview('${esc(event.slug)}')" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">Open public page</button></div></div>` : `<p class="text-[11px] text-emerald-800">Set Public page to “Public” and save to create the shareable page.</p>`}
+            <span id="big-share-help" class="text-[11px] text-emerald-800">${shareHelpText(event.visibility || "private")}</span>
+          </div>` : `<p class="text-xs text-emerald-800">Only an Athletic Director can change sharing.</p>`}
+          ${shareableLink ? `<div class="rounded-xl bg-white border border-emerald-200 p-3 space-y-2"><div class="text-[11px] font-bold uppercase text-slate-500">${event.visibility === "public" ? "Public page link" : event.visibility === "staff" ? "Staff event link" : "Assigned team link"}</div><div class="break-all text-xs font-semibold text-christwood-blue">${esc(shareableLink)}</div><div class="flex flex-wrap gap-2"><button type="button" onclick="EventPlanner.copyPublicLink('${esc(event.slug)}')" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">Copy link</button><button type="button" onclick="EventPlanner.openPublicPreview('${esc(event.slug)}')" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">Open event page</button>${event.visibility === "public" ? `<button type="button" onclick="EventPlanner.showPublicQr()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">Signup QR</button>` : ""}</div><p class="text-[11px] text-slate-500">${event.visibility === "public" ? "Anyone with this link can view the plan and RSVP." : event.visibility === "staff" ? "Only signed-in AD and coach accounts can open this link." : "Only the AD and assigned event team can open this link."}</p></div>` : `<p class="text-[11px] text-emerald-800">Save the project to create a shareable event link.</p>`}
           ${sharesHtml()}
         </section>
 
@@ -1302,10 +1480,11 @@
       body.querySelectorAll("input, textarea, select").forEach(element => { element.disabled = true; });
       body.querySelectorAll("button").forEach(button => {
         const label = button.textContent.trim().toLowerCase();
-        if (!label.includes("print") && !label.includes("close")) button.classList.add("hidden");
+        if (!label.includes("print") && !label.includes("close") && !label.includes("calendar") && !label.includes("qr")) button.classList.add("hidden");
       });
     }
     bindPlannerDragAndDrop();
+    updateVisibilityHelp();
   }
 
   function addLink() {
@@ -1436,10 +1615,20 @@
 
   async function deleteBigEvent(id) {
     if (!id) return;
-    const confirmed = await appConfirm({
+    if (!isAd()) {
+      toast("Only an Athletic Director can delete a big event.", "error");
+      return;
+    }
+    if (!supabaseClient || !navigator.onLine) {
+      toast("Reconnect to the internet before deleting a big event.", "error");
+      return;
+    }
+    const confirmed = await requireAdPassword({
       title: "Delete big event?",
-      message: "Delete this project, its run sheet, checklist, collaborators, shares, and responses? This cannot be undone.",
-      confirmLabel: "Delete project"
+      message: "This permanently deletes the project, run sheet, checklist, collaborators, shares, and responses. This cannot be undone.",
+      confirmLabel: "Delete project",
+      requireText: "DELETE",
+      inputLabel: "Type DELETE to confirm"
     });
     if (!confirmed) return;
     const { error } = await supabaseClient.rpc("delete_csw_big_event", { p_event_id: id });
@@ -1533,8 +1722,8 @@
       toast("Choose at least one audience.", "info");
       return;
     }
-    if ((audience.includes("students") || audience.includes("parents")) && event.visibility !== "public") {
-      toast("Switch the public page to Public and save before sharing with students or parents.", "error");
+    if (audience.includes("parents") && event.visibility !== "public") {
+      toast("Switch who can view this plan to Public and save before sharing with parents.", "error");
       return;
     }
     const { data, error } = await supabaseClient.rpc("share_csw_big_event", {
@@ -1597,6 +1786,11 @@
   EventPlanner.syncCollaboratorDefaults = syncCollaboratorDefaults;
   EventPlanner.removeCollaborator = removeCollaborator;
   EventPlanner.shareBigEvent = shareBigEvent;
+  EventPlanner.updateVisibilityHelp = updateVisibilityHelp;
+  EventPlanner.downloadIcs = downloadIcs;
+  EventPlanner.showPublicQr = showPublicQr;
+  EventPlanner.closePublicQr = closePublicQr;
+  EventPlanner.printPublicQr = printPublicQr;
   EventPlanner.addLink = addLink;
   EventPlanner.updateLink = updateLink;
   EventPlanner.removeLink = removeLink;
@@ -1620,12 +1814,12 @@
     const url = publicEventUrl(slug);
     try {
       await navigator.clipboard.writeText(url);
-      toast("Public event link copied.", "success");
+      toast("Event link copied.", "success");
     } catch {
       await appPrompt({
-        title: "Copy public event link",
+        title: "Copy event link",
         message: "Automatic copy was blocked. Select and copy the link below.",
-        label: "Public link",
+        label: "Event link",
         value: url,
         confirmLabel: "Done"
       });
@@ -1634,6 +1828,130 @@
 
   function openPublicPreview(slug) {
     window.open(publicEventUrl(slug), "_blank", "noopener,noreferrer");
+  }
+
+  function icsEscape(value) {
+    return String(value || "")
+      .replace(/\\/g, "\\\\")
+      .replace(/\r?\n/g, "\\n")
+      .replace(/,/g, "\\,")
+      .replace(/;/g, "\\;");
+  }
+
+  function icsLocalDateTime(dateValue, minutes) {
+    const match = String(dateValue || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return "";
+    const normalized = ((Number(minutes) || 0) % 1440 + 1440) % 1440;
+    const hours = String(Math.floor(normalized / 60)).padStart(2, "0");
+    const mins = String(normalized % 60).padStart(2, "0");
+    return `${match[1]}${match[2]}${match[3]}T${hours}${mins}00`;
+  }
+
+  function downloadIcs() {
+    syncBigEventFormToState();
+    const event = plannerState.bigEvent;
+    if (!event) {
+      toast("Open a big event before adding it to a calendar.", "error");
+      return;
+    }
+    if (!event.eventDate) {
+      toast("Add an event date before downloading a calendar invite.", "error");
+      return;
+    }
+    const start = parseTimeValue(event.startTime) ?? 9 * 60;
+    const parsedEnd = parseTimeValue(event.endTime);
+    const end = parsedEnd !== null && parsedEnd > start ? parsedEnd : start + 60;
+    const link = event.slug ? publicEventUrl(event.slug) : "";
+    const details = [event.publicSummary || event.summary, event.description, event.meetingPoint ? `Meeting point: ${event.meetingPoint}` : "", link].filter(Boolean).join("\n\n");
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Christwood School Athletics//Big Event//EN",
+      "CALSCALE:GREGORIAN",
+      "METHOD:PUBLISH",
+      "BEGIN:VEVENT",
+      `UID:${event.id || event.slug || Date.now()}@christwood-sports`,
+      `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").split(".")[0]}Z`,
+      `DTSTART;TZID=Asia/Kolkata:${icsLocalDateTime(event.eventDate, start)}`,
+      `DTEND;TZID=Asia/Kolkata:${icsLocalDateTime(event.eventDate, end)}`,
+      `SUMMARY:${icsEscape(event.title || "Christwood Athletics event")}`,
+      `LOCATION:${icsEscape(event.location || "")}`,
+      `DESCRIPTION:${icsEscape(details)}`,
+      link ? `URL:${link}` : "",
+      "STATUS:CONFIRMED",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ].filter(Boolean);
+    const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${String(event.slug || event.title || "christwood-event").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "christwood-event"}.ics`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("Calendar invite downloaded.", "success");
+  }
+
+  function publicQrUrl() {
+    const event = plannerState.bigEvent;
+    if (!event?.slug) return "";
+    return `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(publicEventUrl(event.slug))}`;
+  }
+
+  function showPublicQr() {
+    syncBigEventFormToState();
+    const event = plannerState.bigEvent;
+    if (!event?.id || !event.slug || event.visibility !== "public") {
+      toast("Switch who can view this plan to Public, save, then open the signup QR.", "info");
+      return;
+    }
+    const link = publicEventUrl(event.slug);
+    const qr = publicQrUrl();
+    document.getElementById("big-event-qr-dialog")?.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "big-event-qr-dialog";
+    overlay.className = "fixed inset-0 z-[110] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
+    overlay.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="big-event-qr-title" class="w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div class="border-b border-slate-200 bg-slate-50 px-5 py-4">
+        <h3 id="big-event-qr-title" class="font-display text-lg font-bold uppercase text-christwood-blue">Event signup QR</h3>
+        <p class="mt-1 text-xs text-slate-500">${esc(event.title || "Big event")}</p>
+      </div>
+      <div class="space-y-3 p-5 text-center">
+        <img src="${qr}" alt="QR code for the public event page" class="mx-auto rounded-xl border border-slate-200 bg-white p-2" width="320" height="320" />
+        <p class="break-all text-[11px] font-semibold text-christwood-blue">${esc(link)}</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="EventPlanner.printPublicQr()" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Print QR</button>
+          <button type="button" onclick="EventPlanner.copyPublicLink('${esc(event.slug)}')" class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Copy link</button>
+        </div>
+        <button type="button" onclick="EventPlanner.closePublicQr()" class="w-full rounded-xl bg-christwood-blue px-3 py-2.5 text-xs font-bold text-white">Close</button>
+      </div>
+    </div>`;
+    document.body.appendChild(overlay);
+    overlay.addEventListener("click", clickEvent => {
+      if (clickEvent.target === overlay) closePublicQr();
+    });
+  }
+
+  function closePublicQr() {
+    document.getElementById("big-event-qr-dialog")?.remove();
+  }
+
+  function printPublicQr() {
+    const event = plannerState.bigEvent;
+    if (!event?.slug) return;
+    const win = window.open("", "_blank");
+    if (!win) {
+      toast("Allow popups to print the QR code.", "error");
+      return;
+    }
+    win.document.write(`<!doctype html><html><head><title>${esc(event.title || "Event signup QR")}</title>
+      <style>body{font-family:Arial,sans-serif;margin:32px;text-align:center;color:#0f172a}h1{font-size:22px;margin:0 0 6px}p{font-size:12px;color:#475569;word-break:break-all}img{width:320px;height:320px;margin:20px auto;display:block}@media print{body{margin:12mm}}</style>
+      </head><body><h1>${esc(event.title || "Event signup")}</h1><p>Scan to view the event plan and RSVP.</p><img src="${publicQrUrl()}" alt="Event signup QR code" /><p>${esc(publicEventUrl(event.slug))}</p></body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
   }
 
   function publicTimelineHtml(items) {
@@ -1672,6 +1990,8 @@
   }
 
   function publicEventContent(event) {
+    const visibility = visibilityInfo(event.visibility);
+    const isPublicPage = event.visibility === "public";
     const details = [
       ["Date", event.eventDate],
       ["Time", [event.startTime, event.endTime].filter(Boolean).join(" – ")],
@@ -1681,6 +2001,7 @@
       ["Contact", event.contactEmail]
     ].filter(([, value]) => value);
     return `
+      ${isPublicPage ? "" : `<div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"><strong>${visibility.label} event plan.</strong> ${visibility.detail}</div>`}
       <div class="grid lg:grid-cols-[2fr_1fr] gap-6">
         <div class="space-y-6">
           ${event.publicSummary || event.summary ? `<div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-sm text-slate-700 whitespace-pre-line">${esc(event.publicSummary || event.summary)}</p></div>` : ""}
@@ -1696,7 +2017,7 @@
             <dl class="mt-3 space-y-2 text-sm">${details.map(([label, value]) => `<div><dt class="text-[10px] font-bold uppercase text-slate-500">${esc(label)}</dt><dd class="text-slate-800 font-semibold">${esc(value)}</dd></div>`).join("")}</dl>
             ${event.canManage ? `<button type="button" onclick="EventPlanner.openBigEvent('${esc(event.id)}')" class="mt-4 w-full px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Edit this project</button>` : ""}
           </section>
-          <section class="rounded-2xl border border-slate-200 bg-white p-5">
+          ${isPublicPage ? `<section class="rounded-2xl border border-slate-200 bg-white p-5">
             <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">RSVP / volunteer</h2>
             <p class="text-xs text-slate-500 mt-1">${Number(event.rsvpCount) || 0} response(s) so far. Submit again with the same email to update your answer.</p>
             ${event.status === "Cancelled" ? `<p class="text-xs text-rose-700 mt-2">This event has been cancelled.</p>` : `
@@ -1708,7 +2029,11 @@
               <textarea name="notes" rows="2" maxlength="2000" placeholder="Notes or volunteer offer" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"></textarea>
               <button type="submit" class="w-full px-3 py-2.5 rounded-xl bg-christwood-blue text-white text-xs font-bold">Send response</button>
             </form>`}
-          </section>
+          </section>` : `<section class="rounded-2xl border border-slate-200 bg-white p-5">
+            <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">Event access</h2>
+            <p class="mt-2 text-xs text-slate-600">${visibility.detail}</p>
+            <p class="mt-2 text-xs text-slate-500">RSVP and volunteer signup are only available on the public event page.</p>
+          </section>`}
         </aside>
       </div>`;
   }
@@ -1728,14 +2053,15 @@
   function readPublicEventCache(slug) {
     try {
       const raw = localStorage.getItem(`${PUBLIC_EVENT_CACHE_PREFIX}${slug}`);
-      return raw ? JSON.parse(raw) : null;
+      const cached = raw ? JSON.parse(raw) : null;
+      return cached?.visibility === "public" ? cached : null;
     } catch {
       return null;
     }
   }
 
   function writePublicEventCache(slug, event) {
-    if (!slug || !event) return;
+    if (!slug || !event || event.visibility !== "public") return;
     try {
       localStorage.setItem(`${PUBLIC_EVENT_CACHE_PREFIX}${slug}`, JSON.stringify(event));
     } catch {}
@@ -1770,19 +2096,33 @@
     ["public-view", "sport-detail-view", "custom-page-view", "page-editor-view", "big-event-editor-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view"].forEach(id => document.getElementById(id)?.classList.add("hidden"));
     view.classList.remove("hidden");
     let data = null;
-    if (supabaseClient) {
+    let unavailable = false;
+    if (supabaseClient && navigator.onLine) {
       const result = await supabaseClient.rpc("get_public_csw_big_event", { p_slug: slug });
-      if (!result.error && result.data) data = result.data;
+      if (result.error) {
+        data = readPublicEventCache(slug);
+      } else {
+        data = result.data || null;
+        unavailable = !data;
+      }
+    } else {
+      data = readPublicEventCache(slug);
     }
-    if (!data) data = readPublicEventCache(slug);
     if (!data) {
+      if (unavailable) {
+        try { localStorage.removeItem(`${PUBLIC_EVENT_CACHE_PREFIX}${slug}`); } catch {}
+      }
       view.classList.add("hidden");
       if (!fromHistory) history.replaceState(null, "", window.location.pathname + window.location.search);
-      toast(supabaseClient ? "That event page is not available." : "You are offline and this event is not saved on this device.", "error");
+      toast(supabaseClient && navigator.onLine ? "That event page is not available." : "You are offline and this event is not saved on this device.", "error");
       switchMainView("public", true);
       return;
     }
-    writePublicEventCache(slug, data);
+    if (data.visibility === "public") {
+      writePublicEventCache(slug, data);
+    } else {
+      try { localStorage.removeItem(`${PUBLIC_EVENT_CACHE_PREFIX}${slug}`); } catch {}
+    }
     plannerState.publicOpen = true;
     plannerState.activeSlug = slug;
     if (typeof setPortalDocumentTitle === "function") setPortalDocumentTitle(data.title);
