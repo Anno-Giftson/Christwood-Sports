@@ -441,7 +441,9 @@ html.dark .text-emerald-900 {
 html.dark .text-blue-700,
 html.dark .text-indigo-700,
 html.dark .text-violet-700,
-html.dark .text-purple-700 {
+html.dark .text-purple-700,
+html.dark .text-indigo-800,
+html.dark .text-violet-800 {
   color: #a5b4fc !important;
 }
 
@@ -477,6 +479,16 @@ html.dark .border-sky-300 {
 html.dark .border-emerald-200,
 html.dark .border-emerald-300 {
   border-color: #065f46 !important;
+}
+
+html.dark .border-violet-200,
+html.dark .border-violet-300 {
+  border-color: #6d28d9 !important;
+}
+
+html.dark .border-indigo-200,
+html.dark .border-indigo-300 {
+  border-color: #4338ca !important;
 }
 
 html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
