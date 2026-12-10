@@ -114,19 +114,27 @@
     </article>`;
   }
 
-  function staffCard(person) {
+  function staffCard(person, options = {}) {
     const isAdmin = person.role === "AD";
+    const isHidden = options.hidden === true;
     const sports = (person.assignedTeamIds || []).map(teamName).filter(Boolean).join(", ");
     const subtitle = isAdmin ? (person.adminTitle || "Administrator") : (sports ? `Head Coach · ${sports}` : "Head Coach");
-    return `<article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex gap-4">
+    return `<article class="rounded-2xl border ${isHidden ? "border-dashed border-slate-300" : "border-slate-200"} bg-white p-4 shadow-sm flex gap-4">
       ${avatar(person, "w-20 h-20")}
       <div class="min-w-0 flex-1">
-        <h3 class="font-display text-base font-bold text-slate-900 truncate">${esc(person.name)}</h3>
-        <p class="text-xs font-bold uppercase tracking-wide text-christwood-royal truncate">${esc(subtitle)}</p>
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0">
+            <h3 class="font-display text-base font-bold text-slate-900 truncate">${esc(person.name)}</h3>
+            <p class="text-xs font-bold uppercase tracking-wide text-christwood-royal truncate">${esc(subtitle)}</p>
+          </div>
+          ${isHidden ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-[9px] font-bold uppercase text-slate-500">Hidden from public staff page</span>` : ""}
+        </div>
         ${contact(person)}
         ${isAd() ? `<div class="mt-2 flex flex-wrap gap-2 text-xs font-bold">
           <button type="button" onclick="StaffDirectory.uploadAvatar('${esc(person.id)}')" class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800">Photo</button>
-          <button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', false)" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700">Hide from public staff page</button>
+          ${isHidden
+            ? `<button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', true)" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800">Show on public staff page</button>`
+            : `<button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', false)" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700">Hide from public staff page</button>`}
         </div>` : ""}
       </div>
     </article>`;
@@ -198,16 +206,8 @@
       ${section("Coaches", coaches)}
       ${!admins.length && !coaches.length ? emptyState("No staff cards to show yet.") : ""}
       ${isAd() && hidden.length ? `<div class="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-        <h3 class="font-display text-sm font-bold uppercase text-slate-700 mb-3">Hidden from this page</h3>
-        <div class="space-y-2">
-          ${hidden.map(person => `<div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2">
-            <div class="min-w-0">
-              <div class="text-xs font-bold text-slate-800 truncate">${esc(person.name)}</div>
-              <div class="text-[10px] text-slate-500">${esc(person.role === "AD" ? (person.adminTitle || "Administrator") : "Head Coach")}</div>
-            </div>
-            <button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', true)" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-bold">Show on public staff page</button>
-          </div>`).join("")}
-        </div>
+        <h3 class="font-display text-sm font-bold uppercase text-slate-700 mb-3">Hidden from public staff page</h3>
+        <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">${hidden.map(person => staffCard(person, { hidden: true })).join("")}</div>
       </div>` : ""}
     `);
   }
