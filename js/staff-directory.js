@@ -107,7 +107,7 @@
         </form>
         ${isAd() ? `<div class="mt-2 flex flex-wrap gap-2 text-xs font-bold">
           <button type="button" onclick="StaffDirectory.uploadAvatar('${esc(person.id)}')" class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800">Photo</button>
-          <button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', ${person.directoryVisible === false ? "true" : "false"})" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700">${person.directoryVisible === false ? "Show on staff page" : "Hide from staff page"}</button>
+          <button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', ${person.directoryVisible === false ? "true" : "false"})" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700">${person.directoryVisible === false ? "Show on public staff page" : "Hide from public staff page"}</button>
           <button type="button" onclick="StaffDirectory.removeAdministrator('${esc(person.id)}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700">Remove from administration</button>
         </div>` : ""}
       </div>
@@ -126,7 +126,7 @@
         ${contact(person)}
         ${isAd() ? `<div class="mt-2 flex flex-wrap gap-2 text-xs font-bold">
           <button type="button" onclick="StaffDirectory.uploadAvatar('${esc(person.id)}')" class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800">Photo</button>
-          <button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', false)" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700">Remove from staff page</button>
+          <button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', false)" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700">Hide from public staff page</button>
         </div>` : ""}
       </div>
     </article>`;
@@ -181,16 +181,19 @@
       return;
     }
     if (options.reload !== false) await loadDirectory();
+    const admins = staff().filter(person => person.role === "AD" && person.directoryVisible !== false);
     const coaches = staff().filter(person => person.role === "COACH" && person.directoryVisible !== false);
-    const admins = staff().filter(person => person.role === "AD" && person.isAdministrator && person.directoryVisible !== false);
     const hidden = isAd()
-      ? staff().filter(person => person.directoryVisible === false && (person.role === "COACH" || (person.role === "AD" && person.isAdministrator)))
+      ? staff().filter(person => person.directoryVisible === false && (person.role === "COACH" || person.role === "AD"))
       : [];
-    const cards = [...admins, ...coaches];
-    target.innerHTML = panel("Staff Directory", "Coaches and administration people in one place. Removing a card keeps the account active.", `
-      <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
-        ${cards.length ? cards.map(staffCard).join("") : emptyState("No staff cards to show yet.")}
-      </div>
+    const section = (title, people) => people.length ? `<div class="mb-5">
+      <h3 class="font-display text-sm font-bold uppercase text-christwood-blue mb-3">${esc(title)}</h3>
+      <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">${people.map(staffCard).join("")}</div>
+    </div>` : "";
+    target.innerHTML = panel("Staff Directory", "All ADs and coaches are public by default. Only people explicitly hidden are left out.", `
+      ${section("Administration", admins)}
+      ${section("Coaches", coaches)}
+      ${!admins.length && !coaches.length ? emptyState("No staff cards to show yet.") : ""}
       ${isAd() && hidden.length ? `<div class="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
         <h3 class="font-display text-sm font-bold uppercase text-slate-700 mb-3">Hidden from this page</h3>
         <div class="space-y-2">
@@ -199,7 +202,7 @@
               <div class="text-xs font-bold text-slate-800 truncate">${esc(person.name)}</div>
               <div class="text-[10px] text-slate-500">${esc(person.role === "AD" ? (person.adminTitle || "Administrator") : "Head Coach")}</div>
             </div>
-            <button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', true)" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-bold">Show on staff page</button>
+            <button type="button" onclick="StaffDirectory.setDirectoryVisible('${esc(person.id)}', true)" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-bold">Show on public staff page</button>
           </div>`).join("")}
         </div>
       </div>` : ""}
@@ -298,7 +301,7 @@
     if (!person) return;
     const { error } = await supabaseClient.from("csw_profiles").update({ directory_visible: Boolean(visible) }).eq("id", id);
     if (error) return toast("Could not update the staff page: " + error.message, "error");
-    toast(visible ? `${person.name} is shown on the staff page.` : `${person.name} was removed from the staff page. The account is still active.`, "success");
+    toast(visible ? `${person.name} is shown on the public staff page.` : `${person.name} is hidden from the public staff page. The account is still active.`, "success");
     await refreshViews();
   };
 
