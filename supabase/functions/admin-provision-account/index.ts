@@ -115,6 +115,21 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     if (updateError) {
       return jsonResponse({ error: "Could not set the temporary password: " + updateError.message }, 400);
     }
+    const signInEmail = (existingUser.user.email || targetProfile.email || "").toLowerCase();
+    const verifier = createClient(supabaseUrl!, anonKey!, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }
+    });
+    const { error: verifyError } = await verifier.auth.signInWithPassword({
+      email: signInEmail,
+      password: temporaryPassword
+    });
+    await verifier.auth.signOut({ scope: "local" }).catch(() => {});
+    if (verifyError) {
+      return jsonResponse({
+        error: "The password was updated, but the account could not sign in with its current email address: " +
+          verifyError.message
+      }, 500);
+    }
     await serviceClient!.from("csw_audit_log").insert({
       actor_id: userData.user.id,
       action: "UPDATE",
@@ -133,10 +148,83 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
             : "student";
     return jsonResponse({
       userId,
-      email: targetProfile.email,
+      email: signInEmail,
       fullName: targetProfile.full_name,
       temporaryPassword,
       message: `Temporary password generated. Give it to the ${targetLabel} privately; they must change it at first sign-in.`
+    });
+  }
+
+  if (body.action === "update-account") {
+    const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const fullName = requiredText(body.fullName, 200);
+    const rawGrade = String(body.grade ?? "");
+    if (!isUuid(userId) || !validEmail(email) || !fullName) {
+      return jsonResponse({ error: "Enter a valid name and email address." }, 400);
+    }
+
+    const { data: profileRow, error: profileError } = await serviceClient!
+      .from("csw_profiles")
+      .select("id,email,role,full_name,grade")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileError || !profileRow) return jsonResponse({ error: "Account not found." }, 404);
+    if (!["STUDENT", "AD", "COACH", "NURSE"].includes(profileRow.role)) {
+      return jsonResponse({ error: "Only student and staff profiles can be updated here." }, 403);
+    }
+    const grade = profileRow.role === "STUDENT" ? rawGrade : null;
+    if (profileRow.role === "STUDENT" && !["9", "10", "11", "12", "Graduated", "Archived"].includes(grade!)) {
+      return jsonResponse({ error: "Choose a valid student grade." }, 400);
+    }
+
+    const { data: authRecord, error: authRecordError } = await serviceClient!.auth.admin.getUserById(userId);
+    if (authRecordError || !authRecord?.user) {
+      return jsonResponse({ error: "Could not load the sign-in account." }, 400);
+    }
+    const authEmail = (authRecord.user.email || "").toLowerCase();
+    if (email !== authEmail) {
+      const { error: authUpdateError } = await serviceClient!.auth.admin.updateUserById(userId, {
+        email,
+        email_confirm: true,
+        user_metadata: { ...(authRecord.user.user_metadata || {}), full_name: fullName }
+      });
+      if (authUpdateError) {
+        return jsonResponse({ error: "Could not update the sign-in email: " + authUpdateError.message }, 400);
+      }
+    } else {
+      const { error: metadataError } = await serviceClient!.auth.admin.updateUserById(userId, {
+        user_metadata: { ...(authRecord.user.user_metadata || {}), full_name: fullName }
+      });
+      if (metadataError) {
+        return jsonResponse({ error: "Could not update the account name: " + metadataError.message }, 400);
+      }
+    }
+
+    const { data: updatedProfile, error: profileUpdateError } = await serviceClient!.rpc("admin_update_profile_identity", {
+      p_actor: userData.user.id,
+      p_target: userId,
+      p_email: email,
+      p_full_name: fullName,
+      p_grade: grade
+    });
+    if (profileUpdateError) {
+      if (email !== authEmail) {
+        await serviceClient!.auth.admin.updateUserById(userId, {
+          email: authEmail,
+          email_confirm: true
+        }).catch(() => {});
+      }
+      return jsonResponse({ error: "Could not update the profile: " + profileUpdateError.message }, 400);
+    }
+
+    return jsonResponse({
+      userId,
+      email,
+      fullName,
+      role: profileRow.role,
+      profile: updatedProfile,
+      message: "Account info updated."
     });
   }
 

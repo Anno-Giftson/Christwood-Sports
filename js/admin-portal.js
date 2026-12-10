@@ -3974,9 +3974,14 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const student = state.studentDirectory.find(item => item.id === id);
       if (!student) return;
       const name = document.getElementById("edit-student-name").value.trim();
+      const email = document.getElementById("edit-student-email").value.trim().toLowerCase();
       const grade = document.getElementById("edit-student-grade").value;
       if (!name || name.length > 200) {
         showToast("Enter a student name of 200 characters or fewer.", "error");
+        return;
+      }
+      if (!email) {
+        showToast("Enter a valid student email address.", "error");
         return;
       }
       if (!["9", "10", "11", "12", "Graduated", "Archived"].includes(grade)) {
@@ -3988,22 +3993,29 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return;
       }
 
-      const { data, error } = await supabaseClient.from("csw_profiles")
-        .update({ full_name: name, grade })
-        .eq("id", id)
-        .select("id");
-      if (error || !data?.length) {
-        showToast("Could not save the student info: " + (error?.message || "No profile was updated."), "error");
+      const oldEmail = (student.email || "").toLowerCase();
+      const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+        body: { action: "update-account", userId: id, fullName: name, email, grade }
+      });
+      if (error) {
+        showToast("Could not save the student info: " +
+          await getSupabaseFunctionErrorMessage(error, "Request failed."), "error");
+        return;
+      }
+      if (data?.error) {
+        showToast(data.error, "error");
         return;
       }
 
+      const savedEmail = (data?.email || email).toLowerCase();
       student.name = name;
+      student.email = savedEmail;
       student.grade = grade;
-      const email = (student.email || "").toLowerCase();
       state.teams.forEach(team => {
         (team.roster || []).forEach(rosterStudent => {
-          if ((rosterStudent.email || "").toLowerCase() === email) {
+          if ((rosterStudent.email || "").toLowerCase() === oldEmail) {
             rosterStudent.name = name;
+            rosterStudent.email = savedEmail;
             rosterStudent.grade = grade;
           }
         });
@@ -4050,10 +4062,11 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast(data?.error || "The temporary password was not returned.", "error");
         return;
       }
+      const signInEmail = data.email || student.email;
       showStudentCredentialsModal({
         title: "Temporary password ready",
-        credentials: [{ name: student.name, email: student.email, password: data.temporaryPassword }],
-        note: `Give this password to ${student.name} privately. They will be required to change it at first sign-in.`
+        credentials: [{ name: student.name, email: signInEmail, password: data.temporaryPassword }],
+        note: `Give this password to ${student.name} privately. They sign in with ${signInEmail} and must change the password at first sign-in.`
       });
     }
 
@@ -4091,10 +4104,11 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast(data?.error || "The temporary password was not returned.", "error");
         return;
       }
+      const signInEmail = data.email || staff.email;
       showStudentCredentialsModal({
         title: "Staff temporary password ready",
-        credentials: [{ name: staff.name, email: staff.email, password: data.temporaryPassword }],
-        note: `Give this password to ${staff.name} privately. They will be required to change it at first sign-in.`
+        credentials: [{ name: staff.name, email: signInEmail, password: data.temporaryPassword }],
+        note: `Give this password to ${staff.name} privately. They sign in with ${signInEmail} and must change the password at first sign-in.`
       });
     }
 
@@ -5148,35 +5162,55 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const id = document.getElementById("edit-staff-id").value;
       const user = state.staffUsers.find(u => u.id === id);
       if (!user) return;
+      if (!supabaseClient) {
+        showToast("The portal cannot be reached right now; the staff info was not saved.", "error");
+        return;
+      }
 
-      user.name = document.getElementById("edit-staff-name").value.trim();
-      user.email = document.getElementById("edit-staff-email").value.trim().toLowerCase();
-      user.phone = document.getElementById("edit-staff-phone").value.trim();
+      const name = document.getElementById("edit-staff-name").value.trim();
+      const email = document.getElementById("edit-staff-email").value.trim().toLowerCase();
+      const phone = document.getElementById("edit-staff-phone").value.trim();
+      if (!name || !email) {
+        showToast("Enter a staff name and email address.", "error");
+        return;
+      }
 
+      const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+        body: { action: "update-account", userId: id, fullName: name, email }
+      });
+      if (error) {
+        showToast("Could not save the staff info: " +
+          await getSupabaseFunctionErrorMessage(error, "Request failed."), "error");
+        return;
+      }
+      if (data?.error) {
+        showToast(data.error, "error");
+        return;
+      }
+
+      user.name = name;
+      user.email = (data?.email || email).toLowerCase();
+      user.phone = phone;
       if (user.role === "COACH") {
         user.assignedTeamIds = [...document.querySelectorAll('input[name="edit-staff-sport"]:checked')].map(b => b.value);
         user.assignedTeamIds.forEach(tid => {
-        syncStaffCoachToTeam(tid, user.name, user.email, "Head Coach");
-      });
+          syncStaffCoachToTeam(tid, user.name, user.email, "Head Coach");
+        });
       }
 
+      const ids = user.assignedTeamIds || [];
+      const { error: updErr } = await supabaseClient.from("csw_profiles").update({
+        phone: user.phone,
+        team_id: ids[0] || null,
+        assigned_team_ids: ids
+      }).eq("id", user.id);
       persistState();
       closeModal("edit-staff-modal");
       renderStaffDirectory();
-
-      if (supabaseClient) {
-        const ids = user.assignedTeamIds || [];
-        const { error: updErr } = await supabaseClient.from("csw_profiles").update({
-          full_name: user.name,
-          email: user.email,
-          phone: user.phone,
-          team_id: ids[0] || null,
-          assigned_team_ids: ids
-        }).eq("id", user.id);
-        if (updErr) {
-          showToast("Updated here, but the portal rejected the change: " + updErr.message, "error");
-          return;
-        }
+      renderPublicPortal();
+      if (updErr) {
+        showToast("Name and email were updated, but the phone or sports could not be saved: " + updErr.message, "error");
+        return;
       }
       showToast("Staff account updated!", "success");
     }
