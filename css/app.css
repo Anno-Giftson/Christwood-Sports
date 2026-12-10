@@ -175,12 +175,15 @@
     .csw-view-enter {
       animation: csw-rise-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
+    .csw-view-fade {
+      animation: csw-fade-in 0.3s ease-out both;
+    }
     @media (prefers-reduced-motion: no-preference) {
-      .csw-reveal {
+      .csw-reveal > * {
         opacity: 0;
         transform: translateY(18px);
       }
-      .csw-reveal.is-visible {
+      .csw-reveal.is-visible > * {
         animation: csw-reveal-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
       }
     }

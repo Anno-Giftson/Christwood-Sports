@@ -2017,14 +2017,15 @@
     }
     window.scrollPortalViewToTop = scrollPortalViewToTop;
 
-    function animateViewIn(element) {
+    function animateViewIn(element, options = {}) {
       if (!element || element.classList.contains("hidden")) return;
       if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+      const animationClass = options.rise === false ? "csw-view-fade" : "csw-view-enter";
       window.clearTimeout(element.cswViewEnterTimer);
-      element.classList.remove("csw-view-enter");
+      element.classList.remove("csw-view-enter", "csw-view-fade");
       void element.offsetWidth;
-      element.classList.add("csw-view-enter");
-      element.cswViewEnterTimer = window.setTimeout(() => element.classList.remove("csw-view-enter"), 400);
+      element.classList.add(animationClass);
+      element.cswViewEnterTimer = window.setTimeout(() => element.classList.remove(animationClass), 400);
     }
     window.animateViewIn = animateViewIn;
 
@@ -2306,7 +2307,7 @@
       }
       const activeViewAfter = viewElements.find(element => element && !element.classList.contains("hidden"));
       if (!preserveScroll && activeViewAfter && activeViewAfter !== activeViewBefore) {
-        animateViewIn(activeViewAfter);
+        animateViewIn(activeViewAfter, { rise: false });
       }
       finishViewSwitch();
     }

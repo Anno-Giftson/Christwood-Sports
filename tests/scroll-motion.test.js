@@ -117,6 +117,14 @@ test("view enter animation is added and then removed", async () => {
   assert.ok(!element.classes.has("csw-view-enter"));
 });
 
+test("view fade uses opacity without moving the page background", () => {
+  const { context } = loadCore();
+  const element = fakeElement();
+  context.animateViewIn(element, { rise: false });
+  assert.ok(element.classes.has("csw-view-fade"));
+  assert.ok(!element.classes.has("csw-view-enter"));
+});
+
 test("view enter animation is skipped for reduced motion", () => {
   const { context } = loadCore({ matchMedia: () => ({ matches: true }) });
   const element = fakeElement();
