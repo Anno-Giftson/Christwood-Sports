@@ -311,9 +311,11 @@ html.dark .bg-white\/70 {
 }
 
 html.dark .bg-slate-50,
+html.dark .bg-slate-50\/95,
 html.dark .bg-slate-50\/80,
 html.dark .bg-slate-50\/70,
-html.dark .bg-slate-50\/60 {
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/50 {
   background-color: #0f172a !important;
 }
 
@@ -339,6 +341,7 @@ html.dark .bg-christwood-silver {
 html.dark .bg-sky-50,
 html.dark .bg-sky-50\/80,
 html.dark .bg-sky-50\/70,
+html.dark .bg-sky-50\/60,
 html.dark .bg-sky-100 {
   background-color: #0c2a3d !important;
 }
@@ -346,6 +349,8 @@ html.dark .bg-sky-100 {
 html.dark .bg-amber-50,
 html.dark .bg-amber-50\/80,
 html.dark .bg-amber-50\/70,
+html.dark .bg-amber-50\/40,
+html.dark .bg-amber-50\/30,
 html.dark .bg-amber-100 {
   background-color: #3a2a0a !important;
 }
@@ -374,6 +379,7 @@ html.dark .bg-green-50,
 html.dark .bg-lime-50,
 html.dark .bg-orange-50,
 html.dark .bg-red-50,
+html.dark .bg-red-50\/30,
 html.dark .bg-yellow-50 {
   background-color: #172033 !important;
 }
