@@ -776,6 +776,7 @@
           case "dismissPrivacyNotice": result = dismissPrivacyStorageNotice(); break;
           case "sendResetEmailById": result = sendResetEmailById(id, target.dataset.accountType); break;
           case "openEditStudentModal": result = openEditStudentModal(id); break;
+          case "demoteStudentGrade": result = demoteStudentGrade(id); break;
           case "setStudentTemporaryPassword": result = setStudentTemporaryPassword(id); break;
           case "setStaffTemporaryPassword": result = setStaffTemporaryPassword(id); break;
           case "deleteStudentFromDirectory": result = deleteStudentFromDirectory(id); break;
@@ -1742,6 +1743,7 @@
           renderAll();
           return;
         }
+        let profileEmail = "";
         if (["AD", "COACH", "NURSE", "STUDENT"].includes(currentSession.role)) {
           const { data: profile, error: profileError } = await supabaseClient
             .from("csw_profiles")
@@ -1762,16 +1764,27 @@
           if (typeof profile.full_name === "string" && profile.full_name.trim()) {
             currentSession.name = profile.full_name.trim();
           }
-          const profileEmail = typeof profile.email === "string" ? profile.email.trim().toLowerCase() : "";
+          profileEmail = typeof profile.email === "string" ? profile.email.trim().toLowerCase() : "";
           if (profileEmail && storedSessionEmail && profileEmail !== storedSessionEmail) {
-            forceSessionEmailSignOut();
-            return;
+            if (currentSession.role === "STUDENT") {
+              currentSession.email = profileEmail;
+            } else {
+              forceSessionEmailSignOut();
+              return;
+            }
+          } else if (profileEmail && !storedSessionEmail) {
+            currentSession.email = profileEmail;
           }
-          if (profileEmail && !storedSessionEmail) currentSession.email = profileEmail;
         }
         sanitizeStoredSession();
         updateAuthUI();
         renderAll();
+        if (currentSession.role === "STUDENT") {
+          if (profileEmail && storedSessionEmail && profileEmail !== storedSessionEmail) {
+            void supabaseClient.auth.refreshSession().catch(() => {});
+          }
+          void showStudentEmailChangeNotice(currentSession.email);
+        }
         if (requiresFirstLoginPasswordChange(currentSession.role) && currentSession.mustChangePassword) return;
         window.maybeShowRoleTutorial?.(currentSession.role);
         if (currentSession.role !== "NURSE") initChatSession();
@@ -1783,9 +1796,23 @@
     let lastSessionEmailCheckAt = 0;
     let sessionEmailSignOutStarted = false;
 
-    function showSessionEmailChangedBanner() {
+    function showSessionEmailBanner(tag, message, actionsHtml = "") {
+      const tagEl = document.getElementById("session-email-banner-tag");
+      const textEl = document.getElementById("session-email-banner-text");
+      const actionsEl = document.getElementById("session-email-banner-actions");
+      if (tagEl) tagEl.textContent = tag;
+      if (textEl) textEl.textContent = message;
+      if (actionsEl) actionsEl.innerHTML = actionsHtml;
       document.getElementById("session-email-banner")?.classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function showSessionEmailChangedBanner() {
+      showSessionEmailBanner(
+        "Email Changed",
+        "Your sign-in email was changed. Sign in again with the new email. Changes made from this old session will not be saved.",
+        `<button type="button" onclick="hideSessionEmailBanner()" class="text-[11px] font-bold text-slate-900/70 hover:text-slate-900">Dismiss</button>`
+      );
     }
 
     function hideSessionEmailBanner() {
@@ -1798,6 +1825,62 @@
       sessionEmailSignOutStarted = true;
       showSessionEmailChangedBanner();
       logoutUser("Your sign-in email was changed. Please sign in again with the new email.");
+    }
+
+    async function showStudentEmailChangeNotice(fallbackEmail = "") {
+      if (!currentSession || currentSession.role !== "STUDENT" || !supabaseClient) return;
+      try {
+        const { data: notice, error } = await supabaseClient.rpc("get_csw_pending_email_change_notice");
+        if (error) {
+          console.warn("Could not load the email change notice:", error.message);
+          return;
+        }
+        if (!notice) return;
+        const email = notice.new_email || fallbackEmail || currentSession.email;
+        const actor = notice.actor_name ? ` by ${notice.actor_name}` : "";
+        showSessionEmailBanner(
+          "Confirm Email",
+          `Your sign-in email was changed to ${email}${actor}. Does this look right?`,
+          `<button type="button" onclick="acknowledgeStudentEmailChange('${notice.id}')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-amber-300 text-[11px] font-bold hover:bg-slate-800">Yes, looks right</button>
+           <button type="button" onclick="reportStudentEmailChange('${notice.id}')" class="px-3 py-1.5 rounded-lg bg-white text-slate-900 border border-slate-900/20 text-[11px] font-bold hover:bg-amber-50">No, contact AD</button>`
+        );
+      } catch (error) {
+        console.warn("Could not show the email change notice:", error);
+      }
+    }
+
+    async function acknowledgeStudentEmailChange(noticeId) {
+      if (!currentSession || !supabaseClient || !noticeId) return;
+      const { error } = await supabaseClient.rpc("acknowledge_csw_email_change_notice", { p_notice_id: noticeId });
+      if (error) {
+        showToast("Could not confirm your email: " + error.message, "error");
+        return;
+      }
+      hideSessionEmailBanner();
+      showToast("Thanks — your email is confirmed.", "success");
+    }
+
+    async function reportStudentEmailChange(noticeId) {
+      if (!currentSession || !supabaseClient || !noticeId) return;
+      if (typeof appConfirm === "function") {
+        const confirmed = await appConfirm({
+          title: "Report this email change?",
+          message: "Send an in-app message to the Athletic Director who changed your email so they can review it?",
+          confirmLabel: "Send Report",
+          tone: "warning"
+        });
+        if (!confirmed) return;
+      }
+      const { data, error } = await supabaseClient.rpc("report_csw_email_change_dispute", { p_notice_id: noticeId });
+      if (error) {
+        showToast("Could not send the report: " + error.message, "error");
+        return;
+      }
+      hideSessionEmailBanner();
+      showToast(data?.actor_name
+        ? `Report sent to ${data.actor_name}. They will review your email.`
+        : "Report sent to the Athletic Director. They will review your email.", "success");
+      window.AdvancedFeatures?.loadNotifications?.();
     }
 
     async function signOutIfSessionEmailChanged() {
@@ -1814,6 +1897,15 @@
         if (error || !profile?.email) return;
         const profileEmail = profile.email.trim().toLowerCase();
         if (profileEmail === String(currentSession.email || "").toLowerCase()) return;
+        if (currentSession.role === "STUDENT") {
+          currentSession.email = profileEmail;
+          sanitizeStoredSession();
+          updateAuthUI();
+          renderAll();
+          void supabaseClient.auth.refreshSession().catch(() => {});
+          await showStudentEmailChangeNotice(profileEmail);
+          return;
+        }
         forceSessionEmailSignOut();
       } catch (error) {
         console.warn("Could not check the session email:", error);
@@ -2713,6 +2805,7 @@
       closeModal("student-login-modal");
       resetStaffLoginModal();
       await initChatSession(false);
+      void showStudentEmailChangeNotice(currentSession.email);
       if (currentSession.mustChangePassword) {
         openMandatoryStudentPasswordModal();
         showToast(emailVerified

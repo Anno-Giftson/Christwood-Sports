@@ -6,6 +6,8 @@
     let privateNotesLoadRequest = 0;
     let storageCleanupScan = null;
     let storageCleanupBusy = false;
+    const selectedStudentIds = new Set();
+    const STUDENT_DEMOTION_TARGETS = { "10": "9", "11": "10", "12": "11", "Graduated": "12" };
 
     const ADMIN_NAV_GROUPS = [
       { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
@@ -4514,6 +4516,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
       const tbody = document.getElementById("admin-students-tbody");
       if (!tbody) return;
+      if (!isAd) selectedStudentIds.clear();
+      for (const id of [...selectedStudentIds]) {
+        if (!state.studentDirectory.some(student => student.id === id)) selectedStudentIds.delete(id);
+      }
       const gradeFilter = document.getElementById("student-grade-filter")?.value || "ALL";
       const order = document.getElementById("student-order")?.value || "name-asc";
       const search = String(document.getElementById("student-search")?.value || "").trim().toLowerCase();
@@ -4532,7 +4538,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         });
 
       if (students.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-6 px-4 text-xs text-slate-500 text-center">No students match the current search and grade selection.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${isAd ? 6 : 5}" class="py-6 px-4 text-xs text-slate-500 text-center">No students match the current search and grade selection.</td></tr>`;
+        syncStudentSelectionControls(students);
         return;
       }
 
@@ -4546,7 +4553,11 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         const graduatedActions = String(student.grade) === "Graduated"
           ? `<button type="button" data-ui-action="archiveStudentAccount" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-amber-700 hover:underline">Archive Account</button>`
           : "";
+        const demoteAction = STUDENT_DEMOTION_TARGETS[String(student.grade)]
+          ? `<button type="button" data-ui-action="demoteStudentGrade" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-amber-700 hover:underline">Demote</button>`
+          : "";
         return `<tr>
+          ${isAd ? `<td class="py-3 px-3 align-middle"><input type="checkbox" data-student-select="${escapeHtml(student.id)}" ${selectedStudentIds.has(student.id) ? "checked" : ""} onchange="toggleStudentSelection('${escapeHtml(student.id)}', this.checked)" aria-label="Select ${escapeHtml(student.name)}" class="rounded border-slate-300" /></td>` : ""}
           <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(student.name)}</td>
           <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(student.email)}</td>
           <td class="py-3 px-4 text-xs font-bold">${escapeHtml(student.grade === "Graduated" || student.grade === "Archived" ? student.grade : `Grade ${student.grade}`)}</td>
@@ -4554,6 +4565,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           <td class="py-3 px-4 text-right whitespace-nowrap space-x-3">
             ${isAd ? `
               <button type="button" data-ui-action="openEditStudentModal" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-christwood-royal hover:underline">Edit Info</button>
+              ${demoteAction}
               ${student.grade !== "Archived" ? `<button type="button" data-ui-action="setStudentTemporaryPassword" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-sky-700 hover:underline">Set Temp Password</button>` : ""}
               ${student.grade !== "Archived" ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(student.id)}" data-account-type="STUDENT" class="text-xs font-bold text-christwood-royal hover:underline">Send Password Reset</button>` : ""}
               ${graduatedActions}
@@ -4562,6 +4574,167 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           </td>
         </tr>`;
       }).join("");
+      syncStudentSelectionControls(students);
+    }
+
+    function syncStudentSelectionControls(students = []) {
+      const visibleIds = students.map(student => student.id);
+      const selectedVisible = visibleIds.filter(id => selectedStudentIds.has(id));
+      const selectAll = document.getElementById("student-select-all");
+      if (selectAll) {
+        selectAll.checked = visibleIds.length > 0 && selectedVisible.length === visibleIds.length;
+        selectAll.indeterminate = selectedVisible.length > 0 && selectedVisible.length < visibleIds.length;
+      }
+      const bar = document.getElementById("student-bulk-edit-bar");
+      const count = document.getElementById("student-bulk-selected-count");
+      const total = selectedStudentIds.size;
+      if (count) count.textContent = `${total} selected`;
+      if (bar) bar.classList.toggle("hidden", total === 0);
+    }
+
+    function toggleStudentSelection(studentId, checked) {
+      if (checked) selectedStudentIds.add(studentId);
+      else selectedStudentIds.delete(studentId);
+      const visibleStudents = [...document.querySelectorAll("#admin-students-tbody input[data-student-select]")]
+        .map(input => ({ id: input.dataset.studentSelect }));
+      syncStudentSelectionControls(visibleStudents);
+    }
+
+    function toggleAllStudentRows(checked) {
+      document.querySelectorAll("#admin-students-tbody input[data-student-select]").forEach(input => {
+        input.checked = checked;
+        if (checked) selectedStudentIds.add(input.dataset.studentSelect);
+        else selectedStudentIds.delete(input.dataset.studentSelect);
+      });
+      const visibleStudents = [...document.querySelectorAll("#admin-students-tbody input[data-student-select]")]
+        .map(input => ({ id: input.dataset.studentSelect }));
+      syncStudentSelectionControls(visibleStudents);
+    }
+
+    function clearStudentSelection() {
+      selectedStudentIds.clear();
+      renderStudentDirectoryTable();
+    }
+
+    async function applyStudentBulkEdit() {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can edit students.", "error");
+        return;
+      }
+      const target = document.getElementById("student-bulk-grade")?.value || "";
+      if (!target) {
+        showToast("Choose a bulk edit first.", "error");
+        return;
+      }
+      const students = state.studentDirectory.filter(student => selectedStudentIds.has(student.id));
+      if (!students.length) {
+        showToast("Select at least one student.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("The portal cannot be reached right now; no student profiles were changed.", "error");
+        return;
+      }
+
+      const changes = [];
+      for (const student of students) {
+        let nextGrade = target;
+        if (target === "demote") {
+          nextGrade = STUDENT_DEMOTION_TARGETS[String(student.grade)];
+          if (!nextGrade) continue;
+        }
+        changes.push({ student, nextGrade });
+      }
+      if (!changes.length) {
+        showToast("None of the selected students can be demoted.", "info");
+        return;
+      }
+
+      const actionLabel = target === "demote"
+        ? "demote each selected student by one grade"
+        : `set the selected students to ${target === "Graduated" || target === "Archived" ? target : `Grade ${target}`}`;
+      if (!(await appConfirm({
+        title: "Apply this bulk edit?",
+        message: `This will ${actionLabel} for ${changes.length} student${changes.length === 1 ? "" : "s"}.`,
+        confirmLabel: "Apply Edit",
+        tone: "warning"
+      }))) return;
+
+      let updated = 0;
+      const failures = [];
+      for (const { student, nextGrade } of changes) {
+        const { data, error } = await supabaseClient.from("csw_profiles")
+          .update({ grade: nextGrade }).eq("id", student.id).select("id");
+        if (error || !data?.length) {
+          failures.push(student.email);
+          continue;
+        }
+        const oldEmail = String(student.email || "").toLowerCase();
+        student.grade = nextGrade;
+        state.teams.forEach(team => {
+          (team.roster || []).forEach(rosterStudent => {
+            if ((rosterStudent.email || "").toLowerCase() === oldEmail) {
+              rosterStudent.grade = nextGrade;
+            }
+          });
+        });
+        updated++;
+      }
+
+      if (updated) {
+        persistState();
+        clearTimeout(pushSyncTimer);
+        await pushStateToSupabase();
+      }
+      selectedStudentIds.clear();
+      renderStudentDirectoryTable();
+      renderPublicPortal();
+      if (failures.length) {
+        showToast(`Updated ${updated} student(s). Could not update: ${failures.join(", ")}.`, "error");
+      } else {
+        showToast(`Updated ${updated} student${updated === 1 ? "" : "s"}.`, "success");
+      }
+    }
+
+    async function demoteStudentGrade(studentId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can demote students.", "error");
+        return;
+      }
+      const student = state.studentDirectory.find(item => item.id === studentId);
+      const nextGrade = STUDENT_DEMOTION_TARGETS[String(student?.grade)];
+      if (!student || !nextGrade) return;
+      if (!supabaseClient) {
+        showToast("The portal cannot be reached right now; the grade was not changed.", "error");
+        return;
+      }
+      if (!(await appConfirm({
+        title: "Demote this student?",
+        message: `Move ${student.name} from Grade ${student.grade} to Grade ${nextGrade}?`,
+        confirmLabel: "Demote Student",
+        tone: "warning"
+      }))) return;
+      const { data, error } = await supabaseClient.from("csw_profiles")
+        .update({ grade: nextGrade }).eq("id", student.id).select("id");
+      if (error || !data?.length) {
+        showToast("Could not demote this student: " + (error?.message || "profile update was not permitted."), "error");
+        return;
+      }
+      const oldEmail = String(student.email || "").toLowerCase();
+      student.grade = nextGrade;
+      state.teams.forEach(team => {
+        (team.roster || []).forEach(rosterStudent => {
+          if ((rosterStudent.email || "").toLowerCase() === oldEmail) {
+            rosterStudent.grade = nextGrade;
+          }
+        });
+      });
+      persistState();
+      clearTimeout(pushSyncTimer);
+      await pushStateToSupabase();
+      renderStudentDirectoryTable();
+      renderPublicPortal();
+      showToast(`${student.name} moved to Grade ${nextGrade}.`, "success");
     }
 
     async function promoteStudentGrades(options = {}) {
