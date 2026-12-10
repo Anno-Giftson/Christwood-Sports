@@ -2173,6 +2173,32 @@
     }
     window.scrollPortalViewToTop = scrollPortalViewToTop;
 
+    function updateThemeToggle() {
+      const button = document.getElementById("btn-theme-toggle");
+      if (!button) return;
+      const dark = document.documentElement.classList.contains("dark");
+      button.textContent = dark ? "☀️ Light" : "🌙 Dark";
+      button.setAttribute("aria-pressed", dark ? "true" : "false");
+      button.title = dark ? "Switch to light mode" : "Switch to dark mode";
+    }
+
+    function setTheme(theme) {
+      const dark = theme === "dark";
+      document.documentElement.classList.toggle("dark", dark);
+      document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      const themeColor = document.querySelector('meta[name="theme-color"]');
+      if (themeColor) themeColor.setAttribute("content", dark ? "#061529" : "#0B2341");
+      try {
+        localStorage.setItem("csw-theme", dark ? "dark" : "light");
+      } catch (error) {}
+      updateThemeToggle();
+    }
+
+    function toggleTheme() {
+      setTheme(document.documentElement.classList.contains("dark") ? "light" : "dark");
+    }
+    window.toggleTheme = toggleTheme;
+
     function animateViewIn(element, options = {}) {
       if (!element || element.classList.contains("hidden")) return;
       if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;

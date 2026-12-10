@@ -372,7 +372,15 @@
       if (tab === "dashboard" && typeof renderAdminDashboard === "function") renderAdminDashboard();
       if (window.AdvancedFeatures?.onAdminTab) window.AdvancedFeatures.onAdminTab(tab);
       window.animateViewIn?.(document.getElementById(`admin-panel-${tab}`));
-      if (options.scroll !== false) window.scrollPortalViewToTop?.(document.getElementById("admin-view"));
+      if (options.scroll !== false) {
+        const panel = document.getElementById(`admin-panel-${tab}`) || document.getElementById("admin-view");
+        if (panel) {
+          const headerHeight = document.querySelector("header")?.getBoundingClientRect().height || 0;
+          const top = panel.getBoundingClientRect().top + window.scrollY - headerHeight - 12;
+          const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+          window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? "auto" : "smooth" });
+        }
+      }
     }
 
     function getArchivedTeamSnapshot(team) {
@@ -3955,24 +3963,34 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
               <tbody>${rows}</tbody>
             </table>
           </div>
-          <div class="flex flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p class="text-[11px] font-semibold text-rose-700">These passwords are shown once. Copy them now and share each one privately.</p>
+          <div class="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div class="space-y-2">
+              <p class="text-[11px] font-semibold text-rose-700">These passwords are shown once. Copy them now and share each one privately.</p>
+              <label class="flex items-start gap-2 text-[11px] font-semibold text-slate-700">
+                <input type="checkbox" data-credentials-ack class="mt-0.5 rounded border-slate-300" />
+                <span>I have copied the temporary password(s)</span>
+              </label>
+            </div>
             <div class="flex gap-2">
-              <button type="button" data-credentials-close class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">Close</button>
+              <button type="button" data-credentials-close disabled class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50">Close</button>
               <button type="button" data-credentials-copy class="rounded-xl bg-christwood-blue px-4 py-2.5 text-xs font-bold text-white hover:bg-christwood-royal">Copy All</button>
             </div>
           </div>
         </div>`;
       document.body.appendChild(overlay);
 
+      const acknowledge = overlay.querySelector("[data-credentials-ack]");
+      const closeButton = overlay.querySelector("[data-credentials-close]");
       const close = () => {
+        if (!acknowledge.checked) return;
         document.removeEventListener("keydown", onKey);
         overlay.remove();
       };
       const onKey = event => { if (event.key === "Escape") close(); };
+      acknowledge.addEventListener("change", () => { closeButton.disabled = !acknowledge.checked; });
       document.addEventListener("keydown", onKey);
       overlay.addEventListener("click", event => { if (event.target === overlay) close(); });
-      overlay.querySelector("[data-credentials-close]").addEventListener("click", close);
+      closeButton.addEventListener("click", close);
       overlay.querySelector("[data-credentials-copy]").addEventListener("click", async event => {
         const button = event.currentTarget;
         const original = button.textContent;

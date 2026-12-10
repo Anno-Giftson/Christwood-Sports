@@ -6,6 +6,18 @@
   <title>Christwood School Athletics | Chennai</title>
   <meta name="description" content="Official Christwood School athletics portal: schedules, rosters, team chat, and announcements for Christwood School, Ponmar, Chennai." />
   <meta name="theme-color" content="#0B2341" />
+  <script>
+    (function () {
+      try {
+        const stored = localStorage.getItem("csw-theme");
+        const dark = stored ? stored === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (dark) {
+          document.documentElement.classList.add("dark");
+          document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#061529");
+        }
+      } catch (error) {}
+    })();
+  </script>
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta property="og:title" content="Christwood School Athletics | Chennai" />
   <meta property="og:description" content="Official schedules, rosters, news, and team resources for Christwood School athletics in Chennai." />
@@ -26,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
   <script src="./js/tailwind-config.js"></script>
-  <link rel="stylesheet" href="./css/app.css?v=39">
+  <link rel="stylesheet" href="./css/app.css?v=40">
 </head>
 <body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-christwood-royal selection:text-white">
   <a href="#public-view" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[300] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-christwood-blue focus:text-white focus:font-bold">Skip to main content</a>
@@ -88,6 +100,9 @@
         <button id="btn-open-login" onclick="openLoginModal()" class="text-white hover:text-sky-300 font-semibold transition flex items-center gap-1">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
           Staff Login
+        </button>
+        <button id="btn-theme-toggle" onclick="toggleTheme()" class="text-sky-200 hover:text-white font-semibold transition" title="Switch color theme" aria-label="Switch color theme">
+          🌙 Dark
         </button>
         <button id="btn-logout" onclick="requestLogout()" class="hidden text-rose-300 hover:text-rose-200 font-semibold transition">
           Sign Out

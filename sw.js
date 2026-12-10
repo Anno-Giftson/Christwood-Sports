@@ -1,4 +1,4 @@
-const CACHE_NAME = "christwood-shell-v118";
+const CACHE_NAME = "christwood-shell-v120";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -91,13 +91,13 @@ self.addEventListener("fetch", event => {
           }
           return response;
         })
-        .catch(() => caches.match(request))
+        .catch(() => caches.match(request, { ignoreSearch: true }))
     );
     return;
   }
 
   event.respondWith(
-    caches.match(request).then(cached => {
+    caches.match(request, { ignoreSearch: true }).then(cached => {
       const network = fetch(request)
         .then(response => {
           if (response.ok) {

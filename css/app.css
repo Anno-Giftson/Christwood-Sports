@@ -291,3 +291,273 @@ body:has(#attendance-checkin-view:not(.hidden)) > #honors-section {
   display: none !important;
 }
 
+
+/* Dark theme */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #0b1220 !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/80,
+html.dark .bg-white\/70 {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60 {
+  background-color: #0f172a !important;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/80,
+html.dark .bg-slate-100\/70 {
+  background-color: #1e293b !important;
+}
+
+html.dark .bg-slate-200,
+html.dark .bg-slate-300 {
+  background-color: #334155 !important;
+}
+
+html.dark .bg-christwood-light {
+  background-color: #0f172a !important;
+}
+
+html.dark .bg-christwood-silver {
+  background-color: #1e293b !important;
+}
+
+html.dark .bg-sky-50,
+html.dark .bg-sky-50\/80,
+html.dark .bg-sky-50\/70,
+html.dark .bg-sky-100 {
+  background-color: #0c2a3d !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/80,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-100 {
+  background-color: #3a2a0a !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/80,
+html.dark .bg-rose-50\/70,
+html.dark .bg-rose-100 {
+  background-color: #3a121a !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/80,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-100 {
+  background-color: #0c2f24 !important;
+}
+
+html.dark .bg-blue-50,
+html.dark .bg-indigo-50,
+html.dark .bg-violet-50,
+html.dark .bg-purple-50,
+html.dark .bg-cyan-50,
+html.dark .bg-teal-50,
+html.dark .bg-green-50,
+html.dark .bg-lime-50,
+html.dark .bg-orange-50,
+html.dark .bg-red-50,
+html.dark .bg-yellow-50 {
+  background-color: #172033 !important;
+}
+
+html.dark .text-slate-950,
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-christwood-blue,
+html.dark .text-christwood-navy {
+  color: #e2e8f0 !important;
+}
+
+html.dark .text-christwood-royal {
+  color: #60a5fa !important;
+}
+
+html.dark .text-christwood-red {
+  color: #f87171 !important;
+}
+
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900 {
+  color: #fbbf24 !important;
+}
+
+html.dark .text-rose-600,
+html.dark .text-rose-700,
+html.dark .text-rose-800,
+html.dark .text-rose-900 {
+  color: #fb7185 !important;
+}
+
+html.dark .text-sky-700,
+html.dark .text-sky-800,
+html.dark .text-sky-900 {
+  color: #7dd3fc !important;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .text-blue-700,
+html.dark .text-indigo-700,
+html.dark .text-violet-700,
+html.dark .text-purple-700 {
+  color: #a5b4fc !important;
+}
+
+html.dark .border-slate-100,
+html.dark .border-slate-200 {
+  border-color: #334155 !important;
+}
+
+html.dark .border-slate-300 {
+  border-color: #475569 !important;
+}
+
+html.dark .border-christwood-silver,
+html.dark .border-christwood-blue {
+  border-color: #334155 !important;
+}
+
+html.dark .border-amber-200,
+html.dark .border-amber-300 {
+  border-color: #92400e !important;
+}
+
+html.dark .border-rose-200,
+html.dark .border-rose-300 {
+  border-color: #9f1239 !important;
+}
+
+html.dark .border-sky-200,
+html.dark .border-sky-300 {
+  border-color: #075985 !important;
+}
+
+html.dark .border-emerald-200,
+html.dark .border-emerald-300 {
+  border-color: #065f46 !important;
+}
+
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #334155 !important;
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  background-color: #0f172a !important;
+  border-color: #475569 !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+html.dark option {
+  background-color: #0f172a;
+  color: #e2e8f0;
+}
+
+html.dark input[type="checkbox"],
+html.dark input[type="radio"] {
+  accent-color: #38bdf8;
+}
+
+html.dark table thead tr {
+  background-color: #1e293b !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark tbody tr:hover,
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-200:hover {
+  background-color: #1e293b !important;
+}
+
+html.dark .hover\:bg-white:hover {
+  background-color: #1e293b !important;
+}
+
+html.dark .tab-active {
+  color: #e2e8f0;
+  border-bottom-color: #60a5fa;
+}
+
+html.dark .admin-nav-group + .admin-nav-group {
+  border-top-color: #334155;
+}
+
+html.dark .admin-nav-group > summary {
+  color: #94a3b8;
+}
+
+html.dark .admin-nav-group > summary:hover,
+html.dark .admin-nav-group[open] > summary {
+  background-color: #1e293b;
+  color: #f8fafc;
+}
+
+html.dark .admin-nav-item {
+  color: #cbd5e1;
+}
+
+html.dark .admin-nav-item:hover {
+  background-color: #1e293b;
+}
+
+html.dark .admin-nav-item.is-active {
+  background-color: #1d4ed8;
+  color: #ffffff;
+}
+
+html.dark #session-email-banner {
+  color: #0f172a !important;
+}
+
+html.dark .hero-pattern {
+  background-color: #020617;
+}

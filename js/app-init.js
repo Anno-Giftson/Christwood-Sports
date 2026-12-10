@@ -145,7 +145,12 @@
           if (dropdown?.open && !dropdown.contains(event.target)) dropdown.open = false;
         });
       });
-      window.addEventListener('offline', () => showToast("You lost your internet connection.", "error"));
+      window.addEventListener('offline', () => showToast("You lost your internet connection. Saved information is available; avoid a hard reload until you reconnect.", "error"));
+      window.addEventListener('beforeunload', event => {
+        if (navigator.onLine) return;
+        event.preventDefault();
+        event.returnValue = "";
+      });
       window.addEventListener('online', () => {
         showToast("Back online! Connection restored.", "success");
         initSupabaseCloudSync(); // Re-sync when connection returns
@@ -163,6 +168,7 @@
       restoreSession();
       initializePrivacyStorageNotice();
       renderAll();
+      updateThemeToggle();
       initScrollReveal();
       syncSportPageWithLocation();
       syncCustomPageWithLocation();
