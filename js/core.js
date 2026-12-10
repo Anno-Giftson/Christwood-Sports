@@ -262,7 +262,9 @@
           location: game.location || "",
           status: game.status || "Upcoming",
           busTime: travel?.busTime || "",
-          busNum: travel?.busNum || ""
+          busNum: travel?.busNum || "",
+          level: game.level || "Varsity",
+          participants: Array.isArray(game.participants) ? game.participants : []
         };
       });
       return true;

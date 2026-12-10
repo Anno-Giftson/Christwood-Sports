@@ -181,7 +181,7 @@
   </header>
 
   <!-- Toast Notification Banner -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[300] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
   <!-- ========================================================= -->
   <!-- VIEW 1: PUBLIC ATHLETICS PORTAL                           -->
@@ -266,6 +266,37 @@
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
             <div id="school-division-label" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue">Senior School</div>
             <div id="school-conference-stat-label" class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">Chennai District</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Today at Christwood -->
+    <section id="today-at-christwood" class="py-10 sm:py-12 bg-slate-50 border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">One glance at today</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Today at Christwood</h2>
+          </div>
+          <span id="today-dashboard-date" class="text-xs font-semibold text-slate-500"></span>
+        </div>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
+            <div class="text-[10px] font-extrabold uppercase tracking-widest text-christwood-royal">Games today</div>
+            <div id="today-dashboard-games" class="mt-2 space-y-2 text-xs text-slate-600">Loading...</div>
+          </div>
+          <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
+            <div class="text-[10px] font-extrabold uppercase tracking-widest text-christwood-royal">Practices today</div>
+            <div id="today-dashboard-practices" class="mt-2 space-y-2 text-xs text-slate-600">Loading...</div>
+          </div>
+          <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
+            <div class="text-[10px] font-extrabold uppercase tracking-widest text-christwood-royal">Big events this week</div>
+            <div id="today-dashboard-events" class="mt-2 space-y-2 text-xs text-slate-600">Loading...</div>
+          </div>
+          <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
+            <div class="text-[10px] font-extrabold uppercase tracking-widest text-christwood-royal">Latest news</div>
+            <div id="today-dashboard-news" class="mt-2 space-y-2 text-xs text-slate-600">Loading...</div>
           </div>
         </div>
       </div>
@@ -461,6 +492,35 @@
             <a href="https://christwood.edu.in/" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-christwood-blue hover:border-christwood-royal hover:text-christwood-royal transition">School Website ↗</a>
             <a href="https://christwood.edu.in/activities/" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-christwood-blue hover:border-christwood-royal hover:text-christwood-royal transition">Activities &amp; Sports ↗</a>
             <a href="https://christwood.edu.in/admissions/" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-christwood-blue hover:border-christwood-royal hover:text-christwood-royal transition">Admissions ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Season Leaderboards -->
+    <section id="leaderboards-section" class="py-12 sm:py-16 bg-white border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-3xl mb-6">
+          <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Athlete and program honors</span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Season Leaderboards</h2>
+          <p class="text-sm text-slate-600 mt-2">Top scorers, attendance leaders, volunteer hours, and program win records for the selected season. Programs opt in before athlete stats appear publicly.</p>
+        </div>
+        <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Win records</h3>
+            <div id="leaderboard-records" class="mt-3 space-y-2 text-xs text-slate-600">Loading...</div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Top scorers</h3>
+            <div id="leaderboard-scorers" class="mt-3 space-y-2 text-xs text-slate-600">Loading...</div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Attendance</h3>
+            <div id="leaderboard-attendance" class="mt-3 space-y-2 text-xs text-slate-600">Loading...</div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Volunteer hours</h3>
+            <div id="leaderboard-volunteers" class="mt-3 space-y-2 text-xs text-slate-600">Loading...</div>
           </div>
         </div>
       </div>
@@ -959,7 +1019,10 @@
 
     <div id="student-dashboard-content" class="space-y-8">
       <div>
-        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-3">My Rostered Programs</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">My Rostered Programs</h2>
+          <button type="button" onclick="showStudentQrPass()" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">My check-in QR</button>
+        </div>
         <div id="student-my-teams-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       </div>
 
@@ -1148,7 +1211,7 @@
         <form onsubmit="addNewGame(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Christwood Team</label>
-            <select id="new-game-team" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-medium bg-white"></select>
+            <select id="new-game-team" required onchange="renderGameParticipantPicker('new-game-participants', this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-medium bg-white"></select>
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Opponent School</label>
@@ -1161,6 +1224,14 @@
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Start Time</label>
             <input type="text" id="new-game-time" required pattern=".*[0-9].*[AaPp][Mm].*" title="Include AM or PM, for example 4:00 PM" placeholder="e.g., 4:00 PM" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Game Level</label>
+            <select id="new-game-level" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="Varsity">Varsity</option>
+              <option value="JV">JV</option>
+              <option value="Freshman">Freshman</option>
+            </select>
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Home / Away</label>
@@ -1181,6 +1252,20 @@
           <div>
             <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Bus # / Notes (Optional)</label>
             <input type="text" id="new-game-bus-num" placeholder="e.g., Bus #14" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div class="sm:col-span-2 lg:col-span-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold uppercase text-slate-600">Participating Students</div>
+                <p class="text-[11px] text-slate-500">Uncheck anyone not playing. Students from any roster group in this sport can be selected.</p>
+              </div>
+              <div class="flex items-center gap-2 text-[11px] font-bold">
+                <span id="new-game-participants-count" class="text-slate-500">0 selected</span>
+                <button type="button" onclick="setGameParticipantSelection('new-game-participants', true)" class="text-christwood-royal hover:underline">Select all</button>
+                <button type="button" onclick="setGameParticipantSelection('new-game-participants', false)" class="text-rose-600 hover:underline">Clear</button>
+              </div>
+            </div>
+            <div id="new-game-participants" class="mt-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs"></div>
           </div>
           <div class="sm:col-span-2 lg:col-span-4">
             <label class="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-xs font-bold text-christwood-blue">
@@ -1376,6 +1461,7 @@
         </div>
         <div class="flex flex-wrap gap-2 mb-4">
           <button id="archive-selected-sport-btn" type="button" onclick="archiveSelectedSport()" class="hidden px-4 py-2 rounded-xl bg-violet-100 text-violet-900 border border-violet-200 text-xs font-bold">Archive This Sport</button>
+          <button id="delete-selected-sport-btn" type="button" onclick="deleteSelectedSport()" class="hidden px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Delete This Sport</button>
         </div>
 
         <form onsubmit="saveTeamDetails(event)" class="grid sm:grid-cols-3 gap-4 pb-6 border-b border-slate-200">
@@ -1607,7 +1693,34 @@
 
        <div id="admin-team-forms-list" class="space-y-3"></div>
      </div>
-        
+
+      <div id="admin-payments-card" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Family payments</h3>
+        <p class="text-xs text-slate-500 mt-1">Post team fees that parents can see in the family portal. Add a payment link if the school uses an online payment page.</p>
+        <form onsubmit="addPaymentObligation(event)" class="grid sm:grid-cols-2 lg:grid-cols-6 gap-3 mt-4">
+          <label class="text-xs font-bold text-slate-600 lg:col-span-2">Program
+            <select id="payment-team-select" required class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"></select>
+          </label>
+          <label class="text-xs font-bold text-slate-600">Fee title
+            <input id="payment-title" required maxlength="180" placeholder="Season training fee" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </label>
+          <label class="text-xs font-bold text-slate-600">Amount (₹)
+            <input id="payment-amount" type="number" min="0" step="0.01" required placeholder="25.00" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </label>
+          <label class="text-xs font-bold text-slate-600">Due date
+            <input id="payment-due-date" type="date" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </label>
+          <label class="text-xs font-bold text-slate-600">Payment link
+            <input id="payment-url" type="url" placeholder="https://…" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </label>
+          <label class="text-xs font-bold text-slate-600 sm:col-span-2 lg:col-span-4">Description
+            <input id="payment-description" maxlength="600" placeholder="What the fee covers" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </label>
+          <button type="submit" class="self-end lg:col-span-2 px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Add payment</button>
+        </form>
+        <div id="admin-payments-list" class="mt-4 space-y-2"><p class="text-xs text-slate-500">Loading payments...</p></div>
+      </div>
+
       </div>
     </div>
 
@@ -1619,7 +1732,10 @@
             <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Custom Pages</h2>
             <p class="text-xs text-slate-500 mt-1">Create public department pages with text, images, buttons, callouts, and forms. Drag blocks to reorder them. No code required.</p>
           </div>
-          <button type="button" onclick="openPageBuilder()" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shrink-0">+ New Page</button>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" onclick="publishAllDraftCustomPages()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition">Publish all drafts</button>
+            <button type="button" onclick="openPageBuilder()" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">+ New Page</button>
+          </div>
         </div>
         <div id="admin-pages-list" class="grid sm:grid-cols-2 gap-4 mt-5"></div>
       </div>
@@ -3062,6 +3178,94 @@
   <!-- ========================================================= -->
   <!-- EVENT PLANNER MODAL                                       -->
   <!-- ========================================================= -->
+  <div id="edit-game-modal" class="hidden fixed inset-0 z-[120] bg-slate-900/75 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-6">
+    <div class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div class="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4">
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-widest text-christwood-royal">Edit Contest</div>
+          <h3 id="edit-game-title" class="font-display text-xl font-bold uppercase text-christwood-blue">Contest details</h3>
+          <p id="edit-game-team-label" class="text-xs text-slate-500"></p>
+        </div>
+        <button type="button" onclick="closeEditGame()" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Close</button>
+      </div>
+      <form id="edit-game-form" onsubmit="saveGameEdit(event)" oninput="queueGameEditAutosave()" onchange="queueGameEditAutosave()" class="space-y-4 p-5">
+        <input type="hidden" id="edit-game-id" />
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Opponent School</label>
+            <input type="text" id="edit-game-opponent" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Status</label>
+            <select id="edit-game-status" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="Upcoming">Upcoming</option>
+              <option value="Final">Final</option>
+              <option value="Postponed">Postponed</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Date</label>
+            <input type="date" id="edit-game-date" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Start Time</label>
+            <input type="text" id="edit-game-time" required pattern=".*[0-9].*[AaPp][Mm].*" title="Include AM or PM, for example 4:00 PM" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Game Level</label>
+            <select id="edit-game-level" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="Varsity">Varsity</option>
+              <option value="JV">JV</option>
+              <option value="Freshman">Freshman</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Home / Away</label>
+            <select id="edit-game-homeaway" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="Home">Home</option>
+              <option value="Away">Away</option>
+              <option value="Neutral">Neutral Site</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Venue / Location</label>
+            <input type="text" id="edit-game-location" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Away Bus Departure</label>
+            <input type="text" id="edit-game-bus-time" pattern=".*[0-9].*[AaPp][Mm].*" title="Include AM or PM, for example 2:30 PM" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Bus # / Notes</label>
+            <input type="text" id="edit-game-bus-num" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold uppercase text-slate-600">Participating Students</div>
+              <p class="text-[11px] text-slate-500">Uncheck anyone not playing. Students from any roster group in this sport can be selected.</p>
+            </div>
+            <div class="flex items-center gap-2 text-[11px] font-bold">
+              <span id="edit-game-participants-count" class="text-slate-500">0 selected</span>
+              <button type="button" onclick="setGameParticipantSelection('edit-game-participants', true)" class="text-christwood-royal hover:underline">Select all</button>
+              <button type="button" onclick="setGameParticipantSelection('edit-game-participants', false)" class="text-rose-600 hover:underline">Clear</button>
+            </div>
+          </div>
+          <div id="edit-game-participants" class="mt-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs"></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4">
+          <span id="edit-game-autosave-status" class="text-[11px] font-semibold text-slate-500">Changes save automatically.</span>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeEditGame()" class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-xs font-bold text-white">Save &amp; Close</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="event-planner-modal" class="hidden fixed inset-0 z-[120] bg-slate-900/75 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-6">
     <div class="w-full max-w-6xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
       <div class="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4">

@@ -166,6 +166,75 @@
     return `https://calendar.google.com/calendar/render?${params.toString()}`;
   }
 
+  function getEventIcs({ uid, summary, start, end, location, description }) {
+    if (!start) return "";
+    const stamp = date => formatCalendarStamp(date);
+    const stampUtc = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+    const safeUid = String(uid || "event").replace(/[^A-Za-z0-9._-]/g, "-");
+    return [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Christwood School//Athletics//EN",
+      "CALSCALE:GREGORIAN",
+      "METHOD:PUBLISH",
+      "BEGIN:VEVENT",
+      `UID:${safeUid}@christwood.edu.in`,
+      `DTSTAMP:${stampUtc}`,
+      `DTSTART;TZID=Asia/Kolkata:${stamp(start)}`,
+      `DTEND;TZID=Asia/Kolkata:${stamp(end || new Date(start.getTime() + 2 * 60 * 60 * 1000))}`,
+      `SUMMARY:${escapeIcsText(summary)}`,
+      `LOCATION:${escapeIcsText(location || "")}`,
+      `DESCRIPTION:${escapeIcsText(description || "")}`,
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ].join("\r\n");
+  }
+
+  function getGameIcs(game, team) {
+    const start = parseGameStart(game?.date, game?.time);
+    if (!start) return "";
+    return getEventIcs({
+      uid: `game-${game.id}`,
+      summary: getGameSummary(game, team),
+      start,
+      end: new Date(start.getTime() + 2 * 60 * 60 * 1000),
+      location: game.location || "Christwood School",
+      description: `${game.status || "Scheduled"}${game.level ? ` · ${game.level}` : ""}${game.homeAway ? ` · ${game.homeAway}` : ""}`
+    });
+  }
+
+  function getPracticeIcs(practice, team) {
+    const start = parseGameStart(practice?.date, practice?.time);
+    if (!start) return "";
+    return getEventIcs({
+      uid: `practice-${practice.id}`,
+      summary: getPracticeSummary(practice, team),
+      start,
+      end: getPracticeEnd(practice),
+      location: practice.location || "Christwood School",
+      description: "Team practice"
+    });
+  }
+
+  function downloadIcs(filename, content) {
+    if (!content) return false;
+    const blob = new Blob([content], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename || "Christwood_Event.ics";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    return true;
+  }
+
+  function getEventShareUrl(eventType, teamId, eventId) {
+    const kind = eventType === "practice" ? "practice" : "game";
+    return `${location.origin}${location.pathname}${location.search}#team/${encodeURIComponent(teamId)}/${kind}/${encodeURIComponent(eventId)}`;
+  }
+
   function getGamesForDate(games, dateKey) {
     return (games || []).filter(game => game && game.date === dateKey);
   }
@@ -317,6 +386,11 @@
     getPracticeSummary,
     getPracticeEnd,
     getPracticeCalendarUrl,
+    getEventIcs,
+    getGameIcs,
+    getPracticeIcs,
+    downloadIcs,
+    getEventShareUrl,
     getGamesForDate,
     computeSeasonRecords,
     formatMonthLabel,

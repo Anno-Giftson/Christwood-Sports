@@ -1043,6 +1043,33 @@ async function toggleCustomPageStatus(pageId) {
   showToast(status === "published" ? "Page published." : "Page moved to draft.", "success");
 }
 
+async function publishAllDraftCustomPages() {
+  if (!supabaseClient || currentSession?.role !== "AD") return;
+  const drafts = customPages.filter(page => page.status !== "published");
+  if (!drafts.length) {
+    showToast("There are no draft pages to publish.", "info");
+    return;
+  }
+  const confirmed = await appConfirm({
+    title: "Publish all drafts?",
+    message: `Publish ${drafts.length} draft page${drafts.length === 1 ? "" : "s"} so they appear on the public portal?`,
+    confirmLabel: "Publish all"
+  });
+  if (!confirmed) return;
+  const { error } = await supabaseClient
+    .from("csw_custom_pages")
+    .update({ status: "published", updated_at: new Date().toISOString() })
+    .in("id", drafts.map(page => page.id));
+  if (error) {
+    showToast("Could not publish the draft pages: " + error.message, "error");
+    return;
+  }
+  drafts.forEach(page => { page.status = "published"; });
+  renderAdminPages();
+  renderCustomPages();
+  showToast(`${drafts.length} page${drafts.length === 1 ? "" : "s"} published.`, "success");
+}
+
 function previewCustomPage(pageId) {
   const page = customPages.find(item => item.id === pageId);
   if (page) openCustomPage(page.slug);

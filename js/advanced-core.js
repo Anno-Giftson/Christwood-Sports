@@ -106,7 +106,8 @@
     attendanceCrossTabKey: "christwood_attendance_kiosk_active_v1",
     attendanceKioskTabKey: "christwood_attendance_kiosk_tab_v1",
     attendanceRestoreInFlight: false,
-    offlineQueueKey: "christwood_attendance_queue_v1"
+    offlineQueueKey: "christwood_attendance_queue_v1",
+    notificationFilter: "all"
   };
   AF.state = afState;
   let kioskHeartbeatTimer = null;
@@ -250,11 +251,56 @@
     </button>`;
   }
 
+  function notificationKindGroup(kind) {
+    const value = String(kind || "").toLowerCase();
+    if (["schedule", "schedule_change", "game_schedule", "facility_booking", "facility"].includes(value)) return "schedule";
+    if (["score", "scores", "game_score"].includes(value)) return "scores";
+    if (["chat", "team_chat"].includes(value)) return "chat";
+    if (["form_submission", "page_form_submission"].includes(value)) return "forms";
+    if (["volunteer_signup", "volunteer_reminder", "game_volunteer"].includes(value)) return "volunteers";
+    if (["photo_submission"].includes(value)) return "photos";
+    if (["award"].includes(value)) return "awards";
+    if (["announcement", "announcements"].includes(value)) return "announcements";
+    return "other";
+  }
+
+  function filteredNotifications() {
+    const filter = afState.notificationFilter || "all";
+    if (filter === "all") return afState.notifications;
+    return afState.notifications.filter(item => notificationKindGroup(item.kind) === filter);
+  }
+
+  function notificationFilterOptions() {
+    return [
+      ["all", "All"],
+      ["schedule", "Schedule"],
+      ["scores", "Scores"],
+      ["chat", "Chat"],
+      ["forms", "Forms"],
+      ["volunteers", "Volunteers"],
+      ["photos", "Photos"],
+      ["awards", "Awards"],
+      ["announcements", "News"]
+    ];
+  }
+
+  function notificationFilterHtml() {
+    return `<select onchange="AdvancedFeatures.setNotificationFilter(this.value)" aria-label="Filter notifications" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-600">
+      ${notificationFilterOptions().map(([value, label]) => `<option value="${value}" ${afState.notificationFilter === value ? "selected" : ""}>${label}</option>`).join("")}
+    </select>`;
+  }
+
   function notificationListHtml(emptyText) {
-    return afState.notifications.length
-      ? afState.notifications.map(notificationItemHtml).join("")
+    const items = filteredNotifications();
+    return items.length
+      ? items.map(notificationItemHtml).join("")
       : `<p class="text-xs text-slate-500 py-4 text-center">${esc(emptyText)}</p>`;
   }
+
+  AF.setNotificationFilter = function (value) {
+    afState.notificationFilter = value || "all";
+    renderNotificationBell();
+  };
 
   function ensureDashboardNotificationHost(container, hostId) {
     let host = $(hostId);
@@ -292,7 +338,8 @@
               ${unread ? `<span class="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">${unread}</span>` : ""}
               <span class="text-[11px] font-bold text-christwood-royal">${open ? "Hide" : "Show"}</span>
             </button>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              ${notificationFilterHtml()}
               ${afState.notifications.length ? `<button type="button" onclick="AdvancedFeatures.markAllNotificationsRead()" class="text-[11px] font-bold text-christwood-royal hover:underline">Mark all read</button>` : ""}
               ${afState.notifications.length ? `<button type="button" onclick="AdvancedFeatures.clearAllNotifications()" class="text-[11px] font-bold text-rose-600 hover:underline">Clear all</button>` : ""}
             </div>
@@ -322,7 +369,8 @@
     panel.innerHTML = `
       <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
         <span class="font-bold text-christwood-blue text-sm">Notifications</span>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          ${notificationFilterHtml()}
           ${afState.notifications.length ? `<button type="button" onclick="AdvancedFeatures.markAllNotificationsRead()" class="text-[11px] font-bold text-christwood-royal hover:underline">Mark all read</button>` : ""}
           ${afState.notifications.length ? `<button type="button" onclick="AdvancedFeatures.clearAllNotifications()" class="text-[11px] font-bold text-rose-600 hover:underline">Clear all</button>` : ""}
           <button type="button" onclick="AdvancedFeatures.toggleNotifications()" aria-label="Close notifications" class="text-slate-400 hover:text-slate-700 text-lg leading-none">&times;</button>
@@ -1193,6 +1241,21 @@
     const forms = dashboard.forms || [];
     const attendance = dashboard.attendance || [];
     const students = dashboard.students || [];
+    let extras = { photos: [], payments: [] };
+    if (supabaseClient) {
+      const { data, error } = await supabaseClient.rpc("get_csw_parent_extras");
+      if (!error && data) extras = data;
+    }
+    const familyPhotos = (extras.photos || [])
+      .map(photo => ({ ...photo, url: typeof safePublicMediaUrl === "function" ? safePublicMediaUrl(photo.url) : photo.url }))
+      .filter(photo => photo.url);
+    if (!familyPhotos.length) {
+      (state.teamPhotos || []).filter(photo => state.parentTeamIds.includes(photo.teamId)).forEach(photo => {
+        const url = typeof safePublicMediaUrl === "function" ? safePublicMediaUrl(photo.url) : photo.url;
+        if (url) familyPhotos.push({ ...photo, url });
+      });
+    }
+    const familyPayments = extras.payments || [];
     target.innerHTML = `
       <div class="grid md:grid-cols-3 gap-4">
         ${students.map(student => {
@@ -1258,6 +1321,47 @@
               <button type="button" onclick="openSportPage('${esc(form.teamId)}', 'forms')" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold shrink-0">Open</button>
             </div>`;
           }).join("") : `<p class="text-sm text-slate-500">No active forms for your child's teams.</p>`}
+        </div>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-6">
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <h3 class="font-display text-xl font-bold text-christwood-blue uppercase">Family photo gallery</h3>
+            <span class="text-xs font-semibold text-slate-500">${familyPhotos.length} item${familyPhotos.length === 1 ? "" : "s"}</span>
+          </div>
+          ${familyPhotos.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            ${familyPhotos.slice(0, 9).map(photo => `<button type="button" data-ui-action="openMediaLightbox" data-media-url="${esc(photo.url)}" data-media-type="${esc(photo.mediaType === "video" ? "video" : "image")}" data-media-caption="${esc(photo.caption || "")}" class="block bg-slate-100 rounded-xl border border-slate-200 overflow-hidden p-1 hover:border-christwood-royal transition">
+              ${photo.mediaType === "video"
+                ? `<video src="${esc(photo.url)}" preload="metadata" class="w-full h-24 object-cover rounded-lg"></video>`
+                : `<img src="${esc(photo.url)}" alt="${esc(photo.caption || "Team photo")}" loading="lazy" decoding="async" class="w-full h-24 object-cover rounded-lg" />`}
+              <span class="block text-[10px] font-semibold text-slate-600 truncate px-1 py-1">${esc(photo.caption || photo.teamName || "Team media")}</span>
+            </button>`).join("")}
+          </div>` : `<p class="text-sm text-slate-500">No team photos have been posted yet.</p>`}
+        </div>
+
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Team payments</h3>
+          <p class="text-xs text-slate-500 mb-4">Fees posted by the Athletics office for your child's programs.</p>
+          <div class="space-y-3">
+            ${familyPayments.length ? familyPayments.map(payment => {
+              const payUrl = payment.paymentUrl && typeof safeExternalUrl === "function" ? safeExternalUrl(payment.paymentUrl) : "";
+              return `<div class="rounded-xl border border-slate-200 p-3">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-bold text-christwood-royal">${esc(payment.teamName || "Christwood")}</div>
+                    <div class="font-semibold text-slate-900">${esc(payment.title || "Team fee")}</div>
+                    ${payment.description ? `<p class="text-xs text-slate-500 mt-0.5">${esc(payment.description)}</p>` : ""}
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="font-display text-lg font-bold text-christwood-blue">₹${(Number(payment.amountCents) / 100).toFixed(2)}</div>
+                    ${payment.dueDate ? `<div class="text-[11px] font-semibold ${new Date(payment.dueDate) < new Date() ? "text-rose-600" : "text-slate-500"}">Due ${esc(formatDate(payment.dueDate))}</div>` : ""}
+                  </div>
+                </div>
+                ${payUrl ? `<a href="${esc(payUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-xs font-bold">Pay now ↗</a>` : `<p class="text-[11px] text-slate-500 mt-2">Contact the Athletics office for payment instructions.</p>`}
+              </div>`;
+            }).join("") : `<p class="text-sm text-slate-500">No team payments are posted.</p>`}
+          </div>
         </div>
       </div>
     `;
@@ -1333,6 +1437,7 @@
 
   function attendanceRoster() {
     const teamId = afState.attendanceSession?.teamId || afState.attendanceSessionData?.teamId;
+    const gameId = afState.attendanceSessionData?.gameId;
     const team = (state.teams || []).find(item => item.id === teamId);
     const rpcRoster = afState.attendanceSessionData?.roster || [];
     const project = player => ({
@@ -1342,9 +1447,14 @@
       position: player.position,
       title: player.title || ""
     });
-    return (team?.roster || []).map(project).filter(player => player.email).length
-      ? (team.roster || []).map(project).filter(player => player.email)
-      : rpcRoster;
+    const teamRoster = (team?.roster || []).map(project).filter(player => player.email);
+    const baseRoster = gameId
+      ? (rpcRoster.length ? rpcRoster : teamRoster)
+      : (teamRoster.length ? teamRoster : rpcRoster);
+    if (!gameId) return baseRoster;
+    const game = (state.games || []).find(item => String(item.id) === String(gameId));
+    const participants = new Set((game?.participants || []).map(email => String(email).toLowerCase()));
+    return participants.size ? baseRoster.filter(player => participants.has(player.email)) : baseRoster;
   }
 
   function attendanceCheckinSet() {
@@ -1744,7 +1854,7 @@
     if (!supabaseClient) return toast("The portal is not connected right now.", "error");
     if (!teamId) return toast("Choose a sport.", "error");
     if (!featureLevel("attendance_mode", teamId)) return toast("You do not have attendance access for this sport.", "error");
-    if (!practiceId) return toast("Choose the practice you are taking attendance for. Check-ins only save when a practice is linked.", "error");
+    if (!practiceId && !gameId) return toast("Choose the practice or game you are taking attendance for.", "error");
     const lockRequested = isStaff() && afState.preferences.attendance_lock !== false;
     if (lockRequested) {
       afState.attendanceLockActive = true;
@@ -2062,9 +2172,10 @@
     const sessionId = afState.attendanceSession.id;
     const teamId = afState.attendanceSession.teamId || afState.attendanceSessionData?.teamId;
     const practiceId = afState.attendanceSessionData?.practiceId;
+    const gameId = afState.attendanceSessionData?.gameId;
     const level = featureLevel("attendance_mode", teamId);
-    if (!practiceId) {
-      toast("No practice is linked to this session, so there is nothing to apply.", "error");
+    if (!practiceId && !gameId) {
+      toast("No practice or game is linked to this session, so there is nothing to apply.", "error");
     } else if (level === "limited") {
       const requestId = await submitAccessRequest(
         "attendance_mode",
@@ -2078,10 +2189,11 @@
     } else if (level === "full") {
       const { data, error } = await supabaseClient.rpc("apply_attendance_session", { p_session_id: sessionId });
       if (error) return toast("Attendance was not applied: " + error.message, "error");
-      toast(`${data || 0} practice attendance record(s) updated.`, "success");
-      if (typeof loadPracticeOperations === "function") await loadPracticeOperations(true);
+      toast(`${data || 0} ${gameId ? "game" : "practice"} attendance record(s) updated.`, "success");
+      if (practiceId && typeof loadPracticeOperations === "function") await loadPracticeOperations(true);
       if (typeof renderAdminPractices === "function") renderAdminPractices();
       if (typeof renderAttendanceSummary === "function") renderAttendanceSummary();
+      if (gameId && typeof renderAdminGamesTable === "function") renderAdminGamesTable();
     } else {
       return toast("You do not have attendance access for this sport.", "error");
     }
@@ -2229,7 +2341,13 @@
     }
 
     const checked = new Set((data.checkins || []).map(item => String(item.email || "").toLowerCase()));
-    const roster = data.roster || [];
+    const game = data.gameId
+      ? (state.games || []).find(item => String(item.id) === String(data.gameId))
+      : null;
+    const participantEmails = new Set((game?.participants || []).map(email => String(email).toLowerCase()));
+    const roster = (data.roster || []).filter(player =>
+      !participantEmails.size || participantEmails.has(String(player.email || "").toLowerCase())
+    );
     const ownRow = roster.find(player => String(player.email || "").toLowerCase() === signedInEmail);
 
     if (message) {

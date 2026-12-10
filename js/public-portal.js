@@ -1,4 +1,6 @@
     let calendarCursor = null;
+    let galleryPhotoLimit = 12;
+    let galleryVideoLimit = 8;
 
     const FORM_UPLOAD_BUCKET = "form-uploads";
     const FORM_FILE_ACCEPT = "image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv";
@@ -228,6 +230,85 @@
       }).map(game => ({ game, team: teams.find(item => item.id === game.teamId) }));
     }
 
+    let todayDashboardEventsLoading = false;
+    let todayDashboardEventsAttempted = false;
+
+    function renderTodayDashboard() {
+      const dateEl = document.getElementById("today-dashboard-date");
+      const gamesEl = document.getElementById("today-dashboard-games");
+      const practicesEl = document.getElementById("today-dashboard-practices");
+      const eventsEl = document.getElementById("today-dashboard-events");
+      const newsEl = document.getElementById("today-dashboard-news");
+      if (!gamesEl || !practicesEl || !eventsEl || !newsEl) return;
+      const now = new Date();
+      const todayKey = PortalTools.toDateKey(now);
+      if (dateEl) {
+        dateEl.textContent = now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+      }
+      const { teams, games } = getPublicSeasonData();
+      const todaysGames = PortalTools.getGamesForDate(games, todayKey);
+      const practices = (getCurrentSeasonData().practices || []).filter(item => item.date === todayKey);
+      gamesEl.innerHTML = todaysGames.length
+        ? todaysGames.map(game => {
+            const team = teams.find(item => item.id === game.teamId);
+            return `<div class="rounded-lg border border-slate-100 bg-slate-50 p-2">
+              <div class="font-bold text-slate-800">${escapeHtml(team?.name || "Christwood")} ${game.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(game.opponent || "TBD")}</div>
+              <div class="text-slate-500">${escapeHtml(game.time || "Time TBD")} · ${escapeHtml(game.location || "Location TBD")}</div>
+              <div class="flex flex-wrap gap-2 mt-1">
+                <button type="button" onclick="downloadGameCalendar('${escapeHtml(game.id)}')" class="font-bold text-christwood-royal hover:underline">Calendar</button>
+                <button type="button" onclick="shareGame('${escapeHtml(game.id)}')" class="font-bold text-christwood-royal hover:underline">Share</button>
+              </div>
+            </div>`;
+          }).join("")
+        : `<p class="text-slate-500">No games today.</p>`;
+      practicesEl.innerHTML = practices.length
+        ? practices.map(practice => {
+            const team = state.teams.find(item => item.id === practice.teamId);
+            return `<div class="rounded-lg border border-slate-100 bg-slate-50 p-2">
+              <div class="font-bold text-slate-800">${escapeHtml(team?.name || "Christwood")}</div>
+              <div class="text-slate-500">${escapeHtml(practice.time || "Time TBD")} · ${escapeHtml(practice.location || "Location TBD")}</div>
+              <div class="flex flex-wrap gap-2 mt-1">
+                <button type="button" onclick="downloadPracticeCalendar('${escapeHtml(practice.id)}')" class="font-bold text-christwood-royal hover:underline">Calendar</button>
+                <button type="button" onclick="sharePractice('${escapeHtml(practice.id)}')" class="font-bold text-christwood-royal hover:underline">Share</button>
+              </div>
+            </div>`;
+          }).join("")
+        : `<p class="text-slate-500">No practices today.</p>`;
+
+      const publicEvents = window.EventPlanner?.getPublicBigEvents?.() || [];
+      const weekEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
+      const weekEndKey = PortalTools.toDateKey(weekEnd);
+      const thisWeek = publicEvents
+        .filter(event => event.eventDate && event.eventDate >= todayKey && event.eventDate <= weekEndKey)
+        .sort((left, right) => String(left.eventDate).localeCompare(String(right.eventDate)) || String(left.startTime || "").localeCompare(String(right.startTime || "")))
+        .slice(0, 4);
+      eventsEl.innerHTML = thisWeek.length
+        ? thisWeek.map(event => `<button type="button" onclick="EventPlanner.openPublicEvent('${escapeHtml(event.slug)}')" class="block w-full text-left rounded-lg border border-slate-100 bg-slate-50 p-2 hover:border-christwood-royal">
+            <div class="font-bold text-slate-800">${escapeHtml(event.title || "Big event")}</div>
+            <div class="text-slate-500">${escapeHtml(event.eventDate || "")}${event.startTime ? ` · ${escapeHtml(event.startTime)}` : ""}${event.location ? ` · ${escapeHtml(event.location)}` : ""}</div>
+          </button>`).join("")
+        : `<p class="text-slate-500">No big events in the next 7 days.</p>`;
+      if (!publicEvents.length && !todayDashboardEventsLoading && !todayDashboardEventsAttempted && window.EventPlanner?.loadPublicBigEvents) {
+        todayDashboardEventsLoading = true;
+        todayDashboardEventsAttempted = true;
+        window.EventPlanner.loadPublicBigEvents()
+          .then(() => renderTodayDashboard())
+          .finally(() => { todayDashboardEventsLoading = false; });
+      }
+
+      const latestNews = (state.announcements || [])
+        .filter(announcement => typeof isAnnouncementVisibleToSession !== "function" || isAnnouncementVisibleToSession(announcement))
+        .slice()
+        .sort((left, right) => String(right.date || right.createdAt || "").localeCompare(String(left.date || left.createdAt || "")))
+        .slice(0, 2);
+      newsEl.innerHTML = latestNews.length
+        ? latestNews.map(announcement => `<div class="rounded-lg border border-slate-100 bg-slate-50 p-2">
+            <div class="font-bold text-slate-800">${escapeHtml(announcement.title || "Athletics update")}</div>
+            <div class="text-slate-500 line-clamp-2">${escapeHtml(announcement.body || "")}</div>
+          </div>`).join("")
+        : `<p class="text-slate-500">No news posted yet.</p>`;
+    }
+
     function renderTodayGames() {
       const listEl = document.getElementById("todays-games-list");
       const dateEl = document.getElementById("todays-games-date");
@@ -258,7 +339,10 @@
             <div class="text-xs text-slate-600 mt-0.5">${escapeHtml(game.time || "Time TBD")} • ${escapeHtml(game.location || "Location TBD")}</div>
             <div class="flex flex-wrap items-center gap-3 mt-2">
               ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
-              ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Add to Google Calendar ↗</a>` : ""}
+              ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Google Calendar ↗</a>` : ""}
+              <button type="button" onclick="downloadGameCalendar('${escapeHtml(game.id)}')" class="text-[11px] font-bold text-christwood-royal hover:underline">Apple/ICS ↓</button>
+              <button type="button" onclick="shareGame('${escapeHtml(game.id)}')" class="text-[11px] font-bold text-christwood-royal hover:underline">Share ↗</button>
+              <button type="button" onclick="copyEventLink('game', '${escapeHtml(game.id)}')" class="text-[11px] font-bold text-christwood-royal hover:underline">Copy link</button>
             </div>
           </div>
         `;
@@ -341,6 +425,38 @@
       `).join("");
     }
 
+    let leaderboardRequestId = 0;
+
+    async function renderSeasonLeaderboards() {
+      const recordsEl = document.getElementById("leaderboard-records");
+      const scorersEl = document.getElementById("leaderboard-scorers");
+      const attendanceEl = document.getElementById("leaderboard-attendance");
+      const volunteersEl = document.getElementById("leaderboard-volunteers");
+      if (!recordsEl || !scorersEl || !attendanceEl || !volunteersEl || !supabaseClient) return;
+      const season = document.getElementById("filter-season")?.value || "ALL";
+      const requestId = ++leaderboardRequestId;
+      const { data, error } = await supabaseClient.rpc("get_public_season_leaders", { p_season: season });
+      if (requestId !== leaderboardRequestId) return;
+      if (error) {
+        recordsEl.innerHTML = `<p class="text-slate-500">Leaderboards are unavailable right now.</p>`;
+        scorersEl.innerHTML = "";
+        attendanceEl.innerHTML = "";
+        volunteersEl.innerHTML = "";
+        return;
+      }
+      const list = (items, render, empty) => items?.length
+        ? items.slice(0, 5).map((item, index) => `<div class="flex items-start justify-between gap-2 rounded-lg bg-white border border-slate-100 p-2"><span class="font-semibold text-slate-700">${index + 1}. ${render(item)}</span></div>`).join("")
+        : `<p class="text-slate-500">${empty}</p>`;
+      recordsEl.innerHTML = list(data?.winRecords, record =>
+        `${escapeHtml(record.teamName)} <span class="font-bold text-christwood-blue">${record.wins}-${record.losses}${record.ties ? `-${record.ties}` : ""}</span>`, "No final results yet.");
+      scorersEl.innerHTML = list(data?.topScorers, scorer =>
+        `${escapeHtml(scorer.name)} <span class="text-slate-500">(${escapeHtml(scorer.teamName)})</span> <span class="font-bold text-christwood-blue">${scorer.goals || 0}g ${scorer.points || 0}pts</span>`, "No public scoring stats yet.");
+      attendanceEl.innerHTML = list(data?.attendance, athlete =>
+        `${escapeHtml(athlete.name)} <span class="text-slate-500">(${escapeHtml(athlete.teamName)})</span> <span class="font-bold text-christwood-blue">${athlete.presentCount}</span>`, "No attendance sessions yet.");
+      volunteersEl.innerHTML = list(data?.volunteerHours, volunteer =>
+        `${escapeHtml(volunteer.name)} <span class="text-slate-500">(${escapeHtml(volunteer.teamName)})</span> <span class="font-bold text-christwood-blue">${Number(volunteer.hours).toFixed(1)}h</span>`, "No volunteer hours recorded yet.");
+    }
+
     function renderStudentPortal() {
       if (!currentSession || currentSession.role !== "STUDENT") return;
 
@@ -399,9 +515,13 @@
                   <div class="text-xs text-slate-500">${escapeHtml(p.location)}</div>
                   <div class="flex flex-wrap items-center gap-2 mt-1">
                     ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
-                    ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
+                    ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Google Calendar ↗</a>` : ""}
+                    <button type="button" onclick="downloadPracticeCalendar('${escapeHtml(p.id)}')" class="text-[11px] font-bold text-christwood-royal hover:underline">Apple/ICS ↓</button>
+                    <button type="button" onclick="sharePractice('${escapeHtml(p.id)}')" class="text-[11px] font-bold text-christwood-royal hover:underline">Share ↗</button>
+                    <button type="button" onclick="copyEventLink('practice', '${escapeHtml(p.id)}')" class="text-[11px] font-bold text-christwood-royal hover:underline">Copy link</button>
                     ${canLeadAttendance ? `<button type="button" onclick="AdvancedFeatures.startAttendanceMode('${escapeHtml(p.teamId)}', '${escapeHtml(p.id)}')" class="text-[11px] font-bold text-emerald-700 hover:underline">Take attendance</button>` : ""}
                   </div>
+                  <div id="student-attendance-practice-${escapeHtml(p.id)}" class="mt-2"></div>
                 </div>
               </div>
             `;
@@ -417,15 +537,22 @@
             return `
               <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
                 <div>
-                  <div class="text-xs font-bold text-christwood-royal uppercase">${escapeHtml(team?.name || "")}</div>
+                  <div class="flex flex-wrap items-center gap-1.5 text-xs font-bold text-christwood-royal uppercase">
+                    <span>${escapeHtml(team?.name || "")}</span>
+                    <span class="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] text-slate-600">${escapeHtml(g.level || "Varsity")}</span>
+                  </div>
                   <div class="font-bold text-sm text-slate-900">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
                   <div class="text-xs text-slate-500">${escapeHtml(g.date)} • ${escapeHtml(g.time)} • ${escapeHtml(g.location)}</div>
                   ${canViewGameTravelDetails(g) && g.busTime ? `<div class="text-[11px] font-semibold text-amber-700 mt-0.5">Bus Departure: ${escapeHtml(g.busTime)} (${escapeHtml(g.busNum || "TBD")})</div>` : ""}
                   ${g.homeAway === "Away" ? `<div id="student-rsvp-${escapeHtml(g.id)}" class="mt-2 text-[11px] text-slate-500">Loading bus RSVP...</div>` : ""}
                   <div class="flex flex-wrap items-center gap-2 mt-1">
                     ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
-                    ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
+                    ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Google Calendar ↗</a>` : ""}
+                    <button type="button" onclick="downloadGameCalendar('${escapeHtml(g.id)}')" class="text-[11px] font-bold text-christwood-royal hover:underline">Apple/ICS ↓</button>
+                    <button type="button" onclick="shareGame('${escapeHtml(g.id)}')" class="text-[11px] font-bold text-christwood-royal hover:underline">Share ↗</button>
+                    <button type="button" onclick="copyEventLink('game', '${escapeHtml(g.id)}')" class="text-[11px] font-bold text-christwood-royal hover:underline">Copy link</button>
                   </div>
+                  <div id="student-attendance-game-${escapeHtml(g.id)}" class="mt-2"></div>
                 </div>
                 <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${g.status === "Final" ? "bg-slate-200 text-slate-800" : "bg-sky-100 text-christwood-blue"}">
                   ${g.status === "Final" ? `${g.cswScore}-${g.oppScore}` : escapeHtml(g.status)}
@@ -434,6 +561,183 @@
             `;
           }).join("");
       void loadStudentBusRsvps(myGames);
+      void loadStudentAttendanceSessions(myPractices, myGames);
+    }
+
+    function showStudentQrPass() {
+      if (!currentSession || currentSession.role !== "STUDENT") {
+        showToast("Sign in with a student account to view your pass.", "error");
+        return;
+      }
+      const email = String(currentSession.email || "").trim().toLowerCase();
+      const teamIds = getStudentTeamIds(email);
+      const teams = state.teams.filter(team => teamIds.includes(team.id)).map(team => team.name);
+      const payload = `CHRISTWOOD-STUDENT:${email}`;
+      document.getElementById("student-qr-pass-modal")?.remove();
+      document.body.insertAdjacentHTML("beforeend", `
+        <div id="student-qr-pass-modal" class="fixed inset-0 z-[140] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 text-center">
+            <div class="text-[10px] font-extrabold uppercase tracking-[0.2em] text-christwood-royal">Christwood Athletics</div>
+            <h2 class="font-display text-2xl font-bold uppercase text-christwood-blue mt-1">Student check-in pass</h2>
+            <p class="text-sm font-bold text-slate-800 mt-3">${escapeHtml(currentSession.name || "Student-Athlete")}</p>
+            <p class="text-xs text-slate-500">${escapeHtml(email)}</p>
+            <p class="text-[11px] font-semibold text-christwood-royal mt-1">${escapeHtml(teams.join(" • ") || "No rostered programs")}</p>
+            <img src="https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(payload)}" alt="Student check-in QR code" class="mx-auto my-4 rounded-xl border border-slate-200" />
+            <p class="text-[11px] text-slate-500">Show this pass to a coach at an attendance session. It identifies your student account only.</p>
+            <button type="button" onclick="document.getElementById('student-qr-pass-modal')?.remove()" class="mt-4 w-full px-4 py-2.5 rounded-xl bg-christwood-blue text-white text-xs font-bold">Close</button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function loadStudentAttendanceSessions(practices, games) {
+      if (!supabaseClient || currentSession?.role !== "STUDENT") return;
+      const { data, error } = await supabaseClient.rpc("get_student_attendance_sessions");
+      if (error) {
+        console.warn("Could not load attendance sessions:", error.message);
+        return;
+      }
+      const byPractice = new Map();
+      const byGame = new Map();
+      (data || []).forEach(session => {
+        if (session.practiceId) byPractice.set(String(session.practiceId), session);
+        if (session.gameId) byGame.set(String(session.gameId), session);
+      });
+      (practices || []).forEach(practice => {
+        renderStudentAttendanceAction(
+          `student-attendance-practice-${practice.id}`,
+          byPractice.get(String(practice.id))
+        );
+      });
+      (games || []).forEach(game => {
+        renderStudentAttendanceAction(
+          `student-attendance-game-${game.id}`,
+          byGame.get(String(game.id))
+        );
+      });
+    }
+
+    function renderStudentAttendanceAction(containerId, session) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      if (!session) {
+        container.innerHTML = "";
+        return;
+      }
+      if (session.checkedIn) {
+        container.innerHTML = `<span class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-800">✓ Attendance recorded: ${escapeHtml(session.status || "Present")}</span>
+          <button type="button" onclick="studentAttendanceUndo('${escapeHtml(session.sessionId)}', '${escapeHtml(containerId)}')" class="ml-1 text-[11px] font-bold text-slate-500 hover:underline">Undo</button>`;
+      } else {
+        container.innerHTML = `<button type="button" onclick="studentAttendanceCheckIn('${escapeHtml(session.sessionId)}', '${escapeHtml(containerId)}')" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700">Check in for attendance</button>`;
+      }
+    }
+
+    async function studentAttendanceCheckIn(sessionId, containerId) {
+      if (!supabaseClient || !sessionId) return;
+      const { data, error } = await supabaseClient.rpc("student_attendance_check_in", { p_session_id: sessionId });
+      if (error) {
+        showToast("Could not check in: " + error.message, "error");
+        return;
+      }
+      renderStudentAttendanceAction(containerId, {
+        sessionId,
+        checkedIn: true,
+        status: data?.status || "Present"
+      });
+      showToast("You are checked in for attendance.", "success");
+    }
+
+    async function studentAttendanceUndo(sessionId, containerId) {
+      if (!supabaseClient || !sessionId) return;
+      const { error } = await supabaseClient.rpc("student_attendance_check_out", { p_session_id: sessionId });
+      if (error) {
+        showToast("Could not undo check-in: " + error.message, "error");
+        return;
+      }
+      renderStudentAttendanceAction(containerId, { sessionId, checkedIn: false });
+      showToast("Attendance check-in removed.", "info");
+    }
+
+    function getEventShareDetails(eventType, eventId) {
+      const isPractice = eventType === "practice";
+      const event = isPractice
+        ? (state.practices || []).find(item => String(item.id) === String(eventId))
+        : (state.games || []).find(item => String(item.id) === String(eventId));
+      if (!event) return null;
+      const team = (state.teams || []).find(item => item.id === event.teamId);
+      const title = isPractice
+        ? `${team?.name || "Christwood"} practice`
+        : `${team?.name || "Christwood"} ${event.homeAway === "Away" ? "at" : "vs"} ${event.opponent}`;
+      const text = isPractice
+        ? `${title} — ${event.date} at ${event.time}, ${event.location}`
+        : `${title} — ${event.date} at ${event.time}, ${event.location}`;
+      return {
+        event,
+        team,
+        title,
+        text,
+        url: PortalTools.getEventShareUrl(isPractice ? "practice" : "game", event.teamId, event.id)
+      };
+    }
+
+    async function shareEvent(eventType, eventId) {
+      const details = getEventShareDetails(eventType, eventId);
+      if (!details) return;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: details.title, text: details.text, url: details.url });
+          return;
+        } catch (error) {
+          if (error?.name === "AbortError") return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(`${details.text}\n${details.url}`);
+        showToast("Event link copied. Paste it anywhere you like.", "success");
+      } catch {
+        showToast("Could not copy the event details.", "error");
+      }
+    }
+
+    async function shareGame(gameId) {
+      return shareEvent("game", gameId);
+    }
+
+    async function sharePractice(practiceId) {
+      return shareEvent("practice", practiceId);
+    }
+
+    async function copyEventLink(eventType, eventId) {
+      const details = getEventShareDetails(eventType, eventId);
+      if (!details) return;
+      try {
+        await navigator.clipboard.writeText(details.url);
+        showToast("Event link copied.", "success");
+      } catch {
+        showToast("Could not copy the event link.", "error");
+      }
+    }
+
+    function downloadEventCalendar(eventType, eventId) {
+      const details = getEventShareDetails(eventType, eventId);
+      if (!details) return;
+      const ics = eventType === "practice"
+        ? PortalTools.getPracticeIcs(details.event, details.team)
+        : PortalTools.getGameIcs(details.event, details.team);
+      const safeName = details.title.replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "") || "Christwood_Event";
+      if (!PortalTools.downloadIcs(`${safeName}.ics`, ics)) {
+        showToast("Could not create the calendar file.", "error");
+        return;
+      }
+      showToast("Calendar file downloaded.", "success");
+    }
+
+    function downloadGameCalendar(gameId) {
+      return downloadEventCalendar("game", gameId);
+    }
+
+    function downloadPracticeCalendar(practiceId) {
+      return downloadEventCalendar("practice", practiceId);
     }
 
     async function loadStudentBusRsvps(games) {
@@ -646,13 +950,14 @@
           const mapUrl = PortalTools.getGoogleMapsSearchUrl(g.location);
           const calendarUrl = PortalTools.getGoogleCalendarUrl(g, team);
           return `
-            <tr class="hover:bg-slate-50 transition">
+            <tr id="game-row-${escapeHtml(g.id)}" class="hover:bg-slate-50 transition">
               <td class="py-3.5 px-4 sm:px-6 whitespace-nowrap">
                 <div class="font-bold text-slate-900">${escapeHtml(g.date)}</div>
                 <div class="text-xs text-slate-500">${escapeHtml(g.time)}</div>
               </td>
               <td class="py-3.5 px-4">
                 <span class="inline-block px-2 py-0.5 rounded bg-sky-50 text-christwood-blue text-xs font-bold">${escapeHtml(team?.name || "Christwood")}</span>
+                <span class="ml-1 inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold uppercase">${escapeHtml(g.level || "Varsity")}</span>
               </td>
               <td class="py-3.5 px-4 font-semibold text-slate-800">
                 ${g.homeAway === "Away" ? "@ " : "vs "}${escapeHtml(g.opponent)}
@@ -662,7 +967,10 @@
                 ${canViewGameTravelDetails(g) && g.busTime ? `<div class="text-amber-700 font-semibold mt-0.5">Bus: ${escapeHtml(g.busTime)} ${g.busNum ? `• ${escapeHtml(g.busNum)}` : ""}</div>` : ""}
                 <div class="flex flex-wrap items-center gap-2 mt-1">
                   ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
-                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
+                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Google Calendar ↗</a>` : ""}
+                  <button type="button" onclick="downloadGameCalendar('${escapeHtml(g.id)}')" class="font-bold text-christwood-royal hover:underline">Apple/ICS ↓</button>
+                  <button type="button" onclick="shareGame('${escapeHtml(g.id)}')" class="font-bold text-christwood-royal hover:underline">Share ↗</button>
+                  <button type="button" onclick="copyEventLink('game', '${escapeHtml(g.id)}')" class="font-bold text-christwood-royal hover:underline">Copy link</button>
                 </div>
               </td>
               <td class="py-3.5 px-4 sm:px-6 text-right whitespace-nowrap">
@@ -678,9 +986,11 @@
         }).join("");
       }
 
+      renderTodayDashboard();
       renderTodayGames();
       renderGameCalendar();
       renderSeasonRecords();
+      void renderSeasonLeaderboards();
     }
 
     function getPortalSeasonList() {
@@ -783,18 +1093,37 @@
 
     let activeSportPageId = null;
 
-    function getSportPageRouteTeamId() {
-      const match = window.location.hash.match(/^#team\/([^/]+)$/);
+    function getSportPageRoute() {
+      const match = window.location.hash.match(/^#team\/([^/]+)(?:\/(game|practice)\/([^/]+))?$/);
       if (!match) return null;
       try {
-        return decodeURIComponent(match[1]);
+        return {
+          teamId: decodeURIComponent(match[1]),
+          eventType: match[2] || "",
+          eventId: match[3] ? decodeURIComponent(match[3]) : ""
+        };
       } catch {
         return null;
       }
     }
 
+    function getSportPageRouteTeamId() {
+      return getSportPageRoute()?.teamId || null;
+    }
+
+    function focusRoutedEvent(route) {
+      if (!route?.eventId || !route.eventType) return;
+      const rowId = `${route.eventType}-row-${route.eventId}`;
+      const row = document.getElementById(rowId);
+      if (!row) return;
+      row.scrollIntoView({ behavior: "smooth", block: "center" });
+      row.classList.add("ring-2", "ring-christwood-royal", "ring-offset-2");
+      window.setTimeout(() => row.classList.remove("ring-2", "ring-christwood-royal", "ring-offset-2"), 4500);
+    }
+
     function syncSportPageWithLocation() {
-      const teamId = getSportPageRouteTeamId();
+      const route = getSportPageRoute();
+      const teamId = route?.teamId || null;
       if (teamId) {
         if (!state.teams.some(team => team.id === teamId)) {
           history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -804,9 +1133,13 @@
           }
           return;
         }
+        const tab = route.eventType ? "schedule" : "overview";
         if (activeSportPageId !== teamId || document.getElementById("sport-detail-view").classList.contains("hidden")) {
-          openSportPage(teamId, "overview", true);
+          openSportPage(teamId, tab, true);
+        } else if (route.eventType) {
+          switchSportSubTab("schedule");
         }
+        window.setTimeout(() => focusRoutedEvent(route), 120);
       } else if (activeSportPageId) {
         activeSportPageId = null;
         switchMainView("public", true);
@@ -829,6 +1162,10 @@
     function openSportPage(teamId, initialTab = "overview", fromHistory = false) {
       const team = state.teams.find(t => t.id === teamId);
       if (!team) return;
+      if (!fromHistory) {
+        galleryPhotoLimit = 12;
+        galleryVideoLimit = 8;
+      }
       if (!fromHistory && getSportPageRouteTeamId() !== teamId) {
         history.pushState({ ...(history.state || {}), christwoodTeamPage: true, teamId }, "",
           `${window.location.pathname}${window.location.search}#team/${encodeURIComponent(teamId)}`);
@@ -945,6 +1282,9 @@
     function renderSportPageContent(team) {
       const currentData = getCurrentSeasonData();
       const teamGames = currentData.games.filter(g => g.teamId === team.id);
+      const teamPractices = (currentData.practices || [])
+        .filter(practice => practice.teamId === team.id)
+        .sort((left, right) => String(left.date).localeCompare(String(right.date)));
       const roster = team.roster || [];
       const photos = currentData.teamPhotos.filter(p => p.teamId === team.id && safePublicMediaUrl(p.url));
       const forms = currentData.teamForms.filter(f => f.teamId === team.id);
@@ -1010,31 +1350,56 @@
         ? `<p class="text-xs text-slate-500 col-span-2">No team photos uploaded yet.</p>`
         : photoOnlyItems.slice(0, 4).map(p => `
             <button type="button" data-ui-action="openMediaLightbox" data-media-url="${escapeHtml(safePublicMediaUrl(p.url))}" data-media-type="image" data-media-caption="${escapeHtml(p.caption || "")}" class="block w-full bg-slate-100 rounded-xl border border-slate-200 overflow-hidden p-1 hover:border-christwood-royal transition">
-              <img src="${escapeHtml(safePublicMediaUrl(p.url))}" alt="${escapeHtml(p.caption)}" class="w-full h-auto max-h-36 object-contain mx-auto rounded-lg" />
+              <img src="${escapeHtml(safePublicMediaUrl(p.url))}" alt="${escapeHtml(p.caption)}" loading="lazy" decoding="async" class="w-full h-auto max-h-36 object-contain mx-auto rounded-lg" />
             </button>
           `).join("");
 
       // Schedule Tab
-      document.getElementById("sport-schedule-tbody").innerHTML = teamGames.length === 0
-        ? `<tr><td colspan="4" class="py-6 px-6 text-xs text-slate-500 text-center">No games scheduled yet.</td></tr>`
-        : teamGames.map(g => {
-            const mapUrl = PortalTools.getGoogleMapsSearchUrl(g.location);
-            const calendarUrl = PortalTools.getGoogleCalendarUrl(g, team);
-            return `
-            <tr>
-              <td class="py-3.5 px-6 font-bold text-slate-900">${escapeHtml(g.date)} <span class="text-xs font-normal text-slate-500 block">${escapeHtml(g.time)}</span></td>
-              <td class="py-3.5 px-4 font-semibold">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</td>
-              <td class="py-3.5 px-4 text-xs text-slate-600">
-                <div>${escapeHtml(g.location)}</div>
-                <div class="flex flex-wrap items-center gap-2 mt-1">
-                  ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
-                  ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Calendar ↗</a>` : ""}
-                </div>
-              </td>
-              <td class="py-3.5 px-6 text-right font-bold text-christwood-blue">${g.status === "Final" ? `${g.cswScore} - ${g.oppScore}` : escapeHtml(g.status)}</td>
-            </tr>
-          `;
-          }).join("");
+      const gameRows = teamGames.map(g => {
+        const mapUrl = PortalTools.getGoogleMapsSearchUrl(g.location);
+        const calendarUrl = PortalTools.getGoogleCalendarUrl(g, team);
+        return `
+        <tr id="game-row-${escapeHtml(g.id)}" class="transition-colors">
+          <td class="py-3.5 px-6 font-bold text-slate-900">${escapeHtml(g.date)} <span class="text-xs font-normal text-slate-500 block">${escapeHtml(g.time)}</span></td>
+          <td class="py-3.5 px-4 font-semibold">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</td>
+          <td class="py-3.5 px-4 text-xs text-slate-600">
+            <div>${escapeHtml(g.location)}</div>
+            <div class="flex flex-wrap items-center gap-2 mt-1">
+              ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
+              ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Google Calendar ↗</a>` : ""}
+              <button type="button" onclick="downloadGameCalendar('${escapeHtml(g.id)}')" class="font-bold text-christwood-royal hover:underline">Apple/ICS ↓</button>
+              <button type="button" onclick="shareGame('${escapeHtml(g.id)}')" class="font-bold text-christwood-royal hover:underline">Share ↗</button>
+              <button type="button" onclick="copyEventLink('game', '${escapeHtml(g.id)}')" class="font-bold text-christwood-royal hover:underline">Copy link</button>
+            </div>
+          </td>
+          <td class="py-3.5 px-6 text-right font-bold text-christwood-blue">${g.status === "Final" ? `${g.cswScore} - ${g.oppScore}` : escapeHtml(g.status)}</td>
+        </tr>
+      `;
+      }).join("");
+      const practiceRows = teamPractices.map(practice => {
+        const mapUrl = PortalTools.getGoogleMapsSearchUrl(practice.location);
+        const calendarUrl = PortalTools.getPracticeCalendarUrl(practice, team);
+        return `
+        <tr id="practice-row-${escapeHtml(practice.id)}" class="transition-colors bg-slate-50/60">
+          <td class="py-3.5 px-6 font-bold text-slate-900">${escapeHtml(practice.date)} <span class="text-xs font-normal text-slate-500 block">${escapeHtml(practice.time)}</span></td>
+          <td class="py-3.5 px-4 font-semibold text-slate-600">Practice</td>
+          <td class="py-3.5 px-4 text-xs text-slate-600">
+            <div>${escapeHtml(practice.location || "Location TBD")}</div>
+            <div class="flex flex-wrap items-center gap-2 mt-1">
+              ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
+              ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="font-bold text-christwood-royal hover:underline">Google Calendar ↗</a>` : ""}
+              <button type="button" onclick="downloadPracticeCalendar('${escapeHtml(practice.id)}')" class="font-bold text-christwood-royal hover:underline">Apple/ICS ↓</button>
+              <button type="button" onclick="sharePractice('${escapeHtml(practice.id)}')" class="font-bold text-christwood-royal hover:underline">Share ↗</button>
+              <button type="button" onclick="copyEventLink('practice', '${escapeHtml(practice.id)}')" class="font-bold text-christwood-royal hover:underline">Copy link</button>
+            </div>
+          </td>
+          <td class="py-3.5 px-6 text-right text-xs font-bold text-slate-500">Practice</td>
+        </tr>
+      `;
+      }).join("");
+      document.getElementById("sport-schedule-tbody").innerHTML = gameRows || practiceRows
+        ? gameRows + practiceRows
+        : `<tr><td colspan="4" class="py-6 px-6 text-xs text-slate-500 text-center">No games or practices scheduled yet.</td></tr>`;
 
       // Roster Tab
       renderSportRoster(team, canManage);
@@ -1049,13 +1414,13 @@
 
       document.getElementById("sport-photos-grid").innerHTML = photoItems.length === 0
         ? `<p class="text-xs text-slate-500 col-span-full">No photos have been added to this program yet.</p>`
-        : photoItems.map(p => {
+        : photoItems.slice(0, galleryPhotoLimit).map(p => {
             const sizeKey = p.displaySize || "standard";
             const spanClass = getPhotoSizeSpanClass(sizeKey);
             return `
             <div class="${spanClass} rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 flex flex-col justify-between shadow-sm">
               <div data-ui-action="openMediaLightbox" data-media-url="${escapeHtml(safePublicMediaUrl(p.url))}" data-media-type="image" data-media-caption="${escapeHtml(p.caption || "")}" role="button" tabindex="0" class="w-full bg-slate-100/80 flex items-center justify-center p-2 cursor-zoom-in">
-                <img src="${escapeHtml(safePublicMediaUrl(p.url))}" alt="${escapeHtml(p.caption)}" class="w-full h-auto object-contain rounded-xl" />
+                <img src="${escapeHtml(safePublicMediaUrl(p.url))}" alt="${escapeHtml(p.caption)}" loading="lazy" decoding="async" class="w-full h-auto object-contain rounded-xl" />
               </div>
               <div class="p-3 flex flex-wrap items-center justify-between gap-2 text-xs bg-white border-t border-slate-100">
                 <span class="font-semibold text-slate-800">${escapeHtml(p.caption)}</span>
@@ -1073,13 +1438,15 @@
               </div>
             </div>
           `;
-          }).join("");
+          }).join("") + (photoItems.length > galleryPhotoLimit
+            ? `<div class="col-span-full text-center pt-2"><button type="button" onclick="loadMoreGalleryPhotos()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-christwood-blue hover:border-christwood-royal">Load more photos (${photoItems.length - galleryPhotoLimit} remaining)</button></div>`
+            : "");
 
       const videosGrid = document.getElementById("sport-videos-grid");
       if (videosGrid) {
         videosGrid.innerHTML = videoItems.length === 0
           ? `<p class="text-xs text-slate-500 col-span-full">No videos have been added to this program yet.</p>`
-          : videoItems.map(v => `
+          : videoItems.slice(0, galleryVideoLimit).map(v => `
               <div class="rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 flex flex-col justify-between shadow-sm">
                 <div class="w-full bg-slate-900 flex items-center justify-center">
                   <video src="${escapeHtml(safePublicMediaUrl(v.url))}" controls playsinline preload="metadata" class="w-full max-h-96 object-contain"></video>
@@ -1089,7 +1456,9 @@
                   ${canManage ? `<button type="button" data-ui-action="deleteTeamPhoto" data-photo-id="${escapeHtml(v.id)}" data-storage-path="${escapeHtml(v.storagePath || "")}" class="text-rose-600 font-bold hover:underline shrink-0">Delete</button>` : ""}
                 </div>
               </div>
-            `).join("");
+            `).join("") + (videoItems.length > galleryVideoLimit
+              ? `<div class="col-span-full text-center pt-2"><button type="button" onclick="loadMoreGalleryVideos()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-christwood-blue hover:border-christwood-royal">Load more videos (${videoItems.length - galleryVideoLimit} remaining)</button></div>`
+              : "");
       }
 
       // Forms Tab
@@ -1200,6 +1569,20 @@
       }
 
       void renderPublicTeamStats(team.id);
+    }
+
+    function loadMoreGalleryPhotos() {
+      const team = state.teams.find(item => item.id === activeSportPageId);
+      if (!team) return;
+      galleryPhotoLimit += 12;
+      renderSportPageContent(team);
+    }
+
+    function loadMoreGalleryVideos() {
+      const team = state.teams.find(item => item.id === activeSportPageId);
+      if (!team) return;
+      galleryVideoLimit += 8;
+      renderSportPageContent(team);
     }
 
     async function renderPublicTeamStats(teamId) {
@@ -1762,6 +2145,7 @@
       if (!container) return;
 
       const forms = getCurrentSeasonData().teamForms.filter(f => f.teamId === teamId);
+      if (typeof renderAdminPayments === "function") void renderAdminPayments();
       if (forms.length === 0) {
         container.innerHTML = `<p class="text-xs text-slate-500">No forms created for this program yet.</p>`;
         return;

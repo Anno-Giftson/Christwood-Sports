@@ -225,8 +225,13 @@
     checklist: [],
     links: [],
     publicOpen: false,
-    activeSlug: null
+    activeSlug: null,
+    publicEvents: [],
+    publicEventsLoadedAt: 0
   };
+
+  const PUBLIC_EVENTS_CACHE_KEY = "csw-public-big-events-v1";
+  const PUBLIC_EVENT_CACHE_PREFIX = "csw-public-big-event:";
 
   function uid() {
     return (crypto?.randomUUID ? crypto.randomUUID() : `plan-${Date.now()}-${Math.random().toString(16).slice(2)}`);
@@ -521,10 +526,13 @@
         </div>
 
         <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-slate-200 pt-4">
-          <button type="button" onclick="EventPlanner.deletePlan()" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">Delete plan</button>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="EventPlanner.deletePlan()" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">Delete plan</button>
+            <button type="button" onclick="EventPlanner.printPlan()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Print run sheet</button>
+          </div>
           <div class="flex gap-2 justify-end">
             <button type="button" onclick="EventPlanner.close()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
-            <button type="button" onclick="EventPlanner.savePlan()" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Save plan</button>
+            <button type="button" onclick="EventPlanner.savePlan()" class="px-4 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Save &amp; Close</button>
           </div>
         </div>
       </div>`;
@@ -604,10 +612,50 @@
     plannerState.title = title;
     plannerState.notes = notes;
     if (window.CswDrafts) CswDrafts.clear("event-plan", planDraftId());
+    stopPlanAutosave();
+    if (window.CswDrafts) CswDrafts.clearActive("event-plan", planDraftId());
     planDraftDirty = false;
-    toast("Event plan saved.", "success");
-    startPlanAutosave();
+    plannerState.mode = null;
+    closeModal();
+    modal()?.classList.add("hidden");
+    document.body.classList.remove("overflow-hidden");
+    window.setTimeout(() => toast("Event plan saved.", "success"), 30);
     if (typeof renderAdminGamesTable === "function") renderAdminGamesTable();
+    if (typeof renderAdminPractices === "function") renderAdminPractices();
+  }
+
+  async function duplicateLastPracticePlan(currentPracticeId) {
+    if (!supabaseClient || !currentSession) return;
+    const current = (state.practices || []).find(item => String(item.id) === String(currentPracticeId));
+    if (!current) return;
+    const previous = (state.practices || [])
+      .filter(item => item.teamId === current.teamId && String(item.id) !== String(current.id) && String(item.date || "") < String(current.date || ""))
+      .sort((left, right) => String(right.date).localeCompare(String(left.date)))[0];
+    if (!previous) {
+      toast("No earlier practice plan was found for this sport.", "info");
+      return;
+    }
+    const { data, error } = await supabaseClient.rpc("get_csw_event_plan", {
+      p_event_type: "practice",
+      p_event_id: String(previous.id)
+    });
+    if (error || !data?.exists || !Array.isArray(data.items) || !data.items.length) {
+      toast("The previous practice does not have a saved run sheet.", "info");
+      return;
+    }
+    const saved = await supabaseClient.rpc("save_csw_event_plan", {
+      p_event_type: "practice",
+      p_event_id: String(current.id),
+      p_enabled: Boolean(data.enabled ?? true),
+      p_title: data.title || "Practice run sheet",
+      p_notes: data.notes || "",
+      p_items: data.items
+    });
+    if (saved.error) {
+      toast("Could not copy the practice plan: " + saved.error.message, "error");
+      return;
+    }
+    toast(`Practice plan copied from ${previous.date}.`, "success");
     if (typeof renderAdminPractices === "function") renderAdminPractices();
   }
 
@@ -734,6 +782,50 @@
   }
 
   EventPlanner.openForEvent = openForEvent;
+  EventPlanner.printPlan = function () {
+    const title = plannerState.title || "Event run sheet";
+    const rows = (plannerState.items || []).map(item => `
+      <tr>
+        <td>${esc(item.startTime || "")}</td>
+        <td>${esc(item.title || "")}</td>
+        <td>${esc(item.owner || "")}</td>
+        <td>${esc(item.details || "")}</td>
+      </tr>`).join("");
+    const win = window.open("", "_blank");
+    if (!win) return toast("Allow popups to print the run sheet.", "error");
+    win.document.write(`<!doctype html><html><head><title>${esc(title)}</title>
+      <style>body{font-family:Arial,sans-serif;margin:32px;color:#0f172a}h1{font-size:22px;margin:0 0 4px}h2{font-size:14px;color:#475569;margin:0 0 20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:12px;vertical-align:top}th{background:#f1f5f9;text-transform:uppercase;font-size:10px;letter-spacing:.04em}@media print{body{margin:12mm}}</style>
+      </head><body><h1>${esc(title)}</h1><h2>${esc(plannerState.label || "Christwood Athletics")}</h2>
+      <table><thead><tr><th>Start</th><th>Point</th><th>Owner</th><th>Details</th></tr></thead><tbody>${rows || "<tr><td colspan=4>No run-sheet points yet.</td></tr>"}</tbody></table>
+      </body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  };
+
+  EventPlanner.printBigEvent = function () {
+    const event = plannerState.bigEvent;
+    if (!event) return toast("Open a big event before printing.", "error");
+    const title = event.title || "Big event";
+    const timeline = (plannerState.timeline || []).map(item => `<tr><td>${esc(item.startTime || "")}</td><td>${esc(item.title || "")}</td><td>${esc(item.owner || "")}</td><td>${esc(item.details || "")}</td></tr>`).join("");
+    const checklist = (plannerState.checklist || []).map(item => `<tr><td>${item.completed ? "✓" : ""}</td><td>${esc(item.title || "")}</td><td>${esc(item.owner || "")}</td><td>${esc(item.dueDate || "")}</td><td>${esc(item.details || "")}</td></tr>`).join("");
+    const volunteers = (event.rsvps || []).filter(rsvp => rsvp.response === "volunteer" || rsvp.role === "Parent").map(rsvp => `<tr><td>${esc(rsvp.name || "")}</td><td>${esc(rsvp.email || "")}</td><td>${esc(rsvp.role || "")}</td><td>${esc(rsvp.response || "")}</td><td>${esc(rsvp.notes || "")}</td></tr>`).join("");
+    const win = window.open("", "_blank");
+    if (!win) return toast("Allow popups to print the event packet.", "error");
+    win.document.write(`<!doctype html><html><head><title>${esc(title)}</title>
+      <style>body{font-family:Arial,sans-serif;margin:32px;color:#0f172a}h1{font-size:24px;margin:0 0 4px}h2{font-size:14px;color:#475569;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.06em}table{width:100%;border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left;font-size:11px;vertical-align:top}th{background:#f1f5f9;text-transform:uppercase;font-size:9px;letter-spacing:.04em}@media print{body{margin:12mm}}</style>
+      </head><body><h1>${esc(title)}</h1>
+      <p>${esc(event.eventDate || "")}${event.startTime ? ` · ${esc(event.startTime)}` : ""}${event.endTime ? `–${esc(event.endTime)}` : ""}${event.location ? ` · ${esc(event.location)}` : ""}</p>
+      <p>Lead: ${esc(event.eventLead || "TBD")} · Contact: ${esc(event.contactEmail || "TBD")}</p>
+      <h2>Run sheet</h2><table><thead><tr><th>Start</th><th>Point</th><th>Owner</th><th>Details</th></tr></thead><tbody>${timeline || "<tr><td colspan=4>No run-sheet points yet.</td></tr>"}</tbody></table>
+      <h2>Checklist</h2><table><thead><tr><th>Done</th><th>Task</th><th>Owner</th><th>Due</th><th>Details</th></tr></thead><tbody>${checklist || "<tr><td colspan=5>No checklist items yet.</td></tr>"}</tbody></table>
+      <h2>Volunteer and contact sheet</h2><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Response</th><th>Notes</th></tr></thead><tbody>${volunteers || "<tr><td colspan=5>No volunteer responses yet.</td></tr>"}</tbody></table>
+      </body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  };
+
   EventPlanner.close = () => plannerState.mode === "big" ? closeBigEventEditor() : closeEventPlanner();
   EventPlanner.addItem = addItem;
   EventPlanner.removeItem = removeItem;
@@ -741,6 +833,7 @@
   EventPlanner.updateItem = updateItem;
   EventPlanner.updateChecklist = updateChecklist;
   EventPlanner.loadReuse = loadReuse;
+  EventPlanner.duplicateLastPracticePlan = duplicateLastPracticePlan;
   EventPlanner.savePlan = savePlan;
   EventPlanner.saveAsTemplate = saveAsTemplate;
   EventPlanner.deletePlan = deletePlan;
@@ -791,7 +884,7 @@
         <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
           <button type="button" onclick="EventPlanner.openBigEvent('${esc(event.id)}')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Open project</button>
           ${publicUrl ? `<button type="button" onclick="EventPlanner.openPublicPreview('${esc(event.slug)}')" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Preview public page</button><button type="button" onclick="EventPlanner.copyPublicLink('${esc(event.slug)}')" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Copy public link</button>` : ""}
-          ${isAd() ? `<button type="button" onclick="EventPlanner.deleteBigEvent('${esc(event.id)}')" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100 ml-auto">Delete</button>` : ""}
+          ${isAd() ? `<button type="button" onclick="EventPlanner.duplicateBigEvent('${esc(event.id)}')" class="px-3 py-2 rounded-xl bg-sky-50 text-christwood-blue text-xs font-bold hover:bg-sky-100 ml-auto">Duplicate</button><button type="button" onclick="EventPlanner.deleteBigEvent('${esc(event.id)}')" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">Delete</button>` : ""}
         </div>
       </article>`;
   }
@@ -971,6 +1064,9 @@
     const publicLink = saved && event.visibility === "public" ? publicEventUrl(event.slug) : "";
     body.innerHTML = `
       <form id="big-event-form" onsubmit="event.preventDefault(); EventPlanner.saveBigEvent();" class="space-y-5">
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <button type="button" onclick="EventPlanner.printBigEvent()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Print event packet</button>
+        </div>
         <section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1165,6 +1261,64 @@
     if (typeof EventPlanner.loadBigEvents === "function") EventPlanner.loadBigEvents();
   }
 
+  async function duplicateBigEvent(id) {
+    if (!id || !isAd() || !supabaseClient) return;
+    const { data, error } = await supabaseClient.rpc("get_csw_big_event", { p_event_id: id });
+    if (error || !data) {
+      toast("Could not duplicate the big event: " + (error?.message || "event not found."), "error");
+      return;
+    }
+    const payload = {
+      title: `${data.title || "Big event"} (Copy)`,
+      slug: "",
+      summary: data.summary || "",
+      description: data.description || "",
+      eventDate: data.eventDate || "",
+      startTime: data.startTime || "",
+      endTime: data.endTime || "",
+      location: data.location || "",
+      meetingPoint: data.meetingPoint || "",
+      eventLead: data.eventLead || "",
+      contactEmail: data.contactEmail || "",
+      status: "Draft",
+      visibility: "private",
+      publicSummary: data.publicSummary || "",
+      logisticsNotes: data.logisticsNotes || "",
+      links: Array.isArray(data.links) ? data.links : []
+    };
+    const items = (data.timeline || []).map(item => ({
+      title: item.title,
+      details: item.details,
+      watchOut: item.watchOut,
+      owner: item.owner,
+      category: item.category,
+      startTime: item.startTime,
+      durationMinutes: item.durationMinutes
+    }));
+    const checklist = (data.checklist || []).map(item => ({
+      title: item.title,
+      details: item.details,
+      watchOut: item.watchOut,
+      owner: item.owner,
+      category: item.category,
+      dueDate: item.dueDate,
+      completed: false
+    }));
+    const result = await supabaseClient.rpc("save_csw_big_event", {
+      p_event_id: null,
+      p_payload: payload,
+      p_items: items,
+      p_checklist: checklist
+    });
+    if (result.error) {
+      toast("Could not duplicate the big event: " + result.error.message, "error");
+      return;
+    }
+    toast("Big event duplicated as a private draft.", "success");
+    await loadBigEvents();
+    if (result.data?.id) openBigEvent(result.data.id);
+  }
+
   async function deleteBigEvent(id) {
     if (!id) return;
     const confirmed = await appConfirm({
@@ -1293,6 +1447,7 @@
   EventPlanner.closeBigEventEditor = closeBigEventEditor;
   EventPlanner.saveBigEvent = saveBigEvent;
   EventPlanner.deleteBigEvent = deleteBigEvent;
+  EventPlanner.duplicateBigEvent = duplicateBigEvent;
   EventPlanner.addCollaborator = addCollaborator;
   EventPlanner.removeCollaborator = removeCollaborator;
   EventPlanner.shareBigEvent = shareBigEvent;
@@ -1408,22 +1563,76 @@
       </div>`;
   }
 
+  function readPublicEventsCache() {
+    try {
+      const raw = localStorage.getItem(PUBLIC_EVENTS_CACHE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(parsed?.events)) {
+        plannerState.publicEvents = parsed.events;
+        plannerState.publicEventsLoadedAt = Number(parsed.savedAt) || 0;
+      }
+    } catch {}
+    return plannerState.publicEvents;
+  }
+
+  function readPublicEventCache(slug) {
+    try {
+      const raw = localStorage.getItem(`${PUBLIC_EVENT_CACHE_PREFIX}${slug}`);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writePublicEventCache(slug, event) {
+    if (!slug || !event) return;
+    try {
+      localStorage.setItem(`${PUBLIC_EVENT_CACHE_PREFIX}${slug}`, JSON.stringify(event));
+    } catch {}
+  }
+
+  async function loadPublicBigEvents(force = false) {
+    if (!supabaseClient) return readPublicEventsCache();
+    if (!force && plannerState.publicEvents.length && Date.now() - plannerState.publicEventsLoadedAt < 5 * 60 * 1000) {
+      return plannerState.publicEvents;
+    }
+    const { data, error } = await supabaseClient.rpc("list_public_csw_big_events", { p_days: 14 });
+    if (error) {
+      console.warn("Could not load public big events:", error.message);
+      return readPublicEventsCache();
+    }
+    plannerState.publicEvents = Array.isArray(data) ? data : [];
+    plannerState.publicEventsLoadedAt = Date.now();
+    try {
+      localStorage.setItem(PUBLIC_EVENTS_CACHE_KEY, JSON.stringify({
+        savedAt: plannerState.publicEventsLoadedAt,
+        events: plannerState.publicEvents
+      }));
+    } catch {}
+    return plannerState.publicEvents;
+  }
+
   async function openPublicEvent(slug, fromHistory = false) {
-    if (!supabaseClient) return;
     const view = document.getElementById("big-event-view");
     const content = document.getElementById("public-big-event-content");
     if (!view || !content) return;
     content.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading event…</div>`;
     ["public-view", "sport-detail-view", "custom-page-view", "page-editor-view", "big-event-editor-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view"].forEach(id => document.getElementById(id)?.classList.add("hidden"));
     view.classList.remove("hidden");
-    const { data, error } = await supabaseClient.rpc("get_public_csw_big_event", { p_slug: slug });
-    if (error || !data) {
+    let data = null;
+    if (supabaseClient) {
+      const result = await supabaseClient.rpc("get_public_csw_big_event", { p_slug: slug });
+      if (!result.error && result.data) data = result.data;
+    }
+    if (!data) data = readPublicEventCache(slug);
+    if (!data) {
       view.classList.add("hidden");
       if (!fromHistory) history.replaceState(null, "", window.location.pathname + window.location.search);
-      toast("That event page is not available.", "error");
+      toast(supabaseClient ? "That event page is not available." : "You are offline and this event is not saved on this device.", "error");
       switchMainView("public", true);
       return;
     }
+    writePublicEventCache(slug, data);
     plannerState.publicOpen = true;
     plannerState.activeSlug = slug;
     document.getElementById("public-big-event-kicker").textContent = "Big event";
@@ -1492,6 +1701,8 @@
   EventPlanner.closePublicEvent = closePublicEvent;
   EventPlanner.resetPublicState = resetPublicState;
   EventPlanner.submitPublicRsvp = submitPublicRsvp;
+  EventPlanner.loadPublicBigEvents = loadPublicBigEvents;
+  EventPlanner.getPublicBigEvents = () => plannerState.publicEvents;
   EventPlanner.normalizeItems = normalizeItems;
 
   window.EventPlanner = EventPlanner;

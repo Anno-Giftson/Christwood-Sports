@@ -229,6 +229,7 @@
       document.getElementById("add-sport-details")?.classList.toggle("hidden", !isAd);
       document.getElementById("admin-seasons-card")?.classList.toggle("hidden", !isAd);
       document.getElementById("archive-selected-sport-btn")?.classList.toggle("hidden", !isAd);
+      document.getElementById("delete-selected-sport-btn")?.classList.toggle("hidden", !isAd);
       const archiveYearInput = document.getElementById("archive-academic-year");
       if (archiveYearInput && !archiveYearInput.value) archiveYearInput.value = currentAcademicYear();
 
@@ -276,6 +277,7 @@
       setAdminNavActive(tab);
       if (tab === "media") renderAdminMediaManager();
       if (tab === "pages") renderAdminPages();
+      if (tab === "teams") void renderAdminPayments();
       if (tab === "archives") {
         renderChatArchivePanel();
         renderArchiveEditorOptions();
@@ -435,6 +437,60 @@
       if (!team) return;
       const year = document.getElementById("archive-academic-year").value.trim() || currentAcademicYear();
       await archiveTeams([team], year, `Archive only ${team.name} for ${year}? Other sports and seasons will not be archived.`);
+    }
+
+    async function deleteSelectedSport() {
+      const team = state.teams.find(item => item.id === document.getElementById("admin-team-selector").value);
+      if (!team) return;
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can delete a sport.", "error");
+        return;
+      }
+      if (!supabaseClient || !navigator.onLine) {
+        showToast("Reconnect to the internet before deleting a sport.", "error");
+        return;
+      }
+      const confirmed = await requireAdPassword({
+        title: `Delete ${team.name}?`,
+        message: `This permanently deletes ${team.name}, its roster, games, practices, attendance, forms, planners, and settings. Archived history is kept separately. This cannot be undone.`,
+        requireText: team.name,
+        inputLabel: `Type ${team.name} exactly to confirm`,
+        confirmLabel: "Delete Sport"
+      });
+      if (!confirmed) return;
+
+      const { error } = await supabaseClient.rpc("delete_csw_sport", {
+        p_team_id: team.id,
+        p_confirmation: team.name
+      });
+      if (error) {
+        console.error("Could not delete sport:", error);
+        showToast("Could not delete this sport: " + error.message, "error");
+        return;
+      }
+
+      state.teams = state.teams.filter(item => item.id !== team.id);
+      state.games = (state.games || []).filter(item => item.teamId !== team.id);
+      state.practices = (state.practices || []).filter(item => item.teamId !== team.id);
+      state.teamPhotos = (state.teamPhotos || []).filter(item => item.teamId !== team.id);
+      state.teamForms = (state.teamForms || []).filter(item => item.teamId !== team.id);
+      state.excusals = (state.excusals || []).filter(item => item.teamId !== team.id);
+      if (state.teamChatPermissions && typeof state.teamChatPermissions === "object") {
+        delete state.teamChatPermissions[team.id];
+      }
+      if (state.teamChatSettings && typeof state.teamChatSettings === "object") {
+        delete state.teamChatSettings[team.id];
+      }
+      saveLocalCache();
+      populateAdminTeamDropdowns();
+      renderAdminSeasons();
+      renderAdminGamesTable();
+      renderAdminPractices();
+      renderAttendanceSummary();
+      renderAdminMediaManager();
+      renderPublicPortal();
+      loadAdminTeamEditor();
+      showToast(`${team.name} deleted permanently.`, "success");
     }
 
     async function archiveSingleSport(teamId) {
@@ -1436,6 +1492,85 @@
         if ([...el.options].some(o => o.value === prev)) el.value = prev;
       });
       populateExcusalRosterCheckboxes();
+      const gameTeamSelect = document.getElementById("new-game-team");
+      if (gameTeamSelect?.value) renderGameParticipantPicker("new-game-participants", gameTeamSelect.value);
+    }
+
+    const GAME_LEVELS = ["Varsity", "JV", "Freshman"];
+
+    function gameParticipantPlayers(teamId) {
+      const team = state.teams.find(item => item.id === teamId);
+      if (!team) return { team: null, players: [] };
+      const groups = TeamOperationsTools.getRosterGroups(team);
+      const groupNames = new Map(groups.map(group => [group.id, group.name]));
+      const players = (team.roster || [])
+        .filter(player => player && String(player.email || "").trim())
+        .map(player => ({
+          ...player,
+          email: String(player.email).trim().toLowerCase(),
+          groupName: groupNames.get(player.groupId) || ""
+        }))
+        .sort((a, b) => (a.groupName || "Unassigned").localeCompare(b.groupName || "Unassigned") ||
+          String(a.name || "").localeCompare(String(b.name || "")));
+      return { team, players };
+    }
+
+    function renderGameParticipantPicker(containerId, teamId, selectedEmails = null) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      const { team, players } = gameParticipantPlayers(teamId);
+      if (!team) {
+        container.innerHTML = `<p class="text-xs text-slate-500">Choose a sport first.</p>`;
+        updateGameParticipantCount(containerId, containerId.replace(/-participants$/, "-participants-count"));
+        return;
+      }
+      if (!players.length) {
+        container.innerHTML = `<p class="text-xs text-slate-500">This sport has no rostered students yet. Add students in Program Details before selecting participants.</p>`;
+        updateGameParticipantCount(containerId, containerId.replace(/-participants$/, "-participants-count"));
+        return;
+      }
+      const selected = Array.isArray(selectedEmails) && selectedEmails.length
+        ? new Set(selectedEmails.map(email => String(email).toLowerCase()))
+        : null;
+      container.innerHTML = players.map(player => {
+        const checked = selected === null || selected.has(player.email);
+        return `<label class="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-2.5">
+          <input type="checkbox" data-game-participant value="${escapeHtml(player.email)}" ${checked ? "checked" : ""} onchange="updateGameParticipantCount('${escapeHtml(containerId)}', '${escapeHtml(containerId.replace(/-participants$/, "-participants-count"))}')" class="mt-0.5 h-4 w-4 rounded border-slate-300" />
+          <span class="min-w-0">
+            <span class="block font-semibold text-slate-800 truncate">#${escapeHtml(player.number || "-")} ${escapeHtml(player.name || player.email)}</span>
+            <span class="block text-[10px] text-slate-500">${escapeHtml(player.email)}</span>
+            ${player.groupName ? `<span class="mt-1 inline-block rounded bg-sky-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-christwood-blue">${escapeHtml(player.groupName)}</span>` : ""}
+          </span>
+        </label>`;
+      }).join("");
+      updateGameParticipantCount(containerId, containerId.replace(/-participants$/, "-participants-count"));
+    }
+
+    function updateGameParticipantCount(containerId, countId) {
+      const container = document.getElementById(containerId);
+      const count = document.getElementById(countId);
+      if (!container || !count) return;
+      const boxes = [...container.querySelectorAll('input[data-game-participant]')];
+      const checked = boxes.filter(box => box.checked).length;
+      count.textContent = `${checked} of ${boxes.length} selected`;
+      count.classList.toggle("text-rose-600", boxes.length > 0 && checked === 0);
+      count.classList.toggle("text-slate-500", boxes.length === 0 || checked > 0);
+    }
+
+    function setGameParticipantSelection(containerId, checked) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      container.querySelectorAll('input[data-game-participant]').forEach(box => { box.checked = Boolean(checked); });
+      updateGameParticipantCount(containerId, containerId.replace(/-participants$/, "-participants-count"));
+      if (containerId === "edit-game-participants") queueGameEditAutosave();
+    }
+
+    function selectedGameParticipants(containerId) {
+      const container = document.getElementById(containerId);
+      if (!container) return [];
+      return [...container.querySelectorAll('input[data-game-participant]:checked')]
+        .map(box => String(box.value || "").trim().toLowerCase())
+        .filter(Boolean);
     }
 
     async function addNewGame(e) {
@@ -1448,8 +1583,19 @@
       const location = document.getElementById("new-game-location").value.trim();
       const busTime = document.getElementById("new-game-bus-time").value.trim();
       const busNum = document.getElementById("new-game-bus-num").value.trim();
+      const level = document.getElementById("new-game-level").value || "Varsity";
+      const participants = selectedGameParticipants("new-game-participants");
       const includePlanner = Boolean(document.getElementById("new-game-planner")?.checked);
 
+      if (!GAME_LEVELS.includes(level)) {
+        showToast("Choose a valid game level.", "error");
+        return;
+      }
+      const teamRoster = state.teams.find(item => item.id === teamId)?.roster || [];
+      if (teamRoster.length > 0 && participants.length === 0) {
+        showToast("Select at least one participating student.", "error");
+        return;
+      }
       if (!PortalTools.hasAmPm(time)) {
         showToast("Start time must include AM or PM (for example, 4:00 PM).", "error");
         return;
@@ -1482,7 +1628,9 @@
           location,
           status: "Upcoming",
           bus_time: busTime,
-          bus_num: busNum
+          bus_num: busNum,
+          level,
+          participants
         })
         .select("id,team_id")
         .single();
@@ -1504,13 +1652,17 @@
         cswScore: null,
         oppScore: null,
         busTime,
-        busNum
+        busNum,
+        level,
+        participants
       });
 
       saveLocalCache();
       renderAdminGamesTable();
       renderPublicPortal();
       e.target.reset();
+      const resetTeamId = document.getElementById("new-game-team")?.value;
+      if (resetTeamId) renderGameParticipantPicker("new-game-participants", resetTeamId);
       showToast("Contest added to schedule!", "success");
       if (includePlanner) window.EventPlanner?.openForEvent("game", data.id);
 
@@ -1814,7 +1966,9 @@
           cswScore: game.score_us,
           oppScore: game.score_them,
           busTime: source?.bus_time || "",
-          busNum: source?.bus_num || ""
+          busNum: source?.bus_num || "",
+          level: game.level || "Varsity",
+          participants: Array.isArray(game.participants) ? game.participants : []
         };
       });
       state.games = [...state.games, ...importedGames]
@@ -1848,18 +2002,26 @@
         ? currentGames
         : currentGames.filter(g => canStaffManageTeam(currentSession, g.teamId));
 
-      document.getElementById("admin-games-scope-note").textContent = `Showing ${allowedGames.length} contest(s)`;
+      document.getElementById("admin-games-scope-note").textContent = `Showing ${allowedGames.length} contest(s). Status and scores save automatically.`;
       document.getElementById("admin-games-tbody").innerHTML = allowedGames.map(g => {
         const team = state.teams.find(t => t.id === g.teamId);
+        const participantCount = Array.isArray(g.participants) ? g.participants.length : (team?.roster?.length || 0);
+        const canAttend = window.AdvancedFeatures?.canUseFeature?.("attendance_mode", g.teamId);
         return `
           <tr data-game-id="${escapeHtml(g.id)}">
-            <td class="py-3 px-4 font-bold text-christwood-blue">${escapeHtml(team?.name || "")}</td>
+            <td class="py-3 px-4 font-bold text-christwood-blue">
+              <div>${escapeHtml(team?.name || "")}</div>
+              <div class="mt-1 flex flex-wrap gap-1 text-[10px] font-bold uppercase tracking-wide">
+                <span class="rounded bg-sky-100 px-1.5 py-0.5 text-christwood-blue">${escapeHtml(g.level || "Varsity")}</span>
+                <span class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">${participantCount} athlete${participantCount === 1 ? "" : "s"}</span>
+              </div>
+            </td>
             <td class="py-3 px-4">
               <div class="font-semibold">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
               <div class="text-xs text-slate-500">${escapeHtml(g.date)} • ${escapeHtml(g.time)}</div>
             </td>
             <td class="py-3 px-4">
-              <select id="game-status-${g.id}" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white">
+              <select id="game-status-${g.id}" onchange="saveGameScore('${escapeHtml(g.id)}')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white">
                 <option value="Upcoming" ${g.status === "Upcoming" ? "selected" : ""}>Upcoming</option>
                 <option value="Final" ${g.status === "Final" ? "selected" : ""}>Final</option>
                 <option value="Postponed" ${g.status === "Postponed" ? "selected" : ""}>Postponed</option>
@@ -1867,13 +2029,14 @@
               </select>
             </td>
             <td class="py-3 px-4">
-              <input type="number" id="game-csw-${escapeHtml(g.id)}" value="${escapeHtml(g.cswScore ?? "")}" placeholder="-" class="w-16 px-2 py-1 rounded-lg border border-slate-300 text-xs text-center font-bold" />
+              <input type="number" id="game-csw-${escapeHtml(g.id)}" value="${escapeHtml(g.cswScore ?? "")}" placeholder="-" onchange="saveGameScore('${escapeHtml(g.id)}')" oninput="queueGameScoreAutosave('${escapeHtml(g.id)}')" class="w-16 px-2 py-1 rounded-lg border border-slate-300 text-xs text-center font-bold" />
             </td>
             <td class="py-3 px-4">
-              <input type="number" id="game-opp-${escapeHtml(g.id)}" value="${escapeHtml(g.oppScore ?? "")}" placeholder="-" class="w-16 px-2 py-1 rounded-lg border border-slate-300 text-xs text-center font-bold" />
+              <input type="number" id="game-opp-${escapeHtml(g.id)}" value="${escapeHtml(g.oppScore ?? "")}" placeholder="-" onchange="saveGameScore('${escapeHtml(g.id)}')" oninput="queueGameScoreAutosave('${escapeHtml(g.id)}')" class="w-16 px-2 py-1 rounded-lg border border-slate-300 text-xs text-center font-bold" />
             </td>
             <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-              <button type="button" data-ui-action="saveGameScore" data-game-id="${escapeHtml(g.id)}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Save</button>
+              <button type="button" onclick="openEditGame('${escapeHtml(g.id)}')" class="px-3 py-1.5 rounded-lg bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Edit</button>
+              ${canAttend ? `<button type="button" onclick="AdvancedFeatures.startAttendanceMode('${escapeHtml(g.teamId)}', '', '${escapeHtml(g.id)}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold">Attendance</button>` : ""}
               <button type="button" onclick="EventPlanner.openForEvent('game', '${escapeHtml(g.id)}')" class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-christwood-blue text-xs font-bold">Planner</button>
               <button type="button" data-ui-action="deleteGame" data-game-id="${escapeHtml(g.id)}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">Delete</button>
             </td>
@@ -1882,18 +2045,73 @@
       }).join("");
     }
 
-    async function saveGameScore(gameId) {
+    const gameScoreAutosaveTimers = new Map();
+    let gameEditSaveTimer = null;
+
+    function queueGameScoreAutosave(gameId) {
+      if (!gameId) return;
+      clearTimeout(gameScoreAutosaveTimers.get(gameId));
+      gameScoreAutosaveTimers.set(gameId, setTimeout(() => {
+        gameScoreAutosaveTimers.delete(gameId);
+        void saveGameScore(gameId, { silent: true });
+      }, 700));
+    }
+
+    function resetGameStatusSelect(gameId, status) {
+      const select = document.getElementById(`game-status-${gameId}`);
+      if (select) select.value = status;
+    }
+
+    async function saveGameScore(gameId, options = {}) {
       const game = state.games.find(g => g.id === gameId);
       if (!game) return;
       const prevStatus = game.status;
       const prevScoreUs = game.cswScore;
       const prevScoreThem = game.oppScore;
-      const newStatus = document.getElementById(`game-status-${gameId}`).value;
-      const cswVal = document.getElementById(`game-csw-${gameId}`).value;
-      const oppVal = document.getElementById(`game-opp-${gameId}`).value;
+      const statusSelect = document.getElementById(`game-status-${gameId}`);
+      const cswInput = document.getElementById(`game-csw-${gameId}`);
+      const oppInput = document.getElementById(`game-opp-${gameId}`);
+      const newStatus = statusSelect?.value || game.status;
+      const cswVal = cswInput ? cswInput.value : String(game.cswScore ?? "");
+      const oppVal = oppInput ? oppInput.value : String(game.oppScore ?? "");
 
       const scoreUs = cswVal === "" ? null : Number(cswVal);
       const scoreThem = oppVal === "" ? null : Number(oppVal);
+
+      let nextDate = game.date;
+      let nextTime = game.time;
+      if (newStatus === "Postponed" && prevStatus !== "Postponed") {
+        const date = await appPrompt({
+          title: "Postpone this contest",
+          message: "Choose the new game date. The schedule and alerts will use this date.",
+          label: "New game date (YYYY-MM-DD)",
+          value: game.date || "",
+          placeholder: "2026-12-15",
+          confirmLabel: "Next"
+        });
+        if (!date) { resetGameStatusSelect(gameId, prevStatus); return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T12:00:00`).getTime())) {
+          showToast("Enter the new date as YYYY-MM-DD.", "error");
+          resetGameStatusSelect(gameId, prevStatus);
+          return;
+        }
+        const time = await appPrompt({
+          title: "Postpone this contest",
+          message: "Choose the new start time for the rescheduled game.",
+          label: "New start time (for example 4:00 PM)",
+          value: game.time || "",
+          placeholder: "4:00 PM",
+          confirmLabel: "Postpone Contest"
+        });
+        if (!time) { resetGameStatusSelect(gameId, prevStatus); return; }
+        if (!PortalTools.hasAmPm(time)) {
+          showToast("The new start time must include AM or PM.", "error");
+          resetGameStatusSelect(gameId, prevStatus);
+          return;
+        }
+        nextDate = date;
+        nextTime = time;
+      }
 
       const reviewSent = await window.AdvancedFeatures?.guardFeatureAction?.(
         "game_scores",
@@ -1906,7 +2124,13 @@
 
       const { error } = await supabaseClient
         .from("csw_games")
-        .update({ status: newStatus, score_us: scoreUs, score_them: scoreThem })
+        .update({
+          status: newStatus,
+          score_us: scoreUs,
+          score_them: scoreThem,
+          game_date: `${nextDate}T12:00:00Z`,
+          game_time: nextTime
+        })
         .eq("id", gameId);
 
       if (error) {
@@ -1917,9 +2141,12 @@
       game.status = newStatus;
       game.cswScore = scoreUs;
       game.oppScore = scoreThem;
+      game.date = nextDate;
+      game.time = nextTime;
       saveLocalCache();
+      renderAdminGamesTable();
       renderPublicPortal();
-      showToast("Contest updated!", "success");
+      if (!options.silent) showToast("Contest updated!", "success");
       await maybeAutoArchiveEndedSports();
 
       const team = state.teams.find(t => t.id === game.teamId);
@@ -1959,6 +2186,175 @@
           });
         }
       }
+    }
+
+    function openEditGame(gameId) {
+      const game = state.games.find(item => String(item.id) === String(gameId));
+      if (!game) return;
+      const team = state.teams.find(item => item.id === game.teamId);
+      document.getElementById("edit-game-id").value = game.id;
+      document.getElementById("edit-game-title").textContent = `${game.homeAway === "Away" ? "@" : "vs"} ${game.opponent || "Contest"}`;
+      document.getElementById("edit-game-team-label").textContent = team?.name || "";
+      document.getElementById("edit-game-opponent").value = game.opponent || "";
+      document.getElementById("edit-game-status").value = game.status || "Upcoming";
+      document.getElementById("edit-game-date").value = game.date || "";
+      document.getElementById("edit-game-time").value = game.time || "";
+      document.getElementById("edit-game-level").value = GAME_LEVELS.includes(game.level) ? game.level : "Varsity";
+      document.getElementById("edit-game-homeaway").value = game.homeAway || "Home";
+      document.getElementById("edit-game-location").value = game.location || "";
+      document.getElementById("edit-game-bus-time").value = game.busTime || "";
+      document.getElementById("edit-game-bus-num").value = game.busNum || "";
+      document.getElementById("edit-game-autosave-status").textContent = "Changes save automatically.";
+      renderGameParticipantPicker(
+        "edit-game-participants",
+        game.teamId,
+        Array.isArray(game.participants) && game.participants.length ? game.participants : null
+      );
+      document.getElementById("edit-game-modal").classList.remove("hidden");
+      document.body.classList.add("overflow-hidden");
+    }
+
+    function hideEditGameModal() {
+      document.getElementById("edit-game-modal")?.classList.add("hidden");
+      document.body.classList.remove("overflow-hidden");
+    }
+
+    async function closeEditGame() {
+      if (gameEditSaveTimer) {
+        clearTimeout(gameEditSaveTimer);
+        gameEditSaveTimer = null;
+      }
+      if (!document.getElementById("edit-game-modal")?.classList.contains("hidden")) {
+        await saveGameEdit(null, { silent: true });
+      }
+      hideEditGameModal();
+    }
+
+    function queueGameEditAutosave() {
+      if (document.getElementById("edit-game-modal")?.classList.contains("hidden")) return;
+      const status = document.getElementById("edit-game-autosave-status");
+      if (status) status.textContent = "Saving...";
+      clearTimeout(gameEditSaveTimer);
+      gameEditSaveTimer = setTimeout(async () => {
+        gameEditSaveTimer = null;
+        const saved = await saveGameEdit(null, { silent: true });
+        const currentStatus = document.getElementById("edit-game-autosave-status");
+        if (currentStatus) currentStatus.textContent = saved ? "Saved automatically." : "Fix the required fields to save.";
+      }, 700);
+    }
+
+    async function saveGameEdit(event, options = {}) {
+      if (event) event.preventDefault();
+      const gameId = document.getElementById("edit-game-id").value;
+      const game = state.games.find(item => String(item.id) === String(gameId));
+      if (!game) return false;
+      const opponent = document.getElementById("edit-game-opponent").value.trim();
+      const status = document.getElementById("edit-game-status").value;
+      let date = document.getElementById("edit-game-date").value;
+      let time = document.getElementById("edit-game-time").value.trim();
+      const level = document.getElementById("edit-game-level").value;
+      const homeAway = document.getElementById("edit-game-homeaway").value;
+      const location = document.getElementById("edit-game-location").value.trim();
+      const busTime = document.getElementById("edit-game-bus-time").value.trim();
+      const busNum = document.getElementById("edit-game-bus-num").value.trim();
+      const participants = selectedGameParticipants("edit-game-participants");
+      if (!opponent || !date || !time || !location || !GAME_LEVELS.includes(level)) {
+        if (!options.silent) showToast("Enter the opponent, date, time, level, and location.", "error");
+        return false;
+      }
+      if (status === "Postponed" && game.status !== "Postponed") {
+        const newDate = await appPrompt({
+          title: "Postpone this contest",
+          message: "Choose the new game date. The schedule and alerts will use this date.",
+          label: "New game date (YYYY-MM-DD)",
+          value: date,
+          placeholder: "2026-12-15",
+          confirmLabel: "Next"
+        });
+        if (!newDate) {
+          document.getElementById("edit-game-status").value = game.status;
+          return false;
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate) || Number.isNaN(new Date(`${newDate}T12:00:00`).getTime())) {
+          showToast("Enter the new date as YYYY-MM-DD.", "error");
+          document.getElementById("edit-game-status").value = game.status;
+          return false;
+        }
+        const newTime = await appPrompt({
+          title: "Postpone this contest",
+          message: "Choose the new start time for the rescheduled game.",
+          label: "New start time (for example 4:00 PM)",
+          value: time,
+          placeholder: "4:00 PM",
+          confirmLabel: "Postpone Contest"
+        });
+        if (!newTime) {
+          document.getElementById("edit-game-status").value = game.status;
+          return false;
+        }
+        if (!PortalTools.hasAmPm(newTime)) {
+          showToast("The new start time must include AM or PM.", "error");
+          document.getElementById("edit-game-status").value = game.status;
+          return false;
+        }
+        date = newDate;
+        time = newTime;
+        document.getElementById("edit-game-date").value = date;
+        document.getElementById("edit-game-time").value = time;
+      }
+      if (!PortalTools.hasAmPm(time)) {
+        if (!options.silent) showToast("Start time must include AM or PM.", "error");
+        return false;
+      }
+      if (busTime && !PortalTools.hasAmPm(busTime)) {
+        if (!options.silent) showToast("Bus departure time must include AM or PM.", "error");
+        return false;
+      }
+      if (!supabaseClient || !navigator.onLine) {
+        if (!options.silent) showToast("Reconnect to the internet before saving game changes.", "error");
+        return false;
+      }
+
+      const { error } = await supabaseClient
+        .from("csw_games")
+        .update({
+          opponent,
+          status,
+          game_date: `${date}T12:00:00Z`,
+          game_time: time,
+          home_away: homeAway,
+          location,
+          bus_time: busTime,
+          bus_num: busNum,
+          level,
+          participants
+        })
+        .eq("id", game.id);
+      if (error) {
+        console.error("Could not save game changes:", error);
+        if (!options.silent) showToast("Could not save game changes: " + error.message, "error");
+        return false;
+      }
+
+      game.opponent = opponent;
+      game.status = status;
+      game.date = date;
+      game.time = time;
+      game.homeAway = homeAway;
+      game.location = location;
+      game.busTime = busTime;
+      game.busNum = busNum;
+      game.level = level;
+      game.participants = participants;
+      document.getElementById("edit-game-title").textContent = `${homeAway === "Away" ? "@" : "vs"} ${opponent}`;
+      saveLocalCache();
+      renderAdminGamesTable();
+      renderPublicPortal();
+      if (!options.silent) {
+        showToast("Contest updated.", "success");
+        hideEditGameModal();
+      }
+      return true;
     }
 
     async function deleteGame(gameId) {
@@ -2069,6 +2465,7 @@
               <div class="flex items-center gap-3">
                 <button type="button" data-ui-action="startPracticeAttendance" data-team-id="${escapeHtml(p.teamId)}" data-practice-id="${escapeHtml(p.id)}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Start Attendance</button>
                 <button type="button" onclick="EventPlanner.openForEvent('practice', '${escapeHtml(p.id)}')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-christwood-blue text-xs font-bold">Planner</button>
+                <button type="button" onclick="EventPlanner.duplicateLastPracticePlan('${escapeHtml(p.id)}')" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50">Copy last plan</button>
                 <button type="button" data-ui-action="deletePractice" data-practice-id="${escapeHtml(p.id)}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
               </div>
             </div>
@@ -2400,6 +2797,7 @@
       const team = state.teams.find(t => t.id === sel.value);
       if (!team) return;
       document.getElementById("archive-selected-sport-btn")?.classList.toggle("hidden", currentSession?.role !== "AD");
+      document.getElementById("delete-selected-sport-btn")?.classList.toggle("hidden", currentSession?.role !== "AD");
 
       document.getElementById("edit-team-coach").value = team.coach;
       document.getElementById("edit-team-record").value = team.record;
@@ -2791,12 +3189,18 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       if (list) {
         list.innerHTML = seasons.length ? seasons.map(season => {
           const count = state.teams.filter(team => resolveTeamSeason(team)?.id === season.id).length;
-          const cannotDelete = count > 0 || seasons.length === 1;
+          const blocked = count > 0 || seasons.length === 1;
+          const guidance = count > 0
+            ? `Move the ${count === 1 ? "sport" : `${count} sports`} in this season to another season before deleting it.`
+            : seasons.length === 1
+              ? "Keep at least one season in the portal."
+              : "";
           return `<div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <input id="admin-season-name-${escapeHtml(season.id)}" value="${escapeHtml(season.name)}" maxlength="80" class="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold" />
             <span class="text-[11px] font-bold uppercase text-slate-500">${count} sport${count === 1 ? "" : "s"}</span>
             <button type="button" onclick="saveSeasonName('${escapeHtml(season.id)}')" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold">Save Name</button>
-            <button type="button" onclick="deleteSeason('${escapeHtml(season.id)}')" class="px-3 py-2 rounded-lg bg-white border border-rose-200 text-rose-600 text-xs font-bold ${cannotDelete ? "opacity-50 cursor-not-allowed" : ""}" ${cannotDelete ? "disabled" : ""}>Delete</button>
+            <button type="button" onclick="deleteSeason('${escapeHtml(season.id)}')" class="px-3 py-2 rounded-lg bg-white border ${blocked ? "border-slate-300 text-slate-500" : "border-rose-200 text-rose-600"} text-xs font-bold" title="${escapeHtml(guidance)}">Delete</button>
+            ${guidance ? `<p class="w-full text-[11px] font-semibold text-amber-700">${escapeHtml(guidance)}</p>` : ""}
           </div>`;
         }).join("") : `<p class="text-sm text-slate-500">No seasons yet. Create one above.</p>`;
       }
@@ -4957,4 +5361,95 @@ function syncStaffCoachToTeam(teamId, name, email, title = "Head Coach") {
 
     function openContactAdModal() {
       document.getElementById("contact-ad-modal").classList.remove("hidden");
+    }
+
+    async function renderAdminPayments() {
+      const card = document.getElementById("admin-payments-card");
+      const isAd = currentSession?.role === "AD";
+      if (card) card.classList.toggle("hidden", !isAd);
+      if (!isAd) return;
+      const select = document.getElementById("payment-team-select");
+      const list = document.getElementById("admin-payments-list");
+      if (!select || !list) return;
+      const selected = select.value;
+      select.innerHTML = state.teams
+        .slice()
+        .sort((left, right) => left.name.localeCompare(right.name))
+        .map(team => `<option value="${escapeHtml(team.id)}">${escapeHtml(team.name)} (${escapeHtml(PortalTools.formatSeason(team.season))})</option>`)
+        .join("");
+      if (selected && [...select.options].some(option => option.value === selected)) select.value = selected;
+      if (!supabaseClient) {
+        list.innerHTML = `<p class="text-xs text-slate-500">Sign in to manage payments.</p>`;
+        return;
+      }
+      const { data, error } = await supabaseClient
+        .from("csw_payment_obligations")
+        .select("id,team_id,title,description,amount_cents,due_date,payment_url,active")
+        .order("due_date", { ascending: true, nullsFirst: false });
+      if (error) {
+        list.innerHTML = `<p class="text-xs text-rose-600">Could not load payments: ${escapeHtml(error.message)}</p>`;
+        return;
+      }
+      const rows = data || [];
+      list.innerHTML = rows.length
+        ? rows.map(payment => {
+            const team = state.teams.find(item => item.id === payment.team_id);
+            return `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <div class="font-bold text-slate-800">${escapeHtml(payment.title)} · ₹${(Number(payment.amount_cents) / 100).toFixed(2)}</div>
+                <div class="text-slate-500">${escapeHtml(team?.name || payment.team_id)}${payment.due_date ? ` · Due ${escapeHtml(payment.due_date)}` : ""}${payment.description ? ` · ${escapeHtml(payment.description)}` : ""}</div>
+              </div>
+              <button type="button" onclick="deletePaymentObligation('${escapeHtml(payment.id)}')" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold hover:bg-rose-100">Delete</button>
+            </div>`;
+          }).join("")
+        : `<p class="text-xs text-slate-500">No payment obligations posted yet.</p>`;
+    }
+
+    async function addPaymentObligation(event) {
+      event.preventDefault();
+      if (!supabaseClient || currentSession?.role !== "AD") return;
+      const teamId = document.getElementById("payment-team-select")?.value || "";
+      const title = document.getElementById("payment-title")?.value.trim() || "";
+      const amount = Number(document.getElementById("payment-amount")?.value || 0);
+      const dueDate = document.getElementById("payment-due-date")?.value || null;
+      const paymentUrl = document.getElementById("payment-url")?.value.trim() || "";
+      const description = document.getElementById("payment-description")?.value.trim() || "";
+      if (!teamId || !title || !Number.isFinite(amount)) {
+        showToast("Choose a program, add a fee title, and enter an amount.", "error");
+        return;
+      }
+      const { error } = await supabaseClient.from("csw_payment_obligations").insert({
+        team_id: teamId,
+        title,
+        description,
+        amount_cents: Math.round(amount * 100),
+        due_date: dueDate,
+        payment_url: paymentUrl,
+        active: true,
+        created_by: currentSession.id
+      });
+      if (error) {
+        showToast("Could not add the payment: " + error.message, "error");
+        return;
+      }
+      event.target.reset();
+      showToast("Payment added for parents.", "success");
+      await renderAdminPayments();
+    }
+
+    async function deletePaymentObligation(paymentId) {
+      if (!supabaseClient || !paymentId) return;
+      const confirmed = await appConfirm({
+        title: "Delete payment?",
+        message: "Remove this payment obligation from the family portal?",
+        confirmLabel: "Delete payment"
+      });
+      if (!confirmed) return;
+      const { error } = await supabaseClient.from("csw_payment_obligations").delete().eq("id", paymentId);
+      if (error) {
+        showToast("Could not delete the payment: " + error.message, "error");
+        return;
+      }
+      showToast("Payment removed.", "success");
+      await renderAdminPayments();
     }

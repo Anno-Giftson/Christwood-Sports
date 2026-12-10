@@ -51,6 +51,16 @@ function getNextTeamGame(teamId) {
     .sort((a, b) => a.start - b.start)[0] || null;
 }
 
+function getLastTeamResult(teamId) {
+  return (getCurrentSeasonData().games || [])
+    .filter(game => game.teamId === teamId && game.status === "Final" &&
+      game.cswScore !== null && game.cswScore !== undefined &&
+      game.oppScore !== null && game.oppScore !== undefined)
+    .map(game => ({ game, start: PortalTools.parseGameStart(game.date, game.time) }))
+    .filter(item => item.start && item.start.getTime() <= Date.now() + 24 * 60 * 60 * 1000)
+    .sort((a, b) => b.start - a.start)[0] || null;
+}
+
 function renderFavoriteTeams() {
   const section = document.getElementById("my-teams-section");
   const grid = document.getElementById("my-teams-grid");
@@ -67,7 +77,12 @@ function renderFavoriteTeams() {
   grid.innerHTML = teams.map(team => {
     const next = getNextTeamGame(team.id);
     const game = next?.game;
+    const last = getLastTeamResult(team.id);
+    const lastGame = last?.game;
     const mapUrl = game ? PortalTools.getGoogleMapsSearchUrl(game.location) : "";
+    const lastResult = lastGame
+      ? `<div class="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600"><span class="font-bold uppercase tracking-wide text-slate-500">Last result</span><br><span class="font-bold text-slate-800">${escapeHtml(lastGame.date)} · ${lastGame.cswScore}-${lastGame.oppScore} vs ${escapeHtml(lastGame.opponent || "TBD")}</span></div>`
+      : "";
     return `<article class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
       <div>
         <div class="flex items-start justify-between gap-2">
@@ -80,6 +95,7 @@ function renderFavoriteTeams() {
         <p class="text-xs text-slate-600 mt-2">${game
           ? `<span class="font-bold text-slate-800">${escapeHtml(game.date)} • ${escapeHtml(game.time || "Time TBD")}</span><br>${game.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(game.opponent || "TBD")} at ${escapeHtml(game.location || "Location TBD")}`
           : "No upcoming contests are posted yet."}</p>
+        ${lastResult}
       </div>
       <div class="flex flex-wrap items-center gap-3 mt-4 pt-3 border-t border-slate-100">
         <button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(team.id)}" class="text-xs font-bold text-christwood-royal hover:underline">Team Page →</button>
