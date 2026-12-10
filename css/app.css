@@ -130,6 +130,92 @@
     }
     .admin-nav-pin:hover { background: #fef3c7; color: #b45309; }
     .admin-nav-pin.is-pinned { color: #b45309; }
+    @keyframes csw-fade-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes csw-fade-out {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+    @keyframes csw-pop-in {
+      from { opacity: 0; transform: translateY(14px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes csw-pop-out {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(8px) scale(0.985); }
+    }
+    @keyframes csw-rise-in {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .csw-modal-backdrop {
+      animation: csw-fade-in 0.18s ease-out both;
+    }
+    .csw-modal-panel {
+      animation: csw-pop-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    .csw-modal-backdrop.is-closing {
+      animation: csw-fade-out 0.16s ease-in both;
+    }
+    .csw-modal-panel.is-closing {
+      animation: csw-pop-out 0.16s ease-in both;
+    }
+    .csw-stagger > * {
+      animation: csw-rise-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    .csw-stagger > *:nth-child(2) { animation-delay: 0.04s; }
+    .csw-stagger > *:nth-child(3) { animation-delay: 0.08s; }
+    .csw-stagger > *:nth-child(4) { animation-delay: 0.12s; }
+    .csw-view-enter {
+      animation: csw-rise-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    details[open] > :not(summary) {
+      animation: csw-rise-in 0.2s ease both;
+    }
+    button,
+    [role="button"],
+    summary,
+    a {
+      -webkit-tap-highlight-color: transparent;
+    }
+    button,
+    [role="button"] {
+      transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+    }
+    button:not(:disabled):active {
+      transform: scale(0.97);
+    }
+    input,
+    select,
+    textarea {
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+    }
+    input:focus,
+    select:focus,
+    textarea:focus {
+      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.12);
+    }
+    #big-event-editor-body > form > section {
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    #big-event-editor-body > form > section:hover {
+      border-color: #cbd5e1;
+      box-shadow: 0 10px 26px -24px rgba(15, 23, 42, 0.55);
+    }
+    .hover\:shadow-md {
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .hover\:shadow-md:hover {
+      transform: translateY(-2px);
+    }
+    .hover\:shadow-sm {
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .hover\:shadow-sm:hover {
+      transform: translateY(-1px);
+    }
     @media print {
       body * { visibility: hidden !important; }
       #printable-excusal-sheet, #printable-excusal-sheet * { visibility: visible !important; }
@@ -155,6 +241,11 @@
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
+      }
+      .hover\:shadow-md:hover,
+      .hover\:shadow-sm:hover,
+      button:not(:disabled):active {
+        transform: none;
       }
     }
 

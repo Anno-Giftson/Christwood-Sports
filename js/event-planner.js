@@ -120,6 +120,7 @@
   let planDraftTimer = null;
   let planDraftDirty = false;
   let planDraftLastSnapshot = "";
+  let shareModalCloseTimer = null;
 
   function planDraftId() {
     return plannerState.eventType && plannerState.eventId ? `${plannerState.eventType}:${plannerState.eventId}` : "";
@@ -508,13 +509,14 @@
 
   function openShareSettings() {
     if (!plannerState.bigEvent) return;
+    window.clearTimeout(shareModalCloseTimer);
     syncBigEventFormToState(false);
     const event = plannerState.bigEvent;
     const saved = Boolean(event.id);
     const shareableLink = saved ? publicEventUrl(event.slug) : "";
     const modal = ensureShareSettingsModal();
-    modal.innerHTML = `<div class="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-slate-900/60 p-3 sm:p-6" onclick="if(event.target===this) EventPlanner.closeShareSettings()">
-      <div id="big-event-share-dialog" role="dialog" aria-modal="true" aria-labelledby="big-event-share-title" tabindex="-1" class="my-4 w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl outline-none" onclick="event.stopPropagation()">
+    modal.innerHTML = `<div class="csw-modal-backdrop fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-sm sm:p-6" onclick="if(event.target===this) EventPlanner.closeShareSettings()">
+      <div id="big-event-share-dialog" role="dialog" aria-modal="true" aria-labelledby="big-event-share-title" tabindex="-1" class="csw-modal-panel my-4 w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl outline-none" onclick="event.stopPropagation()">
         ${shareSettingsContentHtml(event, saved, shareableLink)}
       </div>
     </div>`;
@@ -523,10 +525,27 @@
     window.setTimeout(() => document.getElementById("big-event-share-dialog")?.focus(), 0);
   }
 
-  function closeShareSettings() {
+  function closeShareSettings(immediate = false) {
     const modal = document.getElementById("big-event-share-modal");
-    if (modal) modal.innerHTML = "";
-    document.body.classList.remove("overflow-hidden");
+    if (!modal?.innerHTML) {
+      document.body.classList.remove("overflow-hidden");
+      return;
+    }
+    const backdrop = modal.firstElementChild;
+    const dialog = document.getElementById("big-event-share-dialog");
+    if (immediate || !backdrop || !dialog) {
+      window.clearTimeout(shareModalCloseTimer);
+      modal.innerHTML = "";
+      document.body.classList.remove("overflow-hidden");
+      return;
+    }
+    backdrop.classList.add("is-closing");
+    dialog.classList.add("is-closing");
+    window.clearTimeout(shareModalCloseTimer);
+    shareModalCloseTimer = window.setTimeout(() => {
+      modal.innerHTML = "";
+      document.body.classList.remove("overflow-hidden");
+    }, 160);
   }
 
   function scrollToBigEventSection(id) {
@@ -559,11 +578,17 @@
     if (bigEventEditorKicker()) bigEventEditorKicker().textContent = kicker || "";
     view?.classList.remove("hidden");
     document.body.classList.remove("overflow-hidden");
-    if (wasHidden) window.scrollTo({ top: 0, behavior: "smooth" });
+    if (wasHidden) {
+      view?.classList.remove("csw-view-enter");
+      void view?.offsetWidth;
+      view?.classList.add("csw-view-enter");
+      window.setTimeout(() => view?.classList.remove("csw-view-enter"), 400);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   function closeBigEventEditor() {
-    closeShareSettings();
+    closeShareSettings(true);
     const draftId = bigEventDraftId();
     stopBigEventAutosave();
     if (window.CswDrafts) CswDrafts.clearActive("big-event", draftId);
@@ -1666,7 +1691,7 @@
         <button type="button" onclick="EventPlanner.closeShareSettings()" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-300 bg-white text-lg font-bold text-emerald-800 hover:bg-emerald-100" aria-label="Close share settings">×</button>
       </div>
     </div>
-    <div class="space-y-4 p-5">
+    <div class="csw-stagger space-y-4 p-5">
       <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
         <div>
           <h4 class="text-xs font-bold uppercase text-slate-600">Who can view this plan?</h4>
