@@ -312,6 +312,29 @@
     switchMainView("guide");
   }
 
+  function copyFeatureGuideLink() {
+    if (!currentSession) {
+      showToast("Sign in to copy a feature guide link.", "error");
+      return;
+    }
+    const role = window.currentGuideRole || guideRoleForSession();
+    if (!canViewGuide(role)) {
+      showToast("This guide is not available for your account.", "error");
+      return;
+    }
+    const url = `${window.location.origin}${window.location.pathname}${window.location.search}#guide/${role.toLowerCase()}`;
+    if (typeof copyPortalLink === "function") {
+      return copyPortalLink(url, "Feature guide link copied.");
+    }
+    if (!navigator.clipboard?.writeText) {
+      showToast("Could not copy the link. Copy it from the address bar instead.", "error");
+      return;
+    }
+    navigator.clipboard.writeText(url)
+      .then(() => showToast("Feature guide link copied.", "success"))
+      .catch(() => showToast("Could not copy the link. Copy it from the address bar instead.", "error"));
+  }
+
   function markTutorialSeen(role) {
     if (!currentSession?.id) return;
     try {
@@ -429,9 +452,11 @@
     visibleGuideRoles,
     renderGuide,
     openFeatureGuide,
+    copyFeatureGuideLink,
     maybeShowRoleTutorial,
     showRoleTutorial
   };
   root.openFeatureGuide = openFeatureGuide;
+  root.copyFeatureGuideLink = copyFeatureGuideLink;
   root.maybeShowRoleTutorial = maybeShowRoleTutorial;
 })(typeof globalThis !== "undefined" ? globalThis : window);

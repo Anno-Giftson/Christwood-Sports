@@ -2015,6 +2015,12 @@
       chat: ["AD", "COACH", "STUDENT"]
     };
 
+    const GUIDE_ROUTE_ROLES = {
+      ad: "AD",
+      coach: "COACH",
+      student: "STUDENT"
+    };
+
     function getViewRouteName() {
       const match = window.location.hash.match(/^#view\/([a-z-]+)$/);
       return match && VIEW_ROUTE_MODES[match[1]] ? match[1] : "";
@@ -2027,6 +2033,27 @@
       if (session.role === "STUDENT") return "student";
       if (session.role === "PARENT") return "parent";
       return "";
+    }
+
+    function getGuideRouteRole() {
+      const match = window.location.hash.match(/^#guide\/([a-z]+)$/);
+      return match ? GUIDE_ROUTE_ROLES[match[1]] || "" : "";
+    }
+
+    function setGuideRoute(role) {
+      if (!role || /^#attendance=/.test(window.location.hash)) return;
+      const slug = String(role).toLowerCase();
+      if (!GUIDE_ROUTE_ROLES[slug]) return;
+      const nextHash = `#guide/${slug}`;
+      if (window.location.hash === nextHash) return;
+      history.replaceState({ ...(history.state || {}), christwoodGuide: slug }, "",
+        `${window.location.pathname}${window.location.search}${nextHash}`);
+    }
+
+    function clearGuideRoute() {
+      if (!/^#guide\//.test(window.location.hash)) return;
+      history.replaceState({ ...(history.state || {}), christwoodGuide: null }, "",
+        `${window.location.pathname}${window.location.search}`);
     }
 
     function setViewRoute(view) {
@@ -2059,7 +2086,27 @@
       if (document.getElementById("login-modal")?.classList.contains("hidden")) openLoginModal();
     }
 
+    function ownViewMode() {
+      const ownRoute = viewRouteForSession();
+      return ownRoute === "coach" ? "admin" : ownRoute || "public";
+    }
+
     function syncViewWithLocation() {
+      const guideRole = getGuideRouteRole();
+      if (guideRole) {
+        if (!currentSession) {
+          openLoginForViewRoute(guideRole.toLowerCase());
+          return;
+        }
+        if (!(window.FeatureGuideTools?.canViewGuide?.(guideRole) ?? false)) {
+          showToast("This guide is not available for your account.", "error");
+          switchMainView(ownViewMode(), true);
+          return;
+        }
+        window.currentGuideRole = guideRole;
+        switchMainView("guide");
+        return;
+      }
       const routeName = getViewRouteName();
       if (routeName) {
         if (!currentSession) {
@@ -2072,6 +2119,11 @@
           return;
         }
         switchMainView(VIEW_ROUTE_MODES[routeName]);
+        return;
+      }
+      const guideVisible = !document.getElementById("feature-guide-view")?.classList.contains("hidden");
+      if (guideVisible) {
+        switchMainView(ownViewMode(), true);
         return;
       }
       const privateViewVisible = ["admin-view", "student-portal-view", "parent-portal-view", "team-chat-view"]
@@ -2200,10 +2252,13 @@
         }
         guide?.classList.remove("hidden");
         window.FeatureGuideTools?.renderGuide?.(role);
+        setGuideRoute(role);
+        setPortalDocumentTitle(`${role === "AD" ? "AD" : role === "COACH" ? "Coach" : "Student"} Guide`);
       } else {
         pub.classList.remove("hidden");
         renderPublicPortal();
         clearViewRoute();
+        clearGuideRoute();
         setPortalDocumentTitle("");
       }
       finishViewSwitch();
@@ -2479,6 +2534,12 @@
     function finishPortalView(role) {
       if (/^#attendance=/.test(window.location.hash) && window.AdvancedFeatures?.routeAttendanceCheckin) {
         window.AdvancedFeatures.routeAttendanceCheckin();
+        return;
+      }
+      const guideRole = typeof getGuideRouteRole === "function" ? getGuideRouteRole() : "";
+      if (guideRole && (window.FeatureGuideTools?.canViewGuide?.(guideRole) ?? false)) {
+        window.currentGuideRole = guideRole;
+        switchMainView("guide");
         return;
       }
       switchMainView(role);
