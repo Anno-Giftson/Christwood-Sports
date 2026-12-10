@@ -3950,6 +3950,76 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
     }
 
+    function openEditStudentModal(studentId) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can edit student accounts.", "error");
+        return;
+      }
+      const student = state.studentDirectory.find(item => item.id === studentId);
+      if (!student) return;
+      document.getElementById("edit-student-id").value = student.id;
+      document.getElementById("edit-student-name").value = student.name || "";
+      document.getElementById("edit-student-email").value = student.email || "";
+      document.getElementById("edit-student-grade").value = String(student.grade || "9");
+      document.getElementById("edit-student-modal").classList.remove("hidden");
+    }
+
+    async function saveEditedStudent(e) {
+      e.preventDefault();
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can edit student accounts.", "error");
+        return;
+      }
+      const id = document.getElementById("edit-student-id").value;
+      const student = state.studentDirectory.find(item => item.id === id);
+      if (!student) return;
+      const name = document.getElementById("edit-student-name").value.trim();
+      const grade = document.getElementById("edit-student-grade").value;
+      if (!name || name.length > 200) {
+        showToast("Enter a student name of 200 characters or fewer.", "error");
+        return;
+      }
+      if (!["9", "10", "11", "12", "Graduated", "Archived"].includes(grade)) {
+        showToast("Choose a valid grade.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("The portal cannot be reached right now; the student info was not saved.", "error");
+        return;
+      }
+
+      const { data, error } = await supabaseClient.from("csw_profiles")
+        .update({ full_name: name, grade })
+        .eq("id", id)
+        .select("id");
+      if (error || !data?.length) {
+        showToast("Could not save the student info: " + (error?.message || "No profile was updated."), "error");
+        return;
+      }
+
+      student.name = name;
+      student.grade = grade;
+      const email = (student.email || "").toLowerCase();
+      state.teams.forEach(team => {
+        (team.roster || []).forEach(rosterStudent => {
+          if ((rosterStudent.email || "").toLowerCase() === email) {
+            rosterStudent.name = name;
+            rosterStudent.grade = grade;
+          }
+        });
+      });
+      persistState();
+      clearTimeout(pushSyncTimer);
+      const stateSynced = await pushStateToSupabase();
+      closeModal("edit-student-modal");
+      renderStudentDirectoryTable();
+      loadAdminRosterEditor();
+      renderPublicPortal();
+      showToast(stateSynced
+        ? "Student info updated."
+        : "Student profile updated, but the roster data could not be saved online.", stateSynced ? "success" : "error");
+    }
+
     async function setStudentTemporaryPassword(studentId) {
       if (!currentSession || currentSession.role !== "AD") {
         showToast("Only an Athletic Director can set student passwords.", "error");
@@ -4432,6 +4502,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           <td class="py-3 px-4 text-xs font-bold">${escapeHtml(student.grade === "Graduated" || student.grade === "Archived" ? student.grade : `Grade ${student.grade}`)}</td>
           <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(teamNames.join(", ") || "None")}</td>
           <td class="py-3 px-4 text-right whitespace-nowrap space-x-3">
+            <button type="button" data-ui-action="openEditStudentModal" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-christwood-royal hover:underline">Edit Info</button>
             ${student.grade !== "Archived" ? `<button type="button" data-ui-action="setStudentTemporaryPassword" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-sky-700 hover:underline">Set Temp Password</button>` : ""}
             ${student.grade !== "Archived" ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(student.id)}" data-account-type="STUDENT" class="text-xs font-bold text-christwood-royal hover:underline">Send Password Reset</button>` : ""}
             ${graduatedActions}

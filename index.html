@@ -2897,6 +2897,42 @@
     </div>
   </div>
 
+  <!-- 5. Edit Student Info Modal (AD Only) -->
+  <div id="edit-student-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase">Edit Student Info</h3>
+        <button onclick="closeModal('edit-student-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <form onsubmit="saveEditedStudent(event)" class="space-y-3.5">
+        <input type="hidden" id="edit-student-id" />
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Full Name</label>
+          <input type="text" id="edit-student-name" required maxlength="200" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Student Email</label>
+          <input type="email" id="edit-student-email" readonly class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-500" />
+          <p class="mt-1 text-[11px] text-slate-500">This is the student's sign-in address. It cannot be changed here.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Grade Level</label>
+          <select id="edit-student-grade" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+            <option value="9">Grade 9</option>
+            <option value="10">Grade 10</option>
+            <option value="11">Grade 11</option>
+            <option value="12">Grade 12</option>
+            <option value="Graduated">Graduated</option>
+            <option value="Archived">Archived</option>
+          </select>
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
+          Save Changes
+        </button>
+      </form>
+    </div>
+  </div>
+
   <!-- 6. Printable Class Excusal Modal -->
   <div id="excusal-print-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">

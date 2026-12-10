@@ -775,6 +775,7 @@
           case "closeLegalDocument": result = closeLegalDocument(); break;
           case "dismissPrivacyNotice": result = dismissPrivacyStorageNotice(); break;
           case "sendResetEmailById": result = sendResetEmailById(id, target.dataset.accountType); break;
+          case "openEditStudentModal": result = openEditStudentModal(id); break;
           case "setStudentTemporaryPassword": result = setStudentTemporaryPassword(id); break;
           case "setStaffTemporaryPassword": result = setStaffTemporaryPassword(id); break;
           case "deleteStudentFromDirectory": result = deleteStudentFromDirectory(id); break;
