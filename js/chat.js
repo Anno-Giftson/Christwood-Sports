@@ -941,48 +941,64 @@
       if (!currentSession || !supabaseClient) return;
       const finishLoading = showLoading ? beginAppLoading() : () => {};
       try {
-        const [staffDirectory, channelRows, excusalRows] = await Promise.all([
+        const [staffDirectory, channelRows, excusalRows] = await Promise.allSettled([
           supabaseClient.rpc("get_csw_staff_directory"),
           supabaseClient.from("csw_chat_channels").select("*"),
           supabaseClient.from("csw_excusals").select("*").order("date", { ascending: true })
         ]);
-        if (staffDirectory.error) throw new Error("Could not load the staff directory: " + staffDirectory.error.message);
-        if (channelRows.error) throw new Error("Could not load chat channels: " + channelRows.error.message);
-        if (excusalRows.error) throw new Error("Could not load class excusals: " + excusalRows.error.message);
+        if (staffDirectory.status === "fulfilled" && !staffDirectory.value.error) {
+          state.staffUsers = (staffDirectory.value.data || []).map(profile => ({
+            id: profile.id,
+            role: profile.role,
+            name: profile.full_name,
+            email: profile.email,
+            phone: profile.phone || "",
+            assignedTeamIds: profile.assigned_team_ids || (profile.team_id ? [profile.team_id] : []),
+            avatarUrl: profile.avatar_url || "",
+            adminTitle: profile.admin_title || "",
+            isAdministrator: profile.is_administrator === true,
+            directoryVisible: profile.directory_visible !== false
+          }));
+        } else {
+          console.warn("Could not load the staff directory:", staffDirectory.reason || staffDirectory.value?.error?.message);
+        }
+        if (channelRows.status === "fulfilled" && !channelRows.value.error) {
+          state.chatGroups = (channelRows.value.data || []).map(mapChatChannelRow);
+        } else {
+          console.warn("Could not load chat channels:", channelRows.reason || channelRows.value?.error?.message);
+        }
+        if (excusalRows.status === "fulfilled" && !excusalRows.value.error) {
+          state.excusals = (excusalRows.value.data || []).map(mapExcusalRow);
+        } else {
+          console.warn("Could not load class excusals:", excusalRows.reason || excusalRows.value?.error?.message);
+        }
 
-        state.staffUsers = (staffDirectory.data || []).map(profile => ({
-          id: profile.id,
-          role: profile.role,
-          name: profile.full_name,
-          email: profile.email,
-          phone: profile.phone || "",
-          assignedTeamIds: profile.assigned_team_ids || (profile.team_id ? [profile.team_id] : []),
-          avatarUrl: profile.avatar_url || "",
-          adminTitle: profile.admin_title || "",
-          isAdministrator: profile.is_administrator === true,
-          directoryVisible: profile.directory_visible !== false
-        }));
-        state.chatGroups = (channelRows.data || []).map(mapChatChannelRow);
-        state.excusals = (excusalRows.data || []).map(mapExcusalRow);
-
-        if (currentSession.role !== "STUDENT") {
-          const { data: students, error } = await supabaseClient.rpc("get_csw_student_directory");
-          if (error) throw new Error("Could not load the student directory: " + error.message);
+        const { data: students, error: studentDirectoryError } = await supabaseClient.rpc("get_csw_student_directory");
+        if (studentDirectoryError) {
+          console.warn("Could not load the student directory:", studentDirectoryError.message);
+          state.studentDirectory = [];
+        } else {
           state.studentDirectory = (students || []).map(profile => ({
             id: profile.id,
             name: profile.full_name,
-            email: profile.email,
-            grade: profile.grade || "9"
+            email: profile.email || "",
+            grade: profile.grade || "9",
+            teamIds: Array.isArray(profile.team_ids) ? profile.team_ids : []
           }));
-        } else {
-          state.studentDirectory = [];
         }
 
         await fetchChatData();
         startChatRealtime();
         saveLocalCache();
         renderStaffDirectory();
-        if (currentSession.role === "AD") renderStudentDirectoryTable();
+        if (["AD", "COACH"].includes(currentSession.role)) {
+          renderStudentDirectoryTable();
+          const selectedGameTeamId = document.getElementById("new-game-team")?.value;
+          if (selectedGameTeamId && typeof renderGameParticipantPicker === "function") {
+            renderGameParticipantPicker("new-game-participants", selectedGameTeamId);
+          }
+        }
+        if (currentSession.role === "STUDENT") renderStudentDirectoryForStudents();
         renderAdminExcusals();
       } catch (error) {
         console.error("Could not initialize private user data:", error);

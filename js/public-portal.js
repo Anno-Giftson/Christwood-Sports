@@ -559,6 +559,39 @@
           }).join("");
       void loadStudentBusRsvps(myGames);
       void loadStudentAttendanceSessions(myPractices, myGames);
+      renderStudentDirectoryForStudents();
+    }
+
+    function renderStudentDirectoryForStudents() {
+      const list = document.getElementById("student-directory-list");
+      if (!list || currentSession?.role !== "STUDENT") return;
+      const search = String(document.getElementById("student-directory-search")?.value || "").trim().toLowerCase();
+      const teamNames = new Map((state.teams || []).map(team => [team.id, team.name]));
+      const students = (state.studentDirectory || [])
+        .map(student => ({
+          ...student,
+          teamNames: (student.teamIds || []).map(id => teamNames.get(id)).filter(Boolean)
+        }))
+        .filter(student => !search ||
+          `${student.name || ""} ${student.grade || ""} ${student.teamNames.join(" ")}`.toLowerCase().includes(search))
+        .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+      if (!students.length) {
+        list.innerHTML = `<p class="text-xs text-slate-500">No students match the current search.</p>`;
+        return;
+      }
+      list.innerHTML = students.map(student => {
+        const grade = student.grade === "Graduated" || student.grade === "Archived"
+          ? student.grade
+          : `Grade ${student.grade || ""}`;
+        const isMe = student.id === currentSession.id;
+        return `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="font-bold text-sm text-slate-900">${escapeHtml(student.name || "Student")}${isMe ? ` <span class="text-[10px] font-bold uppercase text-christwood-royal">You</span>` : ""}</div>
+            <span class="shrink-0 rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">${escapeHtml(grade)}</span>
+          </div>
+          <div class="mt-1 text-[11px] text-slate-500">${escapeHtml(student.teamNames.join(", ") || "No team listed")}</div>
+        </div>`;
+      }).join("");
     }
 
     async function loadStudentEventPlans() {

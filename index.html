@@ -1113,6 +1113,19 @@
         <div id="student-my-teams-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       </div>
 
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
+          <div>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Student Directory</h2>
+            <p class="text-xs text-slate-500 mt-0.5">See the students in Christwood athletics and their teams. Only Athletic Directors can edit student accounts.</p>
+          </div>
+          <label class="text-xs font-bold text-slate-600">Search
+            <input id="student-directory-search" type="search" oninput="renderStudentDirectoryForStudents()" placeholder="Name or grade" class="ml-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal" />
+          </label>
+        </div>
+        <div id="student-directory-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
       <div id="student-event-plans-section" class="hidden">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
@@ -1942,10 +1955,10 @@
       </div>
     </div>
 
-    <!-- TAB F: Student Directory (AD Only) -->
+    <!-- TAB F: Student Directory (AD edit, Coach view) -->
     <div id="admin-panel-students" class="hidden space-y-8">
       <div id="ad-password-reset-alerts" class="hidden"></div>
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+      <div data-ad-only class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
             <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Student-Athlete Directory</h2>
@@ -1982,7 +1995,7 @@
       </div>
 
 <!-- Bulk CSV Student Import (Infinite Campus / Schoology) -->
-      <div class="bg-sky-50/70 rounded-2xl border border-sky-200 p-6 shadow-sm">
+      <div data-ad-only class="bg-sky-50/70 rounded-2xl border border-sky-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
           <div>
             <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Student Information Export</span>
@@ -2017,7 +2030,7 @@
         </div>
       </div>
       
-      <div id="graduation-bulk-card" class="bg-amber-50/70 rounded-2xl border border-amber-200 p-6 shadow-sm">
+      <div id="graduation-bulk-card" data-ad-only class="bg-amber-50/70 rounded-2xl border border-amber-200 p-6 shadow-sm">
         <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div>
             <span class="text-xs font-bold uppercase tracking-wider text-amber-700">End-of-Year Cleanup</span>
@@ -2037,7 +2050,7 @@
         <p class="text-[11px] text-amber-900 mt-3">Archiving keeps the profile and history but blocks sign-in. Deleting an account cannot be undone. Both bulk actions ask for your AD password.</p>
       </div>
 
-      <div class="bg-rose-50/70 rounded-2xl border border-rose-200 p-6 shadow-sm">
+      <div data-ad-only class="bg-rose-50/70 rounded-2xl border border-rose-200 p-6 shadow-sm">
         <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div>
             <span class="text-xs font-bold uppercase tracking-wider text-rose-700">Danger Zone</span>
@@ -2063,6 +2076,7 @@
 
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-4">Registered Student-Athletes</h3>
+        <p id="student-directory-readonly-note" class="hidden text-xs text-slate-500 mb-3">Read-only view. Only Athletic Directors can add or edit student accounts.</p>
         <div class="flex flex-wrap items-center gap-3 mb-3">
           <label class="text-xs font-bold text-slate-600">Search
             <input id="student-search" type="search" oninput="renderStudentDirectoryTable()" placeholder="Name or email" class="ml-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal" />
@@ -2082,9 +2096,9 @@
               <option value="email-asc">Email A–Z</option>
             </select>
           </label>
-          <button type="button" onclick="promoteStudentGrades()" class="ml-auto px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Promote All Students</button>
+          <button type="button" data-ad-only onclick="promoteStudentGrades()" class="ml-auto px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">Promote All Students</button>
         </div>
-        <div class="flex flex-wrap items-center gap-2 mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <div data-ad-only class="flex flex-wrap items-center gap-2 mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <label class="text-xs font-bold text-slate-600">Saved views
             <select id="student-saved-view-select" onchange="applyStudentView(this.value)" class="ml-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal">
               <option value="">Choose a saved view</option>
@@ -2102,7 +2116,7 @@
                 <th class="py-3 px-4">Student Email</th>
                 <th class="py-3 px-4">Grade</th>
                 <th class="py-3 px-4">Assigned Teams</th>
-                <th class="py-3 px-4 text-right">Actions</th>
+                <th id="student-actions-header" class="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody id="admin-students-tbody" class="divide-y divide-slate-200"></tbody>

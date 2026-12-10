@@ -21,7 +21,7 @@
       notifications: { label: "Notification Center", adOnly: true },
       dataquality: { label: "Data Quality", adOnly: true },
       rollover: { label: "Season Rollover", adOnly: true },
-      students: { label: "Student Directory", adOnly: true },
+      students: { label: "Student Directory", adOnly: false, roles: ["AD", "COACH"] },
       staff: { label: "Staff Accounts", adOnly: true },
       staffdirectory: { label: "Staff Directory", adOnly: false, roles: ["AD", "COACH"] },
       administration: { label: "Administration", adOnly: true, roles: ["AD"] },
@@ -275,7 +275,7 @@
       if (staffGuideButton) staffGuideButton.textContent = isAd ? "AD Guide" : "Coach Guide";
 
       if (!isAd) {
-        ["dashboard", "notifications", "dataquality", "rollover", "operations", "students", "news", "archives", "staff", "administration", "pages", "parents", "awards", "honors", "access", "nurse", "analytics"].forEach(tab => {
+        ["dashboard", "notifications", "dataquality", "rollover", "operations", "news", "archives", "staff", "administration", "pages", "parents", "awards", "honors", "access", "nurse", "analytics"].forEach(tab => {
           document.getElementById(`admin-panel-${tab}`)?.classList.add("hidden");
         });
         ["admin-dashboard-kpis", "admin-dashboard-upcoming", "admin-dashboard-attention", "admin-notification-log", "admin-audit-log"].forEach(id => {
@@ -303,6 +303,7 @@
       renderAdminExcusals();
       renderAdminMediaManager();
 
+      syncStudentDirectoryPermissions();
       if (isAd) {
         renderArchiveEditorOptions();
         renderOperationsTab();
@@ -315,12 +316,23 @@
         renderChatArchivePanel();
         if (typeof renderAdminDashboard === "function") renderAdminDashboard();
         setTimeout(() => maybeAutoArchiveEndedSports(), 0);
+      } else {
+        renderStudentDirectoryTable();
       }
       loadPrivateCoachNotes();
       loadPracticeOperations();
       if (!restoreLastAdminTab() && !isAd) {
         switchAdminTab("games", { scroll: false, persist: false });
       }
+    }
+
+    function syncStudentDirectoryPermissions() {
+      const isAd = currentSession?.role === "AD";
+      document.querySelectorAll("#admin-panel-students [data-ad-only]").forEach(element => {
+        element.classList.toggle("hidden", !isAd);
+      });
+      document.getElementById("student-actions-header")?.classList.toggle("hidden", !isAd);
+      document.getElementById("student-directory-readonly-note")?.classList.toggle("hidden", isAd);
     }
 
     function switchAdminTab(tab, options = {}) {
@@ -346,6 +358,10 @@
       if (tab === "archives") {
         renderChatArchivePanel();
         renderArchiveEditorOptions();
+      }
+      if (tab === "students") {
+        syncStudentDirectoryPermissions();
+        renderStudentDirectoryTable();
       }
       if (tab === "staff") {
         renderStaffDirectory();
@@ -1570,13 +1586,27 @@
       if (!team) return { team: null, players: [] };
       const groups = TeamOperationsTools.getRosterGroups(team);
       const groupNames = new Map(groups.map(group => [group.id, group.name]));
-      const players = (team.roster || [])
+      const rosterPlayers = (team.roster || [])
         .filter(player => player && String(player.email || "").trim())
         .map(player => ({
           ...player,
           email: String(player.email).trim().toLowerCase(),
           groupName: groupNames.get(player.groupId) || ""
-        }))
+        }));
+      const directoryPlayers = rosterPlayers.length === 0
+        ? (state.studentDirectory || [])
+          .filter(student => student.email && (student.teamIds || []).includes(teamId))
+          .map(student => ({
+            name: student.name,
+            email: String(student.email).trim().toLowerCase(),
+            grade: student.grade,
+            number: "",
+            position: "",
+            groupId: null,
+            groupName: ""
+          }))
+        : [];
+      const players = (rosterPlayers.length ? rosterPlayers : directoryPlayers)
         .sort((a, b) => (a.groupName || "Unassigned").localeCompare(b.groupName || "Unassigned") ||
           String(a.name || "").localeCompare(String(b.name || "")));
       return { team, players };
@@ -4476,9 +4506,12 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     }
 
     function renderStudentDirectoryTable() {
-      renderAdPasswordResetAlerts();
-      updateGraduationBulkCounts();
-      updateStudentDeleteCounts();
+      const isAd = currentSession?.role === "AD";
+      if (isAd) {
+        renderAdPasswordResetAlerts();
+        updateGraduationBulkCounts();
+        updateStudentDeleteCounts();
+      }
       const tbody = document.getElementById("admin-students-tbody");
       if (!tbody) return;
       const gradeFilter = document.getElementById("student-grade-filter")?.value || "ALL";
@@ -4504,9 +4537,12 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
 
       tbody.innerHTML = students.map(student => {
-        const teamNames = state.teams
-          .filter(team => (team.roster || []).some(rosterStudent => (rosterStudent.email || "").toLowerCase() === student.email.toLowerCase()))
-          .map(team => team.name);
+        const directoryTeamIds = Array.isArray(student.teamIds) ? student.teamIds : [];
+        const teamNames = directoryTeamIds.length
+          ? state.teams.filter(team => directoryTeamIds.includes(team.id)).map(team => team.name)
+          : state.teams
+            .filter(team => (team.roster || []).some(rosterStudent => (rosterStudent.email || "").toLowerCase() === (student.email || "").toLowerCase()))
+            .map(team => team.name);
         const graduatedActions = String(student.grade) === "Graduated"
           ? `<button type="button" data-ui-action="archiveStudentAccount" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-amber-700 hover:underline">Archive Account</button>`
           : "";
@@ -4516,11 +4552,13 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           <td class="py-3 px-4 text-xs font-bold">${escapeHtml(student.grade === "Graduated" || student.grade === "Archived" ? student.grade : `Grade ${student.grade}`)}</td>
           <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(teamNames.join(", ") || "None")}</td>
           <td class="py-3 px-4 text-right whitespace-nowrap space-x-3">
-            <button type="button" data-ui-action="openEditStudentModal" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-christwood-royal hover:underline">Edit Info</button>
-            ${student.grade !== "Archived" ? `<button type="button" data-ui-action="setStudentTemporaryPassword" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-sky-700 hover:underline">Set Temp Password</button>` : ""}
-            ${student.grade !== "Archived" ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(student.id)}" data-account-type="STUDENT" class="text-xs font-bold text-christwood-royal hover:underline">Send Password Reset</button>` : ""}
-            ${graduatedActions}
-            <button type="button" data-ui-action="deleteStudentFromDirectory" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
+            ${isAd ? `
+              <button type="button" data-ui-action="openEditStudentModal" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-christwood-royal hover:underline">Edit Info</button>
+              ${student.grade !== "Archived" ? `<button type="button" data-ui-action="setStudentTemporaryPassword" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-sky-700 hover:underline">Set Temp Password</button>` : ""}
+              ${student.grade !== "Archived" ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(student.id)}" data-account-type="STUDENT" class="text-xs font-bold text-christwood-royal hover:underline">Send Password Reset</button>` : ""}
+              ${graduatedActions}
+              <button type="button" data-ui-action="deleteStudentFromDirectory" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-rose-600 hover:underline">Delete</button>
+            ` : `<span class="text-[11px] font-semibold text-slate-400">View only</span>`}
           </td>
         </tr>`;
       }).join("");

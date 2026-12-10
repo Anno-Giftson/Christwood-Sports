@@ -30,7 +30,7 @@
       steps: [
         {
           title: "Your assigned programs",
-          body: "Your portal shows only the sports you lead. Open Programs to update public program details, or Rosters to manage athletes, roster tabs, and titles for those teams."
+          body: "Your portal shows only the sports you lead. Open Programs to update public program details, or Rosters to manage athletes, roster tabs, and titles for those teams. The Student Directory is read-only for coaches."
         },
         {
           title: "Game day and attendance",
@@ -49,7 +49,7 @@
       steps: [
         {
           title: "See your teams",
-          body: "My Sports lists the programs you are rostered on, your jersey number, position, and any team title such as Captain or Leader."
+          body: "My Sports lists the programs you are rostered on, your jersey number, position, and any team title such as Captain or Leader. The Student Directory lets you see other student-athletes and their teams."
         },
         {
           title: "Know your schedule",
@@ -150,7 +150,8 @@
             { name: "Programs", where: "Programs & Teams → Programs", body: "Update public program details and coaching staff for your teams." },
             { name: "Rosters", where: "Programs & Teams → Rosters", body: "Add or remove athletes, organize roster tabs, and set a student title such as Captain." },
             { name: "Student titles", where: "Programs & Teams → Rosters", body: "Titles appear beside the athlete's name on the public roster and in the student portal." },
-            { name: "Student Progress", where: "Details → Student Progress", body: "Record private, non-medical progress notes for athletes on your teams. Do not store medical or eligibility records here." }
+            { name: "Student Progress", where: "Details → Student Progress", body: "Record private, non-medical progress notes for athletes on your teams. Do not store medical or eligibility records here." },
+            { name: "Student Directory", where: "Details → Student Directory", body: "View students and their team memberships read-only. Only Athletic Directors can add, edit, or delete student accounts." }
           ]
         },
         {
@@ -193,7 +194,8 @@
           title: "My Sports",
           features: [
             { name: "My teams", where: "My Sports", body: "See every program you are rostered on, your jersey number, position, and any team title such as Captain or Leader." },
-            { name: "Program pages", where: "Teams & Rosters → Open Team Page", body: "View your team's public overview, roster, schedule, results, photos, and team forms." }
+            { name: "Program pages", where: "Teams & Rosters → Open Team Page", body: "View your team's public overview, roster, schedule, results, photos, and team forms." },
+            { name: "Student Directory", where: "My Sports → Student Directory", body: "See other student-athletes, their grades, and team memberships. Only Athletic Directors can edit accounts." }
           ]
         },
         {
@@ -220,7 +222,7 @@
           features: [
             { name: "Limited access", where: "Any guarded action", body: "If a coach or AD gives you limited access, the action is sent to them for review before it takes effect. You cannot approve your own request." },
             { name: "Your account", where: "My Sports → Account Security", body: "Change your password after the temporary first-login password. Keep your login private and sign out on shared devices." },
-            { name: "Privacy", where: "Portal privacy notice", body: "Only your own teams and records are shown. Do not post medical, payment-card, or other sensitive information in forms or chat." }
+            { name: "Privacy", where: "Portal privacy notice", body: "Your own teams and records stay private. The student directory shows names, grades, and team memberships only; contact details are not shown. Do not post medical, payment-card, or other sensitive information in forms or chat." }
           ]
         }
       ]
