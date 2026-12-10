@@ -72,6 +72,36 @@
       return `christwood-admin-pins:${currentSession?.id || "guest"}`;
     }
 
+    function adminTabStorageKey() {
+      return `christwood-admin-tab:${currentSession?.id || "guest"}`;
+    }
+
+    function getStoredAdminTab() {
+      try {
+        const tab = localStorage.getItem(adminTabStorageKey()) || "";
+        return ADMIN_TAB_META[tab] ? tab : "";
+      } catch {
+        return "";
+      }
+    }
+
+    function setStoredAdminTab(tab) {
+      if (!tab || !ADMIN_TAB_META[tab]) return;
+      try {
+        localStorage.setItem(adminTabStorageKey(), tab);
+      } catch {
+        // The tab still works without persisted navigation state.
+      }
+    }
+
+    function restoreLastAdminTab() {
+      const tab = getStoredAdminTab();
+      if (!tab || !isAdminTabAllowed(tab, currentSession?.role === "AD")) return false;
+      if (!document.getElementById(`admin-panel-${tab}`)) return false;
+      switchAdminTab(tab, { scroll: false, persist: false });
+      return true;
+    }
+
     function adminNavOpenStorageKey() {
       return `christwood-admin-nav-open:${currentSession?.id || "guest"}`;
     }
@@ -206,6 +236,7 @@
 
     function renderAdminPortal() {
       if (!currentSession) return;
+      window.AdvancedFeatures?.injectAdminTabs?.();
       if (currentSession.role === "NURSE") {
         renderSchoolIdentity();
         document.getElementById("admin-role-pill").textContent = "School Nurse";
@@ -214,7 +245,6 @@
         const guideButton = document.getElementById("staff-guide-btn");
         if (guideButton) guideButton.classList.add("hidden");
         document.querySelector('#admin-view button[onclick="switchMainView(\'chat\')"]')?.classList.add("hidden");
-        window.AdvancedFeatures?.injectAdminTabs?.();
         const panelHost = document.getElementById("admin-panels");
         if (panelHost) {
           [...panelHost.children].forEach(panel => panel.classList.add("hidden"));
@@ -222,6 +252,7 @@
         }
         renderAdminNav();
         setAdminNavActive("nurse");
+        setStoredAdminTab("nurse");
         window.AdvancedFeatures?.onAdminTab?.("nurse");
         return;
       }
@@ -251,9 +282,6 @@
           const element = document.getElementById(id);
           if (element) element.innerHTML = "";
         });
-        const visibleAllowedTab = ["games", "practices", "teams", "rosters", "excusals", "media", "forms", "attendance", "gameday", "tryouts", "teamops", "progress", "volunteers", "facilities", "photos", "settings", "staffdirectory"]
-          .find(tab => !document.getElementById(`admin-panel-${tab}`)?.classList.contains("hidden"));
-        if (!visibleAllowedTab) switchAdminTab("games", { scroll: false });
       }
       renderAdminNav();
       document.getElementById("admin-season-archive-card")?.classList.toggle("hidden", !isAd);
@@ -290,6 +318,9 @@
       }
       loadPrivateCoachNotes();
       loadPracticeOperations();
+      if (!restoreLastAdminTab() && !isAd) {
+        switchAdminTab("games", { scroll: false, persist: false });
+      }
     }
 
     function switchAdminTab(tab, options = {}) {
@@ -297,6 +328,7 @@
         showToast("This section is not available for your role.", "error");
         return;
       }
+      if (options.persist !== false) setStoredAdminTab(tab);
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
       const allTabs = ["dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", ...extraTabs];
       allTabs.forEach(t => {
