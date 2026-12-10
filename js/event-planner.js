@@ -84,11 +84,11 @@
     setBigEventAutosaveStatus("Unsaved changes — autosaving…", "text-amber-600");
   }
 
-  function syncBigEventFormToState() {
+  function syncBigEventFormToState(markDirty = true) {
     if (!plannerState.bigEvent || !bigEventEditorBody()?.querySelector("#big-event-form")) return;
     const { links, ...values } = bigEventFormValues();
     Object.assign(plannerState.bigEvent, values);
-    markBigEventDraftDirty();
+    if (markDirty) markBigEventDraftDirty();
   }
 
   function applyBigEventDraft(draft) {
@@ -108,6 +108,9 @@
     });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) persistBigEventDraft();
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && document.getElementById("big-event-share-modal")?.innerHTML) closeShareSettings();
     });
   }
   if (typeof window !== "undefined" && window.addEventListener) {
@@ -231,7 +234,6 @@
       checklist: [...DEFAULT_CHECKLIST_CATEGORIES]
     },
     bigEventTagsLoaded: false,
-    sharePanelOpen: false,
     customTeamEditorIndex: null,
     timeline: [],
     checklist: [],
@@ -494,9 +496,37 @@
     preserveScroll(renderBigEventModal);
   }
 
-  function toggleSharePanel() {
-    plannerState.sharePanelOpen = !plannerState.sharePanelOpen;
-    preserveScroll(renderBigEventModal);
+  function ensureShareSettingsModal() {
+    let modal = document.getElementById("big-event-share-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "big-event-share-modal";
+      document.body.appendChild(modal);
+    }
+    return modal;
+  }
+
+  function openShareSettings() {
+    if (!plannerState.bigEvent) return;
+    syncBigEventFormToState(false);
+    const event = plannerState.bigEvent;
+    const saved = Boolean(event.id);
+    const shareableLink = saved ? publicEventUrl(event.slug) : "";
+    const modal = ensureShareSettingsModal();
+    modal.innerHTML = `<div class="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-slate-900/60 p-3 sm:p-6" onclick="if(event.target===this) EventPlanner.closeShareSettings()">
+      <div id="big-event-share-dialog" role="dialog" aria-modal="true" aria-labelledby="big-event-share-title" tabindex="-1" class="my-4 w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl outline-none" onclick="event.stopPropagation()">
+        ${shareSettingsContentHtml(event, saved, shareableLink)}
+      </div>
+    </div>`;
+    document.body.classList.add("overflow-hidden");
+    updateVisibilityHelp();
+    window.setTimeout(() => document.getElementById("big-event-share-dialog")?.focus(), 0);
+  }
+
+  function closeShareSettings() {
+    const modal = document.getElementById("big-event-share-modal");
+    if (modal) modal.innerHTML = "";
+    document.body.classList.remove("overflow-hidden");
   }
 
   function scrollToBigEventSection(id) {
@@ -533,6 +563,7 @@
   }
 
   function closeBigEventEditor() {
+    closeShareSettings();
     const draftId = bigEventDraftId();
     stopBigEventAutosave();
     if (window.CswDrafts) CswDrafts.clearActive("big-event", draftId);
@@ -544,7 +575,6 @@
     plannerState.timeline = [];
     plannerState.checklist = [];
     plannerState.links = [];
-    plannerState.sharePanelOpen = false;
     plannerState.customTeamEditorIndex = null;
     if (typeof switchMainView === "function") {
       if (currentSession?.role === "STUDENT") switchMainView("student", true);
@@ -1625,17 +1655,18 @@
     </section>`;
   }
 
-  function sharePanelHtml(event, saved, shareableLink) {
+  function shareSettingsContentHtml(event, saved, shareableLink) {
     const visibility = event.visibility || "private";
-    return `<section id="big-event-share-panel" data-manage-only="true" class="${plannerState.sharePanelOpen ? "" : "hidden"} rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-4 scroll-mt-4">
-      <div class="flex flex-wrap items-start justify-between gap-2">
+    return `<div class="border-b border-emerald-200 bg-emerald-50 px-5 py-4">
+      <div class="flex items-start justify-between gap-3">
         <div>
-          <h3 class="font-display text-lg font-bold uppercase text-emerald-900">Share &amp; access</h3>
-          <p class="text-[11px] text-emerald-800">Choose who can open the plan, then notify the groups that should know about it.</p>
+          <h3 id="big-event-share-title" class="font-display text-lg font-bold uppercase text-emerald-900">Share &amp; access</h3>
+          <p class="mt-1 text-[11px] text-emerald-800">Choose who can open the plan, then notify the groups that should know about it.</p>
         </div>
-        <button type="button" onclick="EventPlanner.toggleSharePanel()" class="px-3 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-bold text-emerald-800">Hide</button>
+        <button type="button" onclick="EventPlanner.closeShareSettings()" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-300 bg-white text-lg font-bold text-emerald-800 hover:bg-emerald-100" aria-label="Close share settings">×</button>
       </div>
-
+    </div>
+    <div class="space-y-4 p-5">
       <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
         <div>
           <h4 class="text-xs font-bold uppercase text-slate-600">Who can view this plan?</h4>
@@ -1646,7 +1677,6 @@
           ${visibilityOptionHtml("staff", visibility, "All staff", "Every AD and coach can view it. Only assigned editors can change it.", !isAd())}
           ${visibilityOptionHtml("public", visibility, "Public page", "Anyone with the link can view it and submit an RSVP.", !isAd())}
         </div>
-        <input type="hidden" id="big-event-visibility" value="${esc(visibility)}" />
         <p id="big-event-visibility-help" class="rounded-lg bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-600">${visibilityInfo(visibility).detail}</p>
       </div>
 
@@ -1678,7 +1708,7 @@
         </div>` : `<p class="text-[11px] text-emerald-800">Save the project to create a shareable event link.</p>`}
         ${sharesHtml()}
       </div>` : `<p class="text-[11px] text-emerald-800">Save the project first to share it.</p>`}
-    </section>`;
+    </div>`;
   }
 
   function renderBigEventModal(preserveForm = true) {
@@ -1689,12 +1719,12 @@
     if (!body) return;
     const saved = Boolean(event.id);
     const publicLink = saved && event.visibility === "public" ? publicEventUrl(event.slug) : "";
-    const shareableLink = saved ? publicEventUrl(event.slug) : "";
     const runSheetStats = timelineStats();
     const canEdit = event.canManage !== false;
     body.innerHTML = `
       ${canEdit ? "" : `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><strong>View-only event plan.</strong> Your Athletic Director has given you access to this event plan. You can read the details, run sheet, and checklist but cannot change them.</div>`}
       <form id="big-event-form" onsubmit="event.preventDefault(); EventPlanner.saveBigEvent();" class="space-y-5">
+        <input type="hidden" id="big-event-visibility" value="${esc(event.visibility || "private")}" />
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
             <span class="px-1 font-bold uppercase tracking-wide text-slate-400">Jump to</span>
@@ -1705,13 +1735,12 @@
             <button type="button" data-view-keep="true" onclick="EventPlanner.scrollToBigEventSection('big-event-section-responses')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200">Responses</button>
           </div>
           <div class="flex flex-wrap items-center justify-end gap-2">
-            <button type="button" onclick="EventPlanner.toggleSharePanel()" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Share settings</button>
+            <button type="button" onclick="EventPlanner.openShareSettings()" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Share settings</button>
             <button type="button" onclick="EventPlanner.downloadIcs()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Add to calendar</button>
             ${publicLink ? `<button type="button" onclick="EventPlanner.showPublicQr()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Signup QR</button>` : ""}
             <button type="button" onclick="EventPlanner.printBigEvent()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Print event packet</button>
           </div>
         </div>
-        ${sharePanelHtml(event, saved, shareableLink)}
         ${readinessPanelHtml()}
         <section id="big-event-section-details" class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3 scroll-mt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -2117,6 +2146,7 @@
 
     toast(`In-app notifications: ${Number(data?.total) || 0}. ${emailMessage}`, "success");
     await reloadBigEvent(event.id);
+    openShareSettings();
   }
 
   function exportRsvpsCsv() {
@@ -2155,7 +2185,9 @@
   EventPlanner.setBigEventTeamAccess = setBigEventTeamAccess;
   EventPlanner.updateVisibilityHelp = updateVisibilityHelp;
   EventPlanner.updateVisibilityChoice = updateVisibilityChoice;
-  EventPlanner.toggleSharePanel = toggleSharePanel;
+  EventPlanner.openShareSettings = openShareSettings;
+  EventPlanner.closeShareSettings = closeShareSettings;
+  EventPlanner.toggleSharePanel = openShareSettings;
   EventPlanner.scrollToBigEventSection = scrollToBigEventSection;
   EventPlanner.updateTimelineTeam = updateTimelineTeam;
   EventPlanner.saveCustomTimelineTeam = saveCustomTimelineTeam;
