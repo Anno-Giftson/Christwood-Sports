@@ -174,6 +174,12 @@ test("the logo scrolls home instead of jumping through the anchor", () => {
   assert.match(html, /event\.preventDefault\(\);\s*goToPortalHome\(\)/);
 });
 
+test("the main page links to volunteer and family photo sections", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  assert.match(html, /scrollToSection\('volunteer-section'\)/);
+  assert.match(html, /scrollToSection\('photo-submissions-section'\)/);
+});
+
 test("scroll reveal observes visible sections and skips hidden ones", () => {
   const { context, sections, observed, trigger } = loadAppInit();
   context.initScrollReveal();

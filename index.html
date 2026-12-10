@@ -113,6 +113,8 @@
               <button onclick="switchMainView('public', true); scrollToSection('honors-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Hall of Fame</button>
               <button onclick="switchMainView('public', true); scrollToSection('teams-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Teams &amp; Rosters</button>
               <button onclick="switchMainView('public', true); scrollToSection('facilities-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities</button>
+              <button onclick="switchMainView('public', true); scrollToSection('volunteer-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Volunteer</button>
+              <button onclick="switchMainView('public', true); scrollToSection('photo-submissions-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Photos</button>
               <button id="nav-pages-btn" onclick="switchMainView('public', true); scrollToSection('custom-pages-section'); this.closest('details').open=false" class="hidden w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Pages</button>
             </div>
           </details>
@@ -178,6 +180,8 @@
       <button onclick="switchMainView('public', true); scrollToSection('honors-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Hall of Fame</button>
       <button onclick="switchMainView('public', true); scrollToSection('teams-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Teams &amp; Rosters</button>
       <button onclick="switchMainView('public', true); scrollToSection('facilities-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities &amp; Directions</button>
+      <button onclick="switchMainView('public', true); scrollToSection('volunteer-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Volunteer</button>
+      <button onclick="switchMainView('public', true); scrollToSection('photo-submissions-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Photos</button>
       <button id="mobile-nav-pages-btn" onclick="switchMainView('public', true); scrollToSection('custom-pages-section'); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Pages</button>
       <button id="mobile-guide-menu-btn" onclick="openFeatureGuide(); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Feature guide</button>
       <button id="mobile-btn-logout" onclick="requestLogout(); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-rose-600 hover:bg-rose-50">Sign Out</button>
@@ -219,6 +223,14 @@
               </button>
               <button onclick="scrollToSection('family-resources-section')" class="px-5 py-3 rounded-xl bg-christwood-red hover:bg-red-800 text-white font-bold text-sm transition">
                 Admissions &amp; Forms
+              </button>
+              <button onclick="scrollToSection('volunteer-section')" class="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-semibold text-sm transition flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4zm6-4a3 3 0 11-3-3"/></svg>
+                Volunteer
+              </button>
+              <button onclick="scrollToSection('photo-submissions-section')" class="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-semibold text-sm transition flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7h3l2-3h8l2 3h3v12H3V7zm9 3a4 4 0 100 8 4 4 0 000-8z"/></svg>
+                Family Photos
               </button>
               <button onclick="openAlertSignupModal()" class="px-5 py-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-sky-200 border border-slate-700 font-semibold text-sm transition flex items-center gap-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
