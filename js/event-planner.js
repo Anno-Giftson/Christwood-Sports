@@ -1466,6 +1466,10 @@
     return /^(https?:\/\/|mailto:)/i.test(url) ? url : "";
   }
 
+  function copyCurrentPublicEventLink() {
+    if (plannerState.activeSlug) copyPublicLink(plannerState.activeSlug);
+  }
+
   async function copyPublicLink(slug) {
     const url = publicEventUrl(slug);
     try {
@@ -1635,6 +1639,7 @@
     writePublicEventCache(slug, data);
     plannerState.publicOpen = true;
     plannerState.activeSlug = slug;
+    if (typeof setPortalDocumentTitle === "function") setPortalDocumentTitle(data.title);
     document.getElementById("public-big-event-kicker").textContent = "Big event";
     document.getElementById("public-big-event-title").textContent = data.title;
     document.getElementById("public-big-event-summary").textContent = data.publicSummary || data.summary || "";
@@ -1665,6 +1670,7 @@
     plannerState.publicOpen = false;
     plannerState.activeSlug = null;
     history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (typeof setPortalDocumentTitle === "function") setPortalDocumentTitle("");
     switchMainView("public", true);
   }
 
@@ -1695,6 +1701,7 @@
 
   EventPlanner.publicEventUrl = publicEventUrl;
   EventPlanner.copyPublicLink = copyPublicLink;
+  EventPlanner.copyCurrentPublicEventLink = copyCurrentPublicEventLink;
   EventPlanner.openPublicPreview = openPublicPreview;
   EventPlanner.openPublicEvent = openPublicEvent;
   EventPlanner.syncBigEventWithLocation = syncBigEventWithLocation;

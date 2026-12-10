@@ -295,6 +295,7 @@ function openCustomPage(slug, fromHistory = false) {
     document.getElementById(id)?.classList.add("hidden");
   });
   document.getElementById("custom-page-view")?.classList.remove("hidden");
+  if (typeof setPortalDocumentTitle === "function") setPortalDocumentTitle(page.title);
   renderCustomPageView(page);
   if (!fromHistory) {
     history.pushState({ christwoodCustomPage: true, slug }, "", `#page/${encodeURIComponent(slug)}`);
@@ -307,6 +308,7 @@ function closeCustomPage() {
   if (getCustomPageRouteSlug()) {
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }
+  if (typeof setPortalDocumentTitle === "function") setPortalDocumentTitle("");
   switchMainView("public", true);
   scrollToSection("custom-pages-section");
 }

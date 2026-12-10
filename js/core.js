@@ -801,8 +801,16 @@
     }
 
     let sectionScrollToken = 0;
+    const PORTAL_DEFAULT_TITLE = "Christwood School Athletics | Chennai";
 
-    function scrollToSection(id) {
+    function setPortalDocumentTitle(label) {
+      document.title = label ? `${label} | Christwood Athletics` : PORTAL_DEFAULT_TITLE;
+    }
+
+    function scrollToSection(id, options = {}) {
+      if (id && options.updateRoute !== false && typeof setPublicSectionRoute === "function") {
+        setPublicSectionRoute(id, { replace: Boolean(options.replaceRoute) });
+      }
       const token = ++sectionScrollToken;
       setTimeout(() => {
         if (token !== sectionScrollToken) return;

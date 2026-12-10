@@ -119,6 +119,9 @@
           <button onclick="openGlobalSearch()" aria-label="Search the portal" title="Search (Ctrl+K)" class="p-2 rounded-lg text-slate-600 hover:text-christwood-blue hover:bg-slate-100 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m2.35-5.15a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z"/></svg>
           </button>
+          <button onclick="shareCurrentPortalView()" aria-label="Share this page" title="Share this page" class="p-2 rounded-lg text-slate-600 hover:text-christwood-blue hover:bg-slate-100 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.7 10.7a3 3 0 100 2.6m6.6-5.2a3 3 0 100 5.8m-6.6 2.6l6.6-5.8m-6.6 5.8l6.6-5.8"/></svg>
+          </button>
 
           <button id="nav-guide-btn" onclick="openFeatureGuide()" aria-label="Feature guide" title="Feature guide" class="hidden ml-1 px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition items-center gap-1.5">
             <svg class="w-4 h-4 text-christwood-royal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.5A2.5 2.5 0 0010 4H4v14h6a2 2 0 012 2V6.5zm0 0A2.5 2.5 0 0114 4h6v14h-6a2 2 0 00-2 2V6.5z"/></svg>
@@ -171,6 +174,7 @@
       <button onclick="switchMainView('public', true); scrollToSection('family-resources-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Resources</button>
       <button onclick="switchMainView('public', true); scrollToSection('schedules-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Schedules &amp; Scores</button>
       <button onclick="switchMainView('public', true); scrollToSection('calendar-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Calendar</button>
+      <button onclick="shareCurrentPortalView(); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Share this page</button>
       <button onclick="switchMainView('public', true); scrollToSection('honors-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Hall of Fame</button>
       <button onclick="switchMainView('public', true); scrollToSection('teams-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Teams &amp; Rosters</button>
       <button onclick="switchMainView('public', true); scrollToSection('facilities-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities &amp; Directions</button>
@@ -631,6 +635,9 @@
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
             <span id="sport-page-favorite"></span>
+            <button type="button" onclick="copySportPageLink()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold transition">
+              Copy link
+            </button>
             <a id="sport-page-email-btn" href="mailto:askus@christwood.edu.in" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold transition">
               Contact Head Coach
             </a>
@@ -823,9 +830,14 @@
   <section id="custom-page-view" class="hidden min-h-screen bg-slate-50">
     <div class="hero-pattern text-white py-10 sm:py-14 border-b border-slate-800">
       <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <button onclick="closeCustomPage()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300 hover:text-white mb-4 transition">
-          ← Back to Portal
-        </button>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <button onclick="closeCustomPage()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300 hover:text-white transition">
+            ← Back to Portal
+          </button>
+          <button type="button" onclick="copyCustomPageLink()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold transition">
+            Copy link
+          </button>
+        </div>
         <h1 id="custom-page-title" class="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight">Page Title</h1>
         <p id="custom-page-summary" class="text-sm sm:text-base text-slate-300 mt-2 max-w-3xl"></p>
       </div>
@@ -841,9 +853,14 @@
   <section id="big-event-view" class="hidden min-h-screen bg-slate-50">
     <div class="hero-pattern text-white py-10 sm:py-14 border-b border-slate-800">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <button onclick="EventPlanner.closePublicEvent()" class="flex w-fit items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300 hover:text-white mb-4 transition">
-          ← Back to Portal
-        </button>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <button onclick="EventPlanner.closePublicEvent()" class="flex w-fit items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300 hover:text-white transition">
+            ← Back to Portal
+          </button>
+          <button type="button" onclick="EventPlanner.copyCurrentPublicEventLink()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold transition">
+            Copy link
+          </button>
+        </div>
         <span id="public-big-event-kicker" class="block text-xs font-bold uppercase tracking-widest text-sky-300">Big event</span>
         <h1 id="public-big-event-title" class="font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight mt-1">Event</h1>
         <p id="public-big-event-summary" class="text-sm sm:text-base text-slate-300 mt-2 max-w-3xl"></p>
