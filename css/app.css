@@ -130,6 +130,39 @@
     }
     .admin-nav-pin:hover { background: #fef3c7; color: #b45309; }
     .admin-nav-pin.is-pinned { color: #b45309; }
+    .admin-nav-item-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .admin-nav-item-group {
+      flex: none;
+      border-radius: 9999px;
+      background: #f1f5f9;
+      padding: 0.1rem 0.4rem;
+      font-size: 0.55rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #64748b;
+    }
+    .admin-nav-search-results {
+      display: flex;
+      flex-direction: column;
+      gap: 0.125rem;
+      padding: 0.25rem;
+      margin-bottom: 0.5rem;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 0.5rem;
+    }
+    .admin-nav-search-empty {
+      padding: 1rem 0.75rem;
+      text-align: center;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #64748b;
+    }
     @keyframes csw-fade-in {
       from { opacity: 0; }
       to { opacity: 1; }
@@ -570,6 +603,19 @@ html.dark .admin-nav-item:hover {
 html.dark .admin-nav-item.is-active {
   background-color: #1d4ed8;
   color: #ffffff;
+}
+
+html.dark .admin-nav-item-group {
+  background-color: #1e293b;
+  color: #cbd5e1;
+}
+
+html.dark .admin-nav-search-results {
+  border-bottom-color: #334155;
+}
+
+html.dark .admin-nav-search-empty {
+  color: #94a3b8;
 }
 
 html.dark #session-email-banner {

@@ -560,8 +560,8 @@
     const saved = Boolean(event.id);
     const shareableLink = saved ? publicEventUrl(event.slug) : "";
     const modal = ensureShareSettingsModal();
-    modal.innerHTML = `<div class="csw-modal-backdrop fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-sm sm:p-6" onclick="if(event.target===this) EventPlanner.closeShareSettings()">
-      <div id="big-event-share-dialog" role="dialog" aria-modal="true" aria-labelledby="big-event-share-title" tabindex="-1" class="csw-modal-panel my-4 w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl outline-none" onclick="event.stopPropagation()">
+    modal.innerHTML = `<div class="csw-modal-backdrop fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-sm sm:items-center sm:p-6" onclick="if(event.target===this) EventPlanner.closeShareSettings()">
+      <div id="big-event-share-dialog" role="dialog" aria-modal="true" aria-labelledby="big-event-share-title" tabindex="-1" class="csw-modal-panel my-4 flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl outline-none" onclick="event.stopPropagation()">
         ${shareSettingsContentHtml(event, saved, shareableLink)}
       </div>
     </div>`;
@@ -2296,7 +2296,7 @@
     const visibility = event.visibility || "private";
     const policy = normalizeSharePolicy(event.sharePolicy);
     const canShareFull = event.canShareFullPlan !== false;
-    return `<div class="border-b border-emerald-200 bg-emerald-50 px-5 py-4">
+    return `<div class="shrink-0 border-b border-emerald-200 bg-emerald-50 px-5 py-4">
       <div class="flex items-start justify-between gap-3">
         <div>
           <h3 id="big-event-share-title" class="font-display text-lg font-bold uppercase text-emerald-900">Share &amp; access</h3>
@@ -2305,7 +2305,7 @@
         <button type="button" onclick="EventPlanner.closeShareSettings()" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-300 bg-white text-lg font-bold text-emerald-800 hover:bg-emerald-100" aria-label="Close share settings">×</button>
       </div>
     </div>
-    <div class="csw-stagger space-y-4 p-5">
+    <div class="csw-stagger space-y-4 overflow-y-auto p-5">
       <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
         <div>
           <h4 class="text-xs font-bold uppercase text-slate-600">Who can view this plan?</h4>
@@ -3295,6 +3295,14 @@
     return plannerState.publicEvents;
   }
 
+  async function waitForSupabaseClient(timeoutMs = 2500) {
+    const started = Date.now();
+    while (!supabaseClient && Date.now() - started < timeoutMs) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return supabaseClient;
+  }
+
   async function openPublicEvent(slug, fromHistory = false, programId = null) {
     const view = document.getElementById("big-event-view");
     const content = document.getElementById("public-big-event-content");
@@ -3303,10 +3311,20 @@
     content.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading event…</div>`;
     ["public-view", "sport-detail-view", "custom-page-view", "page-editor-view", "big-event-editor-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view"].forEach(id => document.getElementById(id)?.classList.add("hidden"));
     view.classList.remove("hidden");
+    const online = navigator.onLine;
+    await waitForSupabaseClient();
+    if (supabaseClient) {
+      try { await supabaseClient.auth.getSession(); } catch {}
+    }
     let data = null;
     let unavailable = false;
-    if (supabaseClient && navigator.onLine) {
-      const result = await supabaseClient.rpc("get_public_csw_big_event", { p_slug: slug });
+    if (supabaseClient && online) {
+      let result = await supabaseClient.rpc("get_public_csw_big_event", { p_slug: slug });
+      if (!result.error && !result.data) {
+        await new Promise(resolve => setTimeout(resolve, 350));
+        try { await supabaseClient.auth.getSession(); } catch {}
+        result = await supabaseClient.rpc("get_public_csw_big_event", { p_slug: slug });
+      }
       if (result.error) {
         data = readPublicEventCache(slug);
       } else {
@@ -3322,7 +3340,9 @@
       }
       view.classList.add("hidden");
       if (!fromHistory) history.replaceState(null, "", window.location.pathname + window.location.search);
-      toast(supabaseClient && navigator.onLine ? "That event page is not available." : "You are offline and this event is not saved on this device.", "error");
+      toast(online
+        ? "That event page is not available. If the event is private, sign in as the owner or an assigned staff member."
+        : "You are offline and this event is not saved on this device.", "error");
       switchMainView("public", true);
       return;
     }

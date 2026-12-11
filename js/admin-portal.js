@@ -8,6 +8,7 @@
     let storageCleanupBusy = false;
     const selectedStudentIds = new Set();
     const adminTabHistory = [];
+    let adminNavQuery = "";
     const STUDENT_DEMOTION_TARGETS = { "10": "9", "11": "10", "12": "11", "Graduated": "12" };
 
     const ADMIN_NAV_GROUPS = [
@@ -169,6 +170,30 @@
       }
     }
 
+    function adminRecentStorageKey() {
+      return `christwood-admin-recent:${currentSession?.id || "guest"}`;
+    }
+
+    function getRecentAdminTabs() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(adminRecentStorageKey()) || "[]");
+        if (!Array.isArray(parsed)) return [];
+        return [...new Set(parsed.filter(tab => typeof tab === "string" && ADMIN_TAB_META[tab]))].slice(0, 5);
+      } catch {
+        return [];
+      }
+    }
+
+    function recordRecentAdminTab(tab) {
+      if (!tab || !ADMIN_TAB_META[tab]) return;
+      const recent = [tab, ...getRecentAdminTabs().filter(item => item !== tab)];
+      try {
+        localStorage.setItem(adminRecentStorageKey(), JSON.stringify(recent.slice(0, 5)));
+      } catch {
+        // Recent sections are a convenience; navigation still works without storage.
+      }
+    }
+
     function hasNurseAccess() {
       return currentSession?.role === "NURSE" ||
         (currentSession?.role === "AD" && currentSession?.nurseAccess === true);
@@ -193,7 +218,7 @@
       return !meta.adOnly || isAd;
     }
 
-    function renderAdminNavItem(tab, activeTab, pinned) {
+    function renderAdminNavItem(tab, activeTab, pinned, groupLabel = "") {
       const meta = ADMIN_TAB_META[tab];
       if (!meta) return "";
       const isPinned = pinned || getPinnedAdminTabs().includes(tab);
@@ -201,7 +226,8 @@
         <div class="admin-nav-item-wrap">
           <button type="button" data-admin-tab="${tab}" onclick="switchAdminTab('${tab}')"
             class="admin-nav-item ${tab === activeTab ? "is-active" : ""}">
-            <span>${escapeHtml(meta.label)}</span>
+            <span class="admin-nav-item-label">${escapeHtml(meta.label)}</span>
+            ${groupLabel ? `<span class="admin-nav-item-group">${escapeHtml(groupLabel)}</span>` : ""}
           </button>
           <button type="button" class="admin-nav-pin ${isPinned ? "is-pinned" : ""}" data-pin-tab="${tab}"
             onclick="togglePinnedAdminTab('${tab}')" aria-label="${isPinned ? "Unpin" : "Pin"} ${escapeHtml(meta.label)}"
@@ -209,37 +235,71 @@
         </div>`;
     }
 
+    function renderAdminNavSearchResults(query, activeTab, isAd) {
+      const needle = query.toLowerCase();
+      const matches = [];
+      ADMIN_NAV_GROUPS.forEach(group => {
+        group.tabs.forEach(tab => {
+          if (!isAdminTabAllowed(tab, isAd)) return;
+          const label = ADMIN_TAB_META[tab]?.label || "";
+          if (label.toLowerCase().includes(needle) || group.label.toLowerCase().includes(needle)) {
+            matches.push({ tab, group });
+          }
+        });
+      });
+      if (!matches.length) {
+        return `<div class="admin-nav-search-empty">No sections match “${escapeHtml(query)}”.<br><button type="button" onclick="clearAdminNavSearch()" class="mt-2 text-[11px] font-bold text-christwood-blue hover:underline">Clear search</button></div>`;
+      }
+      return `<div class="admin-nav-search-results">
+        <p class="admin-nav-pinned-label">Search results</p>
+        ${matches.map(match => renderAdminNavItem(match.tab, activeTab, false, match.group.label)).join("")}
+      </div>`;
+    }
+
     function renderAdminNav() {
       const nav = document.getElementById("admin-nav");
       if (!nav) return;
       const isAd = currentSession?.role === "AD";
       const activeTab = getActiveAdminTab();
-      const activeGroupId = ADMIN_NAV_GROUPS.find(group => group.tabs.includes(activeTab))?.id || "";
-      const defaultOpenGroupId = activeGroupId || ADMIN_NAV_GROUPS[0]?.id || "";
-      const storedOpenGroup = getStoredAdminNavOpenGroup();
-      const openGroupId = storedOpenGroup === null ? defaultOpenGroupId : storedOpenGroup;
-      const pinnedTabs = getPinnedAdminTabs().filter(tab => isAdminTabAllowed(tab, isAd));
-      const pinnedHtml = pinnedTabs.length ? `
-        <div class="admin-nav-pinned">
-          <p class="admin-nav-pinned-label">Pinned</p>
-          ${pinnedTabs.map(tab => renderAdminNavItem(tab, activeTab, true)).join("")}
-        </div>` : "";
-      const groupHtml = ADMIN_NAV_GROUPS.map(group => {
-        const tabs = group.tabs.filter(tab => isAdminTabAllowed(tab, isAd));
-        if (!tabs.length) return "";
-        const open = group.id === openGroupId;
-        return `
-          <details class="admin-nav-group" data-admin-group="${escapeHtml(group.id)}" ${open ? "open" : ""}>
-            <summary class="admin-nav-group-summary">
-              <span>${escapeHtml(group.label)}</span>
-              <span class="admin-nav-group-count">${tabs.length}</span>
-            </summary>
-            <div class="admin-nav-items">
-              ${tabs.map(tab => renderAdminNavItem(tab, activeTab, false)).join("")}
-            </div>
-          </details>`;
-      }).join("");
-      nav.innerHTML = pinnedHtml + groupHtml || `<p class="px-3 py-2 text-xs text-slate-500">No sections available.</p>`;
+      const query = adminNavQuery.trim();
+      let html = "";
+      if (query) {
+        html = renderAdminNavSearchResults(query, activeTab, isAd);
+      } else {
+        const activeGroupId = ADMIN_NAV_GROUPS.find(group => group.tabs.includes(activeTab))?.id || "";
+        const defaultOpenGroupId = activeGroupId || ADMIN_NAV_GROUPS[0]?.id || "";
+        const storedOpenGroup = getStoredAdminNavOpenGroup();
+        const openGroupId = storedOpenGroup === null ? defaultOpenGroupId : storedOpenGroup;
+        const pinnedTabs = getPinnedAdminTabs().filter(tab => isAdminTabAllowed(tab, isAd));
+        const recentTabs = getRecentAdminTabs().filter(tab => isAdminTabAllowed(tab, isAd) && !pinnedTabs.includes(tab));
+        const pinnedHtml = pinnedTabs.length ? `
+          <div class="admin-nav-pinned">
+            <p class="admin-nav-pinned-label">Pinned</p>
+            ${pinnedTabs.map(tab => renderAdminNavItem(tab, activeTab, true)).join("")}
+          </div>` : "";
+        const recentHtml = recentTabs.length ? `
+          <div class="admin-nav-pinned">
+            <p class="admin-nav-pinned-label">Recent</p>
+            ${recentTabs.map(tab => renderAdminNavItem(tab, activeTab, false)).join("")}
+          </div>` : "";
+        const groupHtml = ADMIN_NAV_GROUPS.map(group => {
+          const tabs = group.tabs.filter(tab => isAdminTabAllowed(tab, isAd));
+          if (!tabs.length) return "";
+          const open = group.id === openGroupId;
+          return `
+            <details class="admin-nav-group" data-admin-group="${escapeHtml(group.id)}" ${open ? "open" : ""}>
+              <summary class="admin-nav-group-summary">
+                <span>${escapeHtml(group.label)}</span>
+                <span class="admin-nav-group-count">${tabs.length}</span>
+              </summary>
+              <div class="admin-nav-items">
+                ${tabs.map(tab => renderAdminNavItem(tab, activeTab, false)).join("")}
+              </div>
+            </details>`;
+        }).join("");
+        html = pinnedHtml + recentHtml + groupHtml;
+      }
+      nav.innerHTML = html || `<p class="px-3 py-2 text-xs text-slate-500">No sections available.</p>`;
       nav.querySelectorAll("details[data-admin-group]").forEach(details => {
         details.querySelector("summary")?.addEventListener("click", () => {
           details.dataset.userToggle = "1";
@@ -256,6 +316,52 @@
         });
       });
     }
+
+    function setAdminNavQuery(value) {
+      adminNavQuery = String(value || "");
+      const clear = document.getElementById("admin-nav-search-clear");
+      if (clear) clear.classList.toggle("hidden", !adminNavQuery.trim());
+      renderAdminNav();
+    }
+
+    function clearAdminNavSearch() {
+      const input = document.getElementById("admin-nav-search");
+      if (input) input.value = "";
+      setAdminNavQuery("");
+      input?.focus();
+    }
+
+    function handleAdminNavSearchKeydown(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        clearAdminNavSearch();
+        return;
+      }
+      if (event.key === "Enter") {
+        const first = event.currentTarget.closest("aside")?.querySelector("#admin-nav [data-admin-tab]");
+        if (first) {
+          event.preventDefault();
+          first.click();
+        }
+      }
+    }
+
+    window.setAdminNavQuery = setAdminNavQuery;
+    window.clearAdminNavSearch = clearAdminNavSearch;
+    window.handleAdminNavSearchKeydown = handleAdminNavSearchKeydown;
+
+    document.addEventListener("keydown", event => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const active = document.activeElement;
+      if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable)) return;
+      const adminView = document.getElementById("admin-view");
+      if (!adminView || adminView.classList.contains("hidden")) return;
+      const search = document.getElementById("admin-nav-search");
+      if (!search) return;
+      event.preventDefault();
+      search.focus();
+      search.select();
+    });
 
     function togglePinnedAdminTab(tab) {
       if (!ADMIN_TAB_META[tab]) return;
@@ -427,6 +533,7 @@
         if (adminTabHistory.length > 20) adminTabHistory.shift();
       }
       if (options.persist !== false) setStoredAdminTab(tab);
+      recordRecentAdminTab(tab);
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
       const allTabs = ["dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", "supervisor", "compliance", "safetyops", "gatepass", "sis", ...extraTabs];
       allTabs.forEach(t => {
@@ -435,7 +542,7 @@
         panel.classList.toggle("hidden", t !== tab);
       });
       const nav = document.getElementById("admin-nav");
-      if (nav && !nav.children.length) renderAdminNav();
+      if (nav) renderAdminNav();
       setAdminNavActive(tab);
       if (tab === "media") renderAdminMediaManager();
       if (tab === "pages") renderAdminPages();

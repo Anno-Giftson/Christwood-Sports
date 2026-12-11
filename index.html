@@ -1289,6 +1289,15 @@
           <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
             <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Admin Sections</p>
             <p class="mt-1 text-[11px] text-slate-500">Choose a group, then a section.</p>
+            <div class="relative mt-3">
+              <label for="admin-nav-search" class="sr-only">Search admin sections</label>
+              <input id="admin-nav-search" type="search" placeholder="Find a section…" autocomplete="off"
+                oninput="setAdminNavQuery(this.value)" onkeydown="handleAdminNavSearchKeydown(event)"
+                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 placeholder:text-slate-400 focus:border-christwood-blue focus:outline-none" />
+              <button id="admin-nav-search-clear" type="button" onclick="clearAdminNavSearch()" aria-label="Clear section search"
+                class="hidden absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">×</button>
+            </div>
+            <p class="mt-1.5 text-[10px] text-slate-500">Press <kbd class="rounded border border-slate-300 bg-white px-1 font-sans">/</kbd> to search. Star a section to pin it.</p>
           </div>
           <nav id="admin-nav" class="max-h-[calc(100vh-12rem)] overflow-y-auto p-2" aria-label="Admin sections"></nav>
         </div>
