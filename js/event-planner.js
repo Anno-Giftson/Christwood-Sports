@@ -21,12 +21,21 @@
   let bigEventDraftLastSnapshot = "";
   let bigEventServerTimer = null;
   let bigEventServerSaving = false;
+  let bigEventStatusTimer = null;
 
   function setBigEventAutosaveStatus(text, tone = "text-emerald-600") {
     const status = document.getElementById("big-event-editor-autosave-status");
     if (!status) return;
-    status.textContent = text;
+    if (bigEventStatusTimer) window.clearTimeout(bigEventStatusTimer);
+    bigEventStatusTimer = null;
+    status.textContent = text || "";
     status.className = `ml-2 text-[11px] font-semibold ${tone}`;
+    if (/^(Autosave on|Draft auto-saved|Saved )/.test(text || "")) {
+      bigEventStatusTimer = window.setTimeout(() => {
+        status.textContent = "";
+        bigEventStatusTimer = null;
+      }, 4500);
+    }
   }
 
   function bigEventDraftId() {
@@ -113,6 +122,7 @@
   function applyBigEventDraft(draft) {
     const event = draft.event || draft;
     plannerState.bigEvent = clone(event);
+    plannerState.bigEvent.sharePolicy = normalizeSharePolicy(plannerState.bigEvent.sharePolicy);
     plannerState.timeline = normalizeItems(clone(draft.timeline || event.timeline || []), event.startTime || "09:00");
     plannerState.checklist = clone(draft.checklist || event.checklist || []);
     plannerState.links = clone(draft.links || event.links || []);
@@ -256,11 +266,13 @@
     bigEventTagsLoaded: false,
     customTeamEditorIndex: null,
     openTimelineIndex: null,
+    activeProgramId: null,
     timeline: [],
     checklist: [],
     links: [],
     publicOpen: false,
     activeSlug: null,
+    activeProgramPublicId: null,
     publicEvents: [],
     publicEventsLoadedAt: 0
   };
@@ -316,10 +328,15 @@
     let cursor = times.length ? Math.min(...times) : (parseTimeValue(fallbackStart) ?? 9 * 60);
     list.forEach(item => {
       const duration = Math.min(1440, Math.max(1, Number(item?.durationMinutes) || 30));
+      item.id = item.id || uid();
       item.durationMinutes = duration;
       item.startTime = timeInputValue(cursor);
       item.participants = Array.isArray(item.participants) ? item.participants : [];
       item.notes = typeof item.notes === "string" ? item.notes : "";
+      item.publicNotes = typeof item.publicNotes === "string" ? item.publicNotes : "";
+      item.shareVisibility = ["inherit", "private", "staff", "public"].includes(item.shareVisibility) ? item.shareVisibility : "inherit";
+      item.shareAudience = Array.isArray(item.shareAudience) ? item.shareAudience : [];
+      item.sharedAt = item.sharedAt || null;
       cursor += duration;
     });
     return list;
@@ -338,7 +355,11 @@
       startTime,
       durationMinutes: 30,
       participants: [],
-      notes: ""
+      notes: "",
+      publicNotes: "",
+      shareVisibility: "inherit",
+      shareAudience: [],
+      sharedAt: null
     };
   }
 
@@ -613,7 +634,7 @@
 
   async function closeBigEventEditor(options = {}) {
     const flush = options.flush !== false;
-    const hasTitle = Boolean(document.getElementById("big-event-title")?.value.trim());
+    const hasTitle = Boolean(document.getElementById("big-event-title")?.value.trim() || plannerState.bigEvent?.title?.trim());
     if (flush && hasTitle && plannerState.mode === "big" && plannerState.bigEvent?.canManage !== false && supabaseClient) {
       const hasPending = bigEventDraftDirty || bigEventServerTimer || bigEventServerSaving;
       if (hasPending) {
@@ -642,6 +663,7 @@
     plannerState.links = [];
     plannerState.customTeamEditorIndex = null;
     plannerState.openTimelineIndex = null;
+    plannerState.activeProgramId = null;
     if (typeof switchMainView === "function") {
       if (currentSession?.role === "STUDENT") switchMainView("student", true);
       else if (currentSession?.role === "PARENT") switchMainView("parent", true);
@@ -732,9 +754,6 @@
       </div>
       ${chips}
       ${rows ? `<div class="grid sm:grid-cols-2 gap-1 max-h-52 overflow-y-auto">${rows}</div>` : `<p class="text-[11px] text-amber-800">No student roster found${item.teamId ? " for this sport" : ""}. Add students to the roster first, or choose a sport for this event.</p>`}
-      <label class="block text-[10px] font-bold uppercase text-slate-600">Event notes (staff only)
-        <textarea rows="2" maxlength="4000" oninput="EventPlanner.updateItem('timeline', ${index}, 'notes', this.value)" placeholder="Pickup details, equipment, instructions, or anything the team needs to know." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal normal-case">${esc(item.notes || "")}</textarea>
-      </label>
     </div>`;
   }
 
@@ -802,6 +821,37 @@
   }
 
   function timelineHtml() {
+    return plannerState.mode === "big" ? bigEventTimelineHtml() : regularTimelineHtml();
+  }
+
+  function bigEventTimelineHtml() {
+    const items = timelineItems();
+    if (!items.length) {
+      return `<p class="text-xs text-slate-500 rounded-xl border border-dashed border-slate-300 p-4">No programs yet. Add the first program card, name it, and choose its time slot.</p>`;
+    }
+    return items.map((item, index) => `
+      <div class="rounded-xl border border-slate-200 bg-white p-3 transition hover:border-christwood-blue hover:shadow-sm" draggable="true" data-planner-index="${index}" onclick="EventPlanner.openProgramDetail('${esc(item.id)}')">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="cursor-grab active:cursor-grabbing text-slate-400 font-bold" title="Drag to reorder">⋮⋮</span>
+          <span class="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-christwood-blue text-white text-[11px] font-bold">${index + 1}</span>
+          <input value="${esc(item.title)}" onclick="event.stopPropagation()" oninput="EventPlanner.updateItem('timeline', ${index}, 'title', this.value)" placeholder="Program name" class="min-w-0 flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold" />
+          <div class="flex items-center gap-1.5" onclick="event.stopPropagation()">
+            <input type="time" value="${esc(item.startTime)}" onchange="EventPlanner.updateItem('timeline', ${index}, 'startTime', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold" aria-label="Start time" />
+            <input type="number" min="1" max="1440" value="${Number(item.durationMinutes) || 30}" onchange="EventPlanner.updateItem('timeline', ${index}, 'durationMinutes', this.value)" class="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold" aria-label="Duration in minutes" />
+            <span class="whitespace-nowrap text-[11px] font-semibold text-slate-500">${esc(timeRange(item.startTime, item.durationMinutes))}</span>
+          </div>
+          <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+            <button type="button" onclick="EventPlanner.moveItem('timeline', ${index}, -1)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50" aria-label="Move up">↑</button>
+            <button type="button" onclick="EventPlanner.moveItem('timeline', ${index}, 1)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50" aria-label="Move down">↓</button>
+            <button type="button" onclick="EventPlanner.removeItem('timeline', ${index})" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100" aria-label="Remove program">Remove</button>
+            <button type="button" onclick="EventPlanner.openProgramDetail('${esc(item.id)}')" class="px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-xs font-bold">Open →</button>
+          </div>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function regularTimelineHtml() {
     const items = timelineItems();
     if (!items.length) {
       return `<p class="text-xs text-slate-500 rounded-xl border border-dashed border-slate-300 p-4">No events yet. Add the first event, then open it to add participating students and notes.</p>`;
@@ -881,6 +931,290 @@
     item.participants = [];
     markBigEventDraftDirty();
     preserveScroll(renderBigEventModal);
+  }
+
+  function activeProgram() {
+    return (plannerState.timeline || []).find(item => String(item.id) === String(plannerState.activeProgramId)) || null;
+  }
+
+  function programIndexById(id) {
+    return (plannerState.timeline || []).findIndex(item => String(item.id) === String(id));
+  }
+
+  function openProgramDetail(id) {
+    const index = programIndexById(id);
+    if (index < 0) return;
+    syncBigEventFormToState();
+    plannerState.activeProgramId = plannerState.timeline[index].id;
+    renderBigEventModal(false);
+    window.setTimeout(() => bigEventEditorBody()?.scrollIntoView({ behavior: "smooth", block: "start" }), 20);
+  }
+
+  function closeProgramDetail() {
+    plannerState.activeProgramId = null;
+    renderBigEventModal(false);
+    window.setTimeout(() => document.getElementById("big-event-section-run-sheet")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+  }
+
+  function updateProgramField(field, value) {
+    const item = activeProgram();
+    if (!item) return;
+    item[field] = value;
+    markBigEventDraftDirty();
+    if (field === "startTime" || field === "durationMinutes") {
+      normalizeItems(plannerState.timeline, plannerState.timeline[0]?.startTime || "09:00");
+      preserveScroll(renderBigEventModal);
+    }
+  }
+
+  function programShareLabel(item) {
+    if (item?.shareVisibility === "public") return "Shared publicly";
+    if (item?.shareVisibility === "staff") return "Shared with staff";
+    if (item?.shareVisibility === "private") return "Shared privately";
+    return "Not shared yet";
+  }
+
+  function programShareSectionHtml(item, index) {
+    const event = plannerState.bigEvent || {};
+    const canShare = event.canSharePrograms !== false;
+    const adUser = typeof isAd === "function" && isAd();
+    const link = event.slug ? programEventUrl(event.slug, item.id) : "";
+    const sharedAt = item.sharedAt ? new Date(item.sharedAt).toLocaleString() : "";
+    const disabled = !event.id ? "disabled" : "";
+    return `<section class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h4 class="font-display text-lg font-bold uppercase text-emerald-900">Share this program</h4>
+          <p class="text-[11px] text-emerald-800">Send a notification for this program only. The rest of the plan is not included.</p>
+        </div>
+        <span class="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase text-emerald-800">${esc(programShareLabel(item))}</span>
+      </div>
+      ${!event.id ? `<p class="rounded-lg bg-white px-3 py-2 text-[11px] font-semibold text-amber-800">Save the event before sharing this program.</p>` : ""}
+      ${canShare ? `<div class="grid sm:grid-cols-2 gap-2">
+        <label class="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"><input id="program-share-coaches-${index}" type="checkbox" checked ${disabled} /> Assigned coaches &amp; ADs</label>
+        <label class="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"><input id="program-share-students-${index}" type="checkbox" ${disabled} /> Participating students</label>
+        <label class="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"><input id="program-share-students-all-${index}" type="checkbox" ${adUser ? "" : "disabled"} ${disabled} /> Every student <span class="text-[10px] font-normal text-slate-500">(public page)</span></label>
+        <label class="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"><input id="program-share-parents-${index}" type="checkbox" ${adUser ? "" : "disabled"} ${disabled} /> All parents <span class="text-[10px] font-normal text-slate-500">(public page)</span></label>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="EventPlanner.shareProgram('${esc(item.id)}')" ${disabled} class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-50">Share program</button>
+        ${link ? `<button type="button" onclick="EventPlanner.copyProgramLink('${esc(item.id)}')" class="px-3 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-bold text-emerald-800 hover:bg-emerald-100">Copy program link</button>` : ""}
+        ${!adUser ? `<span class="text-[11px] font-semibold text-emerald-800">Only an AD can share with every student or all parents.</span>` : ""}
+      </div>
+      ${sharedAt ? `<p class="text-[11px] text-emerald-800">Last shared ${esc(sharedAt)}.</p>` : ""}
+      ${link ? `<div class="break-all rounded-lg bg-white px-3 py-2 text-[11px] font-semibold text-emerald-900">${esc(link)}</div>` : ""}` : `<p class="rounded-lg bg-white px-3 py-2 text-[11px] font-semibold text-amber-800">Your AD has not allowed program sharing. Ask the AD to change the sharing controls.</p>`}
+    </section>`;
+  }
+
+  function programTeamFieldHtml(item, index) {
+    return `<label class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Sport / programme
+      <select onchange="EventPlanner.updateTimelineTeam(${index}, this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">${teamOptions(item.teamId, item.teamName)}</select>
+      ${plannerState.customTeamEditorIndex === index ? `<div class="mt-2 flex flex-wrap gap-2">
+        <input id="big-event-custom-team-${index}" maxlength="160" placeholder="Name the sport group" onkeydown="if(event.key==='Enter'){event.preventDefault();EventPlanner.saveCustomTimelineTeam(${index})}" class="min-w-0 flex-1 px-3 py-2 rounded-lg border border-sky-300 bg-white text-xs font-normal normal-case" />
+        <button type="button" onclick="EventPlanner.saveCustomTimelineTeam(${index})" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold">Add group</button>
+        <button type="button" onclick="EventPlanner.cancelCustomTimelineTeam()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">Cancel</button>
+      </div>` : ""}
+    </label>`;
+  }
+
+  function programDetailHtml(item, index) {
+    return `<div class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" onclick="EventPlanner.closeProgramDetail()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">← Back to run sheet</button>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="EventPlanner.printProgram('${esc(item.id)}')" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Print program</button>
+        </div>
+      </div>
+      <section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Program</p>
+            <h3 class="font-display text-2xl font-bold text-christwood-blue">${esc(item.title || "Untitled program")}</h3>
+            <p class="text-[11px] font-semibold text-slate-500">${esc(timeRange(item.startTime, item.durationMinutes) || "Time TBD")}${item.teamName ? ` · ${esc(item.teamName)}` : ""}${item.category ? ` · ${esc(item.category)}` : ""}</p>
+          </div>
+          <span class="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase text-slate-600">${esc(programShareLabel(item))}</span>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="block text-xs font-bold uppercase text-slate-600">Program name
+            <input value="${esc(item.title)}" oninput="EventPlanner.updateProgramField('title', this.value)" placeholder="Program name" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+          </label>
+          ${programTeamFieldHtml(item, index)}
+          <label class="block text-xs font-bold uppercase text-slate-600">Start time
+            <input type="time" value="${esc(item.startTime)}" onchange="EventPlanner.updateProgramField('startTime', this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Duration (minutes)
+            <input type="number" min="1" max="1440" value="${Number(item.durationMinutes) || 30}" onchange="EventPlanner.updateProgramField('durationMinutes', this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Lead / owner
+            <input value="${esc(item.owner)}" oninput="EventPlanner.updateProgramField('owner', this.value)" placeholder="Optional" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Category
+            <select onchange="EventPlanner.updateProgramField('category', this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case bg-white">${categoryOptions(plannerState.bigEventTags.timeline, item.category || "General")}</select>
+          </label>
+        </div>
+      </section>
+      <section class="rounded-xl border border-slate-200 p-4 space-y-3">
+        <div>
+          <h4 class="font-display text-lg font-bold uppercase text-christwood-blue">Participating students</h4>
+          <p class="text-[11px] text-slate-500">Only these students appear on this program's public notes and program shares.</p>
+        </div>
+        ${timelineParticipantsHtml(item, index)}
+      </section>
+      <section class="rounded-xl border border-slate-200 p-4 space-y-3">
+        <div>
+          <h4 class="font-display text-lg font-bold uppercase text-christwood-blue">Notes</h4>
+          <p class="text-[11px] text-slate-500">Public notes are shown on the public event page and in program shares. Private notes stay with staff.</p>
+        </div>
+        <label class="block text-xs font-bold uppercase text-slate-600">Public notes
+          <textarea rows="3" maxlength="4000" oninput="EventPlanner.updateProgramField('publicNotes', this.value)" placeholder="What students, parents, and shared viewers should know about this program." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(item.publicNotes || "")}</textarea>
+        </label>
+        <label class="block text-xs font-bold uppercase text-slate-600">Private notes (staff only)
+          <textarea rows="3" maxlength="4000" oninput="EventPlanner.updateProgramField('notes', this.value)" placeholder="Pickup details, equipment, instructions, or anything the team needs to know." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(item.notes || "")}</textarea>
+        </label>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="block text-xs font-bold uppercase text-slate-600">Details and instructions
+            <textarea rows="3" oninput="EventPlanner.updateProgramField('details', this.value)" placeholder="Format, rules, equipment, meeting point" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(item.details || "")}</textarea>
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">What to look out for
+            <textarea rows="3" oninput="EventPlanner.updateProgramField('watchOut', this.value)" placeholder="Safety, timing, or logistics risks" class="mt-1 w-full px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-sm font-normal normal-case">${esc(item.watchOut || "")}</textarea>
+          </label>
+        </div>
+      </section>
+      ${programShareSectionHtml(item, index)}
+      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4">
+        <button type="button" onclick="EventPlanner.closeProgramDetail()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">← Back to run sheet</button>
+        <button type="button" onclick="EventPlanner.removeProgram('${esc(item.id)}')" class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">Remove program</button>
+      </div>
+    </div>`;
+  }
+
+  async function shareProgram(itemId) {
+    const event = plannerState.bigEvent;
+    if (!event?.id) {
+      toast("Save the event before sharing this program.", "info");
+      return;
+    }
+    if (event.canSharePrograms === false) {
+      toast("Your AD has not allowed program sharing.", "error");
+      return;
+    }
+    const index = programIndexById(itemId);
+    const audience = [
+      document.getElementById(`program-share-coaches-${index}`)?.checked ? "coaches" : null,
+      document.getElementById(`program-share-students-${index}`)?.checked ? "students" : null,
+      document.getElementById(`program-share-students-all-${index}`)?.checked ? "students_all" : null,
+      document.getElementById(`program-share-parents-${index}`)?.checked ? "parents" : null
+    ].filter(Boolean);
+    if (!audience.length) {
+      toast("Choose at least one audience.", "info");
+      return;
+    }
+    if (!isAd() && (audience.includes("parents") || audience.includes("students_all"))) {
+      toast("Only an Athletic Director can share with every student or all parents.", "error");
+      return;
+    }
+    if ((audience.includes("parents") || audience.includes("students_all")) && event.visibility !== "public") {
+      toast("Switch who can view this plan to Public and save before sharing with every student or parent.", "error");
+      return;
+    }
+    if (bigEventDraftDirty) {
+      await saveBigEvent();
+      if (bigEventDraftDirty) return;
+    }
+    const { data, error } = await supabaseClient.rpc("share_csw_big_event_item", {
+      p_event_id: event.id,
+      p_item_id: itemId,
+      p_audience: audience
+    });
+    if (error) {
+      toast("Could not share this program: " + error.message, "error");
+      return;
+    }
+    toast(`Program shared. In-app notifications: ${Number(data?.total) || 0}.`, "success");
+    await reloadBigEvent(event.id);
+  }
+
+  async function copyProgramLink(itemId) {
+    const event = plannerState.bigEvent;
+    if (!event?.slug) {
+      toast("Save the event before copying a program link.", "info");
+      return;
+    }
+    const url = programEventUrl(event.slug, itemId);
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Program link copied.", "success");
+    } catch {
+      await appPrompt({
+        title: "Copy program link",
+        message: "Automatic copy was blocked. Select and copy the link below.",
+        label: "Program link",
+        value: url,
+        confirmLabel: "Done"
+      });
+    }
+  }
+
+  async function removeProgram(itemId) {
+    const index = programIndexById(itemId);
+    if (index < 0) return;
+    const item = plannerState.timeline[index];
+    const confirmed = await appConfirm({
+      title: "Remove program?",
+      message: `Remove "${item.title || "this program"}" from the run sheet?`,
+      confirmLabel: "Remove program"
+    });
+    if (!confirmed) return;
+    plannerState.activeProgramId = null;
+    removeItem("timeline", index);
+  }
+
+  function printProgram(itemId) {
+    const item = (plannerState.timeline || []).find(entry => String(entry.id) === String(itemId));
+    if (!item) return;
+    const win = window.open("", "_blank");
+    if (!win) {
+      toast("Allow popups to print this program.", "error");
+      return;
+    }
+    const event = plannerState.bigEvent || {};
+    const participants = timelineParticipants(item).map(person => person.name || person.email).filter(Boolean).join(", ");
+    win.document.write(`<!doctype html><html><head><title>${esc(item.title || "Program")}</title>
+      <style>body{font-family:Arial,sans-serif;margin:32px;color:#0f172a}h1{font-size:22px;margin:0 0 4px}h2{font-size:14px;color:#475569;margin:0 0 20px}h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#475569;margin:18px 0 6px}p{font-size:12px;line-height:1.5;white-space:pre-line}@media print{body{margin:12mm}}</style>
+      </head><body><h1>${esc(item.title || "Program")}</h1><h2>${esc(event.title || "Christwood Athletics")} · ${esc(timeRange(item.startTime, item.durationMinutes) || "Time TBD")}</h2>
+      <h3>Participants</h3><p>${esc(participants || "No participants selected.")}</p>
+      <h3>Public notes</h3><p>${esc(item.publicNotes || "None.")}</p>
+      <h3>Private notes</h3><p>${esc(item.notes || "None.")}</p>
+      <h3>Details</h3><p>${esc(item.details || "None.")}</p>
+      <h3>Look out for</h3><p>${esc(item.watchOut || "None.")}</p>
+      </body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
+  async function saveSharePolicy() {
+    const event = plannerState.bigEvent;
+    if (!event?.id || !isAd()) return;
+    const policy = normalizeSharePolicy({
+      fullPlan: document.getElementById("big-share-policy-full")?.value,
+      programs: document.getElementById("big-share-policy-programs")?.value,
+      lock: document.getElementById("big-share-policy-lock")?.checked
+    });
+    const { data, error } = await supabaseClient.rpc("set_csw_big_event_share_policy", {
+      p_event_id: event.id,
+      p_policy: policy
+    });
+    if (error) {
+      toast("Could not save sharing controls: " + error.message, "error");
+      return;
+    }
+    plannerState.bigEvent.sharePolicy = normalizeSharePolicy(data);
+    plannerState.bigEvent.canShareFullPlan = true;
+    plannerState.bigEvent.canSharePrograms = true;
+    await reloadBigEvent(event.id);
+    openShareSettings();
+    toast("Sharing controls saved.", "success");
   }
 
   function checklistHtml() {
@@ -1214,7 +1548,9 @@
     } else {
       const last = list[list.length - 1];
       const start = last ? timeInputValue((parseTimeValue(last.startTime) ?? 9 * 60) + (Number(last.durationMinutes) || 30)) : "09:00";
-      list.push(defaultTimelineItem(start));
+      const item = defaultTimelineItem(start);
+      if (plannerState.mode === "big") item.title = `Program ${list.length + 1}`;
+      list.push(item);
       normalizeItems(list, list[0]?.startTime || "09:00");
     }
     preserveScroll(plannerState.mode === "big" ? renderBigEventModal : renderEventPlanner);
@@ -1529,6 +1865,9 @@
       shares: [],
       canManage: true,
       canView: true,
+      canShareFullPlan: true,
+      canSharePrograms: true,
+      sharePolicy: { fullPlan: "ad_only", programs: "editors", lock: false },
       accessLevel: "edit",
       myEventRole: "Lead",
       myResponsibility: ""
@@ -1783,6 +2122,7 @@
     plannerState.timeline = [];
     plannerState.checklist = [];
     plannerState.links = [];
+    plannerState.activeProgramId = null;
     setBigEventEditor(eventId ? "Event workspace" : "New big event", "Event project");
     if (bigEventEditorBody()) bigEventEditorBody().innerHTML = `<div class="p-8 text-center text-sm text-slate-500">Loading project…</div>`;
     let restored = false;
@@ -1807,26 +2147,31 @@
   }
 
   function bigEventFormValues() {
-    const value = id => document.getElementById(id)?.value.trim() || "";
+    const event = plannerState.bigEvent || {};
+    const value = (id, fallback = "") => {
+      const element = document.getElementById(id);
+      return element ? element.value.trim() : String(fallback || "");
+    };
     return {
-      title: value("big-event-title"),
-      slug: value("big-event-slug"),
-      summary: value("big-event-summary"),
-      description: value("big-event-description"),
-      eventDate: value("big-event-date"),
-      startTime: value("big-event-start"),
-      endTime: value("big-event-end"),
-      location: value("big-event-location"),
-      meetingPoint: value("big-event-meeting"),
-      eventLead: value("big-event-lead"),
-      contactEmail: value("big-event-contact"),
-      ticketUrl: value("big-event-ticket-url"),
-      status: value("big-event-status"),
-      visibility: value("big-event-visibility"),
-      publicSummary: value("big-event-public-summary"),
-      logisticsNotes: value("big-event-logistics"),
-      participants: Array.isArray(plannerState.bigEvent?.participants) ? plannerState.bigEvent.participants : [],
-      links: plannerState.links
+      title: value("big-event-title", event.title),
+      slug: value("big-event-slug", event.slug),
+      summary: value("big-event-summary", event.summary),
+      description: value("big-event-description", event.description),
+      eventDate: value("big-event-date", event.eventDate),
+      startTime: value("big-event-start", event.startTime),
+      endTime: value("big-event-end", event.endTime),
+      location: value("big-event-location", event.location),
+      meetingPoint: value("big-event-meeting", event.meetingPoint),
+      eventLead: value("big-event-lead", event.eventLead),
+      contactEmail: value("big-event-contact", event.contactEmail),
+      ticketUrl: value("big-event-ticket-url", event.ticketUrl),
+      status: value("big-event-status", event.status || "Draft"),
+      visibility: value("big-event-visibility", event.visibility || "private"),
+      publicSummary: value("big-event-public-summary", event.publicSummary),
+      logisticsNotes: value("big-event-logistics", event.logisticsNotes),
+      participants: Array.isArray(event.participants) ? event.participants : [],
+      links: plannerState.links,
+      sharePolicy: normalizeSharePolicy(event.sharePolicy)
     };
   }
 
@@ -1836,6 +2181,29 @@
       <input type="radio" name="big-event-visibility-choice" value="${value}" ${active ? "checked" : ""} ${disabled ? "disabled" : ""} onchange="EventPlanner.updateVisibilityChoice(this.value)" class="mt-0.5" />
       <span class="min-w-0"><span class="block text-xs font-bold uppercase text-slate-700">${label}</span><span class="mt-0.5 block text-[11px] leading-4 text-slate-500">${description}</span></span>
     </label>`;
+  }
+
+  const SHARE_POLICY_OPTIONS = [
+    { value: "ad_only", label: "Only the AD" },
+    { value: "editors", label: "Event editors" },
+    { value: "staff", label: "All staff (AD & coaches)" }
+  ];
+
+  function normalizeSharePolicy(policy) {
+    const source = policy && typeof policy === "object" ? policy : {};
+    return {
+      fullPlan: SHARE_POLICY_OPTIONS.some(option => option.value === source.fullPlan) ? source.fullPlan : "ad_only",
+      programs: SHARE_POLICY_OPTIONS.some(option => option.value === source.programs) ? source.programs : "editors",
+      lock: Boolean(source.lock)
+    };
+  }
+
+  function sharePolicyLabel(value) {
+    return SHARE_POLICY_OPTIONS.find(option => option.value === value)?.label || "Only the AD";
+  }
+
+  function sharePolicySelectHtml(id, selected) {
+    return `<select id="${id}" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal normal-case">${SHARE_POLICY_OPTIONS.map(option => `<option value="${option.value}" ${option.value === selected ? "selected" : ""}>${option.label}</option>`).join("")}</select>`;
   }
 
   function shareHelpText(visibility) {
@@ -1862,8 +2230,8 @@
     ["big-share-parents", "big-share-students-all"].forEach(id => {
       const checkbox = document.getElementById(id);
       if (!checkbox) return;
-      checkbox.disabled = visibility !== "public";
-      if (visibility !== "public") checkbox.checked = false;
+      checkbox.disabled = visibility !== "public" || !isAd();
+      if (checkbox.disabled) checkbox.checked = false;
     });
     document.querySelectorAll('[name="big-event-visibility-choice"]').forEach(radio => {
       const card = radio.closest("label");
@@ -1909,6 +2277,8 @@
 
   function shareSettingsContentHtml(event, saved, shareableLink) {
     const visibility = event.visibility || "private";
+    const policy = normalizeSharePolicy(event.sharePolicy);
+    const canShareFull = event.canShareFullPlan !== false;
     return `<div class="border-b border-emerald-200 bg-emerald-50 px-5 py-4">
       <div class="flex items-start justify-between gap-3">
         <div>
@@ -1932,22 +2302,43 @@
         <p id="big-event-visibility-help" class="rounded-lg bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-600">${visibilityInfo(visibility).detail}</p>
       </div>
 
+      ${isAd() ? `<div class="rounded-xl border border-slate-200 bg-white p-3 space-y-3">
+        <div>
+          <h4 class="text-xs font-bold uppercase text-slate-600">Sharing controls</h4>
+          <p class="text-[11px] text-slate-500">Decide who else may share this plan. These controls only affect sharing, not editing or viewing.</p>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="block text-[10px] font-bold uppercase text-slate-500">Who can share the full plan?
+            ${sharePolicySelectHtml("big-share-policy-full", policy.fullPlan)}
+          </label>
+          <label class="block text-[10px] font-bold uppercase text-slate-500">Who can share individual programs?
+            ${sharePolicySelectHtml("big-share-policy-programs", policy.programs)}
+          </label>
+        </div>
+        <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-policy-lock" type="checkbox" ${policy.lock ? "checked" : ""} /> Lock sharing controls for everyone except the AD</label>
+        <button type="button" onclick="EventPlanner.saveSharePolicy()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold">Save sharing controls</button>
+      </div>` : `<div class="rounded-xl border border-slate-200 bg-white p-3">
+        <h4 class="text-xs font-bold uppercase text-slate-600">Sharing controls</h4>
+        <p class="mt-1 text-[11px] text-slate-500">Full plan: ${esc(sharePolicyLabel(policy.fullPlan))}. Individual programs: ${esc(sharePolicyLabel(policy.programs))}.${policy.lock ? " Sharing controls are locked by the AD." : ""}</p>
+      </div>`}
+
       ${saved ? `<div class="rounded-xl border border-emerald-200 bg-white p-3 space-y-3">
         <div>
           <h4 class="text-xs font-bold uppercase text-slate-600">Notify people</h4>
           <p class="text-[11px] text-slate-500">Sharing sends an in-app notification and email when configured. Assigned students are people on the event team; every student uses the public page.</p>
         </div>
-        ${isAd() ? `
+        ${canShareFull ? `
         <div class="grid sm:grid-cols-2 gap-2">
           <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-coaches" type="checkbox" checked /> Assigned coaches &amp; ADs</label>
           <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-students" type="checkbox" /> Assigned event students</label>
-          <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-students-all" type="checkbox" /> Every student <span class="text-[10px] font-normal text-slate-500">(public page)</span></label>
-          <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-parents" type="checkbox" /> All parents <span class="text-[10px] font-normal text-slate-500">(public page)</span></label>
+          <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-students-all" type="checkbox" ${isAd() ? "" : "disabled"} /> Every student <span class="text-[10px] font-normal text-slate-500">(public page)</span></label>
+          <label class="inline-flex items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs font-bold text-slate-700"><input id="big-share-parents" type="checkbox" ${isAd() ? "" : "disabled"} /> All parents <span class="text-[10px] font-normal text-slate-500">(public page)</span></label>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" onclick="EventPlanner.shareBigEvent()" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Share now</button>
           <span id="big-share-help" class="text-[11px] text-emerald-800">${shareHelpText(visibility)}</span>
-        </div>` : `<p class="text-xs text-emerald-800">Only an Athletic Director can change sharing.</p>`}
+          ${isAd() ? "" : `<span class="text-[11px] font-semibold text-emerald-800">Only an AD can share with every student or all parents.</span>`}
+        </div>` : `<p class="text-xs text-emerald-800">Only the AD can share the full plan. You can still share individual programs from a program page.</p>`}
         ${shareableLink ? `<div class="rounded-xl bg-white border border-emerald-200 p-3 space-y-2">
           <div class="text-[11px] font-bold uppercase text-slate-500">${visibility === "public" ? "Public page link" : visibility === "staff" ? "Staff event link" : "Assigned team link"}</div>
           <div class="break-all text-xs font-semibold text-christwood-blue">${esc(shareableLink)}</div>
@@ -1969,6 +2360,15 @@
     setBigEventEditor(event.title || "New big event", "Event workspace");
     const body = bigEventEditorBody();
     if (!body) return;
+    if (plannerState.activeProgramId) {
+      const item = activeProgram();
+      if (item) {
+        setBigEventEditor(item.title || "Program", "Program workspace");
+        body.innerHTML = programDetailHtml(item, programIndexById(item.id));
+        return;
+      }
+      plannerState.activeProgramId = null;
+    }
     const saved = Boolean(event.id);
     const publicLink = saved && event.visibility === "public" ? publicEventUrl(event.slug) : "";
     const runSheetStats = timelineStats();
@@ -2181,6 +2581,7 @@
     bigEventServerSaving = true;
     if (auto) setBigEventAutosaveStatus("Saving…", "text-sky-600");
     const items = plannerState.timeline.map(item => ({
+      id: item.id,
       title: item.title,
       details: item.details,
       watchOut: item.watchOut,
@@ -2191,9 +2592,13 @@
       startTime: item.startTime,
       durationMinutes: item.durationMinutes,
       participants: Array.isArray(item.participants) ? item.participants : [],
-      notes: item.notes || ""
+      notes: item.notes || "",
+      publicNotes: item.publicNotes || "",
+      shareVisibility: item.shareVisibility || "inherit",
+      shareAudience: Array.isArray(item.shareAudience) ? item.shareAudience : []
     }));
     const checklist = plannerState.checklist.map(item => ({
+      id: item.id,
       title: item.title,
       details: item.details,
       watchOut: item.watchOut,
@@ -2276,7 +2681,8 @@
       startTime: item.startTime,
       durationMinutes: item.durationMinutes,
       participants: Array.isArray(item.participants) ? item.participants : [],
-      notes: item.notes || ""
+      notes: item.notes || "",
+      publicNotes: item.publicNotes || ""
     }));
     const checklist = (data.checklist || []).map(item => ({
       title: item.title,
@@ -2411,6 +2817,10 @@
       toast("Choose at least one audience.", "info");
       return;
     }
+    if (!isAd() && (audience.includes("parents") || audience.includes("students_all"))) {
+      toast("Only an Athletic Director can share with every student or all parents.", "error");
+      return;
+    }
     if ((audience.includes("parents") || audience.includes("students_all")) && plannerState.bigEvent?.visibility !== "public") {
       toast("Switch who can view this plan to Public and save before sharing with every student or parent.", "error");
       return;
@@ -2421,6 +2831,10 @@
     }
     const event = plannerState.bigEvent;
     if (!event?.id) return;
+    if (event.canShareFullPlan === false) {
+      toast("Your AD has not allowed you to share the full plan.", "error");
+      return;
+    }
     const { data, error } = await supabaseClient.rpc("share_csw_big_event", {
       p_event_id: event.id,
       p_audience: audience
@@ -2482,6 +2896,15 @@
   EventPlanner.syncCollaboratorDefaults = syncCollaboratorDefaults;
   EventPlanner.removeCollaborator = removeCollaborator;
   EventPlanner.shareBigEvent = shareBigEvent;
+  EventPlanner.saveSharePolicy = saveSharePolicy;
+  EventPlanner.openProgramDetail = openProgramDetail;
+  EventPlanner.closeProgramDetail = closeProgramDetail;
+  EventPlanner.updateProgramField = updateProgramField;
+  EventPlanner.shareProgram = shareProgram;
+  EventPlanner.copyProgramLink = copyProgramLink;
+  EventPlanner.removeProgram = removeProgram;
+  EventPlanner.printProgram = printProgram;
+  EventPlanner.clearPublicProgramFilter = clearPublicProgramFilter;
   EventPlanner.setBigEventTeamAccess = setBigEventTeamAccess;
   EventPlanner.updateVisibilityHelp = updateVisibilityHelp;
   EventPlanner.updateVisibilityChoice = updateVisibilityChoice;
@@ -2514,6 +2937,10 @@
   function publicEventUrl(slug) {
     const base = window.location.href.split("#")[0];
     return `${base}#event/${encodeURIComponent(slug)}`;
+  }
+
+  function programEventUrl(slug, itemId) {
+    return `${publicEventUrl(slug)}/program/${encodeURIComponent(itemId)}`;
   }
 
   function safeLink(value) {
@@ -2684,6 +3111,7 @@
         </div>
         <h3 class="font-display text-lg font-bold text-slate-900 mt-2">${esc(item.title || "Planner point")}</h3>
         ${item.details ? `<p class="text-sm text-slate-600 mt-1 whitespace-pre-line">${esc(item.details)}</p>` : ""}
+        ${item.publicNotes ? `<div class="mt-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-slate-700 whitespace-pre-line">${esc(item.publicNotes)}</div>` : ""}
         ${item.watchOut ? `<p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2 mt-2 whitespace-pre-line"><strong>Look out for:</strong> ${esc(item.watchOut)}</p>` : ""}
       </div>`).join("")}</div>`;
   }
@@ -2710,13 +3138,27 @@
   function publicEventContent(event) {
     const visibility = visibilityInfo(event.visibility);
     const isPublicPage = event.visibility === "public";
-    const viewerScope = event.viewerScope || (event.canManage ? "full" : "overview");
+    const viewerScope = isPublicPage ? "full" : event.viewerScope || (event.canManage ? "full" : "overview");
     const viewerTeams = (event.teamAccess || []).map(row => row.teamName).filter(Boolean);
-    const accessNotice = viewerScope === "full"
+    const allTimeline = Array.isArray(event.timeline) ? event.timeline : [];
+    const visibleTimeline = event.canManage
+      ? allTimeline
+      : allTimeline.filter(item => !["private", "staff"].includes(item.shareVisibility || "inherit"));
+    const activeProgramId = plannerState.activeProgramPublicId;
+    const activeProgram = activeProgramId ? visibleTimeline.find(item => String(item.id) === String(activeProgramId)) : null;
+    const timeline = activeProgram ? [activeProgram] : visibleTimeline;
+    const programBanner = activeProgram
+      ? `<div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-xs text-sky-900"><div><strong>Showing one program:</strong> ${esc(activeProgram.title || "Program")}. The rest of the run sheet is hidden from this link.</div><button type="button" onclick="EventPlanner.clearPublicProgramFilter()" class="rounded-lg border border-sky-300 bg-white px-3 py-1.5 font-bold text-sky-800 hover:bg-sky-100">View full event</button></div>`
+      : activeProgramId
+        ? `<div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">That program is not available on this page. <button type="button" onclick="EventPlanner.clearPublicProgramFilter()" class="font-bold underline">View the full event</button>.</div>`
+        : "";
+    const accessNotice = isPublicPage
       ? ""
-      : viewerScope === "team"
-        ? `<div class="mb-6 rounded-xl border border-sky-200 bg-sky-50 p-4 text-xs text-sky-900"><strong>Your sport's detailed plan.</strong> You can see run-sheet points for ${viewerTeams.length ? esc(viewerTeams.join(", ")) : "your assigned sport"}. Other sports' detailed points are hidden.</div>`
-        : `<div class="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700"><strong>Event overview.</strong> Detailed run-sheet points are visible only to the assigned sport teams.</div>`;
+      : viewerScope === "full"
+        ? ""
+        : viewerScope === "team"
+          ? `<div class="mb-6 rounded-xl border border-sky-200 bg-sky-50 p-4 text-xs text-sky-900"><strong>Your sport's detailed plan.</strong> You can see run-sheet points for ${viewerTeams.length ? esc(viewerTeams.join(", ")) : "your assigned sport"}. Other sports' detailed points are hidden.</div>`
+          : `<div class="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700"><strong>Event overview.</strong> Detailed run-sheet points are visible only to the assigned sport teams.</div>`;
     const details = [
       ["Date", event.eventDate],
       ["Time", [event.startTime, event.endTime].filter(Boolean).join(" – ")],
@@ -2727,15 +3169,16 @@
     ].filter(([, value]) => value);
     return `
       ${isPublicPage ? "" : `<div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"><strong>${visibility.label} event plan.</strong> ${visibility.detail}</div>`}
-      ${accessNotice}
+      ${programBanner}
+      ${activeProgram ? "" : accessNotice}
       <div class="grid lg:grid-cols-[2fr_1fr] gap-6">
         <div class="space-y-6">
           ${event.publicSummary || event.summary ? `<div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-sm text-slate-700 whitespace-pre-line">${esc(event.publicSummary || event.summary)}</p></div>` : ""}
-          ${event.description ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">About this event</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.description)}</p></section>` : ""}
-          <section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Run sheet</h2><p class="text-xs text-slate-500 mt-1">Plan for the day. Times may shift; listen for staff announcements.</p><div class="mt-4">${publicTimelineHtml(event.timeline, viewerScope, Number(event.hiddenTimelineCount) || 0)}</div></section>
-          ${event.checklist?.length ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Checklist</h2><div class="mt-4">${publicChecklistHtml(event.checklist)}</div></section>` : ""}
-          ${event.logisticsNotes && viewerScope !== "overview" ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Logistics</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.logisticsNotes)}</p></section>` : ""}
-          ${publicLinksHtml(event.links) ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Links and documents</h2><div class="mt-3">${publicLinksHtml(event.links)}</div></section>` : ""}
+          ${event.description && !activeProgram ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">About this event</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.description)}</p></section>` : ""}
+          <section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">${activeProgram ? "Program" : "Run sheet"}</h2><p class="text-xs text-slate-500 mt-1">${activeProgram ? "This program only. The rest of the run sheet is hidden from this link." : "Plan for the day. Times may shift; listen for staff announcements."}</p><div class="mt-4">${publicTimelineHtml(timeline, viewerScope, activeProgram ? 0 : Number(event.hiddenTimelineCount) || 0)}</div></section>
+          ${!activeProgram && event.checklist?.length ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Checklist</h2><div class="mt-4">${publicChecklistHtml(event.checklist)}</div></section>` : ""}
+          ${!activeProgram && !isPublicPage && event.logisticsNotes && viewerScope !== "overview" ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Logistics</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.logisticsNotes)}</p></section>` : ""}
+          ${!activeProgram && publicLinksHtml(event.links) ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Links and documents</h2><div class="mt-3">${publicLinksHtml(event.links)}</div></section>` : ""}
         </div>
         <aside class="space-y-4">
           <section class="rounded-2xl border border-slate-200 bg-white p-5">
@@ -2815,10 +3258,11 @@
     return plannerState.publicEvents;
   }
 
-  async function openPublicEvent(slug, fromHistory = false) {
+  async function openPublicEvent(slug, fromHistory = false, programId = null) {
     const view = document.getElementById("big-event-view");
     const content = document.getElementById("public-big-event-content");
     if (!view || !content) return;
+    plannerState.activeProgramPublicId = programId ? String(programId) : null;
     content.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading event…</div>`;
     ["public-view", "sport-detail-view", "custom-page-view", "page-editor-view", "big-event-editor-view", "team-chat-view", "student-portal-view", "parent-portal-view", "feature-guide-view", "admin-view"].forEach(id => document.getElementById(id)?.classList.add("hidden"));
     view.classList.remove("hidden");
@@ -2859,29 +3303,40 @@
     const meta = [data.eventDate, [data.startTime, data.endTime].filter(Boolean).join(" – "), data.location].filter(Boolean).join(" · ");
     document.getElementById("public-big-event-meta").textContent = meta;
     content.innerHTML = publicEventContent(data);
-    if (!fromHistory) history.pushState({ christwoodBigEvent: true, slug }, "", `#event/${encodeURIComponent(slug)}`);
+    if (!fromHistory) {
+      const hash = `#event/${encodeURIComponent(slug)}${programId ? `/program/${encodeURIComponent(programId)}` : ""}`;
+      history.pushState({ christwoodBigEvent: true, slug, programId }, "", hash);
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function clearPublicProgramFilter() {
+    if (!plannerState.activeSlug) return;
+    openPublicEvent(plannerState.activeSlug, false, null);
+  }
+
   function syncBigEventWithLocation() {
-    const match = window.location.hash.match(/^#event\/([^/]+)$/);
+    const match = window.location.hash.match(/^#event\/([^/]+)(?:\/program\/([^/]+))?$/);
     if (!match) {
       if (plannerState.publicOpen) {
         plannerState.publicOpen = false;
         plannerState.activeSlug = null;
+        plannerState.activeProgramPublicId = null;
         document.getElementById("big-event-view")?.classList.add("hidden");
         if (document.getElementById("public-view")?.classList.contains("hidden")) switchMainView("public", true);
       }
       return;
     }
     const slug = decodeURIComponent(match[1]);
-    if (plannerState.publicOpen && plannerState.activeSlug === slug && !document.getElementById("big-event-view")?.classList.contains("hidden")) return;
-    openPublicEvent(slug, true);
+    const programId = match[2] ? decodeURIComponent(match[2]) : null;
+    if (plannerState.publicOpen && plannerState.activeSlug === slug && plannerState.activeProgramPublicId === programId && !document.getElementById("big-event-view")?.classList.contains("hidden")) return;
+    openPublicEvent(slug, true, programId);
   }
 
   function closePublicEvent() {
     plannerState.publicOpen = false;
     plannerState.activeSlug = null;
+    plannerState.activeProgramPublicId = null;
     history.replaceState(null, "", window.location.pathname + window.location.search);
     if (typeof setPortalDocumentTitle === "function") setPortalDocumentTitle("");
     switchMainView("public", true);
@@ -2890,6 +3345,7 @@
   function resetPublicState() {
     plannerState.publicOpen = false;
     plannerState.activeSlug = null;
+    plannerState.activeProgramPublicId = null;
   }
 
   async function submitPublicRsvp(form) {
