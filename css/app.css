@@ -576,7 +576,7 @@ html.dark #session-email-banner {
   color: #0f172a !important;
 }
 
-html.dark #top-utility-bar {
+#top-utility-bar {
   background-color: #111827 !important;
   border-bottom-color: #334155 !important;
 }
