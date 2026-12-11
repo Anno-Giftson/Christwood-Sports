@@ -236,6 +236,7 @@
     },
     bigEventTagsLoaded: false,
     customTeamEditorIndex: null,
+    openTimelineIndex: null,
     timeline: [],
     checklist: [],
     links: [],
@@ -298,6 +299,8 @@
       const duration = Math.min(1440, Math.max(1, Number(item?.durationMinutes) || 30));
       item.durationMinutes = duration;
       item.startTime = timeInputValue(cursor);
+      item.participants = Array.isArray(item.participants) ? item.participants : [];
+      item.notes = typeof item.notes === "string" ? item.notes : "";
       cursor += duration;
     });
     return list;
@@ -314,7 +317,9 @@
       teamId: "",
       teamName: "",
       startTime,
-      durationMinutes: 30
+      durationMinutes: 30,
+      participants: [],
+      notes: ""
     };
   }
 
@@ -601,6 +606,7 @@
     plannerState.checklist = [];
     plannerState.links = [];
     plannerState.customTeamEditorIndex = null;
+    plannerState.openTimelineIndex = null;
     if (typeof switchMainView === "function") {
       if (currentSession?.role === "STUDENT") switchMainView("student", true);
       else if (currentSession?.role === "PARENT") switchMainView("parent", true);
@@ -622,10 +628,85 @@
     return plannerState.mode === "big" ? plannerState.timeline : plannerState.items;
   }
 
+  function participantKey(person) {
+    return String(person?.email || person?.id || person?.name || "").trim().toLowerCase();
+  }
+
+  function studentParticipantPool(item) {
+    const teamId = String(item?.teamId || "");
+    const byKey = new Map();
+    const add = person => {
+      const key = participantKey(person);
+      if (!key || byKey.has(key)) return;
+      byKey.set(key, {
+        id: person.id || "",
+        name: person.name || person.fullName || person.email || "Student",
+        email: String(person.email || "").toLowerCase(),
+        grade: String(person.grade || ""),
+        number: String(person.number || person.jersey || ""),
+        teamId: person.teamId || teamId
+      });
+    };
+    const teams = typeof state !== "undefined" && Array.isArray(state.teams) ? state.teams : [];
+    teams.forEach(team => {
+      if (teamId && String(team.id) !== teamId) return;
+      (Array.isArray(team.roster) ? team.roster : []).forEach(player => add({ ...player, teamId: team.id }));
+    });
+    (typeof state !== "undefined" && Array.isArray(state.studentDirectory) ? state.studentDirectory : []).forEach(student => {
+      if (teamId) {
+        const teamIds = Array.isArray(student.teamIds) ? student.teamIds.map(String) : [];
+        if (!teamIds.includes(teamId)) return;
+      }
+      add({ ...student, name: student.name || student.fullName });
+    });
+    return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  function timelineParticipants(item) {
+    return Array.isArray(item?.participants) ? item.participants : [];
+  }
+
+  function participantCountText(count) {
+    return `${count} student${count === 1 ? "" : "s"}`;
+  }
+
+  function timelineParticipantsHtml(item, index) {
+    const selected = timelineParticipants(item);
+    const selectedKeys = new Set(selected.map(participantKey));
+    const options = studentParticipantPool(item);
+    const chips = selected.length
+      ? `<div class="flex flex-wrap gap-1">${selected.map(person => `<span class="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-900">${esc(person.name || person.email)}<button type="button" data-participant-key="${esc(participantKey(person))}" onclick="EventPlanner.toggleTimelineParticipant(${index}, this.dataset.participantKey, false)" class="text-sky-700" aria-label="Remove ${esc(person.name || person.email)}">×</button></span>`).join("")}</div>`
+      : "";
+    const rows = options.map(person => {
+      const key = participantKey(person);
+      return `<label class="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700">
+        <input type="checkbox" data-participant-key="${esc(key)}" ${selectedKeys.has(key) ? "checked" : ""} onchange="EventPlanner.toggleTimelineParticipant(${index}, this.dataset.participantKey, this.checked)" class="mt-0.5 rounded" />
+        <span>${esc(person.name)}${person.grade ? ` <span class="font-normal text-slate-500">· Grade ${esc(person.grade)}</span>` : ""}${person.number ? ` <span class="font-normal text-slate-500">· #${esc(person.number)}</span>` : ""}</span>
+      </label>`;
+    }).join("");
+    return `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-[11px] font-bold uppercase text-slate-600">Participating students</div>
+          <p class="text-[10px] text-slate-500">Choose from ${esc(item.teamName || "the school roster")}. Selected: <span id="timeline-participant-count-${index}">${participantCountText(selected.length)}</span>.</p>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="EventPlanner.selectAllTimelineParticipants(${index})" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[10px] font-bold text-slate-700 hover:bg-slate-50">Select all</button>
+          <button type="button" onclick="EventPlanner.clearTimelineParticipants(${index})" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[10px] font-bold text-slate-700 hover:bg-slate-50">Clear</button>
+        </div>
+      </div>
+      ${chips}
+      ${rows ? `<div class="grid sm:grid-cols-2 gap-1 max-h-52 overflow-y-auto">${rows}</div>` : `<p class="text-[11px] text-amber-800">No student roster found${item.teamId ? " for this sport" : ""}. Add students to the roster first, or choose a sport for this event.</p>`}
+      <label class="block text-[10px] font-bold uppercase text-slate-600">Event notes (staff only)
+        <textarea rows="2" maxlength="4000" oninput="EventPlanner.updateItem('timeline', ${index}, 'notes', this.value)" placeholder="Pickup details, equipment, instructions, or anything the team needs to know." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal normal-case">${esc(item.notes || "")}</textarea>
+      </label>
+    </div>`;
+  }
+
   function timelineHtml() {
     const items = timelineItems();
     if (!items.length) {
-      return `<p class="text-xs text-slate-500 rounded-xl border border-dashed border-slate-300 p-4">No planner points yet. Add the first point to build the run sheet.</p>`;
+      return `<p class="text-xs text-slate-500 rounded-xl border border-dashed border-slate-300 p-4">No events yet. Add the first event, then open it to add participating students and notes.</p>`;
     }
     return items.map((item, index) => `
       <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2" draggable="true" data-planner-index="${index}">
@@ -661,8 +742,47 @@
             <select onchange="EventPlanner.updateItem('timeline', ${index}, 'category', this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">${categoryOptions(plannerState.bigEventTags.timeline, item.category || "General")}</select>
           </label>
         </div>
+        ${plannerState.mode === "big" ? `<details class="rounded-xl border border-slate-200 bg-slate-50" ${plannerState.openTimelineIndex === index ? "open" : ""} ontoggle="EventPlanner.setTimelineOpen(${index}, this.open)">
+          <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2">
+            <span class="text-[11px] font-bold uppercase text-slate-600">Participating students &amp; notes</span>
+            <span class="text-[10px] font-bold text-slate-500"><span id="timeline-participant-summary-${index}">${participantCountText(timelineParticipants(item).length)}</span> · ${item.notes ? "Notes added" : "No notes"}</span>
+          </summary>
+          <div class="border-t border-slate-200 p-3">${timelineParticipantsHtml(item, index)}</div>
+        </details>` : ""}
       </div>
     `).join("");
+  }
+
+  function setTimelineOpen(index, open) {
+    plannerState.openTimelineIndex = open ? index : (plannerState.openTimelineIndex === index ? null : plannerState.openTimelineIndex);
+  }
+
+  function toggleTimelineParticipant(index, key, checked) {
+    const item = plannerState.timeline[index];
+    if (!item) return;
+    const person = studentParticipantPool(item).find(option => participantKey(option) === String(key));
+    if (checked && !person) return;
+    const participants = timelineParticipants(item).filter(entry => participantKey(entry) !== String(key));
+    if (checked) participants.push(person);
+    item.participants = participants;
+    markBigEventDraftDirty();
+    preserveScroll(renderBigEventModal);
+  }
+
+  function selectAllTimelineParticipants(index) {
+    const item = plannerState.timeline[index];
+    if (!item) return;
+    item.participants = studentParticipantPool(item);
+    markBigEventDraftDirty();
+    preserveScroll(renderBigEventModal);
+  }
+
+  function clearTimelineParticipants(index) {
+    const item = plannerState.timeline[index];
+    if (!item) return;
+    item.participants = [];
+    markBigEventDraftDirty();
+    preserveScroll(renderBigEventModal);
   }
 
   function checklistHtml() {
@@ -1068,7 +1188,11 @@
     const event = plannerState.bigEvent;
     if (!event) return toast("Open a big event before printing.", "error");
     const title = event.title || "Big event";
-    const timeline = (plannerState.timeline || []).map(item => `<tr><td>${esc(item.startTime || "")}</td><td>${esc(item.teamName || "Whole school")}</td><td>${esc(item.title || "")}</td><td>${esc(item.owner || "")}</td><td>${esc(item.details || "")}</td></tr>`).join("");
+    const timeline = (plannerState.timeline || []).map(item => {
+      const participants = timelineParticipants(item).map(person => person.name || person.email).filter(Boolean).join(", ");
+      const details = [item.details, item.notes ? `Notes: ${item.notes}` : ""].filter(Boolean).join(" — ");
+      return `<tr><td>${esc(item.startTime || "")}</td><td>${esc(item.teamName || "Whole school")}</td><td>${esc(item.title || "")}</td><td>${esc(item.owner || "")}</td><td>${esc(participants || "—")}</td><td>${esc(details || "")}</td></tr>`;
+    }).join("");
     const checklist = (plannerState.checklist || []).map(item => `<tr><td>${item.completed ? "✓" : ""}</td><td>${esc(item.title || "")}</td><td>${esc(item.owner || "")}</td><td>${esc(item.dueDate || "")}</td><td>${esc(item.details || "")}</td></tr>`).join("");
     const volunteers = (event.rsvps || []).filter(rsvp => rsvp.response === "volunteer" || rsvp.role === "Parent").map(rsvp => `<tr><td>${esc(rsvp.name || "")}</td><td>${esc(rsvp.email || "")}</td><td>${esc(rsvp.role || "")}</td><td>${esc(rsvp.response || "")}</td><td>${esc(rsvp.notes || "")}</td></tr>`).join("");
     const win = window.open("", "_blank");
@@ -1078,7 +1202,7 @@
       </head><body><h1>${esc(title)}</h1>
       <p>${esc(event.eventDate || "")}${event.startTime ? ` · ${esc(event.startTime)}` : ""}${event.endTime ? `–${esc(event.endTime)}` : ""}${event.location ? ` · ${esc(event.location)}` : ""}</p>
       <p>Lead: ${esc(event.eventLead || "TBD")} · Contact: ${esc(event.contactEmail || "TBD")}</p>
-      <h2>Run sheet</h2><table><thead><tr><th>Start</th><th>Sport / programme</th><th>Point</th><th>Owner</th><th>Details</th></tr></thead><tbody>${timeline || "<tr><td colspan=5>No run-sheet points yet.</td></tr>"}</tbody></table>
+      <h2>Events &amp; run sheet</h2><table><thead><tr><th>Start</th><th>Sport / programme</th><th>Event</th><th>Owner</th><th>Participants</th><th>Details / notes</th></tr></thead><tbody>${timeline || "<tr><td colspan=6>No events yet.</td></tr>"}</tbody></table>
       <h2>Checklist</h2><table><thead><tr><th>Done</th><th>Task</th><th>Owner</th><th>Due</th><th>Details</th></tr></thead><tbody>${checklist || "<tr><td colspan=5>No checklist items yet.</td></tr>"}</tbody></table>
       <h2>Volunteer and contact sheet</h2><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Response</th><th>Notes</th></tr></thead><tbody>${volunteers || "<tr><td colspan=5>No volunteer responses yet.</td></tr>"}</tbody></table>
       </body></html>`);
@@ -1540,6 +1664,7 @@
       return;
     }
     plannerState.mode = "big";
+    plannerState.openTimelineIndex = null;
     await loadBigEventTags();
     if (restoredDraft) {
       applyBigEventDraft(restoredDraft);
@@ -1755,7 +1880,7 @@
           <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
             <span class="px-1 font-bold uppercase tracking-wide text-slate-400">Jump to</span>
             <button type="button" data-view-keep="true" onclick="EventPlanner.scrollToBigEventSection('big-event-section-details')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200">Details</button>
-            <button type="button" data-view-keep="true" onclick="EventPlanner.scrollToBigEventSection('big-event-section-run-sheet')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200">Run sheet</button>
+            <button type="button" data-view-keep="true" onclick="EventPlanner.scrollToBigEventSection('big-event-section-run-sheet')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200">Events</button>
             <button type="button" data-view-keep="true" onclick="EventPlanner.scrollToBigEventSection('big-event-section-checklist')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200">Checklist</button>
             <button type="button" data-view-keep="true" onclick="EventPlanner.scrollToBigEventSection('big-event-section-team')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200">Team</button>
             <button type="button" data-view-keep="true" onclick="EventPlanner.scrollToBigEventSection('big-event-section-responses')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200">Responses</button>
@@ -1836,8 +1961,8 @@
 
         <section id="big-event-section-run-sheet" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Run sheet</h3><p class="text-[11px] text-slate-500">Reorder points and the start times will follow the list order. ${runSheetStats.count ? `<strong class="text-slate-700">${runSheetStats.count} point${runSheetStats.count === 1 ? "" : "s"} · ${durationLabel(runSheetStats.total)} total.${runSheetStats.sports.length ? ` Sports: ${runSheetStats.sports.map(esc).join(", ")}.` : ""}</strong>` : ""}</p></div>
-            <button type="button" onclick="EventPlanner.addItem('timeline')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">+ Add point</button>
+            <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Events &amp; run sheet</h3><p class="text-[11px] text-slate-500">Each event inside this big event can have its own participating students and notes. Reorder events and the start times will follow the list order. ${runSheetStats.count ? `<strong class="text-slate-700">${runSheetStats.count} event${runSheetStats.count === 1 ? "" : "s"} · ${durationLabel(runSheetStats.total)} total.${runSheetStats.sports.length ? ` Sports: ${runSheetStats.sports.map(esc).join(", ")}.` : ""}</strong>` : ""}</p></div>
+            <button type="button" onclick="EventPlanner.addItem('timeline')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">+ Add event</button>
           </div>
           <div id="event-plan-timeline" class="space-y-3">${timelineHtml()}</div>
           ${tagManagerHtml("timeline")}
@@ -1944,7 +2069,9 @@
       teamId: item.teamId || "",
       teamName: item.teamName || "",
       startTime: item.startTime,
-      durationMinutes: item.durationMinutes
+      durationMinutes: item.durationMinutes,
+      participants: Array.isArray(item.participants) ? item.participants : [],
+      notes: item.notes || ""
     }));
     const checklist = plannerState.checklist.map(item => ({
       title: item.title,
@@ -2012,7 +2139,9 @@
       teamId: item.teamId || "",
       teamName: item.teamName || "",
       startTime: item.startTime,
-      durationMinutes: item.durationMinutes
+      durationMinutes: item.durationMinutes,
+      participants: Array.isArray(item.participants) ? item.participants : [],
+      notes: item.notes || ""
     }));
     const checklist = (data.checklist || []).map(item => ({
       title: item.title,
@@ -2238,6 +2367,10 @@
   EventPlanner.addLink = addLink;
   EventPlanner.updateLink = updateLink;
   EventPlanner.removeLink = removeLink;
+  EventPlanner.setTimelineOpen = setTimelineOpen;
+  EventPlanner.toggleTimelineParticipant = toggleTimelineParticipant;
+  EventPlanner.selectAllTimelineParticipants = selectAllTimelineParticipants;
+  EventPlanner.clearTimelineParticipants = clearTimelineParticipants;
   EventPlanner.exportRsvpsCsv = exportRsvpsCsv;
 
   function publicEventUrl(slug) {
