@@ -1789,6 +1789,7 @@
       } else {
         formsContainer.innerHTML = forms.map(f => {
           const lockedOut = f.audience === "SIGNED_IN" && !currentSession;
+          const expired = f.expiresAt && new Date(`${f.expiresAt}T23:59:59`) < new Date();
           const limit = formSubmissionLimit(f);
           const limitReached = formSubmissionLimitReached(f);
           return `
@@ -1800,12 +1801,15 @@
                 </div>
                 <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-1">${escapeHtml(f.title)}</h3>
                 ${f.description ? `<p class="text-xs text-slate-600 mt-1">${escapeHtml(f.description)}</p>` : ""}
+                ${f.expiresAt ? `<p class="text-[11px] font-semibold ${expired ? "text-rose-700" : "text-slate-500"} mt-1">${expired ? "Expired" : "Expires"} ${escapeHtml(f.expiresAt)}</p>` : ""}
                 ${limit > 0 ? `<p class="text-[11px] font-semibold text-slate-500 mt-1">Limit: ${limit} submission${limit === 1 ? "" : "s"} per person.</p>` : ""}
               </div>
 
               ${lockedOut
                 ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">Please sign in with your Student or Staff account at the top of the page to submit this form.</div>`
-                : limitReached
+                : expired
+                  ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">This form expired on ${escapeHtml(f.expiresAt)}. Contact the Athletics office if you still need to submit it.</div>`
+                  : limitReached
                   ? `<div class="p-3 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">You have reached the submission limit for this form.</div>`
                   : `<form data-ui-submit="submitTeamFormResponse" data-form-id="${escapeHtml(f.id)}" class="space-y-3">
                     ${f.requiresSignature ? `<div>
@@ -2305,6 +2309,8 @@
       document.getElementById("new-form-total-limit").value = String(Number(form.totalLimit) || 0);
       document.getElementById("new-form-opens-at").value = form.opensAt ? String(form.opensAt).slice(0, 16) : "";
       document.getElementById("new-form-closes-at").value = form.closesAt ? String(form.closesAt).slice(0, 16) : "";
+      document.getElementById("new-form-expires-at").value = form.expiresAt ? String(form.expiresAt).slice(0, 10) : "";
+      document.getElementById("new-form-required-compliance").checked = form.requiredForCompliance !== false;
       document.getElementById("new-form-private-uploads").checked = !!form.privateUploads;
       const signatureToggle = document.getElementById("new-form-requires-signature");
       if (signatureToggle) signatureToggle.checked = !!form.requiresSignature;
@@ -2332,6 +2338,8 @@
       document.getElementById("new-form-total-limit").value = "0";
       document.getElementById("new-form-opens-at").value = "";
       document.getElementById("new-form-closes-at").value = "";
+      document.getElementById("new-form-expires-at").value = "";
+      document.getElementById("new-form-required-compliance").checked = true;
       document.getElementById("new-form-private-uploads").checked = false;
       const signatureToggle = document.getElementById("new-form-requires-signature");
       if (signatureToggle) signatureToggle.checked = false;
@@ -2353,6 +2361,8 @@
       const totalLimit = Number.isFinite(rawTotalLimit) ? Math.max(0, Math.min(5000, Math.floor(rawTotalLimit))) : 0;
       const opensAtValue = document.getElementById("new-form-opens-at")?.value || "";
       const closesAtValue = document.getElementById("new-form-closes-at")?.value || "";
+      const expiresAtValue = document.getElementById("new-form-expires-at")?.value || "";
+      const requiredForCompliance = document.getElementById("new-form-required-compliance")?.checked !== false;
       const privateUploads = document.getElementById("new-form-private-uploads")?.checked === true;
       const requiresSignature = document.getElementById("new-form-requires-signature")?.checked === true;
 
@@ -2389,6 +2399,8 @@
         existing.totalLimit = totalLimit;
         existing.opensAt = opensAtValue ? new Date(opensAtValue).toISOString() : "";
         existing.closesAt = closesAtValue ? new Date(closesAtValue).toISOString() : "";
+        existing.expiresAt = expiresAtValue || "";
+        existing.requiredForCompliance = requiredForCompliance;
         existing.privateUploads = privateUploads;
         existing.requiresSignature = requiresSignature;
         existing.questions = validQuestions;
@@ -2403,6 +2415,8 @@
           totalLimit,
           opensAt: opensAtValue ? new Date(opensAtValue).toISOString() : "",
           closesAt: closesAtValue ? new Date(closesAtValue).toISOString() : "",
+          expiresAt: expiresAtValue,
+          requiredForCompliance,
           privateUploads,
           requiresSignature,
           questions: validQuestions,
@@ -2441,6 +2455,8 @@
 
       document.getElementById("form-results-modal-title").textContent = `${form.title} (${responses.length} Response${responses.length === 1 ? "" : "s"})`;
       document.getElementById("form-results-export-btn").onclick = () => exportFormResponsesCsv(form.id);
+      const printButton = document.getElementById("form-results-print-btn");
+      if (printButton) printButton.onclick = () => printFormResponses(form.id);
 
       const body = document.getElementById("form-results-modal-body");
       if (responses.length === 0) {
@@ -2472,6 +2488,36 @@
       document.getElementById("form-results-modal").classList.remove("hidden");
     }
 
+    function printFormResponses(formId) {
+      const form = (state.teamForms || []).find(f => f.id === formId);
+      if (!form) return;
+      if (!window.OperationsTools?.printDocument) {
+        showToast("Printing is not available in this browser.", "error");
+        return;
+      }
+      const responses = form.responses || [];
+      if (!responses.length) {
+        showToast("There are no submissions to print yet.", "info");
+        return;
+      }
+      const questionLabels = (form.questions || []).map(q => typeof q === "string" ? q : q.label);
+      const body = `<h1>${escapeHtml(form.title)}</h1>
+        <div class="muted">Signed response audit trail · ${responses.length} submission${responses.length === 1 ? "" : "s"} · printed ${escapeHtml(new Date().toLocaleString())}</div>
+        ${responses.map((response, index) => {
+          const answers = response.answers || {};
+          const signature = answers["Electronic signature"] || "";
+          const signedAt = answers["Signed at"] || response.submittedAt || "";
+          return `<h2>Submission ${index + 1}</h2>
+            <table>
+              <tr><th>Submitted by</th><td>${escapeHtml(response.submittedBy || "Visitor")}</td><th>Submitted at</th><td>${escapeHtml(response.submittedAt || "")}</td></tr>
+              ${questionLabels.map(label => `<tr><th>${escapeHtml(label)}</th><td colspan="3">${escapeHtml(formatFormAnswerText(answers[label]))}</td></tr>`).join("")}
+              ${signature ? `<tr><th>Electronic signature</th><td colspan="3">${escapeHtml(signature)}</td></tr><tr><th>Signed at</th><td colspan="3">${escapeHtml(signedAt)}</td></tr>` : ""}
+            </table>
+            <div class="signature">${escapeHtml(signature || "No electronic signature recorded")}</div>`;
+        }).join("")}`;
+      window.OperationsTools.printDocument(`${form.title} - Signed Responses`, body);
+    }
+
     function renderAdminTeamForms() {
       const teamId = document.getElementById("admin-team-selector")?.value;
       const container = document.getElementById("admin-team-forms-list");
@@ -2492,6 +2538,8 @@
               <span class="ml-2 px-2 py-0.5 rounded-full bg-sky-100 text-christwood-blue text-[10px] font-bold uppercase">${f.audience === "SIGNED_IN" ? "Christwood Login Only" : "Public"}</span>
               <span class="ml-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">${(f.responses || []).length} Response(s)</span>
               <span class="ml-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">${formSubmissionLimit(f) ? `Limit: ${formSubmissionLimit(f)}` : "Unlimited"}</span>
+              ${f.expiresAt ? `<span class="ml-1 px-2 py-0.5 rounded-full ${new Date(`${f.expiresAt}T23:59:59`) < new Date() ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"} text-[10px] font-bold">Expires ${escapeHtml(f.expiresAt)}</span>` : ""}
+              ${f.requiredForCompliance === false ? `<span class="ml-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold">Optional</span>` : `<span class="ml-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Required</span>`}
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button type="button" data-ui-action="openFormResultsModal" data-form-id="${escapeHtml(f.id)}" class="px-3 py-1 rounded-lg bg-christwood-blue text-white text-xs font-bold hover:bg-christwood-royal">View Results</button>
@@ -2527,6 +2575,10 @@
       }
       if (form.closesAt && new Date(form.closesAt) < new Date()) {
         showToast("This form is closed.", "info");
+        return;
+      }
+      if (form.expiresAt && new Date(`${form.expiresAt}T23:59:59`) < new Date()) {
+        showToast("This form has expired.", "info");
         return;
       }
 

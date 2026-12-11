@@ -1595,6 +1595,7 @@
       meetingPoint: value("big-event-meeting"),
       eventLead: value("big-event-lead"),
       contactEmail: value("big-event-contact"),
+      ticketUrl: value("big-event-ticket-url"),
       status: value("big-event-status"),
       visibility: value("big-event-visibility"),
       publicSummary: value("big-event-public-summary"),
@@ -1805,6 +1806,9 @@
             <label class="block text-xs font-bold uppercase text-slate-600">Contact email
               <input id="big-event-contact" type="email" value="${esc(event.contactEmail)}" maxlength="320" placeholder="askus@christwood.edu.in" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
             </label>
+            <label class="block text-xs font-bold uppercase text-slate-600">Ticket / RSVP link
+              <input id="big-event-ticket-url" type="url" value="${esc(event.ticketUrl || "")}" maxlength="1000" placeholder="https://..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Planning status
               <select id="big-event-status" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case bg-white">${["Draft", "Planning", "Ready", "Live", "Complete", "Cancelled"].map(status => `<option value="${status}" ${status === event.status ? "selected" : ""}>${status}</option>`).join("")}</select>
               <span class="mt-1 block text-[11px] font-normal normal-case text-slate-500">Internal progress only. It does not control who can see the event.</span>
@@ -1919,7 +1923,8 @@
       toast("Could not reload the big event: " + error.message, "error");
       return;
     }
-    applyBigEventDraft(data);
+    const ticket = await supabaseClient.from("csw_big_events").select("ticket_url").eq("id", id).maybeSingle();
+    applyBigEventDraft({ ...data, ticketUrl: ticket.data?.ticket_url || data.ticketUrl || "" });
     preserveScroll(renderBigEventModal, false);
   }
 
@@ -1962,6 +1967,9 @@
     }
     if (window.CswDrafts) CswDrafts.clear("big-event", plannerState.bigEvent?.id || "new");
     bigEventDraftDirty = false;
+    if (payload.ticketUrl !== undefined) {
+      await supabaseClient.from("csw_big_events").update({ ticket_url: payload.ticketUrl || "" }).eq("id", data.id);
+    }
     toast("Big event project saved.", "success");
     await reloadBigEvent(data.id);
     startBigEventAutosave();
@@ -1975,6 +1983,7 @@
       toast("Could not duplicate the big event: " + (error?.message || "event not found."), "error");
       return;
     }
+    const ticket = await supabaseClient.from("csw_big_events").select("ticket_url").eq("id", id).maybeSingle();
     const payload = {
       title: `${data.title || "Big event"} (Copy)`,
       slug: "",
@@ -1987,6 +1996,7 @@
       meetingPoint: data.meetingPoint || "",
       eventLead: data.eventLead || "",
       contactEmail: data.contactEmail || "",
+      ticketUrl: ticket.data?.ticket_url || data.ticketUrl || "",
       status: "Draft",
       visibility: "private",
       publicSummary: data.publicSummary || "",
@@ -2023,6 +2033,7 @@
       toast("Could not duplicate the big event: " + result.error.message, "error");
       return;
     }
+    if (payload.ticketUrl) await supabaseClient.from("csw_big_events").update({ ticket_url: payload.ticketUrl }).eq("id", result.data.id);
     toast("Big event duplicated as a private draft.", "success");
     await loadBigEvents();
     if (result.data?.id) openBigEvent(result.data.id);
@@ -2464,6 +2475,7 @@
           ${isPublicPage ? `<section class="rounded-2xl border border-slate-200 bg-white p-5">
             <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">RSVP / volunteer</h2>
             <p class="text-xs text-slate-500 mt-1">${Number(event.rsvpCount) || 0} response(s) so far. Submit again with the same email to update your answer.</p>
+            ${event.ticketUrl && typeof safeExternalUrl === "function" ? `<a href="${esc(safeExternalUrl(event.ticketUrl))}" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block px-3 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold">Tickets / reserve a seat ↗</a>` : ""}
             ${event.status === "Cancelled" ? `<p class="text-xs text-rose-700 mt-2">This event has been cancelled.</p>` : `
             <form onsubmit="event.preventDefault(); EventPlanner.submitPublicRsvp(this)" class="mt-3 space-y-2">
               <input name="name" required maxlength="160" placeholder="Your name" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />

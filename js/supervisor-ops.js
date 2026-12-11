@@ -139,20 +139,40 @@
     } else if (row.physical_status === "expired" || (days !== null && days < 0)) {
       issues.push("Physical expired");
       bump("red");
-    } else if (days !== null && days <= 30) {
-      issues.push(`Physical expires in ${days} day${days === 1 ? "" : "s"}`);
+    } else if (days !== null && days <= 60) {
+      const reminderWindow = days <= 7 ? "7-day" : days <= 30 ? "30-day" : "60-day";
+      issues.push(`Physical expires in ${days} day${days === 1 ? "" : "s"} (${reminderWindow} reminder)`);
       bump("amber");
     }
     if (row.media_consent === false) {
       issues.push("Media consent withheld");
       bump("amber");
     }
-    if (!row.emergency_contact_name || !row.emergency_contact_phone) {
+    const emergencyConfirmed = row.emergencyContactConfirmed === true ||
+      Boolean(row.emergency_contact_name && row.emergency_contact_phone);
+    if (!emergencyConfirmed) {
       issues.push("Emergency contact missing");
       bump("red");
     }
     if (Number(row.formsRequired || 0) > Number(row.formsSubmitted || 0)) {
       issues.push(`${Number(row.formsRequired) - Number(row.formsSubmitted)} form(s) outstanding`);
+      bump("amber");
+    }
+    if (row.academic_eligible === false || row.academicEligible === false) {
+      issues.push("Academic eligibility flag");
+      bump("red");
+    }
+    const payment = row.paymentStatus || row.payment_status || "";
+    if (payment === "overdue") {
+      issues.push("Payment overdue");
+      bump("amber");
+    } else if (payment === "unpaid" || payment === "partial") {
+      issues.push("Payment outstanding");
+      bump("amber");
+    }
+    const volunteer = row.volunteerClearance || row.volunteer_clearance || "";
+    if (volunteer === "expired" || volunteer === "rejected") {
+      issues.push("Volunteer clearance needs attention");
       bump("amber");
     }
     return { level, issues };
@@ -216,6 +236,7 @@
     safetyVenues: [],
     safetyWeather: [],
     safetyInjuries: [],
+    safetyTrends: null,
     gateEvents: [],
     gatePasses: [],
     gateEventId: "",
@@ -656,7 +677,11 @@
 
   function formsSummaryFor(eligibility) {
     const teamIds = eligibility.team_ids || [];
-    const forms = (global.state?.teamForms || []).filter(form => teamIds.includes(form.teamId));
+    const now = new Date();
+    const forms = (global.state?.teamForms || []).filter(form => teamIds.includes(form.teamId))
+      .filter(form => form.requiredForCompliance !== false)
+      .filter(form => !form.expiresAt || new Date(`${form.expiresAt}T23:59:59`) >= now)
+      .filter(form => !form.closesAt || new Date(form.closesAt) >= now);
     const email = String(eligibility.student_email || "").toLowerCase();
     const name = String(eligibility.student_name || "").toLowerCase();
     const submitted = forms.filter(form => (form.responses || []).some(response => {
@@ -714,19 +739,21 @@
       <div class="overflow-x-auto border border-slate-200 rounded-xl">
         <table class="w-full text-left text-xs">
           <thead class="bg-slate-100 text-[10px] uppercase text-slate-600">
-            <tr><th class="p-2">Athlete</th><th class="p-2">Sport</th><th class="p-2">Physical</th><th class="p-2">Emergency</th><th class="p-2">Media</th><th class="p-2">Forms</th><th class="p-2">Status</th><th class="p-2">Action</th></tr>
+            <tr><th class="p-2">Athlete</th><th class="p-2">Sport</th><th class="p-2">Physical</th><th class="p-2">Emergency</th><th class="p-2">Media</th><th class="p-2">Forms</th><th class="p-2">Fees</th><th class="p-2">Volunteer</th><th class="p-2">Status</th><th class="p-2">Action</th></tr>
           </thead>
           <tbody class="divide-y divide-slate-200">
             ${rows.length ? rows.map(row => `<tr>
               <td class="p-2"><div class="font-bold text-slate-900">${esc(row.student_name || row.student_email)}</div><div class="text-[10px] text-slate-500">${esc(row.student_email)}${row.grade ? ` · Grade ${esc(row.grade)}` : ""}</div></td>
               <td class="p-2 text-[11px]">${esc((row.team_ids || []).map(teamName).join(", ") || "Unassigned")}</td>
               <td class="p-2 text-[11px]">${esc(row.physical_status || "pending")}${row.physical_expires_on ? `<div class="text-[10px] text-slate-500">${esc(formatDate(row.physical_expires_on))}</div>` : ""}</td>
-              <td class="p-2 text-[11px]">${row.emergency_contact_name && row.emergency_contact_phone ? `${esc(row.emergency_contact_name)}<div class="text-[10px] text-slate-500">${esc(row.emergency_contact_phone)}</div>` : `<span class="text-rose-700 font-bold">Missing</span>`}</td>
+              <td class="p-2 text-[11px]">${row.medicalDetail && row.emergency_contact_name && row.emergency_contact_phone ? `${esc(row.emergency_contact_name)}<div class="text-[10px] text-slate-500">${esc(row.emergency_contact_phone)}</div>` : row.emergencyContactConfirmed ? `<span class="text-emerald-700 font-bold">Confirmed</span>` : `<span class="text-rose-700 font-bold">Missing</span>`}</td>
               <td class="p-2 text-[11px]">${row.media_consent === false ? `<span class="text-amber-700 font-bold">Withheld</span>` : `<span class="text-emerald-700 font-bold">Allowed</span>`}</td>
               <td class="p-2 text-[11px]">${Number(row.formsSubmitted || 0)}/${Number(row.formsRequired || 0)}</td>
+              <td class="p-2 text-[11px]">${esc(row.paymentStatus || "not_required")}${row.paymentDueCents ? `<div class="text-[10px] text-slate-500">₹${(row.paymentDueCents / 100).toFixed(2)} due</div>` : ""}</td>
+              <td class="p-2 text-[11px]">${esc(String(row.volunteerClearance || "not_required").replace(/_/g, " "))}</td>
               <td class="p-2">${chip(row._status.level === "red" ? "Not cleared" : row._status.level === "amber" ? "Attention" : "Cleared", complianceTone(row._status.level))}<div class="text-[10px] text-slate-500 mt-1">${esc(row._status.issues.join(" · ") || "No issues")}</div></td>
               <td class="p-2"><button type="button" onclick="switchAdminTab('nurse')" class="text-[10px] font-bold text-sky-700 hover:underline">Physicals</button> · <button type="button" onclick="switchAdminTab('forms')" class="text-[10px] font-bold text-sky-700 hover:underline">Forms</button></td>
-            </tr>`).join("") : `<tr><td colspan="8" class="p-6 text-center text-slate-500">No athletes match these filters.</td></tr>`}
+            </tr>`).join("") : `<tr><td colspan="10" class="p-6 text-center text-slate-500">No athletes match these filters.</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -738,14 +765,38 @@
     if (!target) return;
     target.innerHTML = panel("Athlete Compliance Center", "One view of physicals, emergency contacts, media consent, and required forms.", `<p class="text-sm text-slate-500">Loading compliance records...</p>`);
     if (!global.supabaseClient) return;
-    const { data, error } = await global.supabaseClient.from("csw_athlete_eligibility").select("*").order("student_name", { ascending: true });
-    if (error) {
-      target.innerHTML = panel("Athlete Compliance Center", "One view of physicals, emergency contacts, media consent, and required forms.", `<p class="text-sm text-rose-700">Could not load compliance records: ${esc(error.message)}</p>`);
+    const result = await global.supabaseClient.rpc("get_csw_athlete_compliance");
+    if (result.error) {
+      target.innerHTML = panel("Athlete Compliance Center", "One view of physicals, emergency contacts, media consent, required forms, fees, and volunteer clearance.", `<p class="text-sm text-rose-700">Could not load compliance records: ${esc(result.error.message)}</p>`);
       return;
     }
-    state.complianceRows = (data || []).map(row => {
-      const forms = formsSummaryFor(row);
-      const enriched = { ...row, ...forms };
+    state.complianceRows = (Array.isArray(result.data) ? result.data : []).map(row => {
+      const forms = formsSummaryFor({
+        team_ids: row.teamIds || [],
+        student_email: row.studentEmail,
+        student_name: row.studentName
+      });
+      const enriched = {
+        id: row.id,
+        student_email: row.studentEmail,
+        student_name: row.studentName,
+        grade: row.grade,
+        team_ids: row.teamIds || [],
+        physical_status: row.physicalStatus,
+        physical_date: row.physicalDate,
+        physical_expires_on: row.physicalExpiresOn,
+        media_consent: row.mediaConsent,
+        emergency_contact_name: row.emergencyContactName || "",
+        emergency_contact_phone: row.emergencyContactPhone || "",
+        emergencyContactConfirmed: row.emergencyContactConfirmed === true,
+        academic_eligible: row.academicEligible !== false,
+        formsRequired: row.formsRequired ?? forms.required,
+        formsSubmitted: row.formsSubmitted ?? forms.submitted,
+        paymentStatus: row.paymentStatus || "not_required",
+        paymentDueCents: Number(row.paymentDueCents || 0),
+        volunteerClearance: row.volunteerClearance || "not_required",
+        medicalDetail: row.medicalDetail === true
+      };
       enriched._status = complianceStatus(enriched);
       return enriched;
     });
@@ -767,12 +818,13 @@
 
   function exportCompliance() {
     const rows = filteredComplianceRows();
-    const header = ["Athlete", "Email", "Grade", "Sports", "Physical status", "Physical expires", "Emergency contact", "Emergency phone", "Media consent", "Forms submitted", "Forms required", "Status", "Issues"];
+    const header = ["Athlete", "Email", "Grade", "Sports", "Physical status", "Physical expires", "Emergency contact", "Emergency phone", "Media consent", "Forms submitted", "Forms required", "Academic eligible", "Payment status", "Payment due (cents)", "Volunteer clearance", "Status", "Issues"];
     const body = rows.map(row => [
       row.student_name, row.student_email, row.grade, (row.team_ids || []).map(teamName).join("; "),
       row.physical_status, row.physical_expires_on, row.emergency_contact_name, row.emergency_contact_phone,
       row.media_consent === false ? "Withheld" : "Allowed", row.formsSubmitted, row.formsRequired,
-      row._status.level, row._status.issues.join("; ")
+      row.academic_eligible === false ? "No" : "Yes", row.paymentStatus, row.paymentDueCents,
+      row.volunteerClearance, row._status.level, row._status.issues.join("; ")
     ]);
     const csv = [header, ...body].map(line => line.map(value => `"${String(value ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
@@ -795,6 +847,19 @@
     const lightning = lightningGuidance($("weather-lightning")?.value);
     const aqi = aqiGuidance($("weather-aqi")?.value);
     return `
+      <div class="rounded-xl border border-slate-200 p-4 mb-4">
+        <div class="flex flex-wrap items-end gap-2">
+          <label class="text-[10px] font-bold uppercase text-slate-600">Team
+            <select id="packet-team" onchange="SupervisorOps.refreshPacketGames()" class="mt-1 block px-3 py-2 rounded-xl border border-slate-300 text-xs">${teams().map(team => `<option value="${esc(team.id)}">${esc(team.name)}</option>`).join("")}</select>
+          </label>
+          <label class="text-[10px] font-bold uppercase text-slate-600">Contest
+            <select id="packet-game" class="mt-1 block min-w-[16rem] px-3 py-2 rounded-xl border border-slate-300 text-xs"></select>
+          </label>
+          <button type="button" onclick="SupervisorOps.cacheGameDayPacket()" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-[10px] font-bold">Save packet offline</button>
+          <button type="button" onclick="SupervisorOps.printGameDayPacket()" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold">Print / view packet</button>
+        </div>
+        <p class="text-[10px] text-slate-500 mt-2">Includes roster emergency contacts, bus list, supervisors, venue, weather, injuries, and lineups. Saved to this device for offline use.</p>
+      </div>
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
         <div class="text-[11px] text-slate-600">${navigator.onLine ? "Online. Save a packet before travel so the safety board works without a signal." : "Offline. Showing the last saved game-day packet where available."}</div>
         <button type="button" onclick="SupervisorOps.cacheGameDayPacket()" class="px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-[10px] font-bold">Save game-day packet offline</button>
@@ -810,6 +875,7 @@
             <input name="nearestHospital" maxlength="300" placeholder="Nearest hospital" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="emergencyPhone" maxlength="80" placeholder="Emergency phone" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="shelterNotes" maxlength="1000" placeholder="Shelter / lightning plan" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <textarea name="evacuationNotes" rows="2" maxlength="1000" placeholder="Evacuation route and assembly point" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
             <textarea name="safetyNotes" rows="2" maxlength="2000" placeholder="Other safety notes" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
             <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Save venue packet</button>
           </form>
@@ -817,6 +883,7 @@
             ${state.safetyVenues.length ? state.safetyVenues.map(venue => `<div class="rounded-xl bg-slate-50 border border-slate-200 p-2 text-[11px]">
               <div class="flex flex-wrap items-center justify-between gap-2"><span class="font-bold text-slate-900">${esc(venue.venue)}</span>${chip(venue.status, venue.status === "open" ? "green" : venue.status === "delayed" ? "amber" : "red")}</div>
               <div class="text-slate-600 mt-1">AED: ${esc(venue.aed_location || "Not set")} · Hospital: ${esc(venue.nearest_hospital || "Not set")} · Emergency: ${esc(venue.emergency_phone || "Not set")}</div>
+              ${venue.evacuation_notes ? `<div class="text-slate-600 mt-1">Evacuation: ${esc(venue.evacuation_notes)}</div>` : ""}
             </div>`).join("") : `<p class="text-xs text-slate-500">No venue packets yet.</p>`}
           </div>
         </div>
@@ -844,11 +911,21 @@
             ${state.safetyWeather.length ? state.safetyWeather.map(item => `<div class="rounded-xl border border-slate-200 p-2 text-[11px]">
               <div class="flex flex-wrap items-center justify-between gap-2"><span class="font-bold">${esc(formatDate(item.decision_date))} · ${esc(teamName(item.team_id))}</span>${chip(item.action, item.action === "proceed" ? "green" : item.action === "stop" ? "red" : "amber")}</div>
               <div class="text-slate-600">${item.heat_index_c !== null ? `Heat ${esc(item.heat_index_c)}°C · ` : ""}${item.lightning_distance_km !== null ? `Lightning ${esc(item.lightning_distance_km)} km · ` : ""}${item.aqi !== null ? `AQI ${esc(item.aqi)}` : ""}</div>
+              ${item.recorded_by_name ? `<div class="text-slate-500 mt-1">Recorded by ${esc(item.recorded_by_name)}</div>` : ""}
               ${item.notes ? `<div class="text-slate-500 mt-1">${esc(item.notes)}</div>` : ""}
             </div>`).join("") : `<p class="text-xs text-slate-500">No weather decisions recorded.</p>`}
           </div>
         </div>
       </div>
+
+      ${state.safetyTrends ? `<div class="rounded-xl border border-slate-200 p-4 mt-4">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Injury trends</h3>
+        <div class="grid sm:grid-cols-3 gap-3 text-xs">
+          <div><div class="text-[10px] font-bold uppercase text-slate-500">By severity</div><pre class="mt-1 whitespace-pre-wrap text-[11px] text-slate-700">${esc(JSON.stringify(state.safetyTrends.bySeverity || {}, null, 2))}</pre></div>
+          <div><div class="text-[10px] font-bold uppercase text-slate-500">By status</div><pre class="mt-1 whitespace-pre-wrap text-[11px] text-slate-700">${esc(JSON.stringify(state.safetyTrends.byStatus || {}, null, 2))}</pre></div>
+          <div><div class="text-[10px] font-bold uppercase text-slate-500">Last 6 months</div><pre class="mt-1 whitespace-pre-wrap text-[11px] text-slate-700">${esc(JSON.stringify(state.safetyTrends.byMonth || [], null, 2))}</pre></div>
+        </div>
+      </div>` : ""}
 
       <div class="rounded-xl border border-slate-200 p-4 mt-4">
         <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Return-to-play board</h3>
@@ -880,10 +957,11 @@
     if (!target) return;
     target.innerHTML = panel("Safety & Weather", "Venue safety packets, heat and lightning decisions, and return-to-play status.", `<p class="text-sm text-slate-500">Loading safety records...</p>`);
     if (!global.supabaseClient) return;
-    const [venues, weather, injuries] = await Promise.all([
+    const [venues, weather, injuries, trends] = await Promise.all([
       global.supabaseClient.from("csw_venue_status").select("*").order("venue"),
       global.supabaseClient.from("csw_weather_decisions").select("*").order("decision_date", { ascending: false }).limit(30),
-      global.supabaseClient.from("csw_injury_reports").select("*").order("incident_date", { ascending: false }).limit(30)
+      global.supabaseClient.rpc("get_csw_injury_availability"),
+      isAd() ? global.supabaseClient.rpc("get_csw_injury_trends") : Promise.resolve({ data: null, error: null })
     ]);
     if (venues.error || weather.error || injuries.error) {
       const message = venues.error?.message || weather.error?.message || injuries.error?.message || "Unknown error";
@@ -892,8 +970,21 @@
     }
     state.safetyVenues = venues.data || [];
     state.safetyWeather = (weather.data || []).filter(item => teamAllowed(item.team_id));
-    state.safetyInjuries = (injuries.data || []).filter(item => teamAllowed(item.team_id));
+    state.safetyInjuries = (injuries.data || [])
+      .map(item => ({
+        ...item,
+        team_id: item.teamId || item.team_id,
+        student_name: item.studentName || item.student_name,
+        student_email: item.studentEmail || item.student_email,
+        incident_date: item.incidentDate || item.incident_date,
+        incident_type: item.incidentType || item.incident_type,
+        body_area: item.bodyArea || item.body_area,
+        return_to_play_date: item.returnToPlayDate || item.return_to_play_date
+      }))
+      .filter(item => teamAllowed(item.team_id));
+    state.safetyTrends = trends.data || null;
     target.innerHTML = panel("Safety & Weather", "Venue safety packets, heat and lightning decisions, and return-to-play status.", renderSafetyOpsHtml());
+    refreshPacketGames();
   }
 
   function updateWeatherGuidance() {
@@ -907,19 +998,112 @@
       <div>${chip(aqi.level, weatherTone(aqi.level))} ${esc(aqi.text)}</div>`;
   }
 
-  function cacheGameDayPacket() {
+  function refreshPacketGames() {
+    const teamId = $("packet-team")?.value || "";
+    const host = $("packet-game");
+    if (!host) return;
+    const games = (global.state?.games || []).filter(game => game.teamId === teamId).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+    host.innerHTML = `<option value="">Whole team / no contest</option>${games.map(game => `<option value="${esc(game.id)}">${esc(game.homeAway === "Away" ? "@" : "vs")} ${esc(game.opponent || "Opponent")} · ${esc(formatDate(game.date))}</option>`).join("")}`;
+  }
+
+  async function buildGameDayPacket() {
+    if (!global.supabaseClient) return null;
+    const teamId = $("packet-team")?.value || teams()[0]?.id || "";
+    const gameId = $("packet-game")?.value || "";
+    const team = teams().find(item => item.id === teamId);
+    const game = (global.state?.games || []).find(item => String(item.id) === String(gameId));
+    const roster = team?.roster || [];
+    const emails = roster.map(player => String(player.email || "").toLowerCase()).filter(Boolean);
+    let assignmentRowsSource = state.assignments || [];
+    if (!assignmentRowsSource.length && isAd()) {
+      const assignmentResult = await global.supabaseClient.rpc("get_csw_supervisor_assignments");
+      if (!assignmentResult.error) assignmentRowsSource = Array.isArray(assignmentResult.data) ? assignmentResult.data : [];
+    }
+    const assignments = assignmentRowsSource.filter(item => (!item.teamId || item.teamId === teamId) && assignmentState(item) !== "revoked");
+    const [eligibilityResult, lineupsResult, rsvpsResult, volunteersResult] = await Promise.all([
+      emails.length ? global.supabaseClient.from("csw_athlete_eligibility").select("student_email,student_name,emergency_contact_name,emergency_contact_phone,physical_status,physical_expires_on,media_consent,academic_eligible").in("student_email", emails) : { data: [] },
+      global.supabaseClient.from("csw_team_lineups").select("*").eq("team_id", teamId).order("updated_at", { ascending: false }).limit(10),
+      gameId ? global.supabaseClient.from("csw_game_rsvps").select("*").eq("game_id", gameId) : { data: [] },
+      gameId ? global.supabaseClient.from("csw_game_volunteers").select("*").eq("game_id", gameId) : { data: [] }
+    ]);
+    const eligibilityByEmail = new Map((eligibilityResult.data || []).map(row => [String(row.student_email || "").toLowerCase(), row]));
+    const venue = state.safetyVenues.find(item => (item.team_ids || []).includes(teamId)) || state.safetyVenues[0] || null;
+    const weather = state.safetyWeather.find(item => item.team_id === teamId) || null;
+    const injuries = state.safetyInjuries.filter(item => item.team_id === teamId);
+    const packet = {
+      version: 3,
+      savedAt: new Date().toISOString(),
+      team: { id: teamId, name: team?.name || "Team" },
+      game: game ? { id: game.id, opponent: game.opponent, date: game.date, time: game.time, location: game.location, homeAway: game.homeAway } : null,
+      venue,
+      weather,
+      injuries,
+      roster: roster.map(player => {
+        const eligibility = eligibilityByEmail.get(String(player.email || "").toLowerCase()) || {};
+        return {
+          name: player.name || player.email,
+          email: player.email,
+          number: player.number,
+          emergencyName: eligibility.emergency_contact_name || "",
+          emergencyPhone: eligibility.emergency_contact_phone || "",
+          physicalStatus: eligibility.physical_status || "not recorded",
+          physicalExpiresOn: eligibility.physical_expires_on || "",
+          mediaConsent: eligibility.media_consent !== false,
+          academicEligible: eligibility.academic_eligible !== false
+        };
+      }),
+      bus: rsvpsResult.data || [],
+      volunteers: volunteersResult.data || [],
+      assignments,
+      lineups: lineupsResult.data || []
+    };
+    return packet;
+  }
+
+  async function cacheGameDayPacket() {
     try {
-      localStorage.setItem("csw_gameday_packet_v1", JSON.stringify({
-        savedAt: new Date().toISOString(),
-        venues: state.safetyVenues,
-        weather: state.safetyWeather,
-        injuries: state.safetyInjuries,
-        teams: teams().map(team => ({ id: team.id, name: team.name, roster: team.roster || [] }))
-      }));
-      toast("Game-day packet saved for offline use.", "success");
+      const packet = await buildGameDayPacket();
+      if (!packet) return toast("The portal is not connected right now.", "error");
+      localStorage.setItem("csw_gameday_packet_v3", JSON.stringify(packet));
+      toast(`Game-day packet saved offline for ${packet.team.name}${packet.game ? ` vs ${packet.game.opponent}` : ""}.`, "success");
     } catch (error) {
       toast("Could not save the offline packet: " + (error.message || error), "error");
     }
+  }
+
+  function packetHtml(packet) {
+    const venue = packet.venue || {};
+    const weather = packet.weather || {};
+    const game = packet.game;
+    const rosterRows = (packet.roster || []).map(player => `<tr><td>${esc(player.name)}</td><td>${esc(player.number || "")}</td><td>${esc(player.emergencyName || "Missing")}<br><span class="muted">${esc(player.emergencyPhone || "")}</span></td><td>${esc(player.physicalStatus)}${player.physicalExpiresOn ? `<br><span class="muted">${esc(player.physicalExpiresOn)}</span>` : ""}</td><td>${player.academicEligible ? "Yes" : "No"}</td></tr>`).join("");
+    const busRows = (packet.bus || []).map(row => `<tr><td>${esc(row.student_name || row.student_email)}</td><td>${esc(row.status)}</td><td>${esc(row.pickup_point || "")}</td></tr>`).join("");
+    const volunteerRows = (packet.volunteers || []).map(row => `<tr><td>${esc(row.name)}</td><td>${esc(row.role || "")}</td><td>${esc(row.phone || "")}</td><td>${esc(row.clearance_status || "pending")}</td></tr>`).join("");
+    const injuryRows = (packet.injuries || []).map(row => `<tr><td>${esc(row.student_name || row.student_email)}</td><td>${esc(row.availability || "available")}</td><td>${esc(row.incident_date || "")}</td><td>${esc(row.body_area || "")}</td></tr>`).join("");
+    const lineupRows = (packet.lineups || []).map(row => `<tr><td>${esc(row.name)}</td><td>${(row.positions || []).map(slot => `${esc(slot.position)}: ${esc(slot.name || slot.email || "—")}`).join("; ")}</td></tr>`).join("");
+    const assignmentRows = (packet.assignments || []).map(row => `<tr><td>${esc(row.name || row.email || "Supervisor")}</td><td>${esc(row.title || "Supervision")}</td><td>${esc(formatDateTime(row.startsAt))} – ${esc(formatDateTime(row.endsAt))}</td><td>${(row.features || []).map(feature => esc(featureLabel(feature))).join(", ")}</td></tr>`).join("");
+    return `<h1>Christwood Athletics — Game-Day Safety Packet</h1>
+      <div class="muted">${esc(packet.team?.name || "")}${game ? ` · ${esc(game.homeAway === "Away" ? "@" : "vs")} ${esc(game.opponent || "")} · ${esc(game.date || "")} ${esc(game.time || "")}` : " · Team packet"} · saved ${esc(formatDateTime(packet.savedAt))}</div>
+      <h2>Venue</h2><table><tr><th>Venue</th><td>${esc(venue.venue || "Not set")}</td><th>Status</th><td>${esc(venue.status || "open")}</td></tr><tr><th>AED</th><td>${esc(venue.aed_location || "Not set")}</td><th>Nearest hospital</th><td>${esc(venue.nearest_hospital || "Not set")}</td></tr><tr><th>Emergency phone</th><td>${esc(venue.emergency_phone || "Not set")}</td><th>Shelter</th><td>${esc(venue.shelter_notes || "Not set")}</td></tr><tr><th>Evacuation</th><td colspan="3">${esc(venue.evacuation_notes || "Not set")}</td></tr></table>
+      <h2>Weather decision</h2><p>${weather.action ? `<strong>${esc(weather.action)}</strong> · heat ${esc(weather.heat_index_c ?? "—")}°C · lightning ${esc(weather.lightning_distance_km ?? "—")} km · AQI ${esc(weather.aqi ?? "—")}` : "No weather decision recorded."} ${weather.recorded_by_name ? ` · recorded by ${esc(weather.recorded_by_name)}` : ""}</p>
+      <h2>Roster emergency contacts</h2><table><thead><tr><th>Athlete</th><th>#</th><th>Emergency contact</th><th>Physical</th><th>Academic</th></tr></thead><tbody>${rosterRows || `<tr><td colspan="5">No roster athletes.</td></tr>`}</tbody></table>
+      <h2>Bus list</h2><table><thead><tr><th>Athlete</th><th>Status</th><th>Pickup</th></tr></thead><tbody>${busRows || `<tr><td colspan="3">No bus RSVPs.</td></tr>`}</tbody></table>
+      <h2>Supervisor assignments</h2><table><thead><tr><th>Name</th><th>Assignment</th><th>Window</th><th>Access</th></tr></thead><tbody>${assignmentRows || `<tr><td colspan="4">No supervisor assignments.</td></tr>`}</tbody></table>
+      <h2>Game-day volunteers</h2><table><thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Clearance</th></tr></thead><tbody>${volunteerRows || `<tr><td colspan="4">No volunteers assigned.</td></tr>`}</tbody></table>
+      <h2>Injury availability</h2><table><thead><tr><th>Athlete</th><th>Availability</th><th>Date</th><th>Body area</th></tr></thead><tbody>${injuryRows || `<tr><td colspan="4">No injuries on file.</td></tr>`}</tbody></table>
+      <h2>Lineups</h2><table><thead><tr><th>Lineup</th><th>Positions</th></tr></thead><tbody>${lineupRows || `<tr><td colspan="2">No saved lineups.</td></tr>`}</tbody></table>`;
+  }
+
+  async function printGameDayPacket() {
+    let packet = null;
+    try {
+      packet = JSON.parse(localStorage.getItem("csw_gameday_packet_v3") || "null");
+    } catch {
+      packet = null;
+    }
+    if (!packet) packet = await buildGameDayPacket();
+    if (!packet) return toast("No game-day packet is available.", "error");
+    if (!global.OperationsTools?.printDocument) return toast("Printing is not available in this browser.", "error");
+    global.OperationsTools.printDocument("Christwood Game-Day Safety Packet", packetHtml(packet));
   }
 
   async function saveVenuePacket(event) {
@@ -932,6 +1116,7 @@
       nearest_hospital: form.elements.nearestHospital.value.trim(),
       emergency_phone: form.elements.emergencyPhone.value.trim(),
       shelter_notes: form.elements.shelterNotes.value.trim(),
+      evacuation_notes: form.elements.evacuationNotes.value.trim(),
       safety_notes: form.elements.safetyNotes.value.trim(),
       updated_by: global.currentSession.id,
       updated_at: new Date().toISOString()
@@ -954,7 +1139,8 @@
       aqi: form.elements.aqi.value === "" ? null : Number(form.elements.aqi.value),
       action: form.elements.action.value,
       notes: form.elements.notes.value.trim(),
-      recorded_by: global.currentSession.id
+      recorded_by: global.currentSession.id,
+      recorded_by_name: global.currentSession.name || global.currentSession.email || "Staff"
     };
     const { error } = await global.supabaseClient.from("csw_weather_decisions").insert(payload);
     if (error) return toast("Could not record the weather decision: " + error.message, "error");
@@ -977,7 +1163,16 @@
 
   function renderGatePassHtml() {
     const passes = state.gatePasses;
+    const issued = passes.filter(item => item.status === "issued").length;
+    const used = passes.filter(item => item.status === "used").length;
+    const revoked = passes.filter(item => item.status === "revoked").length;
     return `
+      <div class="grid sm:grid-cols-4 gap-3 mb-4">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3"><div class="font-display text-2xl font-bold text-slate-900">${passes.length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Total passes</div></div>
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><div class="font-display text-2xl font-bold text-emerald-800">${issued}</div><div class="text-[10px] font-bold uppercase text-emerald-700">Issued / valid</div></div>
+        <div class="rounded-xl border border-sky-200 bg-sky-50 p-3"><div class="font-display text-2xl font-bold text-sky-800">${used}</div><div class="text-[10px] font-bold uppercase text-sky-700">Checked in</div></div>
+        <div class="rounded-xl border border-rose-200 bg-rose-50 p-3"><div class="font-display text-2xl font-bold text-rose-800">${revoked}</div><div class="text-[10px] font-bold uppercase text-rose-700">Revoked</div></div>
+      </div>
       <div class="grid lg:grid-cols-2 gap-4">
         <div class="rounded-xl border border-slate-200 p-4">
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Issue a gate pass</h3>
@@ -999,9 +1194,14 @@
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Check in a pass</h3>
           <p class="text-[11px] text-slate-500 mb-3">Scan or type the pass code. A used pass cannot be checked in twice.</p>
           <form onsubmit="SupervisorOps.checkInGatePass(event)" class="flex flex-wrap gap-2">
-            <input name="passCode" required maxlength="80" placeholder="CSW-..." class="flex-1 min-w-[12rem] px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
+            <input id="gate-pass-code" name="passCode" required maxlength="80" placeholder="CSW-..." class="flex-1 min-w-[12rem] px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
             <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Check in</button>
+            <button type="button" onclick="SupervisorOps.startGateCameraScan()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Scan with camera</button>
           </form>
+          <div id="gate-camera" class="hidden mt-3 rounded-xl border border-slate-300 bg-black p-2">
+            <video id="gate-camera-video" playsinline muted class="w-full max-h-64 rounded-lg object-cover"></video>
+            <div class="flex items-center justify-between gap-2 mt-2"><span class="text-[10px] text-slate-300">Point the camera at a QR pass.</span><button type="button" onclick="SupervisorOps.stopGateCameraScan()" class="px-2 py-1 rounded-lg bg-white text-slate-800 text-[10px] font-bold">Stop</button></div>
+          </div>
           <div id="gate-pass-result" class="mt-3"></div>
         </div>
       </div>
@@ -1078,6 +1278,50 @@
     await selectGateEvent(eventId);
   }
 
+  let gateCameraStream = null;
+  let gateCameraTimer = null;
+
+  async function startGateCameraScan() {
+    const host = $("gate-camera");
+    const video = $("gate-camera-video");
+    if (!host || !video) return;
+    if (!("BarcodeDetector" in global)) {
+      return toast("This browser does not support QR scanning. Type the pass code instead.", "error");
+    }
+    try {
+      gateCameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      video.srcObject = gateCameraStream;
+      await video.play();
+      host.classList.remove("hidden");
+      const detector = new global.BarcodeDetector({ formats: ["qr_code"] });
+      gateCameraTimer = global.setInterval(async () => {
+        try {
+          const codes = await detector.detect(video);
+          const value = codes?.[0]?.rawValue;
+          if (!value) return;
+          stopGateCameraScan();
+          const input = $("gate-pass-code");
+          if (input) input.value = value;
+          const form = input?.closest("form");
+          if (form) form.requestSubmit();
+        } catch {
+          // Keep scanning until a code is found or the user stops.
+        }
+      }, 700);
+    } catch (error) {
+      stopGateCameraScan();
+      toast("Camera could not start: " + (error.message || error), "error");
+    }
+  }
+
+  function stopGateCameraScan() {
+    if (gateCameraTimer) global.clearInterval(gateCameraTimer);
+    gateCameraTimer = null;
+    if (gateCameraStream) gateCameraStream.getTracks().forEach(track => track.stop());
+    gateCameraStream = null;
+    $("gate-camera")?.classList.add("hidden");
+  }
+
   async function checkInGatePass(event) {
     event.preventDefault();
     const form = event.target;
@@ -1131,6 +1375,10 @@
     exportCompliance,
     updateWeatherGuidance,
     cacheGameDayPacket,
+    refreshPacketGames,
+    printGameDayPacket,
+    startGateCameraScan,
+    stopGateCameraScan,
     saveVenuePacket,
     saveWeatherDecision,
     updateInjuryStatus,

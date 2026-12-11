@@ -1781,6 +1781,18 @@
                 <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Closes At (optional)</label>
                 <input type="datetime-local" id="new-form-closes-at" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white" />
               </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Expires On (optional)</label>
+                <input type="date" id="new-form-expires-at" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white" />
+                <p class="text-[11px] text-slate-500 mt-1">After this date the form stops counting toward athlete compliance.</p>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Compliance</label>
+                <label class="flex items-start gap-2 rounded-xl border border-slate-300 px-3.5 py-3 text-xs font-semibold text-slate-700">
+                  <input type="checkbox" id="new-form-required-compliance" checked class="mt-0.5 rounded text-christwood-blue" />
+                  Count this form toward athlete compliance
+                </label>
+              </div>
             </div>
             <label class="flex items-start gap-2 text-xs font-semibold text-slate-700">
               <input type="checkbox" id="new-form-private-uploads" class="mt-0.5 rounded text-christwood-blue" />
@@ -3403,6 +3415,9 @@
           <button id="form-results-export-btn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
             Download Spreadsheet
           </button>
+          <button id="form-results-print-btn" type="button" class="px-3.5 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">
+            Print / Save PDF
+          </button>
           <button onclick="closeModal('form-results-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
         </div>
       </div>
@@ -3554,6 +3569,7 @@
   </script>
   <script src="./js/program-settings.js"></script>
   <script src="./js/scoped-data.js"></script>
+  <script src="./js/operations-tools.js"></script>
   <script src="./js/team-operations.js"></script>
   <script src="./js/feature-access.js"></script>
   <script src="./js/core.js"></script>

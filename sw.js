@@ -1,4 +1,4 @@
-const CACHE_NAME = "christwood-shell-v132";
+const CACHE_NAME = "christwood-shell-v135";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -17,6 +17,7 @@ const SHELL_ASSETS = [
   "./js/portal-tools.js",
   "./js/program-settings.js",
   "./js/scoped-data.js",
+  "./js/operations-tools.js",
   "./js/team-operations.js",
   "./js/feature-access.js",
   "./js/core.js",
@@ -37,6 +38,7 @@ const SHELL_ASSETS = [
   "./js/advanced-core.js",
   "./js/advanced-admin.js",
   "./js/health-gameday.js",
+  "./js/supervisor-ops.js",
   "./js/staff-directory.js",
   "./js/profile-photo.js",
   "./js/role-guides.js",

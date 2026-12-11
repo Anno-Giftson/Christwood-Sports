@@ -91,9 +91,25 @@
 
   async function loadInjuries() {
     if (!supabaseClient) return [];
-    const { data, error } = await supabaseClient.from("csw_injury_reports").select("*").order("incident_date", { ascending: false }).limit(200);
-    if (error) return [];
-    return (data || []).filter(row => isAd() || isNurse() || canManage(row.team_id));
+    const { data, error } = await supabaseClient.rpc("get_csw_injury_availability");
+    if (!error) {
+      return (Array.isArray(data) ? data : [])
+        .filter(row => isAd() || isNurse() || canManage(row.teamId || row.team_id))
+        .map(row => ({
+          ...row,
+          team_id: row.teamId || row.team_id,
+          student_name: row.studentName || row.student_name,
+          student_email: row.studentEmail || row.student_email,
+          incident_date: row.incidentDate || row.incident_date,
+          incident_type: row.incidentType || row.incident_type,
+          body_area: row.bodyArea || row.body_area,
+          parent_notified: row.parentNotified ?? row.parent_notified,
+          return_to_play_date: row.returnToPlayDate || row.return_to_play_date,
+          reported_by_name: row.reportedByName || row.reported_by_name
+        }));
+    }
+    console.warn("Could not load injury availability:", error.message);
+    return [];
   }
 
   async function loadLineups() {
@@ -161,8 +177,10 @@
               <input name="body_area" maxlength="120" placeholder="Body area" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
               <select name="severity" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="minor">Minor</option><option value="moderate">Moderate</option><option value="severe">Severe</option></select>
               <select name="status" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="open">Open</option><option value="monitoring">Monitoring</option><option value="return_to_play">Return to play</option><option value="closed">Closed</option></select>
-              <textarea name="treatment" rows="2" maxlength="2000" placeholder="Treatment given" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
-              <textarea name="notes" rows="2" maxlength="2000" placeholder="Notes for staff" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+              <input name="mechanism" maxlength="500" placeholder="Mechanism (e.g. collision, fall)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <select name="availability" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="available">Available</option><option value="limited">Limited</option><option value="out">Out</option><option value="return_to_play_pending">Return-to-play pending</option></select>
+              ${isAd() || isNurse() ? `<textarea name="treatment" rows="2" maxlength="2000" placeholder="Treatment given (medical staff only)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+              <textarea name="notes" rows="2" maxlength="2000" placeholder="Medical notes (medical staff only)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>` : `<p class="sm:col-span-2 text-[10px] text-slate-500">Diagnosis, treatment, and medical notes are entered by the nurse. Coaches see playing availability only.</p>`}
               <label class="sm:col-span-2 flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" name="parent_notified" class="rounded" /> Parent or guardian notified</label>
               <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Save incident</button>
             </form>
@@ -170,14 +188,19 @@
           <div class="rounded-xl border border-slate-200 p-4">
             <h3 class="font-display text-sm font-bold uppercase text-christwood-blue">Recent injuries & incidents</h3>
             <div class="overflow-x-auto mt-3">
-              <table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Date</th><th>Status</th><th>Notify</th><th></th></tr></thead><tbody class="divide-y divide-slate-200">
-                ${injuries.length ? injuries.map(row => `<tr>
-                  <td class="py-2 pr-2"><div class="font-bold text-slate-800">${esc(row.student_name || rosterNameByEmail(row.student_email))}</div><div class="text-slate-500">${esc(teamName(row.team_id))} · ${esc(row.severity || "")} ${esc(row.body_area || "")}</div></td>
-                  <td class="py-2 pr-2 whitespace-nowrap">${esc(formatDate(row.incident_date))}</td>
+              <table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Date</th><th>Availability</th><th>Status</th><th>Notify</th><th></th></tr></thead><tbody class="divide-y divide-slate-200">
+                ${injuries.length ? injuries.map(row => {
+                  const availability = row.availability || row.availability_status || "available";
+                  const medical = row.medical || null;
+                  return `<tr>
+                  <td class="py-2 pr-2"><div class="font-bold text-slate-800">${esc(row.student_name || row.studentName || rosterNameByEmail(row.student_email || row.studentEmail))}</div><div class="text-slate-500">${esc(teamName(row.team_id || row.teamId))} · ${esc(row.severity || "")} ${esc(row.body_area || row.bodyArea || "")}</div>${row.mechanism ? `<div class="text-[10px] text-slate-500">${esc(row.mechanism)}</div>` : ""}${medical ? `<div class="mt-1 text-[10px] text-rose-700">${esc(medical.diagnosis || "")}${medical.treatment ? ` · ${esc(medical.treatment)}` : ""}</div>` : ""}</td>
+                  <td class="py-2 pr-2 whitespace-nowrap">${esc(formatDate(row.incident_date || row.incidentDate))}</td>
+                  <td class="py-2 pr-2"><span class="px-2 py-0.5 rounded-full text-[9px] font-bold ${availability === "available" ? "bg-emerald-100 text-emerald-800" : availability === "limited" ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800"}">${esc(String(availability).replace(/_/g, " "))}</span></td>
                   <td class="py-2 pr-2"><select onchange="HealthGameday.updateInjuryStatus('${esc(row.id)}', this.value)" class="px-2 py-1 rounded-lg border border-slate-300 text-[10px]">${["open", "monitoring", "return_to_play", "closed"].map(value => `<option value="${value}" ${row.status === value ? "selected" : ""}>${value.replace(/_/g, " ")}</option>`).join("")}</select></td>
-                  <td class="py-2 pr-2"><input type="checkbox" ${row.parent_notified ? "checked" : ""} onchange="HealthGameday.toggleInjuryParent('${esc(row.id)}', this.checked)" class="rounded" /></td>
+                  <td class="py-2 pr-2"><input type="checkbox" ${row.parent_notified || row.parentNotified ? "checked" : ""} onchange="HealthGameday.toggleInjuryParent('${esc(row.id)}', this.checked)" class="rounded" /></td>
                   <td class="py-2"><button type="button" onclick="HealthGameday.deleteInjury('${esc(row.id)}')" class="text-rose-600 font-bold">Delete</button></td>
-                </tr>`).join("") : emptyRow("No injury reports yet.", 5)}
+                </tr>`;
+                }).join("") : emptyRow("No injury reports yet.", 6)}
               </tbody></table>
             </div>
           </div>
@@ -218,16 +241,27 @@
       incident_type: form.elements.incident_type.value,
       body_area: form.elements.body_area.value.trim().slice(0, 120),
       severity: form.elements.severity.value,
-      status: form.elements.status.value,
-      treatment: form.elements.treatment.value.trim().slice(0, 2000),
-      notes: form.elements.notes.value.trim().slice(0, 2000),
+      status: form.elements.status?.value || "open",
+      availability: form.elements.availability?.value || "available",
+      mechanism: form.elements.mechanism?.value.trim().slice(0, 500) || "",
       parent_notified: form.elements.parent_notified.checked,
       reported_by: currentSession?.id || null,
       reported_by_name: currentSession?.name || ""
     };
     if (!payload.student_name) return toast("Enter the athlete name.", "error");
-    const { error } = await supabaseClient.from("csw_injury_reports").insert(payload);
+    const { data, error } = await supabaseClient.from("csw_injury_reports").insert(payload).select("id").single();
     if (error) return toast("Could not save the incident: " + error.message, "error");
+    if ((isAd() || isNurse()) && data?.id) {
+      await supabaseClient.from("csw_injury_medical").upsert({
+        injury_id: data.id,
+        mechanism: payload.mechanism,
+        treatment: form.elements.treatment?.value.trim().slice(0, 2000) || "",
+        medical_notes: form.elements.notes?.value.trim().slice(0, 4000) || "",
+        nurse_clearance_status: payload.availability === "available" ? "cleared" : "pending",
+        nurse_cleared_by: currentSession?.id || null,
+        nurse_cleared_at: payload.availability === "available" ? new Date().toISOString() : null
+      }, { onConflict: "injury_id" });
+    }
     toast("Injury or incident saved.", "success");
     renderSafetyPanel();
   };
@@ -330,7 +364,7 @@
     const target = $("admin-panel-nurse");
     if (!target || !supabaseClient) return;
     if (isAd()) await HG.autoSyncEligibility();
-    const rows = await loadEligibility();
+    const [rows, injuries] = await Promise.all([loadEligibility(), loadInjuries()]);
     const current = rows.filter(row => row.physical_status === "current").length;
     const expired = rows.filter(row => row.physical_status === "expired").length;
     const pending = rows.filter(row => row.physical_status === "pending").length;
@@ -361,9 +395,58 @@
           }).join("") : emptyRow("No students in the Physicals list yet. The list updates automatically. If a student was just added, an Athletic Director can click Refresh student list.", 6)}
         </tbody></table>
       </div>
+      <div class="mt-6 rounded-xl border border-slate-200 p-4">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Injury medical detail &amp; return-to-play clearance</h3>
+        <p class="text-[11px] text-slate-500 mt-1">Diagnosis, treatment, and medical notes are visible to nurses and ADs only. Coaches see playing availability only.</p>
+        <div class="space-y-3 mt-3">
+          ${injuries.length ? injuries.map(row => {
+            const medical = row.medical || {};
+            const availability = row.availability || "available";
+            return `<details class="rounded-xl border border-slate-200 bg-slate-50 p-3" ${availability !== "available" ? "open" : ""}>
+              <summary class="cursor-pointer text-xs font-bold text-slate-800">${esc(row.student_name || row.studentName || row.student_email || row.studentEmail)} · ${esc(teamName(row.team_id || row.teamId))} · ${esc(formatDate(row.incident_date || row.incidentDate))} · ${esc(availability.replace(/_/g, " "))}</summary>
+              <form onsubmit="HealthGameday.saveInjuryMedical(event, '${esc(row.id)}')" class="grid sm:grid-cols-2 gap-2 mt-3">
+                <input name="diagnosis" maxlength="2000" value="${esc(medical.diagnosis || "")}" placeholder="Diagnosis" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                <textarea name="treatment" rows="2" maxlength="2000" placeholder="Treatment" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs">${esc(medical.treatment || "")}</textarea>
+                <textarea name="medical_notes" rows="2" maxlength="4000" placeholder="Medical notes" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs">${esc(medical.medicalNotes || "")}</textarea>
+                <label class="text-[10px] font-bold uppercase text-slate-600">Follow-up date<input name="follow_up_on" type="date" value="${esc(medical.followUpOn || row.followUpOn || "")}" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" /></label>
+                <label class="text-[10px] font-bold uppercase text-slate-600">Availability<select name="availability" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">${["available", "limited", "out", "return_to_play_pending"].map(value => `<option value="${value}" ${availability === value ? "selected" : ""}>${value.replace(/_/g, " ")}</option>`).join("")}</select></label>
+                <textarea name="follow_up_note" rows="2" maxlength="2000" placeholder="Clearance note" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs">${esc(medical.followUpNote || "")}</textarea>
+                <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save medical detail &amp; clearance</button>
+              </form>
+            </details>`;
+          }).join("") : `<p class="text-xs text-slate-500">No injury reports yet.</p>`}
+        </div>
+      </div>
     `);
   }
   HG.renderNursePanel = renderNursePanel;
+
+  HG.saveInjuryMedical = async function (event, injuryId) {
+    event.preventDefault();
+    if (!isAd() && !isNurse()) return toast("Only a nurse or Athletic Director can update medical detail.", "error");
+    const form = event.target;
+    const availability = form.elements.availability.value;
+    const { error } = await supabaseClient.from("csw_injury_medical").upsert({
+      injury_id: injuryId,
+      diagnosis: form.elements.diagnosis.value.trim().slice(0, 2000),
+      treatment: form.elements.treatment.value.trim().slice(0, 2000),
+      medical_notes: form.elements.medical_notes.value.trim().slice(0, 4000),
+      follow_up_on: form.elements.follow_up_on.value || null,
+      follow_up_note: form.elements.follow_up_note.value.trim().slice(0, 2000),
+      nurse_clearance_status: availability === "available" ? "cleared" : "pending",
+      nurse_cleared_by: currentSession?.id || null,
+      nurse_cleared_at: new Date().toISOString()
+    }, { onConflict: "injury_id" });
+    if (error) return toast("Could not save medical detail: " + error.message, "error");
+    const cleared = await supabaseClient.rpc("clear_csw_injury_return_to_play", {
+      p_injury_id: injuryId,
+      p_availability: availability,
+      p_note: form.elements.follow_up_note.value.trim().slice(0, 2000)
+    });
+    if (cleared.error) return toast("Medical detail saved, but clearance failed: " + cleared.error.message, "error");
+    toast("Medical detail and return-to-play status saved.", "success");
+    renderNursePanel();
+  };
 
   HG.savePhysical = async function (event, id) {
     event.preventDefault();
@@ -391,7 +474,14 @@
 
   function rosterOptions(selectedEmail = "") {
     const teamId = $("lineup-team")?.value || "";
-    return `<option value="">Unassigned</option>${rosterFor(teamId).map(player => `<option value="${esc(player.email || "")}" ${String(player.email || "").toLowerCase() === String(selectedEmail || "").toLowerCase() ? "selected" : ""}>${esc(player.name || player.email || "Athlete")}${player.number ? ` #${esc(player.number)}` : ""}</option>`).join("")}`;
+    return `<option value="">Unassigned</option>${rosterFor(teamId).map(player => {
+      const selected = String(player.email || "").toLowerCase() === String(selectedEmail || "").toLowerCase();
+      const eligibility = window.OperationsTools?.eligibilityFor(player.email);
+      const status = eligibility?._status || null;
+      const blocked = status && status.level === "red" && !selected;
+      const suffix = status ? ` · ${status.label}${status.days !== null && status.days >= 0 && status.days <= 60 ? ` (${status.days}d)` : ""}` : "";
+      return `<option value="${esc(player.email || "")}" ${selected ? "selected" : ""} ${blocked ? "disabled" : ""}>${esc(player.name || player.email || "Athlete")}${player.number ? ` #${esc(player.number)}` : ""}${esc(suffix)}</option>`;
+    }).join("")}`;
   }
 
   function buildLineupSlots(fillPositions = []) {
@@ -403,17 +493,30 @@
       .filter(Boolean)
       .slice(0, 30);
     host.innerHTML = positions.length
-      ? positions.map((position, index) => `<label class="block text-[10px] font-bold uppercase text-slate-600">${esc(position)}
-          <select data-lineup-slot data-position="${esc(position)}" class="mt-1 w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs">${rosterOptions(fillPositions[index]?.email || "")}</select>
-        </label>`).join("")
+      ? positions.map((position, index) => {
+          const email = fillPositions[index]?.email || "";
+          return `<label class="block text-[10px] font-bold uppercase text-slate-600">${esc(position)}
+          <div class="mt-1 flex items-center gap-2">
+            <select data-lineup-slot data-position="${esc(position)}" onchange="HealthGameday.updateSlotBadge(this)" class="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-slate-300 text-xs">${rosterOptions(email)}</select>
+            <span data-slot-badge>${email ? (window.OperationsTools?.badge?.(window.OperationsTools.eligibilityFor(email)) || "") : ""}</span>
+          </div>
+        </label>`;
+        }).join("")
       : `<p class="text-[11px] text-slate-500">Add positions above, then build the lineup slots.</p>`;
   }
   HG.buildLineupSlots = buildLineupSlots;
+  HG.updateSlotBadge = function (select) {
+    const badgeHost = select?.parentElement?.querySelector("[data-slot-badge]");
+    if (!badgeHost) return;
+    const eligibility = window.OperationsTools?.eligibilityFor(select.value);
+    badgeHost.innerHTML = select.value ? (window.OperationsTools?.badge?.(eligibility) || "") : "";
+  };
 
   async function renderMatchPrepPanel() {
     const target = $("admin-panel-matchprep");
     if (!target || !supabaseClient) return;
     [lineupCache, scoutingCache] = await Promise.all([loadLineups(), loadScouting()]);
+    if (window.OperationsTools) await window.OperationsTools.loadEligibility(supabaseClient);
     target.innerHTML = panel("Match Prep", "Build starting lineups, depth charts, and opponent scouting notes for your programs.", `
       <div class="grid xl:grid-cols-2 gap-5">
         <div class="rounded-xl border border-slate-200 p-4">
@@ -488,6 +591,10 @@
       email: select.value || "",
       name: select.value ? rosterNameByEmail(select.value) : ""
     }));
+    const blocked = slots.filter(slot => slot.email && window.OperationsTools?.eligibilityFor(slot.email)?._status?.level === "red");
+    if (blocked.length) {
+      return toast(`${blocked.map(slot => slot.name || slot.email).join(", ")} ${blocked.length === 1 ? "is" : "are"} not cleared to play.`, "error");
+    }
     const depth = form.elements.depth_chart.value.split("\n").map(item => item.trim()).filter(Boolean).slice(0, 60).map(item => ({ email: item, name: rosterNameByEmail(item) }));
     const payload = {
       team_id: teamId,
@@ -641,7 +748,8 @@
           <p class="text-[11px] text-slate-500 mt-1">Featured games appear on the public Match Day section with live score and stream link.</p>
           <form onsubmit="HealthGameday.saveMatchDay(event)" class="space-y-2 mt-3">
             <select name="game_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">${gameOptions()}</select>
-            <input name="stream_url" type="url" maxlength="1000" placeholder="https://... live stream" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="stream_url" type="url" maxlength="1000" placeholder="https://... live stream link" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="stream_embed_url" type="url" maxlength="1000" placeholder="Optional YouTube / Vimeo embed URL" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <textarea name="notes" rows="2" maxlength="2000" placeholder="Match-day notes" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
             <label class="flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" name="featured" class="rounded" /> Feature on public Match Day</label>
             <button type="submit" class="w-full px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save match-day page</button>
@@ -651,7 +759,7 @@
               const game = (state.games || []).find(item => String(item.id) === String(row.game_id));
               return `<div class="rounded-lg bg-slate-50 border border-slate-200 p-2 text-[11px]">
                 <div class="flex flex-wrap items-center justify-between gap-2"><div><span class="font-bold">${esc(teamName(row.team_id))}</span> · ${esc(game?.opponent || "Game")} ${row.featured ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">FEATURED</span>` : ""}</div><div class="flex gap-2"><button type="button" onclick="HealthGameday.editMatchDay('${esc(row.game_id)}')" class="text-christwood-royal font-bold">Edit</button><button type="button" onclick="HealthGameday.deleteMatchDay('${esc(row.game_id)}')" class="text-rose-600 font-bold">Delete</button></div></div>
-                <div class="text-slate-500">${esc(formatDate(game?.date))}${row.stream_url ? ` · ${esc(row.stream_url)}` : ""}</div>
+                <div class="text-slate-500">${esc(formatDate(game?.date))}${row.stream_url ? ` · ${esc(row.stream_url)}` : ""}${row.stream_embed_url ? " · embedded player" : ""}</div>
                 ${row.notes ? `<div class="text-slate-600 mt-1">${esc(row.notes)}</div>` : ""}
               </div>`;
             }).join("") : `<p class="text-[11px] text-slate-500">No match-day pages yet.</p>`}
@@ -747,6 +855,7 @@
       game_id: gameId,
       team_id: game.teamId,
       stream_url: form.elements.stream_url.value.trim().slice(0, 1000),
+      stream_embed_url: form.elements.stream_embed_url?.value.trim().slice(0, 1000) || "",
       notes: form.elements.notes.value.trim().slice(0, 2000),
       featured: form.elements.featured.checked,
       updated_by: currentSession?.id || null
@@ -766,6 +875,7 @@
     if (!form) return;
     form.elements.game_id.value = gameId;
     form.elements.stream_url.value = row.stream_url || "";
+    if (form.elements.stream_embed_url) form.elements.stream_embed_url.value = row.stream_embed_url || "";
     form.elements.notes.value = row.notes || "";
     form.elements.featured.checked = row.featured === true;
     form.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -878,7 +988,7 @@
     publicLoadedAt = Date.now();
     const [venueResult, matchResult, liveResult] = await Promise.all([
       supabaseClient.from("csw_venue_status").select("id, venue, team_ids, status, message, updated_at").order("updated_at", { ascending: false }).limit(100),
-      supabaseClient.from("csw_match_day").select("game_id, team_id, stream_url, notes, featured, updated_at").order("updated_at", { ascending: false }).limit(100),
+      supabaseClient.from("csw_match_day").select("game_id, team_id, stream_url, stream_embed_url, notes, featured, updated_at").order("updated_at", { ascending: false }).limit(100),
       supabaseClient.from("csw_live_games").select("game_id, team_id, home_score, away_score, period, clock, note, updated_at").eq("is_live", true).limit(20)
     ]);
     renderFieldStatus(venueResult.data || []);
@@ -945,7 +1055,13 @@
         ${score ? `<div class="font-display text-3xl font-bold text-white mt-3">${esc(score)}</div><div class="text-[10px] text-sky-200">${esc(live?.period || game.status || "")}${live?.clock ? ` · ${esc(live.clock)}` : ""}</div>` : ""}
         ${live?.note ? `<p class="text-[11px] text-sky-100 mt-2">${esc(live.note)}</p>` : ""}
         ${row.notes ? `<p class="text-[11px] text-slate-300 mt-2">${esc(row.notes)}</p>` : ""}
-        ${row.stream_url ? `<a href="${esc(row.stream_url)}" target="_blank" rel="noopener noreferrer" onclick="HealthGameday.trackEvent('match_day_view', location.pathname)" class="inline-flex items-center gap-2 mt-3 px-3 py-2 rounded-xl bg-sky-400 text-slate-950 text-xs font-bold">Watch stream</a>` : ""}
+        ${(() => {
+          const embed = window.OperationsTools?.safeEmbedUrl?.(row.stream_embed_url) || "";
+          if (embed) {
+            return `<div class="mt-3 aspect-video overflow-hidden rounded-xl border border-white/15 bg-black"><iframe src="${esc(embed)}" title="Live stream" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen class="h-full w-full"></iframe></div>`;
+          }
+          return row.stream_url ? `<a href="${esc(row.stream_url)}" target="_blank" rel="noopener noreferrer" onclick="HealthGameday.trackEvent('match_day_view', location.pathname)" class="inline-flex items-center gap-2 mt-3 px-3 py-2 rounded-xl bg-sky-400 text-slate-950 text-xs font-bold">Watch stream</a>` : "";
+        })()}
       </article>`;
     }).join("");
   }

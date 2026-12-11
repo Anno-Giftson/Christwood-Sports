@@ -15,7 +15,7 @@
       { id: "programs", label: "Programs & Teams", tabs: ["teams", "rosters", "bigevents", "tryouts", "teamops", "matchprep", "awards", "honors"] },
       { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations", "safetyops", "gatepass"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
-      { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "access", "dataquality", "rollover", "analytics"] }
+      { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "access", "sis", "dataquality", "rollover", "analytics"] }
     ];
 
     const ADMIN_TAB_META = {
@@ -52,6 +52,7 @@
       archives: { label: "Archives", adOnly: true },
       settings: { label: "Settings", adOnly: false },
       access: { label: "Access & Permissions", adOnly: true },
+      sis: { label: "SIS Sync", adOnly: true, roles: ["AD"] },
       safety: { label: "Safety & Eligibility", adOnly: false, roles: ["AD", "COACH"] },
       nurse: { label: "Physicals", adOnly: false, roles: ["AD", "NURSE"] },
       matchprep: { label: "Match Prep", adOnly: false, roles: ["AD", "COACH"] },
@@ -392,7 +393,7 @@
       }
       if (options.persist !== false) setStoredAdminTab(tab);
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
-      const allTabs = ["dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", "supervisor", "compliance", "safetyops", "gatepass", ...extraTabs];
+      const allTabs = ["dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", "supervisor", "compliance", "safetyops", "gatepass", "sis", ...extraTabs];
       allTabs.forEach(t => {
         const panel = document.getElementById(`admin-panel-${t}`);
         if (!panel) return;
@@ -2604,7 +2605,7 @@
         return;
       }
 
-      container.innerHTML = allowedPractices.map(p => {
+      container.innerHTML = `<div id="practice-safety-cards" class="mb-3 grid lg:grid-cols-2 gap-3"></div>` + allowedPractices.map(p => {
         const team = state.teams.find(t => t.id === p.teamId);
         const roster = team?.roster || [];
         const mapUrl = PortalTools.getGoogleMapsSearchUrl(p.location);
@@ -2661,6 +2662,34 @@
             }
           </div>
         `;
+      }).join("");
+      void renderPracticeSafetyCards(allowedPractices);
+    }
+
+    async function renderPracticeSafetyCards(practices) {
+      const host = document.getElementById("practice-safety-cards");
+      if (!host || !supabaseClient || !window.OperationsTools?.weatherCard) return;
+      const teamIds = [...new Set((practices || []).map(item => item.teamId).filter(Boolean))];
+      if (!teamIds.length) return;
+      const { data, error } = await supabaseClient.from("csw_weather_decisions")
+        .select("*")
+        .in("team_id", teamIds)
+        .order("decision_date", { ascending: false })
+        .limit(50);
+      if (error) {
+        host.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">Could not load the Chennai safety card: ${escapeHtml(error.message)}</div>`;
+        return;
+      }
+      const latest = (data || []).reduce((map, row) => {
+        if (!map[row.team_id]) map[row.team_id] = row;
+        return map;
+      }, {});
+      host.innerHTML = teamIds.map(teamId => {
+        const team = state.teams.find(item => item.id === teamId);
+        return `<div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">${escapeHtml(team?.name || teamId)}</div>
+          ${window.OperationsTools.weatherCard(latest[teamId], { teamName: team?.name || teamId })}
+        </div>`;
       }).join("");
     }
 
@@ -3007,6 +3036,12 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
 
       renderAdminRoster(team);
+      if (window.OperationsTools && supabaseClient) {
+        void window.OperationsTools.loadEligibility(supabaseClient).then(() => {
+          const current = state.teams.find(item => item.id === document.getElementById("admin-roster-team-selector")?.value);
+          if (current) renderAdminRoster(current);
+        });
+      }
     }
 
     const activeAdminRosterGroups = new Map();
@@ -3084,6 +3119,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
                 <div>
                   <div class="font-bold text-sm text-slate-900">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</div>
                   <div class="text-xs text-slate-500">Grade ${escapeHtml(r.grade)} • ${escapeHtml(r.position)}</div>
+                  <div class="mt-1">${window.OperationsTools?.badge?.(window.OperationsTools.eligibilityFor(r.email)) || ""}</div>
                   ${r.title ? `<div class="text-[10px] font-bold uppercase tracking-wide text-christwood-royal mt-0.5">${escapeHtml(r.title)}</div>` : ""}
                 </div>
                 <button type="button" data-ui-action="removeRosterPlayer" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>

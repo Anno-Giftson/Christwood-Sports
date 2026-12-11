@@ -107,6 +107,7 @@
     attendanceKioskTabKey: "christwood_attendance_kiosk_tab_v1",
     attendanceRestoreInFlight: false,
     offlineQueueKey: "christwood_attendance_queue_v1",
+    liveScoreQueueKey: "christwood_live_score_queue_v1",
     notificationFilter: "all"
   };
   AF.state = afState;
@@ -924,7 +925,8 @@
       email: form.elements.email.value.trim().toLowerCase(),
       phone: form.elements.phone.value.trim(),
       role: form.elements.role.value,
-      notes: form.elements.notes.value.trim(),
+      notes: form.elements.notes?.value.trim() || "",
+      availability: form.elements.availability?.value.trim().slice(0, 500) || "",
       status: "pending"
     };
     const { error } = await supabaseClient.from("csw_volunteer_signups").insert(payload);
@@ -1273,6 +1275,26 @@
         .in("student_email", studentEmails);
       familyEligibility = data || [];
     }
+    let parentVolunteerEvents = [];
+    let parentTravelConsents = [];
+    if (supabaseClient && state.parentTeamIds.length) {
+      const [volunteerResult, travelResult] = await Promise.all([
+        supabaseClient.from("csw_volunteer_events")
+          .select("id,team_id,title,event_date,location,roles,notes")
+          .in("team_id", state.parentTeamIds)
+          .gte("event_date", new Date().toISOString().slice(0, 10))
+          .order("event_date", { ascending: true })
+          .limit(12),
+        studentEmails.length ? supabaseClient.from("csw_travel_consents")
+          .select("*")
+          .in("student_email", studentEmails)
+          .order("signed_at", { ascending: false }) : { data: [] }
+      ]);
+      parentVolunteerEvents = volunteerResult.data || [];
+      parentTravelConsents = travelResult.data || [];
+      afState.volunteerEvents = parentVolunteerEvents;
+      afState.parentTravelConsents = parentTravelConsents;
+    }
     const familyPhotos = (extras.photos || [])
       .map(photo => ({ ...photo, url: typeof safePublicMediaUrl === "function" ? safePublicMediaUrl(photo.url) : photo.url }))
       .filter(photo => photo.url);
@@ -1292,10 +1314,20 @@
     };
     const gamesThisWeek = games.filter(game => inThisWeek(game.date));
     const practicesThisWeek = practices.filter(item => inThisWeek(item.date));
-    const formsThisWeek = forms.filter(form => !form.closesAt || inThisWeek(form.closesAt));
+    const formsThisWeek = forms.filter(form => {
+      const expiry = form.expiresAt ? new Date(`${form.expiresAt}T23:59:59`) : null;
+      return (!expiry || expiry >= today) && (!form.closesAt || inThisWeek(form.closesAt));
+    });
     const paymentsThisWeek = familyPayments.filter(payment => payment.dueDate && new Date(payment.dueDate) <= weekEnd);
-    const physicalIssues = familyEligibility.filter(row => row.physical_status !== "current" && row.physical_status !== "waived");
-    const weekItems = gamesThisWeek.length + practicesThisWeek.length + formsThisWeek.length + paymentsThisWeek.length;
+    const physicalIssues = familyEligibility.filter(row => {
+      if (row.physical_status !== "current" && row.physical_status !== "waived") return true;
+      if (!row.physical_expires_on) return false;
+      const days = Math.ceil((new Date(`${row.physical_expires_on}T12:00:00`) - today) / 86400000);
+      return days >= 0 && days <= 60;
+    });
+    const volunteerThisWeek = parentVolunteerEvents.filter(event => inThisWeek(event.event_date));
+    const travelNeeded = gamesThisWeek.filter(game => game.homeAway === "Away").flatMap(game => students.filter(student => !parentTravelConsents.some(consent => String(consent.game_id) === String(game.id) && String(consent.student_email).toLowerCase() === String(student.email).toLowerCase())));
+    const weekItems = gamesThisWeek.length + practicesThisWeek.length + formsThisWeek.length + paymentsThisWeek.length + volunteerThisWeek.length + travelNeeded.length;
     target.innerHTML = `
       <div class="rounded-2xl border border-sky-200 bg-sky-50/70 p-5 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -1311,6 +1343,8 @@
           <div class="rounded-xl bg-white border border-slate-200 p-2"><div class="font-bold text-slate-900">${practicesThisWeek.length}</div><div class="text-[9px] uppercase tracking-wide text-slate-500">Practices</div></div>
           <div class="rounded-xl bg-white border border-slate-200 p-2"><div class="font-bold text-slate-900">${formsThisWeek.length}</div><div class="text-[9px] uppercase tracking-wide text-slate-500">Forms</div></div>
           <div class="rounded-xl bg-white border border-slate-200 p-2"><div class="font-bold text-slate-900">${paymentsThisWeek.length}</div><div class="text-[9px] uppercase tracking-wide text-slate-500">Fees</div></div>
+          <div class="rounded-xl bg-white border border-slate-200 p-2"><div class="font-bold text-slate-900">${volunteerThisWeek.length}</div><div class="text-[9px] uppercase tracking-wide text-slate-500">Volunteer</div></div>
+          <div class="rounded-xl bg-white border border-slate-200 p-2"><div class="font-bold text-slate-900">${travelNeeded.length}</div><div class="text-[9px] uppercase tracking-wide text-slate-500">Travel consent</div></div>
         </div>
       </div>
 
@@ -1325,7 +1359,7 @@
             <div class="text-[10px] font-bold uppercase tracking-wider text-christwood-royal">Student-Athlete</div>
             <h2 class="font-display text-xl font-bold text-christwood-blue mt-1">${esc(student.name)}</h2>
             <p class="text-xs text-slate-500">${esc(student.email)}${student.grade ? ` · Grade ${esc(student.grade)}` : ""}</p>
-            <div class="mt-2"><span class="inline-flex px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${eligibility && (eligibility.physical_status === "current" || eligibility.physical_status === "waived") ? "bg-emerald-100 text-emerald-800 border-emerald-200" : "bg-amber-100 text-amber-800 border-amber-200"}">${esc(physicalLabel)}${eligibility?.physical_expires_on ? ` · ${esc(formatDate(eligibility.physical_expires_on))}` : ""}</span></div>
+            <div class="mt-2 flex flex-wrap gap-1"><span class="inline-flex px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${eligibility && (eligibility.physical_status === "current" || eligibility.physical_status === "waived") ? "bg-emerald-100 text-emerald-800 border-emerald-200" : "bg-amber-100 text-amber-800 border-amber-200"}">${esc(physicalLabel)}${eligibility?.physical_expires_on ? ` · ${esc(formatDate(eligibility.physical_expires_on))}` : ""}</span>${(summary.Absent + summary.Tardy) >= 3 ? `<span class="inline-flex px-2 py-0.5 rounded-full border border-rose-200 bg-rose-100 text-[10px] font-bold uppercase text-rose-800">Attendance follow-up</span>` : ""}</div>
             <div class="grid grid-cols-4 gap-2 mt-4 text-center">
               ${["Present", "Tardy", "Excused", "Absent"].map(status => `
                 <div class="rounded-xl bg-slate-50 p-2">
@@ -1348,6 +1382,7 @@
                 <div class="font-semibold text-slate-900 mt-0.5">${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent || "Opponent")}</div>
                 <div class="text-xs text-slate-500 mt-0.5">${esc(formatDate(game.date))}${game.time ? ` · ${esc(game.time)}` : ""}${game.location ? ` · ${esc(game.location)}` : ""}</div>
                 ${game.busTime ? `<div class="text-[11px] font-semibold text-amber-700 mt-0.5">Bus: ${esc(game.busTime)}${game.busNum ? ` · ${esc(game.busNum)}` : ""}</div>` : ""}
+                ${window.PortalTools?.getGoogleCalendarUrl ? `<a href="${esc(window.PortalTools.getGoogleCalendarUrl(game, team))}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[11px] font-bold text-christwood-royal hover:underline">Add to calendar ↗</a>` : ""}
                 ${game.homeAway === "Away" ? `<div id="parent-rsvp-${esc(game.id)}" class="mt-2 text-[11px] text-slate-500">Loading bus RSVP...</div>` : ""}
               </div>`;
             }).join("") : `<p class="text-sm text-slate-500">No upcoming games posted.</p>`}
@@ -1362,6 +1397,7 @@
                 <div class="text-xs font-bold text-christwood-royal">${esc(team?.name || "Christwood")}</div>
                 <div class="font-semibold text-slate-900 mt-0.5">${esc(formatDate(item.date))}${item.time ? ` · ${esc(item.time)}` : ""}</div>
                 <div class="text-xs text-slate-500 mt-0.5">${esc(item.location || "Location to be announced")}</div>
+                ${window.PortalTools?.getPracticeCalendarUrl ? `<a href="${esc(window.PortalTools.getPracticeCalendarUrl(item, team))}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[11px] font-bold text-christwood-royal hover:underline">Add to calendar ↗</a>` : ""}
               </div>`;
             }).join("") : `<p class="text-sm text-slate-500">No upcoming practices posted.</p>`}
           </div>
@@ -1379,10 +1415,59 @@
                 <div class="text-xs font-bold text-christwood-royal">${esc(team?.name || "Team")}</div>
                 <div class="font-semibold text-slate-900">${esc(form.title || "Team form")}</div>
                 ${form.closesAt ? `<div class="text-[11px] text-slate-500 mt-0.5">Closes ${esc(formatDateTime(form.closesAt))}</div>` : ""}
+                ${form.expiresAt ? `<div class="text-[11px] font-semibold text-amber-700 mt-0.5">Expires ${esc(formatDate(form.expiresAt))}</div>` : ""}
               </div>
               <button type="button" onclick="openSportPage('${esc(form.teamId)}', 'forms')" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold shrink-0">Open</button>
             </div>`;
           }).join("") : `<p class="text-sm text-slate-500">No active forms for your child's teams.</p>`}
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Volunteer requests</h3>
+        <p class="text-xs text-slate-500 mb-4">Help at a posted team event. The Athletics office confirms every signup.</p>
+        <div class="grid md:grid-cols-2 gap-3">
+          ${parentVolunteerEvents.length ? parentVolunteerEvents.map(event => {
+            const team = teams.find(item => item.id === event.team_id);
+            const roles = Array.isArray(event.roles) ? event.roles.filter(Boolean) : [];
+            return `<div class="rounded-xl border border-slate-200 p-4">
+              <div class="text-xs font-bold text-christwood-royal">${esc(team?.name || "Athletics")}</div>
+              <div class="font-semibold text-slate-900">${esc(event.title)}</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${esc(formatDate(event.event_date))}${event.location ? ` · ${esc(event.location)}` : ""}</div>
+              <form onsubmit="AdvancedFeatures.submitVolunteerSignup(event, '${esc(event.id)}')" class="grid sm:grid-cols-2 gap-2 mt-3">
+                <input name="name" required maxlength="160" placeholder="Your name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                <input name="email" type="email" required maxlength="320" placeholder="Email" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                <input name="phone" maxlength="100" placeholder="Phone (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                <select name="role" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">Choose a role</option>${roles.map(roleName => `<option value="${esc(roleName)}">${esc(roleName)}</option>`).join("")}</select>
+                <input name="availability" maxlength="500" placeholder="Availability" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                <button type="submit" class="sm:col-span-2 px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Sign up</button>
+              </form>
+            </div>`;
+          }).join("") : `<p class="text-sm text-slate-500">No volunteer requests for your child's teams right now.</p>`}
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Travel consent</h3>
+        <p class="text-xs text-slate-500 mb-4">Sign for away-game transport and list the adults allowed to pick up your child.</p>
+        <div class="space-y-3">
+          ${games.filter(game => game.homeAway === "Away").length ? games.filter(game => game.homeAway === "Away").flatMap(game => students.map(student => {
+            const consent = parentTravelConsents.find(row => String(row.game_id) === String(game.id) && String(row.student_email).toLowerCase() === String(student.email).toLowerCase());
+            const team = teams.find(item => item.id === game.teamId);
+            return `<div class="rounded-xl border ${consent ? "border-emerald-200 bg-emerald-50/50" : "border-amber-200 bg-amber-50/50"} p-4">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div><div class="text-xs font-bold text-christwood-royal">${esc(team?.name || "Christwood")} · ${esc(student.name || student.email)}</div><div class="font-semibold text-slate-900">${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent || "Opponent")} · ${esc(formatDate(game.date))}</div></div>
+                ${consent ? `<button type="button" onclick="AdvancedFeatures.printTravelConsent('${esc(game.id)}', '${esc(student.email)}')" class="px-2 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-[10px] font-bold">Print signed consent</button>` : ""}
+              </div>
+              <form onsubmit="AdvancedFeatures.saveTravelConsent(event, '${esc(game.id)}', '${esc(game.teamId)}', '${esc(student.email)}', '${esc(student.name || "")}')" class="grid sm:grid-cols-2 gap-2 mt-3">
+                <input name="guardian_name" required maxlength="200" value="${esc(consent?.guardian_name || currentSession?.name || "")}" placeholder="Guardian name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                <select name="transport_mode" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${["bus", "parent_dropoff", "parent_pickup", "other"].map(mode => `<option value="${mode}" ${consent?.transport_mode === mode ? "selected" : ""}>${esc(mode.replace(/_/g, " "))}</option>`).join("")}</select>
+                <textarea name="authorized_pickups" rows="2" maxlength="2000" placeholder="Authorized pickup people, one per line: Name — phone" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs">${esc((consent?.authorized_pickups || []).map(person => `${person.name || ""} — ${person.phone || ""}`).join("\n"))}</textarea>
+                <input name="signature_name" required maxlength="200" value="${esc(consent?.signature_name || "")}" placeholder="Type full name to sign" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                <button type="submit" class="px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">${consent ? "Update consent" : "Sign consent"}</button>
+              </form>
+            </div>`;
+          }).join("")).join("") : `<p class="text-sm text-slate-500">No away games need travel consent right now.</p>`}
         </div>
       </div>
 
@@ -1459,6 +1544,54 @@
       }).join("");
     });
   }
+
+  AF.saveTravelConsent = async function (event, gameId, teamId, studentEmail, studentName) {
+    event.preventDefault();
+    if (!supabaseClient || role() !== "PARENT") return toast("Sign in as a parent to sign travel consent.", "error");
+    const form = event.target;
+    const pickups = String(form.elements.authorized_pickups.value || "")
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(Boolean)
+      .slice(0, 10)
+      .map(line => {
+        const [name, ...phoneParts] = line.split(/[—-]/).map(part => part.trim());
+        return { name: name.slice(0, 120), phone: phoneParts.join(" ").slice(0, 60) };
+      });
+    const signature = form.elements.signature_name.value.trim();
+    if (!signature) return toast("Type your full name to sign.", "error");
+    const { error } = await supabaseClient.from("csw_travel_consents").upsert({
+      game_id: gameId,
+      team_id: teamId,
+      student_email: String(studentEmail || "").toLowerCase(),
+      student_name: studentName || "",
+      parent_id: currentSession?.id || null,
+      guardian_name: form.elements.guardian_name.value.trim().slice(0, 200),
+      transport_mode: form.elements.transport_mode.value,
+      authorized_pickups: pickups,
+      signature_name: signature.slice(0, 200),
+      signed_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    }, { onConflict: "game_id,student_email" });
+    if (error) return toast("Could not save travel consent: " + error.message, "error");
+    toast("Travel consent signed.", "success");
+    await loadParentDashboard(true);
+    renderParentPortal();
+  };
+
+  AF.printTravelConsent = function (gameId, studentEmail) {
+    const consent = (afState.parentTravelConsents || []).find(row => String(row.game_id) === String(gameId) && String(row.student_email).toLowerCase() === String(studentEmail).toLowerCase());
+    if (!consent) return toast("Sign the travel consent before printing it.", "error");
+    const game = (afState.parentDashboard?.games || []).find(row => String(row.id) === String(gameId));
+    const team = (afState.parentDashboard?.teams || []).find(row => row.id === consent.team_id);
+    const body = `<h1>Christwood Athletics — Travel Consent</h1>
+      <p class="muted">${esc(team?.name || "Team")} · ${esc(game?.homeAway === "Away" ? "@" : "vs")} ${esc(game?.opponent || "Opponent")} · ${esc(formatDate(game?.date || ""))}</p>
+      <h2>Student</h2><p>${esc(consent.student_name || consent.student_email)}</p>
+      <h2>Transport</h2><p>${esc(String(consent.transport_mode || "").replace(/_/g, " "))}</p>
+      <h2>Authorized pickup people</h2><table><thead><tr><th>Name</th><th>Phone</th></tr></thead><tbody>${(consent.authorized_pickups || []).map(person => `<tr><td>${esc(person.name || "")}</td><td>${esc(person.phone || "")}</td></tr>`).join("") || `<tr><td colspan="2">No additional pickup people listed.</td></tr>`}</tbody></table>
+      <h2>Electronic signature</h2><p>${esc(consent.guardian_name || "")} · signed ${esc(formatDateTime(consent.signed_at))}</p><div class="signature">${esc(consent.signature_name || "")}</div>`;
+    if (window.OperationsTools?.printDocument) window.OperationsTools.printDocument("Travel Consent", body);
+  };
 
   AF.setParentBusRsvp = async function (gameId, teamId, studentEmail, studentName, status) {
     if (!supabaseClient || !currentSession) return;

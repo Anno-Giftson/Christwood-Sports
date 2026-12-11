@@ -92,6 +92,7 @@
     { id: "honors", label: "Honors", adOnly: true },
     { id: "settings", label: "Settings", adOnly: false },
     { id: "access", label: "Access & Permissions", adOnly: true },
+    { id: "sis", label: "SIS Sync", adOnly: true, roles: ["AD"] },
     { id: "staffdirectory", label: "Staff Directory", adOnly: false, roles: ["AD", "COACH"] },
     { id: "administration", label: "Administration", adOnly: true, roles: ["AD"] },
     { id: "safety", label: "Safety & Eligibility", adOnly: false, roles: ["AD", "COACH"] },
@@ -194,9 +195,125 @@
       supervisor: () => window.SupervisorOps?.renderAdminSupervisorPanel?.(),
       compliance: () => window.SupervisorOps?.renderCompliancePanel?.(),
       safetyops: () => window.SupervisorOps?.renderSafetyOpsPanel?.(),
-      gatepass: () => window.SupervisorOps?.renderGatePassPanel?.()
+      gatepass: () => window.SupervisorOps?.renderGatePassPanel?.(),
+      sis: () => renderSisSyncPanel()
     };
     renderers[tab]?.();
+  };
+
+  async function renderSisSyncPanel() {
+    const target = $("admin-panel-sis");
+    if (!target || !supabaseClient) return;
+    const { data, error } = await supabaseClient.from("csw_sis_sync_settings").select("*").eq("id", true).maybeSingle();
+    if (error) {
+      target.innerHTML = panel("SIS / Google Classroom Sync", "Import rosters and academic eligibility flags.", `<p class="text-sm text-rose-700">Could not load SIS settings: ${esc(error.message)}</p>`);
+      return;
+    }
+    const settings = data || { provider: "csv", csv_url: "", google_classroom_course_id: "" };
+    target.innerHTML = panel("SIS / Google Classroom Sync", "Import student rosters and academic eligibility flags from a SIS export, Google Classroom CSV, or published Google Sheet.", `
+      <form onsubmit="AdvancedFeatures.saveSisSettings(event)" class="grid sm:grid-cols-2 gap-3">
+        <label class="text-[10px] font-bold uppercase text-slate-600">Provider
+          <select name="provider" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+            <option value="csv" ${settings.provider === "csv" ? "selected" : ""}>SIS / CSV export</option>
+            <option value="google_classroom" ${settings.provider === "google_classroom" ? "selected" : ""}>Google Classroom export</option>
+          </select>
+        </label>
+        <label class="text-[10px] font-bold uppercase text-slate-600">Classroom course ID (optional)
+          <input name="google_classroom_course_id" maxlength="200" value="${esc(settings.google_classroom_course_id || "")}" placeholder="Classroom course ID" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        </label>
+        <label class="sm:col-span-2 text-[10px] font-bold uppercase text-slate-600">CSV URL (published SIS or Google Sheets CSV)
+          <input name="csv_url" type="url" maxlength="2000" value="${esc(settings.csv_url || "")}" placeholder="https://.../export.csv" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        </label>
+        <label class="sm:col-span-2 text-[10px] font-bold uppercase text-slate-600">Or upload a CSV now
+          <input id="sis-sync-file" type="file" accept=".csv,text/csv" class="mt-1 block w-full text-xs" />
+        </label>
+        <div class="sm:col-span-2 flex flex-wrap items-center gap-2">
+          <button type="submit" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Save settings</button>
+          <button type="button" onclick="AdvancedFeatures.runSisSync()" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Sync now</button>
+          <span class="text-[11px] text-slate-500">${settings.last_sync_at ? `Last sync ${esc(formatDateTime(settings.last_sync_at))}: ${esc(settings.last_sync_status || "")} ${esc(settings.last_sync_message || "")}` : "No sync has run yet."}</span>
+        </div>
+      </form>
+      <div class="mt-5 rounded-xl border border-sky-200 bg-sky-50 p-4 text-xs text-slate-700">
+        <p><strong>Expected columns:</strong> Email, Name (or First Name / Last Name), Grade, Academic Eligible (yes/no), Teams (optional, semicolon separated).</p>
+        <p class="mt-1">The sync updates academic eligibility flags and creates missing student accounts when you are signed in as an AD. Physical and medical fields are never imported from SIS.</p>
+      </div>
+      <div id="sis-sync-result" class="mt-4"></div>
+    `);
+  }
+
+  AF.saveSisSettings = async function (event) {
+    event.preventDefault();
+    const form = event.target;
+    const { error } = await supabaseClient.from("csw_sis_sync_settings").upsert({
+      id: true,
+      provider: form.elements.provider.value,
+      csv_url: form.elements.csv_url.value.trim().slice(0, 2000),
+      google_classroom_course_id: form.elements.google_classroom_course_id.value.trim().slice(0, 200),
+      updated_by: currentSession?.id || null,
+      updated_at: new Date().toISOString()
+    }, { onConflict: "id" });
+    if (error) return toast("Could not save SIS settings: " + error.message, "error");
+    toast("SIS settings saved.", "success");
+    renderSisSyncPanel();
+  };
+
+  AF.runSisSync = async function () {
+    if (!window.OperationsTools?.mapSisRows) return toast("SIS import tools are not loaded.", "error");
+    const file = $("sis-sync-file")?.files?.[0];
+    let text = "";
+    if (file) {
+      text = await file.text();
+    } else {
+      const { data: settings } = await supabaseClient.from("csw_sis_sync_settings").select("csv_url").eq("id", true).maybeSingle();
+      const url = settings?.csv_url || "";
+      if (!url) return toast("Add a CSV URL or choose a file first.", "error");
+      try {
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        text = await response.text();
+      } catch (error) {
+        return toast("Could not download the SIS CSV. Check the URL or upload the file instead. " + (error.message || ""), "error");
+      }
+    }
+    const rows = window.OperationsTools.mapSisRows(text);
+    if (!rows.length) return toast("No valid student rows were found in that CSV.", "error");
+    const resultBox = $("sis-sync-result");
+    if (resultBox) resultBox.innerHTML = `<p class="text-xs text-slate-500">Syncing ${rows.length} row(s)...</p>`;
+    let created = 0;
+    let failed = 0;
+    if (!Array.isArray(state.studentDirectory)) state.studentDirectory = [];
+    const existing = new Set(state.studentDirectory.map(student => String(student.email || "").toLowerCase()));
+    for (const row of rows) {
+      if (existing.has(row.student_email)) continue;
+      try {
+        const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+          body: { role: "STUDENT", email: row.student_email, fullName: row.student_name || row.student_email, grade: row.grade || "9" }
+        });
+        if (error || !data?.accountId) {
+          failed += 1;
+          continue;
+        }
+        state.studentDirectory.push({ id: data.accountId, name: row.student_name || row.student_email, email: row.student_email, grade: row.grade || "9" });
+        existing.add(row.student_email);
+        created += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    const { data: syncedCount, error } = await supabaseClient.rpc("upsert_csw_sis_eligibility", { p_rows: rows });
+    if (error) {
+      if (resultBox) resultBox.innerHTML = `<p class="text-sm text-rose-700">Could not sync eligibility: ${esc(error.message)}</p>`;
+      return;
+    }
+    await supabaseClient.from("csw_sis_sync_settings").update({
+      last_sync_at: new Date().toISOString(),
+      last_sync_status: failed ? "partial" : "success",
+      last_sync_message: `${Number(syncedCount || 0)} eligibility row(s), ${created} new account(s)${failed ? `, ${failed} failed` : ""}.`,
+      updated_at: new Date().toISOString()
+    }).eq("id", true);
+    if (resultBox) resultBox.innerHTML = `<p class="text-sm text-emerald-700">Synced ${Number(syncedCount || 0)} eligibility row(s), created ${created} account(s)${failed ? `, ${failed} failed` : ""}.</p>`;
+    toast("SIS sync complete.", "success");
+    if (window.OperationsTools?.loadEligibility) void window.OperationsTools.loadEligibility(supabaseClient, true);
   };
 
   AF.renderAdminExtras = function () {
@@ -233,7 +350,12 @@
           nurse: () => window.HealthGameday?.renderNursePanel?.(),
           matchprep: () => window.HealthGameday?.renderMatchPrepPanel?.(),
           gamedaylive: () => window.HealthGameday?.renderGameDayLivePanel?.(),
-          analytics: () => window.HealthGameday?.renderEngagementPanel?.()
+          analytics: () => window.HealthGameday?.renderEngagementPanel?.(),
+          supervisor: () => window.SupervisorOps?.renderAdminSupervisorPanel?.(),
+          compliance: () => window.SupervisorOps?.renderCompliancePanel?.(),
+          safetyops: () => window.SupervisorOps?.renderSafetyOpsPanel?.(),
+          gatepass: () => window.SupervisorOps?.renderGatePassPanel?.(),
+          sis: () => renderSisSyncPanel()
         };
         renderers[tab.id]?.();
       }
@@ -547,7 +669,28 @@
     if (!target) return;
     const games = (state.games || []).filter(game => canManage(game.teamId)).slice(0, 100);
     const { data: liveRows } = await supabaseClient.from("csw_live_games").select("*").eq("is_live", true).order("updated_at", { ascending: false });
+    const managedTeamIds = [...new Set(games.map(game => game.teamId))];
+    const weatherResult = managedTeamIds.length
+      ? await supabaseClient.from("csw_weather_decisions").select("*").in("team_id", managedTeamIds).order("decision_date", { ascending: false }).limit(30)
+      : { data: [] };
+    const latestWeather = (weatherResult.data || []).reduce((map, row) => {
+      if (!map[row.team_id]) map[row.team_id] = row;
+      return map;
+    }, {});
+    const weatherCards = Object.values(latestWeather).map(row => window.OperationsTools?.weatherCard?.(row, { teamName: teamName(row.team_id) }) || "").join("");
+    let queuedScores = 0;
+    try {
+      const queue = JSON.parse(localStorage.getItem(afState.liveScoreQueueKey) || "[]");
+      queuedScores = Array.isArray(queue) ? queue.length : 0;
+    } catch {
+      queuedScores = 0;
+    }
     target.innerHTML = panel("Game Day Live Scoring", "Update the score from the sideline. The public site shows a live card until you finalize the contest.", `
+      ${weatherCards ? `<div class="mb-4 grid lg:grid-cols-2 gap-3">${weatherCards}</div>` : ""}
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border ${queuedScores ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-slate-50"} p-3 text-xs">
+        <span><strong>${queuedScores}</strong> score update${queuedScores === 1 ? "" : "s"} waiting to sync · ${navigator.onLine ? "Online" : "Offline"}</span>
+        <button type="button" onclick="AdvancedFeatures.flushLiveScoreQueue()" ${queuedScores ? "" : "disabled"} class="px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-[10px] font-bold disabled:opacity-50">Sync scores</button>
+      </div>
       <div class="grid md:grid-cols-2 gap-3">
         <label class="text-xs font-bold uppercase text-slate-600">Contest
           <select id="af-live-game" onchange="AdvancedFeatures.loadLiveGameForm()" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
@@ -632,7 +775,7 @@
     const gameId = $("af-live-game")?.value;
     const game = (state.games || []).find(item => String(item.id) === String(gameId));
     if (!game) return toast("Choose a contest.", "error");
-    const { error } = await supabaseClient.rpc("upsert_live_game", {
+    const payload = {
       p_game_id: game.id,
       p_team_id: game.teamId,
       p_home_score: Number($("af-live-home")?.value || 0),
@@ -641,9 +784,53 @@
       p_clock: $("af-live-clock")?.value || "",
       p_is_live: true,
       p_note: ""
-    });
-    if (error) return toast("Could not update the live score: " + error.message, "error");
+    };
+    const enqueue = () => {
+      try {
+        const queue = JSON.parse(localStorage.getItem(afState.liveScoreQueueKey) || "[]");
+        queue.push({ ...payload, queuedAt: new Date().toISOString() });
+        localStorage.setItem(afState.liveScoreQueueKey, JSON.stringify(queue.slice(-200)));
+      } catch {
+        // The queue is best-effort; the score form remains on screen.
+      }
+    };
+    if (!navigator.onLine) {
+      enqueue();
+      toast("Offline: score saved on this device and will sync when the connection returns.", "info");
+      return;
+    }
+    const { error } = await supabaseClient.rpc("upsert_live_game", payload);
+    if (error) {
+      if (/fetch|network|failed to fetch/i.test(error.message || "")) {
+        enqueue();
+        return toast("Connection lost: score saved on this device and will sync later.", "info");
+      }
+      return toast("Could not update the live score: " + error.message, "error");
+    }
     toast("Live score updated.", "success");
+    renderGameDayPanel();
+    AF.loadLiveGames(true);
+  };
+
+  AF.flushLiveScoreQueue = async function () {
+    if (!navigator.onLine) return toast("Still offline; score updates remain queued.", "info");
+    let queue = [];
+    try {
+      queue = JSON.parse(localStorage.getItem(afState.liveScoreQueueKey) || "[]");
+    } catch {
+      queue = [];
+    }
+    if (!Array.isArray(queue) || !queue.length) return toast("No queued score updates.", "info");
+    const remaining = [];
+    let synced = 0;
+    for (const item of queue) {
+      const { queuedAt, ...payload } = item;
+      const { error } = await supabaseClient.rpc("upsert_live_game", payload);
+      if (error) remaining.push(item);
+      else synced += 1;
+    }
+    localStorage.setItem(afState.liveScoreQueueKey, JSON.stringify(remaining));
+    toast(synced ? `${synced} score update${synced === 1 ? "" : "s"} synced.` : "No score updates synced.", synced ? "success" : "error");
     renderGameDayPanel();
     AF.loadLiveGames(true);
   };
@@ -685,7 +872,15 @@
     if (travelGameId) {
       const target = $("af-travel-manifest");
       if (target) target.innerHTML = `<p class="text-xs text-slate-500">Loading bus RSVPs...</p>`;
-      const { data, error } = await supabaseClient.from("csw_game_rsvps").select("*").eq("game_id", travelGameId).order("student_name");
+      const [rsvpResult, consentResult] = await Promise.all([
+        supabaseClient.from("csw_game_rsvps").select("*").eq("game_id", travelGameId).order("student_name"),
+        supabaseClient.from("csw_travel_consents")
+          .select("student_email,student_name,guardian_name,transport_mode,signed_at,authorized_pickups")
+          .eq("game_id", travelGameId)
+          .order("student_name")
+      ]);
+      const { data, error } = rsvpResult;
+      const consents = consentResult.data || [];
       if (error) {
         if (target) target.innerHTML = `<p class="text-xs text-rose-600">Could not load bus RSVPs.</p>`;
       } else {
@@ -698,8 +893,13 @@
             <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">${riding} riding</span>
             <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">${notRiding} not riding</span>
             <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">${pending} pending</span>
+            <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">${consents.length} travel consent${consents.length === 1 ? "" : "s"}</span>
           </div>
-          ${rows.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Status</th><th>Pickup</th><th>Notes</th></tr></thead><tbody class="divide-y divide-slate-200">${rows.map(row => `<tr><td class="py-1 font-bold">${esc(row.student_name || row.student_email)}</td><td>${esc(row.status)}</td><td>${esc(row.pickup_point || "")}</td><td>${esc(row.notes || "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="text-[11px] text-slate-500">No bus RSVPs yet.</p>`}`;
+          ${rows.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Status</th><th>Travel consent</th><th>Pickup</th><th>Notes</th></tr></thead><tbody class="divide-y divide-slate-200">${rows.map(row => {
+            const consent = consents.find(item => String(item.student_email).toLowerCase() === String(row.student_email).toLowerCase());
+            return `<tr><td class="py-1 font-bold">${esc(row.student_name || row.student_email)}</td><td>${esc(row.status)}</td><td>${consent ? `<span class="font-bold text-emerald-700">Signed</span> · ${esc(consent.guardian_name || "")}` : `<span class="font-bold text-amber-700">Awaiting</span>`}</td><td>${esc(row.pickup_point || "")}</td><td>${esc(row.notes || "")}</td></tr>`;
+          }).join("")}</tbody></table></div>` : `<p class="text-[11px] text-slate-500">No bus RSVPs yet.</p>`}
+          ${consents.length ? `<div class="mt-3 overflow-x-auto"><div class="text-[10px] font-bold uppercase text-slate-500 mb-1">Signed travel consents</div><table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Guardian</th><th>Transport</th><th>Authorized pickups</th><th>Signed</th></tr></thead><tbody class="divide-y divide-slate-200">${consents.map(consent => `<tr><td class="py-1 font-bold">${esc(consent.student_name || consent.student_email)}</td><td>${esc(consent.guardian_name || "")}</td><td>${esc(String(consent.transport_mode || "").replace(/_/g, " "))}</td><td>${esc((consent.authorized_pickups || []).map(person => `${person.name || ""}${person.phone ? ` (${person.phone})` : ""}`).join(", ") || "—")}</td><td>${esc(formatDate(consent.signed_at))}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
       }
     }
     if (volunteerGameId) {
@@ -727,14 +927,32 @@
     const game = (state.games || []).find(item => String(item.id) === String(gameId));
     if (!game) return toast("Choose a contest first.", "error");
     const form = event.target;
+    const email = form.elements.email.value.trim().toLowerCase();
+    if (!email) return toast("Enter the volunteer email so clearance can be verified.", "error");
+    const { data: clearanceRows, error: clearanceError } = await supabaseClient.from("csw_volunteer_signups")
+      .select("clearance_status,clearance_expires_on,availability")
+      .eq("team_id", game.teamId)
+      .ilike("email", email)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (clearanceError) return toast("Could not check volunteer clearance: " + clearanceError.message, "error");
+    const clearance = clearanceRows?.[0];
+    const expired = clearance?.clearance_expires_on && new Date(`${clearance.clearance_expires_on}T23:59:59`) < new Date();
+    if (!clearance || clearance.clearance_status !== "verified" || expired) {
+      return toast("This volunteer is not cleared for game-day assignment. Verify clearance in Volunteers first.", "error");
+    }
     const { error } = await supabaseClient.from("csw_game_volunteers").insert({
       game_id: game.id,
       team_id: game.teamId,
       name: form.elements.name.value.trim(),
-      email: form.elements.email.value.trim().toLowerCase(),
+      email,
       role: form.elements.role.value.trim(),
       phone: form.elements.phone.value.trim(),
       status: "assigned",
+      clearance_status: "verified",
+      clearance_expires_on: clearance.clearance_expires_on || null,
+      clearance_verified_at: new Date().toISOString(),
+      availability: clearance.availability || "",
       assigned_by: currentSession.id
     });
     if (error) return toast("Could not assign the volunteer: " + error.message, "error");
@@ -1065,16 +1283,20 @@
     const statsTemplate = statTemplateFor(teamId);
     const team = teams().find(item => item.id === teamId);
     const roster = team?.roster || [];
-    const [statsResult, plansResult, equipmentResult, checkoutsResult] = await Promise.all([
+    const [statsResult, plansResult, equipmentResult, checkoutsResult, damageResult, purchaseResult] = await Promise.all([
       supabaseClient.from("csw_player_stats").select("*").eq("team_id", teamId),
       supabaseClient.from("csw_practice_plans").select("*").eq("team_id", teamId).order("plan_date", { ascending: false }).limit(30),
       supabaseClient.from("csw_equipment").select("*").eq("team_id", teamId).order("updated_at", { ascending: false }).limit(100),
-      supabaseClient.from("csw_equipment_checkouts").select("*").eq("team_id", teamId).is("returned_at", null).order("checked_out_at", { ascending: false }).limit(100)
+      supabaseClient.from("csw_equipment_checkouts").select("*").eq("team_id", teamId).is("returned_at", null).order("checked_out_at", { ascending: false }).limit(100),
+      supabaseClient.from("csw_equipment_damage_reports").select("*").eq("team_id", teamId).order("created_at", { ascending: false }).limit(100),
+      supabaseClient.from("csw_equipment_purchase_requests").select("*").eq("team_id", teamId).order("created_at", { ascending: false }).limit(100)
     ]);
     const stats = statsResult.data || [];
     const plans = plansResult.data || [];
     const equipment = equipmentResult.data || [];
     const checkouts = checkoutsResult.data || [];
+    const damageReports = damageResult.data || [];
+    const purchases = purchaseResult.data || [];
     const openCheckoutFor = equipmentId => checkouts.find(row => row.equipment_id === equipmentId);
     const statFor = (email, key) => stats.find(row => String(row.student_email).toLowerCase() === String(email).toLowerCase())?.stats?.[key] ?? "";
     const labelFor = key => (Array.isArray(team?.statLabels) ? team.statLabels.find(item => item?.key === key)?.label : "") || statsTemplate.find(item => item.key === key)?.label || key;
@@ -1161,7 +1383,19 @@
               <div class="flex flex-wrap items-center gap-2 mt-2">
                 ${item.quantity > 0 ? `<button type="button" onclick="AdvancedFeatures.checkoutEquipment('${esc(item.id)}')" class="px-2 py-1 rounded-lg bg-christwood-blue text-white text-[10px] font-bold">Check out</button>` : ""}
                 ${checkout ? `<button type="button" onclick="AdvancedFeatures.returnEquipment('${esc(checkout.id)}')" class="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-bold">Return</button><span class="text-[10px] text-slate-500">with ${esc(checkout.assigned_to || checkout.assignee_email || "staff")}${checkout.due_at ? ` · due ${esc(formatDate(checkout.due_at))}` : ""}</span>` : ""}
+                ${Number(item.quantity || 0) <= Number(item.min_quantity || 0) ? `<button type="button" onclick="AdvancedFeatures.requestEquipmentPurchase('${esc(item.id)}')" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 text-[10px] font-bold">Request purchase</button>` : ""}
+                <span class="text-[10px] text-slate-500">${damageReports.filter(report => report.equipment_id === item.id && report.status !== "closed").length ? `⚠ ${damageReports.filter(report => report.equipment_id === item.id && report.status !== "closed").length} open damage report(s)` : ""}${purchases.filter(request => request.equipment_id === item.id && !["received", "cancelled"].includes(request.status)).length ? ` · purchase ${esc(purchases.find(request => request.equipment_id === item.id && !["received", "cancelled"].includes(request.status))?.status || "")}` : ""}</span>
               </div>
+              <details class="mt-2 rounded-lg border border-rose-200 bg-rose-50/50 p-2">
+                <summary class="cursor-pointer text-[10px] font-bold uppercase text-rose-700">Report damage</summary>
+                <form onsubmit="AdvancedFeatures.saveEquipmentDamage(event, '${esc(item.id)}', '${esc(teamId)}')" class="grid sm:grid-cols-2 gap-2 mt-2">
+                  <input name="condition" maxlength="200" placeholder="Condition (torn, cracked...)" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]" />
+                  <input name="replacement_cost" type="number" min="0" step="0.01" placeholder="Replacement cost" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]" />
+                  <input name="photo" type="file" accept="image/*,application/pdf" class="sm:col-span-2 text-[11px]" />
+                  <textarea name="notes" rows="2" maxlength="2000" placeholder="Damage notes" class="sm:col-span-2 px-2 py-1.5 rounded-lg border border-slate-300 text-[11px]"></textarea>
+                  <button type="submit" class="sm:col-span-2 px-3 py-1.5 rounded-lg bg-rose-600 text-white text-[10px] font-bold">Save damage report</button>
+                </form>
+              </details>
             </div>`;
           }).join("") || `<p class="text-xs text-slate-500">No equipment yet.</p>`}</div>
         </div>
@@ -1377,7 +1611,74 @@
       p_notes: ""
     });
     if (error) return toast("Could not return equipment: " + error.message, "error");
-    toast("Equipment returned.", "success");
+    const returnStatus = /lost/i.test(condition || "") ? "lost" : /damag|broken|torn|crack|ripped/i.test(condition || "") ? "damaged" : "returned";
+    await supabaseClient.from("csw_equipment_checkouts").update({ return_status: returnStatus }).eq("id", checkoutId);
+    toast(returnStatus === "returned" ? "Equipment returned." : `Equipment returned and marked ${returnStatus}.`, "success");
+    renderTeamOpsPanel();
+  };
+
+  AF.saveEquipmentDamage = async function (event, equipmentId, teamId) {
+    event.preventDefault();
+    const form = event.target;
+    const file = form.elements.photo?.files?.[0];
+    let photoPath = null;
+    let photoName = "";
+    if (file) {
+      const safeName = String(file.name || "photo").replace(/[^A-Za-z0-9._-]/g, "-").slice(-120);
+      photoPath = `${teamId}/${equipmentId}/${Date.now()}-${safeName}`;
+      const upload = await supabaseClient.storage.from("equipment-damage").upload(photoPath, file, { upsert: false });
+      if (upload.error) return toast("Could not upload the damage photo: " + upload.error.message, "error");
+      photoName = file.name || safeName;
+    }
+    const { error } = await supabaseClient.from("csw_equipment_damage_reports").insert({
+      equipment_id: equipmentId,
+      team_id: teamId,
+      reported_by: currentSession?.id || null,
+      condition: form.elements.condition.value.trim().slice(0, 200),
+      damage_notes: form.elements.notes.value.trim().slice(0, 2000),
+      photo_path: photoPath,
+      photo_name: photoName,
+      replacement_cost_cents: form.elements.replacement_cost.value === "" ? null : Math.round(Number(form.elements.replacement_cost.value) * 100),
+      status: "open"
+    });
+    if (error) return toast("Could not save the damage report: " + error.message, "error");
+    toast("Damage report saved.", "success");
+    renderTeamOpsPanel();
+  };
+
+  AF.requestEquipmentPurchase = async function (equipmentId) {
+    const item = (state.teams || []).flatMap(team => team.equipment || []).find(row => row.id === equipmentId);
+    const quantity = await appPrompt({
+      title: "Request equipment purchase",
+      message: "How many units should the Athletics office order?",
+      label: "Quantity",
+      placeholder: "1",
+      confirmLabel: "Next"
+    });
+    if (quantity === null) return;
+    const notes = await appPrompt({
+      title: "Request equipment purchase",
+      label: "Notes",
+      required: false,
+      confirmLabel: "Submit request"
+    });
+    if (notes === null) return;
+    const teamId = $("af-ops-team")?.value || "";
+    const equipmentRow = await supabaseClient.from("csw_equipment").select("id,team_id,name,replacement_cost_cents").eq("id", equipmentId).maybeSingle();
+    if (equipmentRow.error || !equipmentRow.data) return toast("Could not find this equipment item.", "error");
+    const { error } = await supabaseClient.from("csw_equipment_purchase_requests").insert({
+      equipment_id: equipmentId,
+      team_id: equipmentRow.data.team_id,
+      item_name: equipmentRow.data.name,
+      quantity: Math.max(1, Number(quantity) || 1),
+      estimated_cost_cents: equipmentRow.data.replacement_cost_cents,
+      status: "requested",
+      notes: String(notes || "").slice(0, 2000),
+      requested_by: currentSession?.id || null
+    });
+    if (error) return toast("Could not create the purchase request: " + error.message, "error");
+    await supabaseClient.from("csw_equipment").update({ purchase_status: "requested" }).eq("id", equipmentId);
+    toast("Purchase request created.", "success");
     renderTeamOpsPanel();
   };
 
@@ -1957,6 +2258,12 @@
                     ${["not_required", "pending", "verified", "rejected", "expired"].map(status => `<option value="${status}" ${(signup.clearance_status || "not_required") === status ? "selected" : ""}>${esc(status.replace(/_/g, " "))}</option>`).join("")}
                   </select>
                   <label class="flex items-center gap-1 text-[10px] font-bold text-slate-600"><input type="checkbox" ${signup.training_completed ? "checked" : ""} onchange="AdvancedFeatures.setVolunteerTraining('${esc(signup.id)}', this.checked)" class="rounded" /> Training</label>
+                  <label class="flex items-center gap-1 text-[10px] font-bold text-slate-600">Expires
+                    <input id="vol-expiry-${esc(signup.id)}" type="date" value="${esc(signup.clearance_expires_on || "")}" class="rounded-lg border border-slate-300 px-2 py-1 text-xs font-normal" />
+                  </label>
+                  <input id="vol-availability-${esc(signup.id)}" maxlength="500" value="${esc(signup.availability || "")}" placeholder="Availability" class="w-36 rounded-lg border border-slate-300 px-2 py-1 text-xs" />
+                  <input id="vol-doc-${esc(signup.id)}" type="file" accept="application/pdf,image/*" class="max-w-[12rem] text-[10px]" />
+                  <button type="button" onclick="AdvancedFeatures.saveVolunteerClearanceDetails('${esc(signup.id)}', '${esc(signup.team_id)}')" class="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-bold">Save clearance</button>
                   <button type="button" onclick="AdvancedFeatures.sendVolunteerReminder('${esc(signup.id)}', '${esc(signup.team_id)}', '${esc(signup.email)}', '${esc(event.title)}', '${esc(formatDate(event.event_date))}')" class="px-2 py-1 rounded-lg bg-sky-100 text-christwood-blue text-[10px] font-bold">${signup.reminder_sent_at ? "Remind again" : "Send reminder"}</button>
                   ${Number(signup.hours || 0) > 0 ? `<span class="text-[10px] font-bold text-emerald-700">Completed</span>` : ""}
                 </div>
@@ -1991,6 +2298,25 @@
   AF.setVolunteerSignupStatus = async function (id, status) {
     const { error } = await supabaseClient.from("csw_volunteer_signups").update({ status }).eq("id", id);
     if (error) return toast("Could not update signup: " + error.message, "error");
+    renderVolunteersPanel();
+  };
+
+  AF.saveVolunteerClearanceDetails = async function (id, teamId) {
+    const expiry = $(`vol-expiry-${id}`)?.value || null;
+    const availability = $(`vol-availability-${id}`)?.value.trim() || "";
+    const file = $(`vol-doc-${id}`)?.files?.[0];
+    const patch = { clearance_expires_on: expiry, availability, clearance_notes: "" };
+    if (file) {
+      const safeName = String(file.name || "clearance").replace(/[^A-Za-z0-9._-]/g, "-").slice(-120);
+      const path = `${teamId}/${id}/${Date.now()}-${safeName}`;
+      const upload = await supabaseClient.storage.from("volunteer-clearances").upload(path, file, { upsert: false });
+      if (upload.error) return toast("Could not upload the clearance document: " + upload.error.message, "error");
+      patch.clearance_document_path = path;
+      patch.clearance_document_name = file.name || safeName;
+    }
+    const { error } = await supabaseClient.from("csw_volunteer_signups").update(patch).eq("id", id);
+    if (error) return toast("Could not save volunteer clearance: " + error.message, "error");
+    toast("Volunteer clearance details saved.", "success");
     renderVolunteersPanel();
   };
 
