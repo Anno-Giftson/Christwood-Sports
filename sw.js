@@ -29,6 +29,7 @@ const SHELL_ASSETS = [
   "./js/admin-confirm.js",
   "./js/admin-portal.js",
   "./js/draft-store.js",
+  "./js/autosave-undo.js",
   "./js/event-planner.js",
   "./js/page-builder.js",
   "./js/admin-productivity.js",

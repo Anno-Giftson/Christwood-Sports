@@ -82,7 +82,7 @@
     { id: "gameday", label: "Game Day", adOnly: false },
     { id: "tryouts", label: "Tryouts", adOnly: false },
     { id: "teamops", label: "Team Ops", adOnly: false },
-    { id: "bigevents", label: "Big Events", adOnly: false },
+    { id: "bigevents", label: "Events", adOnly: false },
     { id: "progress", label: "Student Progress", adOnly: false },
     { id: "volunteers", label: "Volunteers", adOnly: false },
     { id: "facilities", label: "Facilities", adOnly: false },

@@ -7,6 +7,7 @@
     let storageCleanupScan = null;
     let storageCleanupBusy = false;
     const selectedStudentIds = new Set();
+    const adminTabHistory = [];
     const STUDENT_DEMOTION_TARGETS = { "10": "9", "11": "10", "12": "11", "Graduated": "12" };
 
     const ADMIN_NAV_GROUPS = [
@@ -31,7 +32,7 @@
       volunteers: { label: "Volunteers", adOnly: false },
       teams: { label: "Programs", adOnly: false },
       rosters: { label: "Rosters", adOnly: false },
-      bigevents: { label: "Big Events", adOnly: false },
+      bigevents: { label: "Events", adOnly: false },
       tryouts: { label: "Tryouts", adOnly: false },
       teamops: { label: "Team Ops", adOnly: false },
       progress: { label: "Student Progress", adOnly: false },
@@ -64,16 +65,45 @@
       gatepass: { label: "Gate Passes", adOnly: false, roles: ["AD", "COACH", "SUPERVISOR"] }
     };
 
-    function getActiveAdminTab() {
+    function getVisibleAdminTab() {
       const host = document.getElementById("admin-panels") || document.getElementById("admin-view");
-      if (!host) return "games";
+      if (!host) return "";
       for (const panel of host.children) {
         if (panel.id?.startsWith("admin-panel-") && !panel.classList.contains("hidden")) {
           return panel.id.slice("admin-panel-".length);
         }
       }
-      return "games";
+      return "";
     }
+
+    function getActiveAdminTab() {
+      return getVisibleAdminTab() || "games";
+    }
+
+    function updateAdminBackButton() {
+      const button = document.getElementById("admin-back-btn");
+      if (!button) return;
+      const current = getVisibleAdminTab();
+      const fallback = currentSession?.role === "AD" ? "dashboard" : "games";
+      const previous = adminTabHistory[adminTabHistory.length - 1];
+      const target = previous && isAdminTabAllowed(previous, currentSession?.role === "AD") ? previous : fallback;
+      const visible = Boolean(current && current !== target);
+      button.classList.toggle("hidden", !visible);
+      if (visible) button.textContent = `← Back to ${ADMIN_TAB_META[target]?.label || "previous section"}`;
+    }
+
+    window.adminGoBack = function () {
+      const fallback = currentSession?.role === "AD" ? "dashboard" : "games";
+      let target = "";
+      while (adminTabHistory.length) {
+        const candidate = adminTabHistory.pop();
+        if (candidate && candidate !== getVisibleAdminTab() && isAdminTabAllowed(candidate, currentSession?.role === "AD")) {
+          target = candidate;
+          break;
+        }
+      }
+      switchAdminTab(target || fallback, { fromHistory: true, persist: true });
+    };
 
     function adminPinStorageKey() {
       return `christwood-admin-pins:${currentSession?.id || "guest"}`;
@@ -391,6 +421,11 @@
         showToast("This section is not available for your role.", "error");
         return;
       }
+      const previousTab = getVisibleAdminTab();
+      if (!options.fromHistory && previousTab && previousTab !== tab) {
+        adminTabHistory.push(previousTab);
+        if (adminTabHistory.length > 20) adminTabHistory.shift();
+      }
       if (options.persist !== false) setStoredAdminTab(tab);
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
       const allTabs = ["dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", "supervisor", "compliance", "safetyops", "gatepass", "sis", ...extraTabs];
@@ -434,6 +469,7 @@
           window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? "auto" : "smooth" });
         }
       }
+      updateAdminBackButton();
     }
 
     function getArchivedTeamSnapshot(team) {
@@ -4118,7 +4154,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
     }
 
-    function openEditStudentModal(studentId) {
+    async function openEditStudentModal(studentId) {
       if (!currentSession || currentSession.role !== "AD") {
         showToast("Only an Athletic Director can edit student accounts.", "error");
         return;
@@ -4129,7 +4165,18 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       document.getElementById("edit-student-name").value = student.name || "";
       document.getElementById("edit-student-email").value = student.email || "";
       document.getElementById("edit-student-grade").value = String(student.grade || "9");
+      document.getElementById("edit-student-emergency-name").value = "";
+      document.getElementById("edit-student-emergency-phone").value = "";
       document.getElementById("edit-student-modal").classList.remove("hidden");
+      if (!supabaseClient || !student.email) return;
+      const { data } = await supabaseClient.from("csw_athlete_eligibility")
+        .select("emergency_contact_name, emergency_contact_phone")
+        .eq("student_email", String(student.email).toLowerCase())
+        .maybeSingle();
+      if (data) {
+        document.getElementById("edit-student-emergency-name").value = data.emergency_contact_name || "";
+        document.getElementById("edit-student-emergency-phone").value = data.emergency_contact_phone || "";
+      }
     }
 
     async function saveEditedStudent(e) {
@@ -4138,12 +4185,15 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("Only an Athletic Director can edit student accounts.", "error");
         return;
       }
+      const silent = e.target.dataset.autosaveSilent === "1";
       const id = document.getElementById("edit-student-id").value;
       const student = state.studentDirectory.find(item => item.id === id);
       if (!student) return;
       const name = document.getElementById("edit-student-name").value.trim();
       const email = document.getElementById("edit-student-email").value.trim().toLowerCase();
       const grade = document.getElementById("edit-student-grade").value;
+      const emergencyName = document.getElementById("edit-student-emergency-name").value.trim();
+      const emergencyPhone = document.getElementById("edit-student-emergency-phone").value.trim();
       if (!name || name.length > 200) {
         showToast("Enter a student name of 200 characters or fewer.", "error");
         return;
@@ -4188,15 +4238,30 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           }
         });
       });
+      const { error: emergencyError } = await supabaseClient.from("csw_athlete_eligibility").upsert({
+        student_email: savedEmail,
+        student_name: name,
+        grade,
+        emergency_contact_name: emergencyName.slice(0, 160),
+        emergency_contact_phone: emergencyPhone.slice(0, 40)
+      }, { onConflict: "student_email" });
       persistState();
       clearTimeout(pushSyncTimer);
       const stateSynced = await pushStateToSupabase();
+      if (silent) {
+        if (emergencyError) showToast("Student info saved, but the emergency contact could not be saved: " + emergencyError.message, "error");
+        return;
+      }
       closeModal("edit-student-modal");
       renderStudentDirectoryTable();
       loadAdminRosterEditor();
       renderPublicPortal();
+      if (emergencyError) {
+        showToast("Student info updated, but the emergency contact could not be saved: " + emergencyError.message, "error");
+        return;
+      }
       showToast(stateSynced
-        ? "Student info updated."
+        ? "Student info and emergency contact updated."
         : "Student profile updated, but the roster data could not be saved online.", stateSynced ? "success" : "error");
     }
 
@@ -4264,6 +4329,45 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       renderStaffDirectory();
       showToast(next ? "Physicals access granted." : "Physicals access removed.", "success");
     }
+
+    async function changeStaffRole(staffId, nextRole) {
+      if (currentSession?.role !== "AD" || !supabaseClient) {
+        renderStaffDirectory();
+        return;
+      }
+      const user = state.staffUsers.find(item => item.id === staffId);
+      if (!user || user.id === currentSession.id || user.role === nextRole) {
+        renderStaffDirectory();
+        return;
+      }
+      const roleLabel = role => ({ AD: "Athletic Director", COACH: "Coach", NURSE: "Nurse", SUPERVISOR: "Supervisor" })[role] || role;
+      if (!(await appConfirm({
+        title: "Change staff role?",
+        message: `Change ${user.name} from ${roleLabel(user.role)} to ${roleLabel(nextRole)}? Their access changes immediately.`,
+        confirmLabel: "Change role",
+        tone: "warning"
+      }))) {
+        renderStaffDirectory();
+        return;
+      }
+      const { error } = await supabaseClient.rpc("set_csw_staff_role", {
+        p_user_id: staffId,
+        p_role: nextRole
+      });
+      if (error) {
+        showToast("Could not change the staff role: " + error.message, "error");
+        renderStaffDirectory();
+        return;
+      }
+      user.role = nextRole;
+      if (nextRole !== "AD") user.nurseAccess = false;
+      if (nextRole !== "COACH") user.assignedTeamIds = [];
+      persistState();
+      renderStaffDirectory();
+      renderPublicPortal();
+      showToast(`${user.name} is now ${roleLabel(nextRole)}.`, "success");
+    }
+    window.changeStaffRole = changeStaffRole;
 
     async function setStaffTemporaryPassword(staffId) {
       if (!currentSession || currentSession.role !== "AD") {
@@ -5204,7 +5308,9 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             <td class="py-3 px-4"><input type="checkbox" class="staff-select-checkbox rounded" value="${escapeHtml(u.id)}" onchange="updateStaffSelectionCount()" aria-label="Select ${escapeHtml(u.name)}" /></td>
             <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(u.name)}</td>
             <td class="py-3 px-4">
-              <span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-christwood-blue"}">${escapeHtml(u.role === "AD" && u.nurseAccess ? "AD + NURSE" : u.role)}</span>
+              ${currentSession.role === "AD" && u.id !== currentSession.id ? `<select data-staff-role-select onchange="changeStaffRole('${escapeHtml(u.id)}', this.value)" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700">
+                ${["AD", "COACH", "NURSE", "SUPERVISOR"].map(role => `<option value="${role}" ${role === u.role ? "selected" : ""}>${role === "AD" ? "AD" : role === "COACH" ? "Coach" : role === "NURSE" ? "Nurse" : "Supervisor"}</option>`).join("")}
+              </select>${u.role === "AD" && u.nurseAccess ? `<div class="mt-1 text-[10px] font-bold text-emerald-700">+ Physicals</div>` : ""}` : `<span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-christwood-blue"}">${escapeHtml(u.role === "AD" && u.nurseAccess ? "AD + NURSE" : u.role)}</span>`}
             </td>
             <td class="py-3 px-4 text-xs text-slate-600">
               <div>${escapeHtml(u.email)}</div>
@@ -5523,6 +5629,12 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
     }
 
+    function toggleEditStaffRoleFields() {
+      const role = document.getElementById("edit-staff-role")?.value || "";
+      document.getElementById("edit-staff-sport-wrapper")?.classList.toggle("hidden", role !== "COACH");
+    }
+    window.toggleEditStaffRoleFields = toggleEditStaffRoleFields;
+
     function openEditStaffModal(userId) {
       if (!currentSession || currentSession.role !== "AD") {
         showToast("Only an Athletic Director can edit staff accounts.", "error");
@@ -5534,20 +5646,17 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       document.getElementById("edit-staff-name").value = user.name;
       document.getElementById("edit-staff-email").value = user.email;
       document.getElementById("edit-staff-phone").value = user.phone || "";
-
-      const sportWrap = document.getElementById("edit-staff-sport-wrapper");
-      if (user.role === "AD") {
-        sportWrap.classList.add("hidden");
-      } else {
-        sportWrap.classList.remove("hidden");
-        const currentIds = getCoachTeamIds(user);
-        document.getElementById("edit-staff-sports-checkboxes").innerHTML = state.teams.map(t => `
-          <label class="flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
-            <input type="checkbox" name="edit-staff-sport" value="${escapeHtml(t.id)}" ${currentIds.includes(t.id) ? "checked" : ""} class="w-3.5 h-3.5 rounded text-christwood-blue" />
-            <span class="truncate">${escapeHtml(t.name)}</span>
-          </label>
-        `).join("");
-      }
+      const roleSelect = document.getElementById("edit-staff-role");
+      roleSelect.value = user.role;
+      roleSelect.disabled = user.id === currentSession.id;
+      const currentIds = getCoachTeamIds(user);
+      document.getElementById("edit-staff-sports-checkboxes").innerHTML = state.teams.map(t => `
+        <label class="flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
+          <input type="checkbox" name="edit-staff-sport" value="${escapeHtml(t.id)}" ${currentIds.includes(t.id) ? "checked" : ""} class="w-3.5 h-3.5 rounded text-christwood-blue" />
+          <span class="truncate">${escapeHtml(t.name)}</span>
+        </label>
+      `).join("");
+      toggleEditStaffRoleFields();
 
       document.getElementById("edit-staff-modal").classList.remove("hidden");
     }
@@ -5558,6 +5667,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("Only an Athletic Director can edit staff accounts.", "error");
         return;
       }
+      const silent = e.target.dataset.autosaveSilent === "1";
       const id = document.getElementById("edit-staff-id").value;
       const user = state.staffUsers.find(u => u.id === id);
       if (!user) return;
@@ -5569,9 +5679,30 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const name = document.getElementById("edit-staff-name").value.trim();
       const email = document.getElementById("edit-staff-email").value.trim().toLowerCase();
       const phone = document.getElementById("edit-staff-phone").value.trim();
+      const role = document.getElementById("edit-staff-role").value;
       if (!name || !email) {
         showToast("Enter a staff name and email address.", "error");
         return;
+      }
+      if (!["AD", "COACH", "NURSE", "SUPERVISOR"].includes(role)) {
+        showToast("Choose a valid staff role.", "error");
+        return;
+      }
+
+      const roleChanged = role !== user.role;
+      if (roleChanged) {
+        if (user.id === currentSession.id) {
+          showToast("Ask another Athletic Director to change your own role.", "error");
+          return;
+        }
+        const { error: roleError } = await supabaseClient.rpc("set_csw_staff_role", {
+          p_user_id: id,
+          p_role: role
+        });
+        if (roleError) {
+          showToast("Could not change the staff role: " + roleError.message, "error");
+          return;
+        }
       }
 
       const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
@@ -5590,16 +5721,20 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       user.name = name;
       user.email = (data?.email || email).toLowerCase();
       user.phone = phone;
+      user.role = role;
+      if (role !== "AD") user.nurseAccess = false;
       if (id === currentSession.id) {
         currentSession.email = user.email;
         sanitizeStoredSession();
         await supabaseClient.auth.refreshSession().catch(() => {});
       }
-      if (user.role === "COACH") {
+      if (role === "COACH") {
         user.assignedTeamIds = [...document.querySelectorAll('input[name="edit-staff-sport"]:checked')].map(b => b.value);
         user.assignedTeamIds.forEach(tid => {
           syncStaffCoachToTeam(tid, user.name, user.email, "Head Coach");
         });
+      } else {
+        user.assignedTeamIds = [];
       }
 
       const ids = user.assignedTeamIds || [];
@@ -5609,14 +5744,18 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         assigned_team_ids: ids
       }).eq("id", user.id);
       persistState();
-      closeModal("edit-staff-modal");
+      if (!silent) closeModal("edit-staff-modal");
       renderStaffDirectory();
       renderPublicPortal();
       if (updErr) {
         showToast("Name and email were updated, but the phone or sports could not be saved: " + updErr.message, "error");
         return;
       }
-      showToast("Staff account updated!", "success");
+      if (roleChanged) {
+        showToast(`Role changed to ${role}.`, "success");
+        return;
+      }
+      if (!silent) showToast("Staff account updated!", "success");
     }
 
   function getRegisteredCoachAccounts() {

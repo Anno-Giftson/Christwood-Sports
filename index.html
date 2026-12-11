@@ -1232,6 +1232,12 @@
         <h1 id="admin-portal-heading" class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Athletics Management Center</h1>
       </div>
       <div class="flex flex-wrap items-center gap-3">
+        <button id="admin-back-btn" type="button" onclick="adminGoBack()" class="hidden px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
+          ← Back
+        </button>
+        <button id="admin-undo-btn" type="button" onclick="CswAutoSave.undo()" class="hidden px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
+          ↶ Undo
+        </button>
         <button onclick="switchMainView('chat')" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 text-sm font-bold shadow-sm transition">
           Open Team Chat
         </button>
@@ -2760,10 +2766,13 @@
   <section id="big-event-editor-view" class="hidden min-h-screen bg-slate-50">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       <div class="pb-4 mb-5 border-b border-slate-200">
-        <button type="button" onclick="EventPlanner.closeBigEventEditor()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline mb-2">← Back to Big Events</button>
+        <div class="flex flex-wrap items-center gap-3 mb-2">
+          <button type="button" onclick="EventPlanner.closeBigEventEditor()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline">← Back to Events</button>
+          <button type="button" data-undo-button data-undo-label="↶ Undo last change" onclick="CswAutoSave.undo()" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50">↶ Undo last change</button>
+        </div>
         <span id="big-event-editor-kicker" class="block text-xs font-bold uppercase tracking-wider text-christwood-royal">Big event project</span>
         <h1 id="big-event-editor-title" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Big event</h1>
-        <p class="text-xs text-slate-500 mt-1">Only the event heading is required. Save the project first to add collaborators and sharing.<span id="big-event-editor-autosave-status" class="ml-2 text-[11px] font-semibold text-slate-500"></span></p>
+        <p class="text-xs text-slate-500 mt-1">Only the event heading is required. Changes save automatically; collaborators and sharing unlock after the event is created.<span id="big-event-editor-autosave-status" class="ml-2 text-[11px] font-semibold text-slate-500"></span></p>
       </div>
       <div id="big-event-editor-body"></div>
     </div>
@@ -2986,6 +2995,16 @@
             <input type="tel" id="edit-staff-phone" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </div>
         </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Portal role</label>
+          <select id="edit-staff-role" onchange="toggleEditStaffRoleFields()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+            <option value="AD">Athletic Director — full admin</option>
+            <option value="COACH">Coach — assigned sports</option>
+            <option value="NURSE">Nurse — physicals and health</option>
+            <option value="SUPERVISOR">Supervisor — limited event access</option>
+          </select>
+          <p class="mt-1 text-[11px] text-slate-500">Promote or demote this staff member. At least one Athletic Director must remain.</p>
+        </div>
         <div id="edit-staff-sport-wrapper" class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
           <label class="block text-xs font-bold uppercase text-christwood-blue mb-2">Assigned Programs (Check all that apply)</label>
           <div id="edit-staff-sports-checkboxes" class="grid sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto"></div>
@@ -3026,6 +3045,22 @@
             <option value="Graduated">Graduated</option>
             <option value="Archived">Archived</option>
           </select>
+        </div>
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-3">
+          <div>
+            <div class="text-xs font-bold uppercase text-emerald-900">Emergency contact</div>
+            <p class="text-[11px] text-emerald-800">Saved to the athlete compliance record and shown in the Physicals list.</p>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Contact name</label>
+              <input type="text" id="edit-student-emergency-name" maxlength="160" placeholder="Parent or guardian" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Contact phone</label>
+              <input type="tel" id="edit-student-emergency-phone" maxlength="40" placeholder="Phone number" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            </div>
+          </div>
         </div>
         <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
           Save Changes
@@ -3565,6 +3600,7 @@
   <script src="./js/chat-advanced.js"></script>
   <script src="./js/admin-portal.js"></script>
   <script src="./js/draft-store.js"></script>
+  <script src="./js/autosave-undo.js"></script>
   <script src="./js/event-planner.js"></script>
   <script src="./js/page-builder.js"></script>
   <script src="./js/admin-productivity.js"></script>

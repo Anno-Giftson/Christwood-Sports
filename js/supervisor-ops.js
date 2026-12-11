@@ -1103,6 +1103,15 @@
                       <button type="submit" class="w-full px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Save physical</button>
                     </form>
                   </details>` : `<button type="button" onclick="switchAdminTab('nurse')" class="text-[10px] font-bold text-sky-700 hover:underline">Physicals</button>`}
+                  ${currentSession?.role === "AD" ? `<details class="w-full">
+                    <summary class="cursor-pointer text-[10px] font-bold text-emerald-700">Emergency contact</summary>
+                    <form onsubmit="SupervisorOps.saveEmergencyContact(event, '${esc(row.id)}')" class="mt-1 space-y-1 min-w-[12rem]">
+                      <input name="name" required maxlength="160" value="${esc(row.emergency_contact_name || "")}" placeholder="Contact name" class="w-full px-2 py-1 rounded-lg border border-slate-300 text-[10px]" />
+                      <input name="phone" required maxlength="40" value="${esc(row.emergency_contact_phone || "")}" placeholder="Phone number" class="w-full px-2 py-1 rounded-lg border border-slate-300 text-[10px]" />
+                      <button type="submit" class="w-full px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Save emergency contact</button>
+                      <span data-autosave-status class="block text-[9px] font-semibold text-emerald-700"></span>
+                    </form>
+                  </details>` : ""}
                   <button type="button" onclick="switchAdminTab('forms')" class="text-[10px] font-bold text-sky-700 hover:underline">Forms</button>
                 </div>
               </td>
@@ -1178,6 +1187,7 @@
     if (!canUpdatePhysical()) return toast("Only a nurse or Athletic Director can update physical status.", "error");
     if (!supabaseClient) return toast("The cloud connection is unavailable; physical status was not saved.", "error");
     const form = event.target;
+    const silent = form.dataset.autosaveSilent === "1";
     const payload = {
       physical_status: form.elements.status.value,
       physical_date: form.elements.date.value || null,
@@ -1186,7 +1196,41 @@
     };
     const { error } = await supabaseClient.from("csw_athlete_eligibility").update(payload).eq("id", id);
     if (error) return toast("Could not update physical status: " + error.message, "error");
+    if (silent) {
+      const status = form.querySelector("[data-autosave-status]");
+      if (status) status.textContent = "Saved";
+      return;
+    }
     toast("Physical status updated.", "success");
+    await renderCompliancePanel();
+  }
+
+  async function saveEmergencyContact(event, id) {
+    event.preventDefault();
+    if (currentSession?.role !== "AD") return toast("Only an Athletic Director can update emergency contacts.", "error");
+    if (!supabaseClient) return toast("The cloud connection is unavailable; the emergency contact was not saved.", "error");
+    const form = event.target;
+    const silent = form.dataset.autosaveSilent === "1";
+    const name = form.elements.name.value.trim();
+    const phone = form.elements.phone.value.trim();
+    if (!name || !phone) return toast("Enter an emergency contact name and phone number.", "error");
+    const { error } = await supabaseClient.from("csw_athlete_eligibility").update({
+      emergency_contact_name: name.slice(0, 160),
+      emergency_contact_phone: phone.slice(0, 40)
+    }).eq("id", id);
+    if (error) return toast("Could not update the emergency contact: " + error.message, "error");
+    if (silent) {
+      const status = form.querySelector("[data-autosave-status]");
+      if (status) status.textContent = "Saved";
+      const row = opsState.complianceRows.find(item => item.id === id);
+      if (row) {
+        row.emergency_contact_name = name;
+        row.emergency_contact_phone = phone;
+        row.emergencyContactConfirmed = true;
+      }
+      return;
+    }
+    toast("Emergency contact saved.", "success");
     await renderCompliancePanel();
   }
 
@@ -1757,6 +1801,7 @@
     renderSupervisorWorkspacePanel,
     renderCompliancePanel,
     savePhysicalStatus,
+    saveEmergencyContact,
     renderSafetyOpsPanel,
     renderGatePassPanel,
     setComplianceFilter,
