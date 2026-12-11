@@ -829,26 +829,43 @@
     if (!items.length) {
       return `<p class="text-xs text-slate-500 rounded-xl border border-dashed border-slate-300 p-4">No programs yet. Add the first program card, name it, and choose its time slot.</p>`;
     }
-    return items.map((item, index) => `
-      <div class="rounded-xl border border-slate-200 bg-white p-3 transition hover:border-christwood-blue hover:shadow-sm" draggable="true" data-planner-index="${index}" onclick="EventPlanner.openProgramDetail('${esc(item.id)}')">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="cursor-grab active:cursor-grabbing text-slate-400 font-bold" title="Drag to reorder">⋮⋮</span>
-          <span class="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-christwood-blue text-white text-[11px] font-bold">${index + 1}</span>
-          <input value="${esc(item.title)}" onclick="event.stopPropagation()" oninput="EventPlanner.updateItem('timeline', ${index}, 'title', this.value)" placeholder="Program name" class="min-w-0 flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold" />
-          <div class="flex items-center gap-1.5" onclick="event.stopPropagation()">
-            <input type="time" value="${esc(item.startTime)}" onchange="EventPlanner.updateItem('timeline', ${index}, 'startTime', this.value)" class="px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold" aria-label="Start time" />
-            <input type="number" min="1" max="1440" value="${Number(item.durationMinutes) || 30}" onchange="EventPlanner.updateItem('timeline', ${index}, 'durationMinutes', this.value)" class="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold" aria-label="Duration in minutes" />
-            <span class="whitespace-nowrap text-[11px] font-semibold text-slate-500">${esc(timeRange(item.startTime, item.durationMinutes))}</span>
+    return `<div class="grid sm:grid-cols-2 gap-3">${items.map((item, index) => {
+      const participants = timelineParticipants(item);
+      const preview = String(item.publicNotes || item.details || "").trim();
+      const shareTone = item.shareVisibility === "public"
+        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+        : item.shareVisibility === "staff"
+          ? "border-sky-200 bg-sky-50 text-sky-700"
+          : item.shareVisibility === "private"
+            ? "border-rose-200 bg-rose-50 text-rose-700"
+            : "border-slate-200 bg-slate-50 text-slate-600";
+      return `<article class="group flex cursor-pointer flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-christwood-blue hover:shadow-md" draggable="true" data-planner-index="${index}" onclick="EventPlanner.openProgramDetail('${esc(item.id)}')">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-2">
+            <span class="cursor-grab text-slate-400 font-bold active:cursor-grabbing" title="Drag to reorder">⋮⋮</span>
+            <span class="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-christwood-blue text-white text-[11px] font-bold">${index + 1}</span>
+            <span class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Program ${index + 1}</span>
           </div>
-          <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+          <span class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${shareTone}">${esc(programShareLabel(item))}</span>
+        </div>
+        <h4 class="mt-3 truncate font-display text-lg font-bold leading-tight text-christwood-blue" title="${esc(item.title || `Program ${index + 1}`)}">${esc(item.title || `Program ${index + 1}`)}</h4>
+        <p class="mt-1 text-xs font-semibold text-slate-500">${esc(item.startTime ? timeRange(item.startTime, item.durationMinutes) : "Time TBD")}${item.teamName ? ` · ${esc(item.teamName)}` : ""}${item.category ? ` · ${esc(item.category)}` : ""}</p>
+        <div class="mt-2 flex flex-wrap gap-1.5 text-[10px] font-semibold text-slate-600">
+          <span class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5">${esc(participantCountText(participants.length))}</span>
+          ${item.publicNotes ? `<span class="rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-700">Public notes</span>` : ""}
+          ${item.notes ? `<span class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5">Staff notes</span>` : ""}
+        </div>
+        <p class="mt-2 max-h-8 overflow-hidden text-xs text-slate-500">${preview ? esc(preview.slice(0, 180)) + (preview.length > 180 ? "…" : "") : "No notes yet. Open this program to add students and notes."}</p>
+        <div class="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3" onclick="event.stopPropagation()">
+          <div class="flex items-center gap-1">
             <button type="button" onclick="EventPlanner.moveItem('timeline', ${index}, -1)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50" aria-label="Move up">↑</button>
             <button type="button" onclick="EventPlanner.moveItem('timeline', ${index}, 1)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50" aria-label="Move down">↓</button>
             <button type="button" onclick="EventPlanner.removeItem('timeline', ${index})" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100" aria-label="Remove program">Remove</button>
-            <button type="button" onclick="EventPlanner.openProgramDetail('${esc(item.id)}')" class="px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-xs font-bold">Open →</button>
           </div>
+          <button type="button" onclick="EventPlanner.openProgramDetail('${esc(item.id)}')" class="px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-xs font-bold">Open →</button>
         </div>
-      </div>
-    `).join("");
+      </article>`;
+    }).join("")}</div>`;
   }
 
   function regularTimelineHtml() {
@@ -1636,7 +1653,7 @@
       </head><body><h1>${esc(title)}</h1>
       <p>${esc(event.eventDate || "")}${event.startTime ? ` · ${esc(event.startTime)}` : ""}${event.endTime ? `–${esc(event.endTime)}` : ""}${event.location ? ` · ${esc(event.location)}` : ""}</p>
       <p>Lead: ${esc(event.eventLead || "TBD")} · Contact: ${esc(event.contactEmail || "TBD")}</p>
-      <h2>Events &amp; run sheet</h2><table><thead><tr><th>Start</th><th>Sport / programme</th><th>Event</th><th>Owner</th><th>Participants</th><th>Details / notes</th></tr></thead><tbody>${timeline || "<tr><td colspan=6>No events yet.</td></tr>"}</tbody></table>
+      <h2>Programs &amp; run sheet</h2><table><thead><tr><th>Start</th><th>Sport / programme</th><th>Program</th><th>Owner</th><th>Participants</th><th>Details / notes</th></tr></thead><tbody>${timeline || "<tr><td colspan=6>No programs yet.</td></tr>"}</tbody></table>
       <h2>Checklist</h2><table><thead><tr><th>Done</th><th>Task</th><th>Owner</th><th>Due</th><th>Details</th></tr></thead><tbody>${checklist || "<tr><td colspan=5>No checklist items yet.</td></tr>"}</tbody></table>
       <h2>Volunteer and contact sheet</h2><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Response</th><th>Notes</th></tr></thead><tbody>${volunteers || "<tr><td colspan=5>No volunteer responses yet.</td></tr>"}</tbody></table>
       </body></html>`);
@@ -1785,7 +1802,7 @@
         </div>
         <div class="flex flex-wrap gap-2 text-[11px] font-semibold text-slate-600">
           <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.participantCount) || 0} students</span>
-          <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.timelineCount) || 0} run-sheet items</span>
+          <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.timelineCount) || 0} program${Number(event.timelineCount) === 1 ? "" : "s"}</span>
           <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.checklistDoneCount) || 0}/${Number(event.checklistCount) || 0} tasks done</span>
           <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.attendingCount) || 0} attending</span>
           <span class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200">${Number(event.volunteerCount) || 0} volunteers</span>
@@ -2473,8 +2490,8 @@
 
         <section id="big-event-section-run-sheet" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Events &amp; run sheet</h3><p class="text-[11px] text-slate-500">Each event inside this big event can have its own participating students and notes. Reorder events and the start times will follow the list order. ${runSheetStats.count ? `<strong class="text-slate-700">${runSheetStats.count} event${runSheetStats.count === 1 ? "" : "s"} · ${durationLabel(runSheetStats.total)} total.${runSheetStats.sports.length ? ` Sports: ${runSheetStats.sports.map(esc).join(", ")}.` : ""}</strong>` : ""}</p></div>
-            <button type="button" onclick="EventPlanner.addItem('timeline')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">+ Add event</button>
+            <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Programs &amp; run sheet</h3><p class="text-[11px] text-slate-500">Each card is one program with its own students, notes, sharing, and public page. Open a card to edit it; reorder cards and the start times follow the list order. ${runSheetStats.count ? `<strong class="text-slate-700">${runSheetStats.count} program${runSheetStats.count === 1 ? "" : "s"} · ${durationLabel(runSheetStats.total)} total.${runSheetStats.sports.length ? ` Sports: ${runSheetStats.sports.map(esc).join(", ")}.` : ""}</strong>` : ""}</p></div>
+            <button type="button" onclick="EventPlanner.addItem('timeline')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">+ Add program</button>
           </div>
           <div id="event-plan-timeline" class="space-y-3">${timelineHtml()}</div>
           ${tagManagerHtml("timeline")}
@@ -3096,6 +3113,26 @@
     win.print();
   }
 
+  function publicProgramCardsHtml(items, slug, hiddenCount = 0) {
+    if (!items?.length) {
+      return `<p class="text-sm text-slate-500">The run sheet has not been published yet.</p>`;
+    }
+    return `<div class="space-y-3">${hiddenCount > 0 ? `<p class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">Some programs are visible only to their assigned sport teams.</p>` : ""}<div class="grid sm:grid-cols-2 gap-3">${items.map((item, index) => `
+      <a href="${esc(programEventUrl(slug, item.id))}" onclick="event.preventDefault(); EventPlanner.openPublicEvent('${esc(slug)}', false, '${esc(item.id)}')" class="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-christwood-blue hover:shadow-md">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-christwood-blue text-white text-[11px] font-bold">${index + 1}</span>
+            <span class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Program ${index + 1}</span>
+          </div>
+          ${item.shareVisibility === "public" ? `<span class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700">Shared</span>` : ""}
+        </div>
+        <h3 class="mt-3 truncate font-display text-lg font-bold leading-tight text-christwood-blue" title="${esc(item.title || "Program")}">${esc(item.title || "Program")}</h3>
+        <p class="mt-1 text-xs font-semibold text-slate-500">${esc(item.startTime ? timeRange(item.startTime, item.durationMinutes) : "Time TBD")}${item.teamName ? ` · ${esc(item.teamName)}` : ""}${item.category ? ` · ${esc(item.category)}` : ""}</p>
+        ${item.publicNotes ? `<p class="mt-2 max-h-10 overflow-hidden text-xs text-slate-600">${esc(item.publicNotes.slice(0, 180))}${item.publicNotes.length > 180 ? "…" : ""}</p>` : `<p class="mt-2 text-xs text-slate-400">Open this program for its full plan.</p>`}
+        <span class="mt-auto pt-3 text-xs font-bold text-christwood-blue">View program →</span>
+      </a>`).join("")}</div></div>`;
+  }
+
   function publicTimelineHtml(items, viewerScope = "full", hiddenCount = 0) {
     if (!items?.length) {
       return `<p class="text-sm text-slate-500">${viewerScope === "full" ? "The run sheet has not been published yet." : "Detailed run-sheet points are not shared with you."}</p>`;
@@ -3175,7 +3212,7 @@
         <div class="space-y-6">
           ${event.publicSummary || event.summary ? `<div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-sm text-slate-700 whitespace-pre-line">${esc(event.publicSummary || event.summary)}</p></div>` : ""}
           ${event.description && !activeProgram ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">About this event</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.description)}</p></section>` : ""}
-          <section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">${activeProgram ? "Program" : "Run sheet"}</h2><p class="text-xs text-slate-500 mt-1">${activeProgram ? "This program only. The rest of the run sheet is hidden from this link." : "Plan for the day. Times may shift; listen for staff announcements."}</p><div class="mt-4">${publicTimelineHtml(timeline, viewerScope, activeProgram ? 0 : Number(event.hiddenTimelineCount) || 0)}</div></section>
+          <section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">${activeProgram ? "Program" : "Programs"}</h2><p class="text-xs text-slate-500 mt-1">${activeProgram ? "This program only. The rest of the run sheet is hidden from this link." : "Choose a program to see its full plan, students, and notes."}</p><div class="mt-4">${activeProgram ? publicTimelineHtml(timeline, viewerScope, 0) : publicProgramCardsHtml(timeline, event.slug, Number(event.hiddenTimelineCount) || 0)}</div></section>
           ${!activeProgram && event.checklist?.length ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Checklist</h2><div class="mt-4">${publicChecklistHtml(event.checklist)}</div></section>` : ""}
           ${!activeProgram && !isPublicPage && event.logisticsNotes && viewerScope !== "overview" ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Logistics</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.logisticsNotes)}</p></section>` : ""}
           ${!activeProgram && publicLinksHtml(event.links) ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Links and documents</h2><div class="mt-3">${publicLinksHtml(event.links)}</div></section>` : ""}
