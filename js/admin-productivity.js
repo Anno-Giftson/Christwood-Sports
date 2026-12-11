@@ -362,7 +362,7 @@
     add("students-missing-grade", "Students missing a grade", students.filter(s => !String(s.grade || "").trim()).length, "students", "Set a grade so promotions and grade filters work.", "high");
     const duplicateStudents = duplicateEmailCount(students);
     add("duplicate-student-emails", "Duplicate student emails", duplicateStudents, "students", "The same email appears on more than one student profile.", "high");
-    add("staff-missing-phone", "Staff missing a phone number", staff.filter(s => ["AD", "COACH", "NURSE"].includes(s.role) && !String(s.phone || "").trim()).length, "staff", "Coaches, nurses, and ADs should have a contact phone on file.", "medium");
+    add("staff-missing-phone", "Staff missing a phone number", staff.filter(s => ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(s.role) && !String(s.phone || "").trim()).length, "staff", "Coaches, nurses, and ADs should have a contact phone on file.", "medium");
     const duplicateStaff = duplicateEmailCount(staff);
     add("duplicate-staff-emails", "Duplicate staff emails", duplicateStaff, "staff", "The same email appears on more than one staff account.", "high");
     add("teams-missing-coach", "Programs without a head coach", teams.filter(t => !String(t.coach || "").trim()).length, "teams", "Add a coach name or assign a staff account.", "medium");

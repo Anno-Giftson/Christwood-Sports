@@ -1808,6 +1808,11 @@
                 : limitReached
                   ? `<div class="p-3 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">You have reached the submission limit for this form.</div>`
                   : `<form data-ui-submit="submitTeamFormResponse" data-form-id="${escapeHtml(f.id)}" class="space-y-3">
+                    ${f.requiresSignature ? `<div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">Electronic signature <span class="text-rose-500">*</span></label>
+                      <input name="signatureName" required maxlength="200" placeholder="Type your full legal name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+                      <p class="text-[10px] text-slate-500 mt-1">Typing your name is your electronic signature. The date and time are recorded with your submission.</p>
+                    </div>` : ""}
                     ${(f.questions || []).map((q, qIdx) => {
                       const label = typeof q === "string" ? q : q.label;
                       const type = typeof q === "string" ? "short_text" : q.type;
@@ -2301,6 +2306,8 @@
       document.getElementById("new-form-opens-at").value = form.opensAt ? String(form.opensAt).slice(0, 16) : "";
       document.getElementById("new-form-closes-at").value = form.closesAt ? String(form.closesAt).slice(0, 16) : "";
       document.getElementById("new-form-private-uploads").checked = !!form.privateUploads;
+      const signatureToggle = document.getElementById("new-form-requires-signature");
+      if (signatureToggle) signatureToggle.checked = !!form.requiresSignature;
       document.getElementById("form-builder-heading").textContent = `Editing Form: ${form.title}`;
       document.getElementById("btn-publish-team-form").textContent = "Save Form Changes";
       document.getElementById("btn-cancel-edit-form").classList.remove("hidden");
@@ -2326,6 +2333,8 @@
       document.getElementById("new-form-opens-at").value = "";
       document.getElementById("new-form-closes-at").value = "";
       document.getElementById("new-form-private-uploads").checked = false;
+      const signatureToggle = document.getElementById("new-form-requires-signature");
+      if (signatureToggle) signatureToggle.checked = false;
       document.getElementById("form-builder-heading").textContent = "Create New Team Form";
       document.getElementById("btn-publish-team-form").textContent = "Publish Form to Sport Page";
       document.getElementById("btn-cancel-edit-form").classList.add("hidden");
@@ -2345,6 +2354,7 @@
       const opensAtValue = document.getElementById("new-form-opens-at")?.value || "";
       const closesAtValue = document.getElementById("new-form-closes-at")?.value || "";
       const privateUploads = document.getElementById("new-form-private-uploads")?.checked === true;
+      const requiresSignature = document.getElementById("new-form-requires-signature")?.checked === true;
 
       if (!currentSession || !(currentSession.role === "AD" || canStaffManageTeam(currentSession, teamId))) {
         showToast("You are not authorized to publish forms for this program.", "error");
@@ -2380,6 +2390,7 @@
         existing.opensAt = opensAtValue ? new Date(opensAtValue).toISOString() : "";
         existing.closesAt = closesAtValue ? new Date(closesAtValue).toISOString() : "";
         existing.privateUploads = privateUploads;
+        existing.requiresSignature = requiresSignature;
         existing.questions = validQuestions;
       } else {
         savedForm = {
@@ -2393,6 +2404,7 @@
           opensAt: opensAtValue ? new Date(opensAtValue).toISOString() : "",
           closesAt: closesAtValue ? new Date(closesAtValue).toISOString() : "",
           privateUploads,
+          requiresSignature,
           questions: validQuestions,
           responses: [],
           createdAt: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
@@ -2519,6 +2531,15 @@
       }
 
       const answers = {};
+      if (form.requiresSignature) {
+        const signatureName = String(e.target.elements.signatureName?.value || "").trim();
+        if (!signatureName) {
+          showToast("Type your full name to sign this form.", "error");
+          return;
+        }
+        answers["Electronic signature"] = signatureName;
+        answers["Signed at"] = new Date().toISOString();
+      }
       try {
         for (const [idx, q] of (form.questions || []).entries()) {
           const label = typeof q === "string" ? q : q.label;
@@ -2585,7 +2606,9 @@
     }
 
     async function loadTeamFormSubmissions() {
-      if (!supabaseClient || !currentSession || !["AD", "COACH"].includes(currentSession.role)) return false;
+      const supervisorForms = (currentSession?.role === "SUPERVISOR" || currentSession?.supervisorActive)
+        && currentSession?.supervisorFeatures?.includes("forms_review");
+      if (!supabaseClient || !currentSession || (!["AD", "COACH"].includes(currentSession.role) && !supervisorForms)) return false;
       const { data, error } = await supabaseClient
         .from("csw_team_form_submissions")
         .select("id, form_id, team_id, submitted_by, answers, created_at, status, review_notes, follow_up_at, reviewer_id")

@@ -176,6 +176,10 @@
             <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6l7-3z"/></svg>
             <span id="nav-admin-label" class="hidden">Admin Center</span>
           </button>
+          <button id="nav-supervisor-btn" onclick="switchMainView('admin')" aria-label="Supervisor Workspace" title="Supervisor Workspace" class="hidden ml-1 px-2.5 py-2 rounded-xl text-sm font-bold bg-emerald-700 text-white hover:bg-emerald-600 transition shadow-sm items-center gap-1.5">
+            <svg class="w-4 h-4 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.6 2A8.6 8.6 0 1112 3.4 8.6 8.6 0 0120.6 12z"/></svg>
+            <span class="hidden">Supervisor</span>
+          </button>
         </nav>
 
         <!-- Mobile Menu Button -->
@@ -189,6 +193,9 @@
           </button>
           <button id="mobile-admin-btn" onclick="switchMainView('admin')" class="hidden whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold bg-christwood-blue text-white">
             Portal
+          </button>
+          <button id="mobile-supervisor-btn" onclick="switchMainView('admin')" class="hidden whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white">
+            Supervisor
           </button>
           <button onclick="toggleMobileMenu()" class="p-2 rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Toggle Menu">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -1778,6 +1785,10 @@
             <label class="flex items-start gap-2 text-xs font-semibold text-slate-700">
               <input type="checkbox" id="new-form-private-uploads" class="mt-0.5 rounded text-christwood-blue" />
               Store uploaded files in the private bucket (recommended for consent forms and documents). Staff must sign in to open them.
+            </label>
+            <label class="flex items-start gap-2 text-xs font-semibold text-slate-700">
+              <input type="checkbox" id="new-form-requires-signature" class="mt-0.5 rounded text-christwood-blue" />
+              Require an electronic signature (typed full name) before this form can be submitted.
             </label>
 
             <!-- Visual Question Cards Container -->
@@ -3564,6 +3575,7 @@
   <script src="./js/advanced-admin.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   <script src="./js/health-gameday.js"></script>
+  <script src="./js/supervisor-ops.js"></script>
   <script src="./js/staff-directory.js"></script>
   <script src="./js/profile-photo.js"></script>
   <script src="./js/role-guides.js"></script>

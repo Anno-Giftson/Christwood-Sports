@@ -11,9 +11,9 @@
 
     const ADMIN_NAV_GROUPS = [
       { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
-      { id: "people", label: "People", tabs: ["students", "staff", "staffdirectory", "administration", "parents", "progress", "volunteers", "safety", "nurse"] },
+      { id: "people", label: "People", tabs: ["students", "staff", "staffdirectory", "administration", "parents", "progress", "volunteers", "safety", "nurse", "compliance", "supervisor"] },
       { id: "programs", label: "Programs & Teams", tabs: ["teams", "rosters", "bigevents", "tryouts", "teamops", "matchprep", "awards", "honors"] },
-      { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations"] },
+      { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations", "safetyops", "gatepass"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
       { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "access", "dataquality", "rollover", "analytics"] }
     ];
@@ -56,7 +56,11 @@
       nurse: { label: "Physicals", adOnly: false, roles: ["AD", "NURSE"] },
       matchprep: { label: "Match Prep", adOnly: false, roles: ["AD", "COACH"] },
       gamedaylive: { label: "Game Day Live", adOnly: false, roles: ["AD", "COACH"] },
-      analytics: { label: "Engagement", adOnly: true, roles: ["AD"] }
+      analytics: { label: "Engagement", adOnly: true, roles: ["AD"] },
+      supervisor: { label: "Supervision", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR", "PARENT", "STUDENT"] },
+      compliance: { label: "Compliance Center", adOnly: false, roles: ["AD", "COACH", "NURSE"] },
+      safetyops: { label: "Safety & Weather", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR"] },
+      gatepass: { label: "Gate Passes", adOnly: false, roles: ["AD", "COACH", "SUPERVISOR"] }
     };
 
     function getActiveAdminTab() {
@@ -142,6 +146,16 @@
     function isAdminTabAllowed(tab, isAd) {
       const meta = ADMIN_TAB_META[tab];
       if (!meta) return false;
+      const supervisorFeatures = window.SupervisorOps?.featuresForTab?.(tab) || [];
+      const hasSupervisorFeature = supervisorFeatures.some(feature => currentSession?.supervisorFeatures?.includes(feature));
+      if (currentSession?.role === "SUPERVISOR") {
+        if (tab === "supervisor") return true;
+        return hasSupervisorFeature;
+      }
+      if (currentSession?.supervisorActive && (tab === "supervisor" || supervisorFeatures.length)) {
+        if (tab === "supervisor") return true;
+        if (hasSupervisorFeature) return true;
+      }
       if (currentSession?.role === "NURSE") return tab === "nurse";
       if (tab === "nurse" && currentSession?.role === "AD") return currentSession.nurseAccess === true;
       if (Array.isArray(meta.roles) && !meta.roles.includes(currentSession?.role)) return false;
@@ -245,6 +259,31 @@
     function renderAdminPortal() {
       if (!currentSession) return;
       window.AdvancedFeatures?.injectAdminTabs?.();
+      if (currentSession.role === "SUPERVISOR") {
+        renderSchoolIdentity();
+        document.getElementById("admin-role-pill").textContent = "Supervisor";
+        document.getElementById("admin-portal-heading").textContent = "Supervisor Workspace";
+        document.getElementById("admin-scope-subtitle").textContent = "Time-limited supervision assignments";
+        document.getElementById("staff-guide-btn")?.classList.add("hidden");
+        document.querySelector('#admin-view button[onclick="switchMainView(\'chat\')"]')?.classList.add("hidden");
+        renderAdminNav();
+        const supervisorTab = isAdminTabAllowed("supervisor", false) ? "supervisor" : "supervisor";
+        switchAdminTab(supervisorTab, { scroll: false, persist: false });
+        window.ProfilePhoto?.renderStaffCard?.();
+        return;
+      }
+      if (currentSession.supervisorActive && !["AD", "COACH", "NURSE"].includes(currentSession.role)) {
+        renderSchoolIdentity();
+        document.getElementById("admin-role-pill").textContent = "Supervisor";
+        document.getElementById("admin-portal-heading").textContent = "Supervisor Workspace";
+        document.getElementById("admin-scope-subtitle").textContent = "Time-limited supervision assignments";
+        document.getElementById("staff-guide-btn")?.classList.add("hidden");
+        document.querySelector('#admin-view button[onclick="switchMainView(\'chat\')"]')?.classList.add("hidden");
+        renderAdminNav();
+        switchAdminTab("supervisor", { scroll: false, persist: false });
+        window.ProfilePhoto?.renderStaffCard?.();
+        return;
+      }
       if (currentSession.role === "NURSE") {
         renderSchoolIdentity();
         document.getElementById("admin-role-pill").textContent = "School Nurse";
@@ -353,7 +392,7 @@
       }
       if (options.persist !== false) setStoredAdminTab(tab);
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
-      const allTabs = ["dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", ...extraTabs];
+      const allTabs = ["dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", "supervisor", "compliance", "safetyops", "gatepass", ...extraTabs];
       allTabs.forEach(t => {
         const panel = document.getElementById(`admin-panel-${t}`);
         if (!panel) return;
@@ -379,6 +418,10 @@
         refreshAccountHealth();
       }
       if (tab === "dashboard" && typeof renderAdminDashboard === "function") renderAdminDashboard();
+      if (tab === "supervisor") window.SupervisorOps?.renderAdminSupervisorPanel?.();
+      if (tab === "compliance") window.SupervisorOps?.renderCompliancePanel?.();
+      if (tab === "safetyops") window.SupervisorOps?.renderSafetyOpsPanel?.();
+      if (tab === "gatepass") window.SupervisorOps?.renderGatePassPanel?.();
       if (window.AdvancedFeatures?.onAdminTab) window.AdvancedFeatures.onAdminTab(tab);
       window.animateViewIn?.(document.getElementById(`admin-panel-${tab}`));
       if (options.scroll !== false) {
@@ -5285,7 +5328,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     function toggleStaffSportField() {
       const role = document.getElementById("staff-new-role").value;
       const isAdRole = role === "AD" || role === "AD_NURSE";
-      document.getElementById("staff-sport-assign-wrapper").classList.toggle("hidden", isAdRole || role === "NURSE");
+      document.getElementById("staff-sport-assign-wrapper").classList.toggle("hidden", isAdRole || role === "NURSE" || role === "SUPERVISOR");
       document.getElementById("staff-admin-title-wrapper").classList.toggle("hidden", !isAdRole);
     }
 

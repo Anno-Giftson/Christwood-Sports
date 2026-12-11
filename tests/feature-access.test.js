@@ -37,3 +37,16 @@ test("coaches can only grant limited student access for sports they manage", () 
   assert.equal(canGrant({ ...base, feature: "game_scores" }), false);
   assert.equal(canGrant({ ...base, role: "AD" }), true);
 });
+
+test("supervisors can receive delegated equipment access", () => {
+  const future = new Date(Date.now() + 86400000).toISOString();
+  assert.equal(levelFor({ role: "SUPERVISOR", feature: "equipment", grants: [{ feature_key: "equipment", access_level: "full", expires_at: future }] }), "full");
+  assert.equal(levelFor({ role: "SUPERVISOR", feature: "equipment", grants: [] }), "");
+});
+
+test("expired grants no longer grant access", () => {
+  const past = new Date(Date.now() - 86400000).toISOString();
+  const future = new Date(Date.now() + 86400000).toISOString();
+  assert.equal(levelFor({ role: "PARENT", feature: "game_scores", grants: [{ feature_key: "game_scores", access_level: "full", expires_at: past }] }), "");
+  assert.equal(levelFor({ role: "PARENT", feature: "game_scores", grants: [{ feature_key: "game_scores", access_level: "full", expires_at: future }] }), "full");
+});

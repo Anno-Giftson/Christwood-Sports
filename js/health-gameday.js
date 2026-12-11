@@ -14,7 +14,7 @@
   const isAd = () => role() === "AD";
   const isNurse = () => role() === "NURSE";
   const isCoach = () => role() === "COACH";
-  const isStaff = () => ["AD", "COACH", "NURSE"].includes(role());
+  const isStaff = () => ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(role());
   const canManage = teamId => isAd() || (isCoach() && typeof canStaffManageTeam === "function" && canStaffManageTeam(currentSession, teamId));
   const teams = () => (typeof state !== "undefined" ? state.teams || [] : []);
   const teamName = teamId => teams().find(team => team.id === teamId)?.name || teamId || "Program";

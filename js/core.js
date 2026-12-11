@@ -253,7 +253,11 @@
       if (requestId !== gameScheduleLoadRequest) return false;
       const travelByGameId = new Map(privateTravel.map(game => [String(game.id), game]));
       const activeTeamIds = new Set((state.teams || []).map(team => team.id));
-      state.games = (data || []).filter(game => activeTeamIds.has(game.teamId)).map(game => {
+      const supervisedTeamIds = currentSession?.role === "SUPERVISOR" || currentSession?.supervisorActive
+        ? new Set(currentSession.assignedTeamIds || [])
+        : null;
+      const visibleTeamIds = supervisedTeamIds?.size ? supervisedTeamIds : activeTeamIds;
+      state.games = (data || []).filter(game => visibleTeamIds.has(game.teamId)).map(game => {
         const travel = travelByGameId.get(String(game.id));
         return {
           ...game,
@@ -304,7 +308,9 @@
           attendance: {}
         }));
 
-        if (currentSession && ["AD", "COACH"].includes(currentSession.role)) {
+        const supervisorAttendance = (currentSession?.role === "SUPERVISOR" || currentSession?.supervisorActive)
+          && currentSession?.supervisorFeatures?.includes("attendance_mode");
+        if (currentSession && (["AD", "COACH"].includes(currentSession.role) || supervisorAttendance)) {
           const teamIds = currentSession.role === "AD" ? state.teams.map(team => team.id) : getCoachTeamIds(currentSession);
           if (teamIds.length) {
             const { data: attendance, error: attendanceError } = await supabaseClient
@@ -464,7 +470,7 @@
         ? "STUDENTS"
         : session.role === "PARENT"
           ? "PARENTS"
-          : ["AD", "COACH", "NURSE"].includes(session.role) ? "STAFF" : "";
+          : ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(session.role) ? "STAFF" : "";
       return roles.includes(roleKey) || roles.includes("PUBLIC");
     }
 
@@ -879,7 +885,11 @@
 
     function applyLoadedPayload(payload, isRemoteMerge = false) {
       if (!payload || typeof payload !== "object") return;
-      const isScopedPayload = payload.accessScope === "coach" || payload.accessScope === "student";
+      const isScopedPayload = payload.accessScope === "coach" || payload.accessScope === "student" || payload.accessScope === "supervisor";
+      if (payload.accessScope === "supervisor" && currentSession) {
+        if (Array.isArray(payload.supervisorTeamIds)) currentSession.assignedTeamIds = payload.supervisorTeamIds;
+        if (Array.isArray(payload.supervisorFeatures)) currentSession.supervisorFeatures = payload.supervisorFeatures;
+      }
       const replaceLegacyCatalog = !isScopedPayload && isLegacyCatalog(payload.teams);
       if (payload.lastUpdated) state.lastUpdated = payload.lastUpdated;
       if (Array.isArray(payload.seasons)) state.seasons = payload.seasons;
@@ -1471,6 +1481,9 @@
         grade: sessionObj.grade,
         avatarUrl: sessionObj.avatarUrl || "",
         nurseAccess: sessionObj.nurseAccess === true,
+        supervisorActive: sessionObj.supervisorActive === true,
+        supervisorFeatures: Array.isArray(sessionObj.supervisorFeatures) ? [...sessionObj.supervisorFeatures] : [],
+        supervisorVerification: sessionObj.supervisorVerification || null,
         mustChangePassword: sessionObj.mustChangePassword === true
       };
     }
@@ -1502,6 +1515,7 @@
         }
       } catch (e) {}
       updateAuthUI();
+      window.setTimeout(() => window.SupervisorOps?.refreshSession?.(), 0);
     }
 
     function isSessionPersistent() {
@@ -1648,6 +1662,7 @@
       } catch (e) {}
       if (currentSession?.role !== "AD") clearPrivateSharedState();
       updateAuthUI();
+      window.setTimeout(() => window.SupervisorOps?.refreshSession?.(), 0);
     }
 
     function logoutUser(message = "Signed out safely.") {
@@ -1747,7 +1762,7 @@
           return;
         }
         let profileEmail = "";
-        if (["AD", "COACH", "NURSE", "STUDENT"].includes(currentSession.role)) {
+        if (["AD", "COACH", "NURSE", "STUDENT", "SUPERVISOR"].includes(currentSession.role)) {
           const { data: profile, error: profileError } = await supabaseClient
             .from("csw_profiles")
             .select("role,grade,full_name,email,avatar_url,nurse_access")
@@ -1792,7 +1807,7 @@
         }
         if (requiresFirstLoginPasswordChange(currentSession.role) && currentSession.mustChangePassword) return;
         window.maybeShowRoleTutorial?.(currentSession.role);
-        if (currentSession.role !== "NURSE") initChatSession();
+        if (!["NURSE", "SUPERVISOR"].includes(currentSession.role)) initChatSession();
       } catch (e) {
         console.warn("Session validation skipped:", e);
       }
@@ -1890,7 +1905,7 @@
 
     async function signOutIfSessionEmailChanged() {
       if (!currentSession || !supabaseClient) return;
-      if (!["AD", "COACH", "NURSE", "STUDENT"].includes(currentSession.role)) return;
+      if (!["AD", "COACH", "NURSE", "STUDENT", "SUPERVISOR"].includes(currentSession.role)) return;
       if (Date.now() - lastSessionEmailCheckAt < 30000) return;
       lastSessionEmailCheckAt = Date.now();
       try {
@@ -2049,6 +2064,8 @@
       const navAdmin = document.getElementById("nav-admin-btn");
       const mobAdmin = document.getElementById("mobile-admin-btn");
       const navAdminLabel = document.getElementById("nav-admin-label");
+      const navSupervisor = document.getElementById("nav-supervisor-btn");
+      const mobSupervisor = document.getElementById("mobile-supervisor-btn");
       const navGuide = document.getElementById("nav-guide-btn");
       const mobGuideMenu = document.getElementById("mobile-guide-menu-btn");
       const navGuideLabel = document.getElementById("nav-guide-label");
@@ -2076,6 +2093,9 @@
         navAdmin.classList.add("hidden");
         navAdmin.classList.remove("inline-flex");
         mobAdmin.classList.add("hidden");
+        navSupervisor?.classList.add("hidden");
+        navSupervisor?.classList.remove("inline-flex");
+        mobSupervisor?.classList.add("hidden");
         navGuide?.classList.add("hidden");
         navGuide?.classList.remove("inline-flex");
         mobGuideMenu?.classList.add("hidden");
@@ -2139,6 +2159,20 @@
         const navStudentLabel = navStudent.querySelector("span");
         if (navStudentLabel) navStudentLabel.textContent = "My Sports";
         if (mobStudent) mobStudent.textContent = "My Sports";
+      } else if (currentSession.role === "SUPERVISOR") {
+        if (roleLabel) roleLabel.textContent = `Supervisor: ${currentSession.name}`;
+        navAdmin.classList.add("hidden");
+        navAdmin.classList.remove("inline-flex");
+        mobAdmin.classList.add("hidden");
+        navSupervisor?.classList.remove("hidden");
+        navSupervisor?.classList.add("inline-flex");
+        mobSupervisor?.classList.remove("hidden");
+        navStudent.classList.add("hidden");
+        mobStudent.classList.add("hidden");
+        navChat.classList.add("hidden");
+        navChat.classList.remove("inline-flex");
+        mobChat.classList.add("hidden");
+        mobChat.classList.remove("inline-flex");
       } else if (currentSession.role === "NURSE") {
         if (roleLabel) roleLabel.textContent = `School Nurse: ${currentSession.name}`;
         navAdmin.classList.remove("hidden");
@@ -2164,6 +2198,10 @@
         mobChat.classList.remove("hidden");
         mobChat.classList.add("inline-flex");
       }
+      const supervisorVisible = currentSession.role === "SUPERVISOR" || currentSession.supervisorActive === true;
+      navSupervisor?.classList.toggle("hidden", !supervisorVisible);
+      navSupervisor?.classList.toggle("inline-flex", supervisorVisible);
+      mobSupervisor?.classList.toggle("hidden", !supervisorVisible);
       updateUnreadChatBadges();
       if (activeSportPageId) {
         const activeTeam = state.teams.find(t => t.id === activeSportPageId);
@@ -2232,14 +2270,16 @@
     const VIEW_ROUTE_MODES = {
       admin: "admin",
       coach: "admin",
+      supervisor: "admin",
       student: "student",
       parent: "parent",
       chat: "chat"
     };
 
     const VIEW_ROUTE_ROLES = {
-      admin: ["AD", "COACH", "NURSE"],
+      admin: ["AD", "COACH", "NURSE", "SUPERVISOR", "PARENT"],
       coach: ["AD", "COACH"],
+      supervisor: ["AD", "COACH", "NURSE", "SUPERVISOR", "PARENT"],
       student: ["STUDENT"],
       parent: ["PARENT"],
       chat: ["AD", "COACH", "STUDENT"]
@@ -2259,9 +2299,10 @@
     function viewRouteForSession(session = currentSession) {
       if (!session) return "";
       if (session.role === "AD" || session.role === "NURSE") return "admin";
+      if (session.role === "SUPERVISOR") return "admin";
       if (session.role === "COACH") return "coach";
       if (session.role === "STUDENT") return "student";
-      if (session.role === "PARENT") return "parent";
+      if (session.role === "PARENT") return session.supervisorActive === true ? "supervisor" : "parent";
       return "";
     }
 
@@ -2318,7 +2359,7 @@
 
     function ownViewMode() {
       const ownRoute = viewRouteForSession();
-      return ownRoute === "coach" ? "admin" : ownRoute || "public";
+      return VIEW_ROUTE_MODES[ownRoute] || ownRoute || "public";
     }
 
     function syncViewWithLocation() {
@@ -2347,6 +2388,13 @@
           showToast("This link belongs to a different account type. Showing the public site.", "error");
           switchMainView("public", true);
           return;
+        }
+        if (routeName === "admin" || routeName === "supervisor") {
+          if (!["AD", "COACH", "NURSE", "SUPERVISOR"].includes(currentSession.role) && !currentSession.supervisorActive) {
+            showToast("You do not have supervising work assigned right now.", "info");
+            switchMainView(ownViewMode(), true);
+            return;
+          }
         }
         switchMainView(VIEW_ROUTE_MODES[routeName]);
         return;
@@ -2461,7 +2509,7 @@
         setViewRoute("student");
         setPortalDocumentTitle("My Sports");
       } else if (view === "admin") {
-        if (!currentSession || !["AD", "COACH", "NURSE"].includes(currentSession.role)) {
+        if (!currentSession || (!["AD", "COACH", "NURSE", "SUPERVISOR"].includes(currentSession.role) && !currentSession.supervisorActive)) {
           pub.classList.remove("hidden");
           finishViewSwitch();
           return;
@@ -2469,7 +2517,7 @@
         adm.classList.remove("hidden");
         renderAdminPortal();
         setViewRoute("admin");
-        setPortalDocumentTitle(currentSession.role === "AD" ? "AD Admin Center" : currentSession.role === "NURSE" ? "Nurse Portal" : "Coach Portal");
+        setPortalDocumentTitle(currentSession.role === "AD" ? "AD Admin Center" : currentSession.role === "NURSE" ? "Nurse Portal" : currentSession.role === "SUPERVISOR" || currentSession.supervisorActive ? "Supervisor Workspace" : "Coach Portal");
       } else if (view === "guide") {
         if (!currentSession || !["AD", "COACH", "STUDENT"].includes(currentSession.role)) {
           pub.classList.remove("hidden");
@@ -2664,7 +2712,7 @@
           await abort("Could not verify your staff profile: " + profileErr.message);
           return;
         }
-        if (profileRow && ["AD", "COACH", "NURSE"].includes(profileRow.role)) {
+        if (profileRow && ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(profileRow.role)) {
           found = {
             id: profileRow.id,
             role: profileRow.role,
@@ -2772,7 +2820,7 @@
     }
 
     function requiresFirstLoginPasswordChange(role) {
-      return ["STUDENT", "PARENT", "AD", "COACH", "NURSE"].includes(role);
+      return ["STUDENT", "PARENT", "AD", "COACH", "NURSE", "SUPERVISOR"].includes(role);
     }
 
     function finishPortalView(role) {
@@ -2805,7 +2853,7 @@
       closeModal("login-modal");
       closeModal("student-login-modal");
       resetStaffLoginModal();
-      if (currentSession.role !== "NURSE") await initChatSession(false);
+      if (!["NURSE", "SUPERVISOR"].includes(currentSession.role)) await initChatSession(false);
       if (currentSession.mustChangePassword) {
         openMandatoryStudentPasswordModal();
         showToast(emailVerified
@@ -3039,7 +3087,7 @@
       if (document.getElementById("first-login-password-modal")) return;
       const portalLabel = currentSession?.role === "PARENT"
         ? "family portal"
-        : ["AD", "COACH", "NURSE"].includes(currentSession?.role)
+        : ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(currentSession?.role)
           ? "staff portal"
           : "student portal";
       const wrap = document.createElement("div");
@@ -3097,7 +3145,7 @@
       document.getElementById("first-login-password-modal")?.remove();
       const targetView = currentSession.role === "PARENT"
         ? "parent"
-        : ["AD", "COACH", "NURSE"].includes(currentSession.role)
+        : ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(currentSession.role)
           ? "admin"
           : "student";
       finishPortalView(targetView);

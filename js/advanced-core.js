@@ -59,7 +59,7 @@
   });
   AF.askText = askText;
   const role = () => currentSession?.role || "";
-  const isStaff = () => ["AD", "COACH", "NURSE"].includes(role());
+  const isStaff = () => ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(role());
   const isAd = () => role() === "AD";
   const canManage = teamId => {
     if (isAd()) return true;
@@ -163,10 +163,16 @@
       afState.featureGrants = [];
       return afState.featureGrants;
     }
-    const { data, error } = await supabaseClient
+    let { data, error } = await supabaseClient
       .from("csw_feature_access")
-      .select("feature_key, access_level, team_id")
+      .select("feature_key, access_level, team_id, expires_at")
       .eq("user_id", currentSession.id);
+    if (error && /expires_at/i.test(error.message || "")) {
+      ({ data, error } = await supabaseClient
+        .from("csw_feature_access")
+        .select("feature_key, access_level, team_id")
+        .eq("user_id", currentSession.id));
+    }
     if (error) {
       console.warn("Could not load feature access:", error.message);
       afState.featureGrants = [];
@@ -1259,6 +1265,14 @@
       const { data, error } = await supabaseClient.rpc("get_csw_parent_extras");
       if (!error && data) extras = data;
     }
+    let familyEligibility = [];
+    const studentEmails = students.map(student => String(student.email || "").toLowerCase()).filter(Boolean);
+    if (supabaseClient && studentEmails.length) {
+      const { data } = await supabaseClient.from("csw_athlete_eligibility")
+        .select("student_email,physical_status,physical_expires_on,media_consent,emergency_contact_name,emergency_contact_phone")
+        .in("student_email", studentEmails);
+      familyEligibility = data || [];
+    }
     const familyPhotos = (extras.photos || [])
       .map(photo => ({ ...photo, url: typeof safePublicMediaUrl === "function" ? safePublicMediaUrl(photo.url) : photo.url }))
       .filter(photo => photo.url);
@@ -1269,14 +1283,49 @@
       });
     }
     const familyPayments = extras.payments || [];
+    const today = new Date();
+    const weekEnd = new Date(today.getTime() + 7 * 86400000);
+    const inThisWeek = value => {
+      if (!value) return false;
+      const date = new Date(String(value).length === 10 ? `${value}T12:00:00` : value);
+      return !Number.isNaN(date.getTime()) && date >= today && date <= weekEnd;
+    };
+    const gamesThisWeek = games.filter(game => inThisWeek(game.date));
+    const practicesThisWeek = practices.filter(item => inThisWeek(item.date));
+    const formsThisWeek = forms.filter(form => !form.closesAt || inThisWeek(form.closesAt));
+    const paymentsThisWeek = familyPayments.filter(payment => payment.dueDate && new Date(payment.dueDate) <= weekEnd);
+    const physicalIssues = familyEligibility.filter(row => row.physical_status !== "current" && row.physical_status !== "waived");
+    const weekItems = gamesThisWeek.length + practicesThisWeek.length + formsThisWeek.length + paymentsThisWeek.length;
     target.innerHTML = `
+      <div class="rounded-2xl border border-sky-200 bg-sky-50/70 p-5 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-christwood-royal">This Week</div>
+            <h2 class="font-display text-xl font-bold text-christwood-blue">${weekItems ? `${weekItems} thing${weekItems === 1 ? "" : "s"} need your attention` : "No family actions due this week"}</h2>
+            <p class="text-xs text-slate-600 mt-1">A quick view of games, practices, forms, fees, and physicals for the next seven days.</p>
+          </div>
+          ${physicalIssues.length ? `<span class="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold">${physicalIssues.length} physical${physicalIssues.length === 1 ? "" : "s"} need attention</span>` : `<span class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold">Physicals current</span>`}
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4 text-center">
+          <div class="rounded-xl bg-white border border-slate-200 p-2"><div class="font-bold text-slate-900">${gamesThisWeek.length}</div><div class="text-[9px] uppercase tracking-wide text-slate-500">Games</div></div>
+          <div class="rounded-xl bg-white border border-slate-200 p-2"><div class="font-bold text-slate-900">${practicesThisWeek.length}</div><div class="text-[9px] uppercase tracking-wide text-slate-500">Practices</div></div>
+          <div class="rounded-xl bg-white border border-slate-200 p-2"><div class="font-bold text-slate-900">${formsThisWeek.length}</div><div class="text-[9px] uppercase tracking-wide text-slate-500">Forms</div></div>
+          <div class="rounded-xl bg-white border border-slate-200 p-2"><div class="font-bold text-slate-900">${paymentsThisWeek.length}</div><div class="text-[9px] uppercase tracking-wide text-slate-500">Fees</div></div>
+        </div>
+      </div>
+
       <div class="grid md:grid-cols-3 gap-4">
         ${students.map(student => {
           const summary = attendanceSummaryFor(student.email, attendance);
+          const eligibility = familyEligibility.find(row => String(row.student_email || "").toLowerCase() === String(student.email || "").toLowerCase());
+          const physicalLabel = eligibility
+            ? (eligibility.physical_status === "current" || eligibility.physical_status === "waived" ? "Physical current" : `Physical ${eligibility.physical_status || "pending"}`)
+            : "Physical not on file";
           return `<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div class="text-[10px] font-bold uppercase tracking-wider text-christwood-royal">Student-Athlete</div>
             <h2 class="font-display text-xl font-bold text-christwood-blue mt-1">${esc(student.name)}</h2>
             <p class="text-xs text-slate-500">${esc(student.email)}${student.grade ? ` · Grade ${esc(student.grade)}` : ""}</p>
+            <div class="mt-2"><span class="inline-flex px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${eligibility && (eligibility.physical_status === "current" || eligibility.physical_status === "waived") ? "bg-emerald-100 text-emerald-800 border-emerald-200" : "bg-amber-100 text-amber-800 border-amber-200"}">${esc(physicalLabel)}${eligibility?.physical_expires_on ? ` · ${esc(formatDate(eligibility.physical_expires_on))}` : ""}</span></div>
             <div class="grid grid-cols-4 gap-2 mt-4 text-center">
               ${["Present", "Tardy", "Excused", "Absent"].map(status => `
                 <div class="rounded-xl bg-slate-50 p-2">

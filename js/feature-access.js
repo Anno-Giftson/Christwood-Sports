@@ -11,6 +11,7 @@
     { key: "tryouts", label: "Tryouts", baseline: ["AD", "COACH"], limited: true },
     { key: "teamops", label: "Team Ops", baseline: ["AD", "COACH"], limited: true, coachGrantable: true },
     { key: "facilities", label: "Facilities", baseline: ["AD", "COACH"], limited: true },
+    { key: "equipment", label: "Equipment", baseline: ["AD", "COACH"], limited: true },
     { key: "progress_notes", label: "Student Progress", baseline: ["AD", "COACH"], limited: true },
     { key: "media", label: "Photos & Media", baseline: ["AD", "COACH"], limited: true },
     { key: "announcements", label: "Announcements", baseline: ["AD"], limited: false },
@@ -46,7 +47,8 @@
       featureKey: grant.feature_key || grant.featureKey || "",
       accessLevel: grant.access_level || grant.accessLevel || "",
       teamId: grant.team_id || grant.teamId || "",
-      userId: grant.user_id || grant.userId || ""
+      userId: grant.user_id || grant.userId || "",
+      expiresAt: grant.expires_at || grant.expiresAt || ""
     };
   }
 
@@ -61,7 +63,8 @@
     if (!definition || definition.sensitive) return "";
     const matching = (grants || [])
       .map(normalizeGrant)
-      .filter(grant => grant.featureKey === feature && grantMatchesTeam(grant, teamId));
+      .filter(grant => grant.featureKey === feature && grantMatchesTeam(grant, teamId))
+      .filter(grant => !grant.expiresAt || new Date(grant.expiresAt) > new Date());
     if (matching.length) {
       const chosen = teamId
         ? matching.find(grant => grant.teamId === teamId) || matching[0]

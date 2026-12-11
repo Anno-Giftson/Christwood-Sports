@@ -36,10 +36,11 @@
   }
 
   function mergeScopedCloudPayload(payload) {
-    if (!payload || !["coach", "student"].includes(payload.accessScope)) return payload;
+    if (!payload || !["coach", "student", "supervisor"].includes(payload.accessScope)) return payload;
 
-    const isCoach = payload.accessScope === "coach";
-    const allowedTeamIds = new Set(isCoach
+    const hasPrivateTeams = payload.accessScope === "coach" || payload.accessScope === "supervisor";
+    const isSupervisor = payload.accessScope === "supervisor";
+    const allowedTeamIds = new Set(hasPrivateTeams
       ? (payload.privateTeams || []).map(team => team.teamId)
       : (payload.studentTeamIds || []));
     const privateGames = new Map((payload.privateGames || [])
@@ -48,13 +49,13 @@
 
     const merged = {
       ...payload,
-      games: (payload.games || []).map(game => {
+      games: (payload.games || []).filter(game => !isSupervisor || allowedTeamIds.has(game.teamId)).map(game => {
         const privateGame = privateGames.get(game.id);
         return privateGame ? { ...game, busTime: privateGame.busTime || "", busNum: privateGame.busNum || "" } : game;
       })
     };
 
-    if (!isCoach) return merged;
+    if (!hasPrivateTeams) return merged;
 
     const teamOverrides = new Map((payload.privateTeams || []).map(team => [team.teamId, team]));
     const practiceOverrides = new Map((payload.privatePractices || []).map(practice => [practice.id, practice]));
@@ -72,17 +73,19 @@
 
     return {
       ...merged,
-      teams: (payload.teams || []).map(team => {
+      teams: (payload.teams || []).filter(team => !isSupervisor || allowedTeamIds.has(team.id)).map(team => {
         const privateTeam = teamOverrides.get(team.id);
         return privateTeam
           ? { ...team, roster: privateTeam.roster || [], rosterGroups: Array.isArray(privateTeam.rosterGroups) ? privateTeam.rosterGroups : [], rosterVersion: Number(privateTeam.rosterVersion) || 0 }
           : team;
       }),
-      practices: (payload.practices || []).map(practice => {
+      practices: (payload.practices || []).filter(practice => !isSupervisor || allowedTeamIds.has(practice.teamId)).map(practice => {
         const privatePractice = practiceOverrides.get(practice.id);
         return privatePractice ? { ...practice, attendance: privatePractice.attendance || {} } : practice;
       }),
-      teamForms: [...teamForms, ...formOverrides.values()].map(form => ({
+      teamForms: [...teamForms, ...formOverrides.values()]
+        .filter(form => !isSupervisor || !form.teamId || allowedTeamIds.has(form.teamId))
+        .map(form => ({
         ...form,
         submissionLimit: Number(form.submissionLimit) || 0,
         responses: []

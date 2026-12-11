@@ -119,3 +119,26 @@ test("coach payload merges private roster tabs for assigned teams only", () => {
   assert.equal(result.teams[0].rosterVersion, 4);
   assert.equal(result.teams[1].rosterGroups, undefined);
 });
+
+test("supervisor payload limits public data to assigned teams", () => {
+  const result = mergeScopedCloudPayload({
+    accessScope: "supervisor",
+    supervisorTeamIds: ["team-a"],
+    privateTeams: [{ teamId: "team-a", roster: [{ email: "student@example.test" }], rosterGroups: [], rosterVersion: 2 }],
+    privatePractices: [{ id: "p1", attendance: { "student@example.test": "Present" } }],
+    privateTeamForms: [],
+    privateGames: [{ id: "g1", teamId: "team-a", busTime: "3:00 PM", busNum: "Bus 1" }],
+    teams: [{ id: "team-a", roster: [] }, { id: "team-b", roster: [] }],
+    practices: [{ id: "p1", teamId: "team-a" }, { id: "p2", teamId: "team-b" }],
+    games: [{ id: "g1", teamId: "team-a" }, { id: "g2", teamId: "team-b" }],
+    teamForms: [{ id: "f1", teamId: "team-a" }, { id: "f2", teamId: "team-b" }]
+  });
+
+  assert.deepEqual(result.teams.map(team => team.id), ["team-a"]);
+  assert.deepEqual(result.teams[0].roster, [{ email: "student@example.test" }]);
+  assert.deepEqual(result.practices.map(practice => practice.id), ["p1"]);
+  assert.deepEqual(result.practices[0].attendance, { "student@example.test": "Present" });
+  assert.deepEqual(result.games.map(game => game.id), ["g1"]);
+  assert.equal(result.games[0].busTime, "3:00 PM");
+  assert.deepEqual(result.teamForms.map(form => form.id), ["f1"]);
+});

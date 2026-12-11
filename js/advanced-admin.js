@@ -9,7 +9,7 @@
     : String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])));
   const toast = (message, tone = "info") => (typeof showToast === "function" ? showToast(message, tone) : console.log(message));
   const isAd = () => currentSession?.role === "AD";
-  const isStaff = () => ["AD", "COACH", "NURSE"].includes(currentSession?.role);
+  const isStaff = () => ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(currentSession?.role);
   const canManage = teamId => isAd() || (typeof canStaffManageTeam === "function" && canStaffManageTeam(currentSession, teamId));
   const teams = () => (state.teams || []);
   const teamName = teamId => teams().find(team => team.id === teamId)?.name || teamId || "Program";
@@ -98,7 +98,11 @@
     { id: "nurse", label: "Physicals", adOnly: false, roles: ["AD", "NURSE"] },
     { id: "matchprep", label: "Match Prep", adOnly: false, roles: ["AD", "COACH"] },
     { id: "gamedaylive", label: "Game Day Live", adOnly: false, roles: ["AD", "COACH"] },
-    { id: "analytics", label: "Engagement", adOnly: true, roles: ["AD"] }
+    { id: "analytics", label: "Engagement", adOnly: true, roles: ["AD"] },
+    { id: "supervisor", label: "Supervision", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR", "PARENT", "STUDENT"] },
+    { id: "compliance", label: "Compliance Center", adOnly: false, roles: ["AD", "COACH", "NURSE"] },
+    { id: "safetyops", label: "Safety & Weather", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR"] },
+    { id: "gatepass", label: "Gate Passes", adOnly: false, roles: ["AD", "COACH", "SUPERVISOR"] }
   ];
   AF.adminTabIds = () => adminTabs.map(tab => tab.id);
 
@@ -148,11 +152,14 @@
       toast("Physicals access has not been granted to this account.", "error");
       return;
     }
-    if (config?.adOnly && !isAd()) {
+    const supervisorFeatures = window.SupervisorOps?.featuresForTab?.(tab) || [];
+    const supervisorAllowed = currentSession?.supervisorActive === true &&
+      supervisorFeatures.some(feature => currentSession.supervisorFeatures?.includes(feature));
+    if (!supervisorAllowed && config?.adOnly && !isAd()) {
       toast("Only an Athletic Director can access this section.", "error");
       return;
     }
-    if (Array.isArray(config?.roles) && !config.roles.includes(currentSession?.role)) {
+    if (!supervisorAllowed && Array.isArray(config?.roles) && !config.roles.includes(currentSession?.role)) {
       toast("This section is not available for your role.", "error");
       return;
     }
@@ -183,7 +190,11 @@
       nurse: () => window.HealthGameday?.renderNursePanel?.(),
       matchprep: () => window.HealthGameday?.renderMatchPrepPanel?.(),
       gamedaylive: () => window.HealthGameday?.renderGameDayLivePanel?.(),
-      analytics: () => window.HealthGameday?.renderEngagementPanel?.()
+      analytics: () => window.HealthGameday?.renderEngagementPanel?.(),
+      supervisor: () => window.SupervisorOps?.renderAdminSupervisorPanel?.(),
+      compliance: () => window.SupervisorOps?.renderCompliancePanel?.(),
+      safetyops: () => window.SupervisorOps?.renderSafetyOpsPanel?.(),
+      gatepass: () => window.SupervisorOps?.renderGatePassPanel?.()
     };
     renderers[tab]?.();
   };
@@ -1130,6 +1141,10 @@
             <input name="name" required maxlength="160" placeholder="Item name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="category" maxlength="80" placeholder="Category" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="size" maxlength="80" placeholder="Size" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="uniform_number" maxlength="40" placeholder="Uniform / asset #" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="condition" maxlength="120" placeholder="Condition" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="maintenance_due_on" type="date" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="replacement_cost" type="number" min="0" step="0.01" placeholder="Replacement cost" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="quantity" type="number" min="0" value="1" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="min_quantity" type="number" min="0" value="0" placeholder="Low-stock threshold" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="assigned_to" maxlength="200" placeholder="Assigned to" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -1140,7 +1155,7 @@
             const checkout = openCheckoutFor(item.id);
             return `<div class="rounded-xl border border-slate-200 p-3">
               <div class="flex items-start justify-between gap-2">
-                <div><div class="font-bold text-sm">${esc(item.name)}</div><div class="text-[11px] text-slate-500">${esc(item.category || "")}${item.size ? ` · ${esc(item.size)}` : ""} · Qty ${item.quantity}${Number(item.min_quantity || 0) > 0 ? ` (low at ${item.min_quantity})` : ""} · ${esc(item.status)}${item.assigned_to ? ` · ${esc(item.assigned_to)}` : ""}</div></div>
+                <div><div class="font-bold text-sm">${esc(item.name)}</div><div class="text-[11px] text-slate-500">${esc(item.category || "")}${item.size ? ` · ${esc(item.size)}` : ""}${item.uniform_number ? ` · #${esc(item.uniform_number)}` : ""} · Qty ${item.quantity}${Number(item.min_quantity || 0) > 0 ? ` (low at ${item.min_quantity})` : ""} · ${esc(item.status)}${item.condition ? ` · ${esc(item.condition)}` : ""}${item.maintenance_due_on ? ` · service ${esc(formatDate(item.maintenance_due_on))}` : ""}${item.assigned_to ? ` · ${esc(item.assigned_to)}` : ""}</div></div>
                 <button type="button" onclick="AdvancedFeatures.deleteEquipment('${esc(item.id)}')" class="text-xs text-rose-600">Delete</button>
               </div>
               <div class="flex flex-wrap items-center gap-2 mt-2">
@@ -1264,6 +1279,10 @@
       min_quantity: Number(form.elements.min_quantity.value) || 0,
       assigned_to: form.elements.assigned_to.value.trim(),
       status: form.elements.status.value,
+      uniform_number: form.elements.uniform_number.value.trim(),
+      condition: form.elements.condition.value.trim(),
+      maintenance_due_on: form.elements.maintenance_due_on.value || null,
+      replacement_cost_cents: form.elements.replacement_cost.value === "" ? null : Math.round(Number(form.elements.replacement_cost.value) * 100),
       updated_by: currentSession.id
     });
     if (error) return toast("Could not add equipment: " + error.message, "error");
@@ -1934,6 +1953,10 @@
                     <input id="vol-hours-${esc(signup.id)}" type="number" min="0" max="1000" step="0.25" value="${Number(signup.hours || 0)}" class="w-20 rounded-lg border border-slate-300 px-2 py-1 text-xs font-normal" />
                   </label>
                   <button type="button" onclick="AdvancedFeatures.saveVolunteerHours('${esc(signup.id)}')" class="px-2 py-1 rounded-lg bg-christwood-blue text-white text-[10px] font-bold">Save hours</button>
+                  <select onchange="AdvancedFeatures.setVolunteerClearance('${esc(signup.id)}', this.value)" class="px-2 py-1 rounded-lg border border-slate-300 text-[10px] font-bold">
+                    ${["not_required", "pending", "verified", "rejected", "expired"].map(status => `<option value="${status}" ${(signup.clearance_status || "not_required") === status ? "selected" : ""}>${esc(status.replace(/_/g, " "))}</option>`).join("")}
+                  </select>
+                  <label class="flex items-center gap-1 text-[10px] font-bold text-slate-600"><input type="checkbox" ${signup.training_completed ? "checked" : ""} onchange="AdvancedFeatures.setVolunteerTraining('${esc(signup.id)}', this.checked)" class="rounded" /> Training</label>
                   <button type="button" onclick="AdvancedFeatures.sendVolunteerReminder('${esc(signup.id)}', '${esc(signup.team_id)}', '${esc(signup.email)}', '${esc(event.title)}', '${esc(formatDate(event.event_date))}')" class="px-2 py-1 rounded-lg bg-sky-100 text-christwood-blue text-[10px] font-bold">${signup.reminder_sent_at ? "Remind again" : "Send reminder"}</button>
                   ${Number(signup.hours || 0) > 0 ? `<span class="text-[10px] font-bold text-emerald-700">Completed</span>` : ""}
                 </div>
@@ -1968,6 +1991,19 @@
   AF.setVolunteerSignupStatus = async function (id, status) {
     const { error } = await supabaseClient.from("csw_volunteer_signups").update({ status }).eq("id", id);
     if (error) return toast("Could not update signup: " + error.message, "error");
+    renderVolunteersPanel();
+  };
+
+  AF.setVolunteerClearance = async function (id, status) {
+    const { error } = await supabaseClient.from("csw_volunteer_signups").update({ clearance_status: status }).eq("id", id);
+    if (error) return toast("Could not update volunteer clearance: " + error.message, "error");
+    toast("Volunteer clearance updated.", "success");
+    renderVolunteersPanel();
+  };
+
+  AF.setVolunteerTraining = async function (id, completed) {
+    const { error } = await supabaseClient.from("csw_volunteer_signups").update({ training_completed: Boolean(completed) }).eq("id", id);
+    if (error) return toast("Could not update training status: " + error.message, "error");
     renderVolunteersPanel();
   };
 
@@ -2712,16 +2748,20 @@
       return;
     }
     target.innerHTML = `<p class="text-sm text-slate-500">Loading access settings...</p>`;
-    const [profilesResult, grantsResult, requests] = await Promise.all([
-      supabaseClient.from("csw_profiles").select("id, email, full_name, role").in("role", ["AD", "COACH", "STUDENT"]).order("full_name"),
-      supabaseClient.from("csw_feature_access").select("user_id, feature_key, access_level, team_id").order("created_at", { ascending: false }),
+    const [profilesResult, parentsResult, grantsResult, requests] = await Promise.all([
+      supabaseClient.from("csw_profiles").select("id, email, full_name, role").in("role", ["AD", "COACH", "STUDENT", "SUPERVISOR"]).order("full_name"),
+      supabaseClient.from("csw_parent_profiles").select("id, email, full_name").order("full_name"),
+      supabaseClient.from("csw_feature_access").select("user_id, feature_key, access_level, team_id, expires_at").order("created_at", { ascending: false }),
       supabaseClient.rpc("get_csw_access_requests", { p_status: "pending", p_team_id: null }).then(({ data }) => data || [])
     ]);
     if (profilesResult.error) {
       target.innerHTML = panel("Access & Permissions", "Delegated access", `<p class="text-sm text-rose-700">Could not load people: ${esc(profilesResult.error.message)}</p>`);
       return;
     }
-    const profiles = profilesResult.data || [];
+    const profiles = [
+      ...(profilesResult.data || []),
+      ...((parentsResult.data || []).map(parent => ({ ...parent, role: "PARENT" })))
+    ];
     const profileById = new Map(profiles.map(profile => [profile.id, profile]));
     const grants = (grantsResult.data || []).map(grant => ({
       ...grant,
@@ -2747,7 +2787,7 @@
             <select id="af-access-user" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
               ${grantableProfiles.length
                 ? grantableProfiles.map(profile => `<option value="${esc(profile.id)}">${esc(profile.full_name || profile.email)} · ${esc(profile.role)}</option>`).join("")
-                : `<option value="">No coaches or students available</option>`}
+                : `<option value="">No accounts available</option>`}
             </select>
           </label>
           <label class="text-[11px] font-bold uppercase text-slate-600">Feature
@@ -2793,7 +2833,7 @@
                 ${grants.map(grant => `<div class="rounded-xl border border-slate-200 p-3 flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div class="text-sm font-bold text-slate-900">${esc(grant.profile?.full_name || grant.profile?.email || grant.user_id)}</div>
-                    <div class="text-[11px] text-slate-500">${esc(featureLabel(grant.feature_key))} · ${esc(accessLevelLabel(grant.access_level))}${grant.team_id ? ` · ${esc(teamName(grant.team_id))}` : " · all sports"}</div>
+                    <div class="text-[11px] text-slate-500">${esc(featureLabel(grant.feature_key))} · ${esc(accessLevelLabel(grant.access_level))}${grant.team_id ? ` · ${esc(teamName(grant.team_id))}` : " · all sports"}${grant.expires_at ? ` · ends ${esc(formatDateTime(grant.expires_at))}` : ""}</div>
                   </div>
                   <button type="button" onclick="AdvancedFeatures.revokeFeatureAccess('${esc(grant.user_id)}', '${esc(grant.feature_key)}', '${esc(grant.team_id || "")}')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">Revoke</button>
                 </div>`).join("")}

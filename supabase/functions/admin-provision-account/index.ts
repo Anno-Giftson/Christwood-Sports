@@ -15,7 +15,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
 
-type AccountRole = "AD" | "COACH" | "NURSE" | "STUDENT" | "PARENT";
+type AccountRole = "AD" | "COACH" | "NURSE" | "STUDENT" | "PARENT" | "SUPERVISOR";
 
 function jsonResponse(body: unknown, status = 200) {
   return Response.json(body, { status, headers: corsHeaders });
@@ -42,7 +42,7 @@ function requiredText(value: unknown, maxLength: number) {
 }
 
 function isAccountRole(value: unknown): value is AccountRole {
-  return value === "AD" || value === "COACH" || value === "NURSE" || value === "STUDENT" || value === "PARENT";
+  return value === "AD" || value === "COACH" || value === "NURSE" || value === "STUDENT" || value === "PARENT" || value === "SUPERVISOR";
 }
 
 function isUuid(value: unknown): value is string {
@@ -96,8 +96,8 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
       isParent = true;
     }
     if (!targetProfile) return jsonResponse({ error: "Account not found." }, 404);
-    if (!isParent && !["STUDENT", "AD", "COACH", "NURSE"].includes(targetProfile.role)) {
-      return jsonResponse({ error: "Only student, parent, coach, nurse, and AD accounts can receive a temporary password here." }, 403);
+    if (!isParent && !["STUDENT", "AD", "COACH", "NURSE", "SUPERVISOR"].includes(targetProfile.role)) {
+      return jsonResponse({ error: "Only student, parent, coach, nurse, supervisor, and AD accounts can receive a temporary password here." }, 403);
     }
     if (!isParent && targetProfile.role === "STUDENT" && targetProfile.grade === "Archived") {
       return jsonResponse({ error: "Archived student accounts cannot receive a temporary password. Restore the account first." }, 403);
@@ -145,7 +145,9 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
           ? "coach"
           : targetProfile.role === "NURSE"
             ? "school nurse"
-            : "student";
+            : targetProfile.role === "SUPERVISOR"
+              ? "supervisor"
+              : "student";
     return jsonResponse({
       userId,
       email: signInEmail,
@@ -170,7 +172,7 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
       .eq("id", userId)
       .maybeSingle();
     if (profileError || !profileRow) return jsonResponse({ error: "Account not found." }, 404);
-    if (!["STUDENT", "AD", "COACH", "NURSE"].includes(profileRow.role)) {
+    if (!["STUDENT", "AD", "COACH", "NURSE", "SUPERVISOR"].includes(profileRow.role)) {
       return jsonResponse({ error: "Only student and staff profiles can be updated here." }, 403);
     }
     const grade = profileRow.role === "STUDENT" ? rawGrade : null;
@@ -262,7 +264,7 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
   if (role !== "STUDENT" && grade) {
     return jsonResponse({ error: "Only student accounts can be assigned a grade." }, 400);
   }
-  if ((role === "AD" || role === "COACH" || role === "NURSE") && !phone) {
+  if ((role === "AD" || role === "COACH" || role === "NURSE" || role === "SUPERVISOR") && !phone) {
     return jsonResponse({ error: "Enter a staff contact phone number." }, 400);
   }
   if (role !== "AD" && rawAdminTitle) {
@@ -417,7 +419,7 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     resetError = resetResult.error;
     passwordSetupRequested = !resetResult.error;
   }
-  const accountLabel = role === "AD" ? "Athletic Director" : role === "COACH" ? "coach" : role === "NURSE" ? "school nurse" : "student";
+  const accountLabel = role === "AD" ? "Athletic Director" : role === "COACH" ? "coach" : role === "NURSE" ? "school nurse" : role === "SUPERVISOR" ? "supervisor" : "student";
   let message: string;
   if (role === "PARENT") {
     message = issuedPassword
