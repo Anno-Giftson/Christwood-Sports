@@ -43,7 +43,16 @@
     const DEFAULT_SCHOOL_SETTINGS = {
       conferenceName: "Chennai District",
       divisionName: "Senior School",
-      attendanceUnmarkedStatus: "Absent"
+      attendanceUnmarkedStatus: "Absent",
+      schoolYearStart: "",
+      schoolYearEnd: "",
+      seasonEndDates: {},
+      automationEnabled: false,
+      autoArchiveSports: true,
+      autoPromoteStudents: true,
+      lastPromotionAcademicYear: "",
+      archivedSeasonKeys: [],
+      lastAutomationRunAt: ""
     };
 
     const DEFAULT_SEASONS = [

@@ -51,13 +51,24 @@
     const LEGACY_SCHOOL_BRAND_PATTERN = /Charter School of Wilmington|\bCSW\b|Diamond State|Wilmington|Delaware/i;
 
     function normalizeSchoolSettings(settings = {}) {
+      const seasonEndDates = settings.seasonEndDates && typeof settings.seasonEndDates === "object" && !Array.isArray(settings.seasonEndDates)
+        ? { ...settings.seasonEndDates } : {};
       return {
         conferenceName: settings.conferenceName && settings.conferenceName !== LEGACY_SCHOOL_SETTINGS.conferenceName
           ? settings.conferenceName : DEFAULT_SCHOOL_SETTINGS.conferenceName,
         divisionName: settings.divisionName && settings.divisionName !== LEGACY_SCHOOL_SETTINGS.divisionName
           ? settings.divisionName : DEFAULT_SCHOOL_SETTINGS.divisionName,
         attendanceUnmarkedStatus: ["Present", "Tardy", "Excused", "Absent"].includes(settings.attendanceUnmarkedStatus)
-          ? settings.attendanceUnmarkedStatus : DEFAULT_SCHOOL_SETTINGS.attendanceUnmarkedStatus
+          ? settings.attendanceUnmarkedStatus : DEFAULT_SCHOOL_SETTINGS.attendanceUnmarkedStatus,
+        schoolYearStart: /^\d{4}-\d{2}-\d{2}$/.test(String(settings.schoolYearStart || "")) ? String(settings.schoolYearStart) : "",
+        schoolYearEnd: /^\d{4}-\d{2}-\d{2}$/.test(String(settings.schoolYearEnd || "")) ? String(settings.schoolYearEnd) : "",
+        seasonEndDates,
+        automationEnabled: settings.automationEnabled === true,
+        autoArchiveSports: settings.autoArchiveSports !== false,
+        autoPromoteStudents: settings.autoPromoteStudents !== false,
+        lastPromotionAcademicYear: String(settings.lastPromotionAcademicYear || ""),
+        archivedSeasonKeys: Array.isArray(settings.archivedSeasonKeys) ? settings.archivedSeasonKeys : [],
+        lastAutomationRunAt: String(settings.lastAutomationRunAt || "")
       };
     }
 
@@ -151,6 +162,17 @@
       });
     }
 
+    function renderSeasonEndDateFields(settings) {
+      const host = document.getElementById("season-end-date-fields");
+      if (!host) return;
+      const seasons = Array.isArray(state.seasons) ? state.seasons : [];
+      host.innerHTML = seasons.length
+        ? seasons.map(season => `<label class="block text-[10px] font-bold uppercase text-slate-600">${escapeHtml(season.name || season.id)}
+            <input data-season-end-id="${escapeHtml(season.id)}" type="date" value="${escapeHtml(settings.seasonEndDates[season.id] || settings.seasonEndDates[season.name] || "")}" class="mt-1 block w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          </label>`).join("")
+        : `<p class="text-[11px] text-slate-500 sm:col-span-3">Add seasons first, then set their end dates.</p>`;
+    }
+
     function renderSchoolIdentity() {
       const settings = normalizeSchoolSettings(schoolSettings);
       const conference = settings.conferenceName;
@@ -165,17 +187,34 @@
 
       const card = document.getElementById("school-settings-card");
       if (card) card.classList.toggle("hidden", currentSession?.role !== "AD");
-      const conferenceInput = document.getElementById("edit-school-conference");
-      const divisionInput = document.getElementById("edit-school-division");
-      if (conferenceInput && document.activeElement !== conferenceInput) conferenceInput.value = conference;
-      if (divisionInput && document.activeElement !== divisionInput) divisionInput.value = division;
+      const setValue = (id, value) => {
+        const input = document.getElementById(id);
+        if (input && document.activeElement !== input) input.value = value || "";
+      };
+      setValue("edit-school-conference", conference);
+      setValue("edit-school-division", division);
+      setValue("edit-school-year-start", settings.schoolYearStart);
+      setValue("edit-school-year-end", settings.schoolYearEnd);
+      const enabled = document.getElementById("edit-automation-enabled");
+      if (enabled) enabled.checked = settings.automationEnabled;
+      const archive = document.getElementById("edit-auto-archive");
+      if (archive) archive.checked = settings.autoArchiveSports;
+      const promote = document.getElementById("edit-auto-promote");
+      if (promote) promote.checked = settings.autoPromoteStudents;
+      renderSeasonEndDateFields(settings);
+      const status = document.getElementById("school-automation-status");
+      if (status) {
+        status.textContent = settings.lastAutomationRunAt
+          ? `Last automation run: ${new Date(settings.lastAutomationRunAt).toLocaleString()}${settings.lastPromotionAcademicYear ? ` · last promotion year ${settings.lastPromotionAcademicYear}` : ""}`
+          : "Automation has not run yet.";
+      }
     }
 
     async function loadSchoolSettings() {
       if (!supabaseClient) return false;
       const { data, error } = await supabaseClient
         .from("csw_school_settings")
-        .select("conference_name, division_name, attendance_unmarked_status")
+        .select("conference_name, division_name, attendance_unmarked_status, school_year_start, school_year_end, season_end_dates, automation_enabled, auto_archive_sports, auto_promote_students, last_promotion_academic_year, archived_season_keys, last_automation_run_at")
         .eq("id", "primary")
         .maybeSingle();
       if (error) {
@@ -186,11 +225,62 @@
         schoolSettings = normalizeSchoolSettings({
           conferenceName: data.conference_name,
           divisionName: data.division_name,
-          attendanceUnmarkedStatus: data.attendance_unmarked_status
+          attendanceUnmarkedStatus: data.attendance_unmarked_status,
+          schoolYearStart: data.school_year_start,
+          schoolYearEnd: data.school_year_end,
+          seasonEndDates: data.season_end_dates,
+          automationEnabled: data.automation_enabled,
+          autoArchiveSports: data.auto_archive_sports,
+          autoPromoteStudents: data.auto_promote_students,
+          lastPromotionAcademicYear: data.last_promotion_academic_year,
+          archivedSeasonKeys: data.archived_season_keys,
+          lastAutomationRunAt: data.last_automation_run_at
         });
       }
       renderSchoolIdentity();
+      if (currentSession?.role === "AD" && schoolSettings.automationEnabled) {
+        window.setTimeout(() => {
+          if (schoolSettings.automationEnabled) void runSchoolAutomation({ silent: true });
+        }, 1500);
+      }
       return true;
+    }
+
+    let schoolAutomationPromise = null;
+    async function runSchoolAutomation(options = {}) {
+      if (!supabaseClient) {
+        if (!options.silent) showToast("The cloud connection is unavailable; automation did not run.", "error");
+        return null;
+      }
+      if (currentSession?.role !== "AD") {
+        if (!options.silent) showToast("Only an Athletic Director can run school automation.", "error");
+        return null;
+      }
+      if (schoolAutomationPromise) return schoolAutomationPromise;
+      schoolAutomationPromise = (async () => {
+        try {
+          const { data, error } = await supabaseClient.rpc("csw_run_school_automation", { p_force: options.force === true });
+          if (error) throw error;
+          const promoted = Number(data?.promoted || 0);
+          const archived = Array.isArray(data?.archived) ? data.archived : [];
+          if (promoted || archived.length) {
+            showToast(`School automation ran: ${promoted} student(s) promoted, ${archived.length} season(s) archived.`, "success");
+            if (!options.noReload) window.setTimeout(() => window.location.reload(), 1500);
+          } else if (!options.silent) {
+            showToast("No school automation actions are due right now.", "info");
+          }
+          return data;
+        } catch (error) {
+          console.error("School automation failed:", error);
+          if (!options.silent) showToast("School automation failed: " + error.message, "error");
+          return null;
+        }
+      })();
+      try {
+        return await schoolAutomationPromise;
+      } finally {
+        schoolAutomationPromise = null;
+      }
     }
 
     let practiceOperationsLoadedKey = null;

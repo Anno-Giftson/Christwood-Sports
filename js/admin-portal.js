@@ -3305,10 +3305,23 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
       const conferenceName = document.getElementById("edit-school-conference").value.trim();
       const divisionName = document.getElementById("edit-school-division").value.trim();
+      const schoolYearStart = document.getElementById("edit-school-year-start").value || "";
+      const schoolYearEnd = document.getElementById("edit-school-year-end").value || "";
+      const automationEnabled = document.getElementById("edit-automation-enabled").checked;
+      const autoArchiveSports = document.getElementById("edit-auto-archive").checked;
+      const autoPromoteStudents = document.getElementById("edit-auto-promote").checked;
       if (!conferenceName || conferenceName.length > 120 || !divisionName || divisionName.length > 80) {
         showToast("Enter a conference name (120 characters or fewer) and division (80 characters or fewer).", "error");
         return;
       }
+      if (schoolYearStart && schoolYearEnd && schoolYearStart > schoolYearEnd) {
+        showToast("The school year end date must be after the start date.", "error");
+        return;
+      }
+      const seasonEndDates = {};
+      document.querySelectorAll("#season-end-date-fields [data-season-end-id]").forEach(input => {
+        if (input.value) seasonEndDates[input.dataset.seasonEndId] = input.value;
+      });
 
       const { error } = await supabaseClient
         .from("csw_school_settings")
@@ -3316,18 +3329,35 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           id: "primary",
           conference_name: conferenceName,
           division_name: divisionName,
+          school_year_start: schoolYearStart || null,
+          school_year_end: schoolYearEnd || null,
+          season_end_dates: seasonEndDates,
+          automation_enabled: automationEnabled,
+          auto_archive_sports: autoArchiveSports,
+          auto_promote_students: autoPromoteStudents,
           updated_at: new Date().toISOString()
         }, { onConflict: "id" });
       if (error) {
         console.error("Could not save school settings:", error.message);
-        showToast("Could not save school identity: " + error.message, "error");
+        showToast("Could not save school settings: " + error.message, "error");
         return;
       }
 
-      schoolSettings = { conferenceName, divisionName };
+      schoolSettings = normalizeSchoolSettings({
+        ...schoolSettings,
+        conferenceName,
+        divisionName,
+        schoolYearStart,
+        schoolYearEnd,
+        seasonEndDates,
+        automationEnabled,
+        autoArchiveSports,
+        autoPromoteStudents
+      });
       renderSchoolIdentity();
       renderPublicPortal();
-      showToast("School identity saved.", "success");
+      showToast("School settings saved.", "success");
+      if (automationEnabled) window.setTimeout(() => void runSchoolAutomation({ silent: false }), 500);
     }
 
     async function saveTeamProgramSettings(e) {
@@ -4912,16 +4942,36 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         updated++;
       }
       let stateSynced = true;
+      let markerSaved = true;
       if (updated) {
         persistState();
         clearTimeout(pushSyncTimer);
         stateSynced = await pushStateToSupabase();
+        const configuredStart = String(schoolSettings?.schoolYearStart || "");
+        const configuredEnd = String(schoolSettings?.schoolYearEnd || "");
+        const startYear = /^\d{4}-/.test(configuredStart)
+          ? Number(configuredStart.slice(0, 4))
+          : /^\d{4}-/.test(configuredEnd) ? Number(configuredEnd.slice(0, 4)) - 1 : null;
+        const year = startYear ? `${startYear}-${startYear + 1}` : (typeof currentAcademicYear === "function" ? currentAcademicYear() : "");
+        if (year) {
+          const { error: markerError } = await supabaseClient.from("csw_school_settings")
+            .update({ last_promotion_academic_year: year, updated_at: new Date().toISOString() })
+            .eq("id", "primary");
+          if (markerError) {
+            markerSaved = false;
+            console.warn("Could not save the promotion marker:", markerError.message);
+          } else {
+            schoolSettings.lastPromotionAcademicYear = year;
+          }
+        }
       }
       renderStudentDirectoryTable();
       if (failures.length) {
         showToast(`Promoted ${updated} students. Could not update: ${failures.join(", ")}.`, "error");
       } else if (!stateSynced) {
         showToast(`Student profiles were promoted, but the updated roster data could not be saved online.`, "error");
+      } else if (!markerSaved) {
+        showToast(`Promoted ${updated} students, but the automation marker could not be saved. Check school settings before enabling automation.`, "error");
       } else {
         showToast(`Promoted ${updated} students; grade 12 students are now Graduated.`, "success");
       }

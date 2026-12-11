@@ -54,9 +54,17 @@
     ? global.escapeHtml(value)
     : String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])));
   const toast = (message, tone = "info") => (typeof global.showToast === "function" ? global.showToast(message, tone) : console.log(message));
-  const isAd = () => global.currentSession?.role === "AD";
+  const isAd = () => currentSession?.role === "AD";
+  const canUpdatePhysical = () => isAd() || currentSession?.role === "NURSE";
+  const withTimeout = (promise, ms, message) => {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  };
   const supervisorTeamIds = () => {
-    const session = global.currentSession;
+    const session = currentSession;
     if (!session || (session.role !== "SUPERVISOR" && session.supervisorActive !== true)) return null;
     return Array.isArray(session.assignedTeamIds) && session.assignedTeamIds.length ? session.assignedTeamIds : null;
   };
@@ -65,7 +73,7 @@
     return !assigned || !teamId || assigned.includes(teamId);
   };
   const teams = () => {
-    const all = global.state?.teams || [];
+    const all = state?.teams || [];
     const assigned = supervisorTeamIds();
     return assigned ? all.filter(team => assigned.includes(team.id)) : all;
   };
@@ -223,7 +231,7 @@
     makePassCode
   };
 
-  const state = {
+  const opsState = {
     workspace: null,
     directory: [],
     assignments: [],
@@ -268,36 +276,36 @@
   }
 
   async function refreshSession() {
-    if (!global.supabaseClient || !global.currentSession) return null;
-    if (state.refreshing) return state.refreshing;
-    state.refreshing = (async () => {
+    if (!supabaseClient || !currentSession) return null;
+    if (opsState.refreshing) return opsState.refreshing;
+    opsState.refreshing = (async () => {
       try {
-        const { data, error } = await global.supabaseClient.rpc("get_my_csw_supervisor_workspace");
+        const { data, error } = await supabaseClient.rpc("get_my_csw_supervisor_workspace");
         if (error) {
           console.warn("Could not load supervisor workspace:", error.message);
-          global.currentSession.supervisorActive = false;
-          global.currentSession.supervisorAssignments = [];
-          global.currentSession.supervisorFeatures = [];
-          global.currentSession.supervisorVerification = { status: "not_submitted" };
-          if (global.currentSession.role === "SUPERVISOR") global.currentSession.assignedTeamIds = [];
+          currentSession.supervisorActive = false;
+          currentSession.supervisorAssignments = [];
+          currentSession.supervisorFeatures = [];
+          currentSession.supervisorVerification = { status: "not_submitted" };
+          if (currentSession.role === "SUPERVISOR") currentSession.assignedTeamIds = [];
           if (typeof global.updateAuthUI === "function") global.updateAuthUI();
           return null;
         }
-        state.workspace = data || null;
+        opsState.workspace = data || null;
         const assignments = Array.isArray(data?.assignments) ? data.assignments : [];
         const active = assignments.filter(item => item.isActive);
-        global.currentSession.supervisorAssignments = assignments;
-        global.currentSession.supervisorActive = active.length > 0;
-        global.currentSession.supervisorFeatures = unique(active.flatMap(item => item.features || []));
+        currentSession.supervisorAssignments = assignments;
+        currentSession.supervisorActive = active.length > 0;
+        currentSession.supervisorFeatures = unique(active.flatMap(item => item.features || []));
         if (active.length) {
           const scopedTeams = unique(active.map(item => item.teamId).filter(Boolean));
-          global.currentSession.assignedTeamIds = active.some(item => !item.teamId)
-            ? (global.state?.teams || []).map(team => team.id)
+          currentSession.assignedTeamIds = active.some(item => !item.teamId)
+            ? (state?.teams || []).map(team => team.id)
             : scopedTeams;
-        } else if (global.currentSession.role === "SUPERVISOR") {
-          global.currentSession.assignedTeamIds = [];
+        } else if (currentSession.role === "SUPERVISOR") {
+          currentSession.assignedTeamIds = [];
         }
-        global.currentSession.supervisorVerification = data?.verification || { status: "not_submitted" };
+        currentSession.supervisorVerification = data?.verification || { status: "not_submitted" };
         if (typeof global.updateAuthUI === "function") global.updateAuthUI();
         global.AdvancedFeatures?.loadFeatureAccess?.(true);
         return data;
@@ -305,14 +313,14 @@
         console.warn("Supervisor workspace refresh skipped:", error);
         return null;
       } finally {
-        state.refreshing = null;
+        opsState.refreshing = null;
       }
     })();
-    return state.refreshing;
+    return opsState.refreshing;
   }
 
   async function loadAdminSupervisorData() {
-    const client = global.supabaseClient;
+    const client = supabaseClient;
     if (!client) return;
     const [directoryResult, assignmentsResult, verificationsResult] = await Promise.all([
       client.rpc("get_csw_supervisor_directory"),
@@ -321,20 +329,20 @@
     ]);
     if (directoryResult.error) throw directoryResult.error;
     if (assignmentsResult.error) throw assignmentsResult.error;
-    state.directory = Array.isArray(directoryResult.data) ? directoryResult.data : [];
-    state.assignments = Array.isArray(assignmentsResult.data) ? assignmentsResult.data : [];
-    state.verifications = verificationsResult.error ? [] : (verificationsResult.data || []);
+    opsState.directory = Array.isArray(directoryResult.data) ? directoryResult.data : [];
+    opsState.assignments = Array.isArray(assignmentsResult.data) ? assignmentsResult.data : [];
+    opsState.verifications = verificationsResult.error ? [] : (verificationsResult.data || []);
   }
 
   function supervisorAccountOptions(selectedId = "") {
-    return state.directory
+    return opsState.directory
       .filter(person => person.role !== "AD")
       .map(person => `<option value="${esc(person.userId)}" ${person.userId === selectedId ? "selected" : ""}>${esc(person.name || person.email)} · ${esc(person.role)}${person.verificationStatus === "verified" ? " · verified" : ""}</option>`)
       .join("");
   }
 
   function verificationRow(person) {
-    const verification = state.verifications.find(item => item.user_id === person.userId);
+    const verification = opsState.verifications.find(item => item.user_id === person.userId);
     const status = person.verificationStatus || verification?.status || "not_submitted";
     const tone = status === "verified" ? "green" : status === "pending" ? "amber" : status === "rejected" ? "red" : "slate";
     const actions = [];
@@ -379,10 +387,10 @@
   }
 
   function renderAdminSupervisorHtml() {
-    const pending = state.directory.filter(person => person.verificationStatus === "pending");
-    const verified = state.directory.filter(person => person.verificationStatus === "verified");
-    const active = state.assignments.filter(item => item.isActive);
-    const upcoming = state.assignments.filter(item => assignmentState(item) === "upcoming");
+    const pending = opsState.directory.filter(person => person.verificationStatus === "pending");
+    const verified = opsState.directory.filter(person => person.verificationStatus === "verified");
+    const active = opsState.assignments.filter(item => item.isActive);
+    const upcoming = opsState.assignments.filter(item => assignmentState(item) === "upcoming");
     return `
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3"><div class="text-2xl font-bold text-emerald-800">${active.length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Active assignments</div></div>
@@ -427,13 +435,13 @@
         <div class="rounded-xl border border-slate-200 p-4">
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Certificate review</h3>
           <div class="space-y-2 max-h-[28rem] overflow-y-auto">
-            ${state.directory.length ? state.directory.filter(person => person.role !== "AD").map(verificationRow).join("") : `<p class="text-xs text-slate-500">No accounts yet. Create a supervisor account or invite a parent first.</p>`}
+            ${opsState.directory.length ? opsState.directory.filter(person => person.role !== "AD").map(verificationRow).join("") : `<p class="text-xs text-slate-500">No accounts yet. Create a supervisor account or invite a parent first.</p>`}
           </div>
         </div>
         <div class="rounded-xl border border-slate-200 p-4">
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Assignments</h3>
           <div class="space-y-2 max-h-[28rem] overflow-y-auto">
-            ${state.assignments.length ? state.assignments.map(item => assignmentCard(item)).join("") : `<p class="text-xs text-slate-500">No supervision assignments yet.</p>`}
+            ${opsState.assignments.length ? opsState.assignments.map(item => assignmentCard(item)).join("") : `<p class="text-xs text-slate-500">No supervision assignments yet.</p>`}
           </div>
         </div>
       </div>
@@ -444,7 +452,7 @@
     const target = $("admin-panel-supervisor");
     if (!target) return;
     target.innerHTML = panel("Supervision", "Create supervisor accounts, review background certificates, and grant time-limited access to selected tools.", `<p class="text-sm text-slate-500">Loading supervision settings...</p>`);
-    if (!global.supabaseClient || !global.currentSession) return;
+    if (!supabaseClient || !currentSession) return;
     if (!isAd()) return renderSupervisorWorkspacePanel();
     try {
       await loadAdminSupervisorData();
@@ -507,14 +515,14 @@
   }
 
   function renderWorkspaceHtml() {
-    const data = state.workspace || {};
+    const data = opsState.workspace || {};
     const assignments = Array.isArray(data.assignments) ? data.assignments : [];
     const active = assignments.filter(item => assignmentState(item) === "active");
     const upcoming = assignments.filter(item => assignmentState(item) === "upcoming");
-    if (global.currentSession) {
+    if (currentSession) {
       const scopedTeams = unique(active.map(item => item.teamId).filter(Boolean));
-      global.currentSession.assignedTeamIds = active.some(item => !item.teamId)
-        ? (global.state?.teams || []).map(team => team.id)
+      currentSession.assignedTeamIds = active.some(item => !item.teamId)
+        ? (state?.teams || []).map(team => team.id)
         : scopedTeams;
     }
     const verification = data.verification || { status: "not_submitted" };
@@ -566,7 +574,7 @@
       email: form.elements.email.value.trim().toLowerCase(),
       phone: form.elements.phone.value.trim()
     };
-    const { data, error } = await global.supabaseClient.functions.invoke("admin-provision-account", { body });
+    const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", { body });
     if (error) return toast("Could not create supervisor account: " + (data?.error || error.message), "error");
     if (data?.error) return toast(data.error, "error");
     form.reset();
@@ -592,10 +600,10 @@
       return toast("Use a PDF, JPG, PNG, or WebP file.", "error");
     }
     const safeName = file.name.replace(/[^A-Za-z0-9._-]+/g, "-").slice(-120);
-    const path = `${global.currentSession.id}/${Date.now()}-${safeName}`;
-    const upload = await global.supabaseClient.storage.from("supervisor-verifications").upload(path, file, { contentType: file.type, upsert: true });
+    const path = `${currentSession.id}/${Date.now()}-${safeName}`;
+    const upload = await supabaseClient.storage.from("supervisor-verifications").upload(path, file, { contentType: file.type, upsert: true });
     if (upload.error) return toast("Could not upload the certificate: " + upload.error.message, "error");
-    const { error } = await global.supabaseClient.rpc("submit_csw_supervisor_verification", {
+    const { error } = await supabaseClient.rpc("submit_csw_supervisor_verification", {
       p_document_path: path,
       p_document_name: file.name.slice(0, 260),
       p_document_type: form.elements.documentType.value,
@@ -609,9 +617,9 @@
   }
 
   async function openVerificationFile(userId) {
-    const row = state.verifications.find(item => item.user_id === userId);
+    const row = opsState.verifications.find(item => item.user_id === userId);
     if (!row?.document_path) return toast("No certificate file is on record.", "info");
-    const { data, error } = await global.supabaseClient.storage.from("supervisor-verifications").createSignedUrl(row.document_path, 300);
+    const { data, error } = await supabaseClient.storage.from("supervisor-verifications").createSignedUrl(row.document_path, 300);
     if (error || !data?.signedUrl) return toast("Could not open the certificate: " + (error?.message || "permission denied."), "error");
     global.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
@@ -622,7 +630,7 @@
       ? await global.appPrompt({ title: status === "verified" ? "Approve certificate" : "Reject certificate", message: "Add an optional review note.", label: "Review note", required: false, confirmLabel: status === "verified" ? "Approve" : "Reject" })
       : "";
     if (note === null) return;
-    const { error } = await global.supabaseClient.rpc("review_csw_supervisor_verification", {
+    const { error } = await supabaseClient.rpc("review_csw_supervisor_verification", {
       p_user_id: userId,
       p_status: status,
       p_notes: note || ""
@@ -651,7 +659,7 @@
     const startsAt = form.elements.startsAt.value ? new Date(form.elements.startsAt.value).toISOString() : "";
     const endsAt = form.elements.endsAt.value ? new Date(form.elements.endsAt.value).toISOString() : "";
     if (!startsAt || !endsAt || new Date(endsAt) <= new Date(startsAt)) return toast("Choose a valid start and end time.", "error");
-    const { error } = await global.supabaseClient.rpc("create_csw_supervisor_assignment", {
+    const { error } = await supabaseClient.rpc("create_csw_supervisor_assignment", {
       p_user_id: form.elements.userId.value,
       p_title: form.elements.title.value.trim(),
       p_team_id: form.elements.teamId.value || null,
@@ -669,7 +677,7 @@
   async function revokeAssignment(id) {
     if (!isAd()) return;
     if (typeof global.appConfirm === "function" && !(await global.appConfirm({ title: "Revoke supervision?", message: "This immediately removes the supervisor's access to the assigned tools.", confirmLabel: "Revoke" }))) return;
-    const { error } = await global.supabaseClient.rpc("revoke_csw_supervisor_assignment", { p_assignment_id: id });
+    const { error } = await supabaseClient.rpc("revoke_csw_supervisor_assignment", { p_assignment_id: id });
     if (error) return toast("Could not revoke the assignment: " + error.message, "error");
     toast("Supervision assignment revoked.", "success");
     await renderAdminSupervisorPanel();
@@ -678,7 +686,7 @@
   function formsSummaryFor(eligibility) {
     const teamIds = eligibility.team_ids || [];
     const now = new Date();
-    const forms = (global.state?.teamForms || []).filter(form => teamIds.includes(form.teamId))
+    const forms = (state?.teamForms || []).filter(form => teamIds.includes(form.teamId))
       .filter(form => form.requiredForCompliance !== false)
       .filter(form => !form.expiresAt || new Date(`${form.expiresAt}T23:59:59`) >= now)
       .filter(form => !form.closesAt || new Date(form.closesAt) >= now);
@@ -695,11 +703,18 @@
     return level === "red" ? "red" : level === "amber" ? "amber" : "green";
   }
 
+  function physicalStatusOptions(selected = "") {
+    const value = String(selected || "pending");
+    return ["pending", "current", "expired", "waived"].map(status =>
+      `<option value="${status}" ${status === value ? "selected" : ""}>${status === "current" ? "Current / cleared" : status === "pending" ? "Pending" : status === "expired" ? "Expired" : "Waived"}</option>`
+    ).join("");
+  }
+
   function filteredComplianceRows() {
-    const query = state.complianceQuery.trim().toLowerCase();
-    return state.complianceRows.filter(row => {
-      if (state.complianceTeam && !(row.team_ids || []).includes(state.complianceTeam)) return false;
-      if (state.complianceLevel !== "all" && row._status.level !== state.complianceLevel) return false;
+    const query = opsState.complianceQuery.trim().toLowerCase();
+    return opsState.complianceRows.filter(row => {
+      if (opsState.complianceTeam && !(row.team_ids || []).includes(opsState.complianceTeam)) return false;
+      if (opsState.complianceLevel !== "all" && row._status.level !== opsState.complianceLevel) return false;
       if (query && !`${row.student_name} ${row.student_email}`.toLowerCase().includes(query)) return false;
       return true;
     });
@@ -707,9 +722,9 @@
 
   function renderComplianceHtml() {
     const rows = filteredComplianceRows();
-    const red = state.complianceRows.filter(row => row._status.level === "red").length;
-    const amber = state.complianceRows.filter(row => row._status.level === "amber").length;
-    const green = state.complianceRows.filter(row => row._status.level === "green").length;
+    const red = opsState.complianceRows.filter(row => row._status.level === "red").length;
+    const amber = opsState.complianceRows.filter(row => row._status.level === "amber").length;
+    const green = opsState.complianceRows.filter(row => row._status.level === "green").length;
     return `
       <div class="grid sm:grid-cols-3 gap-3 mb-5">
         <div class="rounded-xl bg-rose-50 border border-rose-200 p-3"><div class="text-2xl font-bold text-rose-700">${red}</div><div class="text-[10px] font-bold uppercase text-slate-500">Not cleared</div></div>
@@ -720,19 +735,19 @@
         <label class="text-[10px] font-bold uppercase text-slate-600">Sport
           <select id="compliance-team-filter" onchange="SupervisorOps.setComplianceFilter('team', this.value)" class="mt-1 block px-3 py-2 rounded-xl border border-slate-300 text-xs">
             <option value="">All sports</option>
-            ${teams().map(team => `<option value="${esc(team.id)}" ${state.complianceTeam === team.id ? "selected" : ""}>${esc(team.name)}</option>`).join("")}
+            ${teams().map(team => `<option value="${esc(team.id)}" ${opsState.complianceTeam === team.id ? "selected" : ""}>${esc(team.name)}</option>`).join("")}
           </select>
         </label>
         <label class="text-[10px] font-bold uppercase text-slate-600">Status
           <select id="compliance-level-filter" onchange="SupervisorOps.setComplianceFilter('level', this.value)" class="mt-1 block px-3 py-2 rounded-xl border border-slate-300 text-xs">
-            <option value="all" ${state.complianceLevel === "all" ? "selected" : ""}>All</option>
-            <option value="red" ${state.complianceLevel === "red" ? "selected" : ""}>Not cleared</option>
-            <option value="amber" ${state.complianceLevel === "amber" ? "selected" : ""}>Needs attention</option>
-            <option value="green" ${state.complianceLevel === "green" ? "selected" : ""}>Cleared</option>
+            <option value="all" ${opsState.complianceLevel === "all" ? "selected" : ""}>All</option>
+            <option value="red" ${opsState.complianceLevel === "red" ? "selected" : ""}>Not cleared</option>
+            <option value="amber" ${opsState.complianceLevel === "amber" ? "selected" : ""}>Needs attention</option>
+            <option value="green" ${opsState.complianceLevel === "green" ? "selected" : ""}>Cleared</option>
           </select>
         </label>
         <label class="text-[10px] font-bold uppercase text-slate-600 flex-1 min-w-[12rem]">Search
-          <input id="compliance-search" value="${esc(state.complianceQuery)}" oninput="SupervisorOps.setComplianceFilter('query', this.value)" placeholder="Name or email" class="mt-1 block w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input id="compliance-search" value="${esc(opsState.complianceQuery)}" oninput="SupervisorOps.setComplianceFilter('query', this.value)" placeholder="Name or email" class="mt-1 block w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
         </label>
         <button type="button" onclick="SupervisorOps.exportCompliance()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Export CSV</button>
       </div>
@@ -752,7 +767,21 @@
               <td class="p-2 text-[11px]">${esc(row.paymentStatus || "not_required")}${row.paymentDueCents ? `<div class="text-[10px] text-slate-500">₹${(row.paymentDueCents / 100).toFixed(2)} due</div>` : ""}</td>
               <td class="p-2 text-[11px]">${esc(String(row.volunteerClearance || "not_required").replace(/_/g, " "))}</td>
               <td class="p-2">${chip(row._status.level === "red" ? "Not cleared" : row._status.level === "amber" ? "Attention" : "Cleared", complianceTone(row._status.level))}<div class="text-[10px] text-slate-500 mt-1">${esc(row._status.issues.join(" · ") || "No issues")}</div></td>
-              <td class="p-2"><button type="button" onclick="switchAdminTab('nurse')" class="text-[10px] font-bold text-sky-700 hover:underline">Physicals</button> · <button type="button" onclick="switchAdminTab('forms')" class="text-[10px] font-bold text-sky-700 hover:underline">Forms</button></td>
+              <td class="p-2">
+                <div class="flex flex-wrap gap-1">
+                  ${canUpdatePhysical() ? `<details class="w-full">
+                    <summary class="cursor-pointer text-[10px] font-bold text-sky-700">Update physical</summary>
+                    <form onsubmit="SupervisorOps.savePhysicalStatus(event, '${esc(row.id)}')" class="mt-1 space-y-1 min-w-[12rem]">
+                      <select name="status" class="w-full px-2 py-1 rounded-lg border border-slate-300 text-[10px]">${physicalStatusOptions(row.physical_status)}</select>
+                      <label class="block text-[9px] font-bold uppercase text-slate-500">Physical date<input name="date" type="date" value="${esc(row.physical_date || "")}" class="mt-0.5 w-full px-2 py-1 rounded-lg border border-slate-300 text-[10px]" /></label>
+                      <label class="block text-[9px] font-bold uppercase text-slate-500">Expires on<input name="expires" type="date" value="${esc(row.physical_expires_on || "")}" class="mt-0.5 w-full px-2 py-1 rounded-lg border border-slate-300 text-[10px]" /></label>
+                      <textarea name="notes" rows="2" maxlength="2000" placeholder="Physical notes" class="w-full px-2 py-1 rounded-lg border border-slate-300 text-[10px]">${esc(row.notes || "")}</textarea>
+                      <button type="submit" class="w-full px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Save physical</button>
+                    </form>
+                  </details>` : `<button type="button" onclick="switchAdminTab('nurse')" class="text-[10px] font-bold text-sky-700 hover:underline">Physicals</button>`}
+                  <button type="button" onclick="switchAdminTab('forms')" class="text-[10px] font-bold text-sky-700 hover:underline">Forms</button>
+                </div>
+              </td>
             </tr>`).join("") : `<tr><td colspan="10" class="p-6 text-center text-slate-500">No athletes match these filters.</td></tr>`}
           </tbody>
         </table>
@@ -763,14 +792,30 @@
   async function renderCompliancePanel() {
     const target = $("admin-panel-compliance");
     if (!target) return;
-    target.innerHTML = panel("Athlete Compliance Center", "One view of physicals, emergency contacts, media consent, and required forms.", `<p class="text-sm text-slate-500">Loading compliance records...</p>`);
-    if (!global.supabaseClient) return;
-    const result = await global.supabaseClient.rpc("get_csw_athlete_compliance");
-    if (result.error) {
-      target.innerHTML = panel("Athlete Compliance Center", "One view of physicals, emergency contacts, media consent, required forms, fees, and volunteer clearance.", `<p class="text-sm text-rose-700">Could not load compliance records: ${esc(result.error.message)}</p>`);
+    const title = "Athlete Compliance Center";
+    const description = "One view of physicals, emergency contacts, media consent, required forms, fees, and volunteer clearance.";
+    const retry = `<button type="button" onclick="SupervisorOps.renderCompliancePanel()" class="mt-2 px-3 py-1.5 rounded-lg bg-christwood-blue text-white text-xs font-bold">Retry</button>`;
+    target.innerHTML = panel(title, description, `<p class="text-sm text-slate-500">Loading compliance records...</p>`);
+    if (!supabaseClient) {
+      target.innerHTML = panel(title, description, `<p class="text-sm text-amber-700">The cloud connection is still starting. Wait a moment and retry.</p>${retry}`);
       return;
     }
-    state.complianceRows = (Array.isArray(result.data) ? result.data : []).map(row => {
+    let result;
+    try {
+      result = await withTimeout(
+        supabaseClient.rpc("get_csw_athlete_compliance"),
+        20000,
+        "The compliance service did not respond. Check the connection and retry."
+      );
+    } catch (error) {
+      target.innerHTML = panel(title, description, `<p class="text-sm text-rose-700">Could not load compliance records: ${esc(error.message)}</p>${retry}`);
+      return;
+    }
+    if (result.error) {
+      target.innerHTML = panel(title, description, `<p class="text-sm text-rose-700">Could not load compliance records: ${esc(result.error.message)}</p>${retry}`);
+      return;
+    }
+    opsState.complianceRows = (Array.isArray(result.data) ? result.data : []).map(row => {
       const forms = formsSummaryFor({
         team_ids: row.teamIds || [],
         student_email: row.studentEmail,
@@ -795,18 +840,36 @@
         paymentStatus: row.paymentStatus || "not_required",
         paymentDueCents: Number(row.paymentDueCents || 0),
         volunteerClearance: row.volunteerClearance || "not_required",
+        notes: row.notes || "",
         medicalDetail: row.medicalDetail === true
       };
       enriched._status = complianceStatus(enriched);
       return enriched;
     });
-    target.innerHTML = panel("Athlete Compliance Center", "One view of physicals, emergency contacts, media consent, and required forms.", renderComplianceHtml());
+    target.innerHTML = panel(title, description, renderComplianceHtml());
+  }
+
+  async function savePhysicalStatus(event, id) {
+    event.preventDefault();
+    if (!canUpdatePhysical()) return toast("Only a nurse or Athletic Director can update physical status.", "error");
+    if (!supabaseClient) return toast("The cloud connection is unavailable; physical status was not saved.", "error");
+    const form = event.target;
+    const payload = {
+      physical_status: form.elements.status.value,
+      physical_date: form.elements.date.value || null,
+      physical_expires_on: form.elements.expires.value || null,
+      notes: form.elements.notes.value.trim().slice(0, 2000)
+    };
+    const { error } = await supabaseClient.from("csw_athlete_eligibility").update(payload).eq("id", id);
+    if (error) return toast("Could not update physical status: " + error.message, "error");
+    toast("Physical status updated.", "success");
+    await renderCompliancePanel();
   }
 
   function setComplianceFilter(kind, value) {
-    if (kind === "team") state.complianceTeam = value;
-    if (kind === "level") state.complianceLevel = value;
-    if (kind === "query") state.complianceQuery = value;
+    if (kind === "team") opsState.complianceTeam = value;
+    if (kind === "level") opsState.complianceLevel = value;
+    if (kind === "query") opsState.complianceQuery = value;
     const target = $("admin-panel-compliance");
     if (target) target.innerHTML = panel("Athlete Compliance Center", "One view of physicals, emergency contacts, media consent, and required forms.", renderComplianceHtml());
     const input = $("compliance-search");
@@ -880,7 +943,7 @@
             <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Save venue packet</button>
           </form>
           <div class="space-y-2 mt-3 max-h-56 overflow-y-auto">
-            ${state.safetyVenues.length ? state.safetyVenues.map(venue => `<div class="rounded-xl bg-slate-50 border border-slate-200 p-2 text-[11px]">
+            ${opsState.safetyVenues.length ? opsState.safetyVenues.map(venue => `<div class="rounded-xl bg-slate-50 border border-slate-200 p-2 text-[11px]">
               <div class="flex flex-wrap items-center justify-between gap-2"><span class="font-bold text-slate-900">${esc(venue.venue)}</span>${chip(venue.status, venue.status === "open" ? "green" : venue.status === "delayed" ? "amber" : "red")}</div>
               <div class="text-slate-600 mt-1">AED: ${esc(venue.aed_location || "Not set")} · Hospital: ${esc(venue.nearest_hospital || "Not set")} · Emergency: ${esc(venue.emergency_phone || "Not set")}</div>
               ${venue.evacuation_notes ? `<div class="text-slate-600 mt-1">Evacuation: ${esc(venue.evacuation_notes)}</div>` : ""}
@@ -908,7 +971,7 @@
             <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Record decision</button>
           </form>
           <div class="space-y-2 mt-3 max-h-56 overflow-y-auto">
-            ${state.safetyWeather.length ? state.safetyWeather.map(item => `<div class="rounded-xl border border-slate-200 p-2 text-[11px]">
+            ${opsState.safetyWeather.length ? opsState.safetyWeather.map(item => `<div class="rounded-xl border border-slate-200 p-2 text-[11px]">
               <div class="flex flex-wrap items-center justify-between gap-2"><span class="font-bold">${esc(formatDate(item.decision_date))} · ${esc(teamName(item.team_id))}</span>${chip(item.action, item.action === "proceed" ? "green" : item.action === "stop" ? "red" : "amber")}</div>
               <div class="text-slate-600">${item.heat_index_c !== null ? `Heat ${esc(item.heat_index_c)}°C · ` : ""}${item.lightning_distance_km !== null ? `Lightning ${esc(item.lightning_distance_km)} km · ` : ""}${item.aqi !== null ? `AQI ${esc(item.aqi)}` : ""}</div>
               ${item.recorded_by_name ? `<div class="text-slate-500 mt-1">Recorded by ${esc(item.recorded_by_name)}</div>` : ""}
@@ -918,12 +981,12 @@
         </div>
       </div>
 
-      ${state.safetyTrends ? `<div class="rounded-xl border border-slate-200 p-4 mt-4">
+      ${opsState.safetyTrends ? `<div class="rounded-xl border border-slate-200 p-4 mt-4">
         <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Injury trends</h3>
         <div class="grid sm:grid-cols-3 gap-3 text-xs">
-          <div><div class="text-[10px] font-bold uppercase text-slate-500">By severity</div><pre class="mt-1 whitespace-pre-wrap text-[11px] text-slate-700">${esc(JSON.stringify(state.safetyTrends.bySeverity || {}, null, 2))}</pre></div>
-          <div><div class="text-[10px] font-bold uppercase text-slate-500">By status</div><pre class="mt-1 whitespace-pre-wrap text-[11px] text-slate-700">${esc(JSON.stringify(state.safetyTrends.byStatus || {}, null, 2))}</pre></div>
-          <div><div class="text-[10px] font-bold uppercase text-slate-500">Last 6 months</div><pre class="mt-1 whitespace-pre-wrap text-[11px] text-slate-700">${esc(JSON.stringify(state.safetyTrends.byMonth || [], null, 2))}</pre></div>
+          <div><div class="text-[10px] font-bold uppercase text-slate-500">By severity</div><pre class="mt-1 whitespace-pre-wrap text-[11px] text-slate-700">${esc(JSON.stringify(opsState.safetyTrends.bySeverity || {}, null, 2))}</pre></div>
+          <div><div class="text-[10px] font-bold uppercase text-slate-500">By status</div><pre class="mt-1 whitespace-pre-wrap text-[11px] text-slate-700">${esc(JSON.stringify(opsState.safetyTrends.byStatus || {}, null, 2))}</pre></div>
+          <div><div class="text-[10px] font-bold uppercase text-slate-500">Last 6 months</div><pre class="mt-1 whitespace-pre-wrap text-[11px] text-slate-700">${esc(JSON.stringify(opsState.safetyTrends.byMonth || [], null, 2))}</pre></div>
         </div>
       </div>` : ""}
 
@@ -933,7 +996,7 @@
           <table class="w-full text-left text-xs">
             <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Athlete</th><th class="p-2">Sport</th><th class="p-2">Incident</th><th class="p-2">Severity</th><th class="p-2">Status</th><th class="p-2">Return date</th></tr></thead>
             <tbody class="divide-y divide-slate-200">
-              ${state.safetyInjuries.length ? state.safetyInjuries.map(item => `<tr>
+              ${opsState.safetyInjuries.length ? opsState.safetyInjuries.map(item => `<tr>
                 <td class="p-2 font-bold">${esc(item.student_name || item.student_email)}</td>
                 <td class="p-2 text-[11px]">${esc(teamName(item.team_id))}</td>
                 <td class="p-2 text-[11px]">${esc(formatDate(item.incident_date))} · ${esc(item.incident_type)} ${item.body_area ? `· ${esc(item.body_area)}` : ""}</td>
@@ -956,21 +1019,21 @@
     const target = $("admin-panel-safetyops");
     if (!target) return;
     target.innerHTML = panel("Safety & Weather", "Venue safety packets, heat and lightning decisions, and return-to-play status.", `<p class="text-sm text-slate-500">Loading safety records...</p>`);
-    if (!global.supabaseClient) return;
+    if (!supabaseClient) return;
     const [venues, weather, injuries, trends] = await Promise.all([
-      global.supabaseClient.from("csw_venue_status").select("*").order("venue"),
-      global.supabaseClient.from("csw_weather_decisions").select("*").order("decision_date", { ascending: false }).limit(30),
-      global.supabaseClient.rpc("get_csw_injury_availability"),
-      isAd() ? global.supabaseClient.rpc("get_csw_injury_trends") : Promise.resolve({ data: null, error: null })
+      supabaseClient.from("csw_venue_status").select("*").order("venue"),
+      supabaseClient.from("csw_weather_decisions").select("*").order("decision_date", { ascending: false }).limit(30),
+      supabaseClient.rpc("get_csw_injury_availability"),
+      isAd() ? supabaseClient.rpc("get_csw_injury_trends") : Promise.resolve({ data: null, error: null })
     ]);
     if (venues.error || weather.error || injuries.error) {
       const message = venues.error?.message || weather.error?.message || injuries.error?.message || "Unknown error";
       target.innerHTML = panel("Safety & Weather", "Venue safety packets, heat and lightning decisions, and return-to-play status.", `<p class="text-sm text-rose-700">Could not load safety records: ${esc(message)}</p>`);
       return;
     }
-    state.safetyVenues = venues.data || [];
-    state.safetyWeather = (weather.data || []).filter(item => teamAllowed(item.team_id));
-    state.safetyInjuries = (injuries.data || [])
+    opsState.safetyVenues = venues.data || [];
+    opsState.safetyWeather = (weather.data || []).filter(item => teamAllowed(item.team_id));
+    opsState.safetyInjuries = (injuries.data || [])
       .map(item => ({
         ...item,
         team_id: item.teamId || item.team_id,
@@ -982,7 +1045,7 @@
         return_to_play_date: item.returnToPlayDate || item.return_to_play_date
       }))
       .filter(item => teamAllowed(item.team_id));
-    state.safetyTrends = trends.data || null;
+    opsState.safetyTrends = trends.data || null;
     target.innerHTML = panel("Safety & Weather", "Venue safety packets, heat and lightning decisions, and return-to-play status.", renderSafetyOpsHtml());
     refreshPacketGames();
   }
@@ -1002,34 +1065,34 @@
     const teamId = $("packet-team")?.value || "";
     const host = $("packet-game");
     if (!host) return;
-    const games = (global.state?.games || []).filter(game => game.teamId === teamId).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+    const games = (state?.games || []).filter(game => game.teamId === teamId).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
     host.innerHTML = `<option value="">Whole team / no contest</option>${games.map(game => `<option value="${esc(game.id)}">${esc(game.homeAway === "Away" ? "@" : "vs")} ${esc(game.opponent || "Opponent")} · ${esc(formatDate(game.date))}</option>`).join("")}`;
   }
 
   async function buildGameDayPacket() {
-    if (!global.supabaseClient) return null;
+    if (!supabaseClient) return null;
     const teamId = $("packet-team")?.value || teams()[0]?.id || "";
     const gameId = $("packet-game")?.value || "";
     const team = teams().find(item => item.id === teamId);
-    const game = (global.state?.games || []).find(item => String(item.id) === String(gameId));
+    const game = (state?.games || []).find(item => String(item.id) === String(gameId));
     const roster = team?.roster || [];
     const emails = roster.map(player => String(player.email || "").toLowerCase()).filter(Boolean);
-    let assignmentRowsSource = state.assignments || [];
+    let assignmentRowsSource = opsState.assignments || [];
     if (!assignmentRowsSource.length && isAd()) {
-      const assignmentResult = await global.supabaseClient.rpc("get_csw_supervisor_assignments");
+      const assignmentResult = await supabaseClient.rpc("get_csw_supervisor_assignments");
       if (!assignmentResult.error) assignmentRowsSource = Array.isArray(assignmentResult.data) ? assignmentResult.data : [];
     }
     const assignments = assignmentRowsSource.filter(item => (!item.teamId || item.teamId === teamId) && assignmentState(item) !== "revoked");
     const [eligibilityResult, lineupsResult, rsvpsResult, volunteersResult] = await Promise.all([
-      emails.length ? global.supabaseClient.from("csw_athlete_eligibility").select("student_email,student_name,emergency_contact_name,emergency_contact_phone,physical_status,physical_expires_on,media_consent,academic_eligible").in("student_email", emails) : { data: [] },
-      global.supabaseClient.from("csw_team_lineups").select("*").eq("team_id", teamId).order("updated_at", { ascending: false }).limit(10),
-      gameId ? global.supabaseClient.from("csw_game_rsvps").select("*").eq("game_id", gameId) : { data: [] },
-      gameId ? global.supabaseClient.from("csw_game_volunteers").select("*").eq("game_id", gameId) : { data: [] }
+      emails.length ? supabaseClient.from("csw_athlete_eligibility").select("student_email,student_name,emergency_contact_name,emergency_contact_phone,physical_status,physical_expires_on,media_consent,academic_eligible").in("student_email", emails) : { data: [] },
+      supabaseClient.from("csw_team_lineups").select("*").eq("team_id", teamId).order("updated_at", { ascending: false }).limit(10),
+      gameId ? supabaseClient.from("csw_game_rsvps").select("*").eq("game_id", gameId) : { data: [] },
+      gameId ? supabaseClient.from("csw_game_volunteers").select("*").eq("game_id", gameId) : { data: [] }
     ]);
     const eligibilityByEmail = new Map((eligibilityResult.data || []).map(row => [String(row.student_email || "").toLowerCase(), row]));
-    const venue = state.safetyVenues.find(item => (item.team_ids || []).includes(teamId)) || state.safetyVenues[0] || null;
-    const weather = state.safetyWeather.find(item => item.team_id === teamId) || null;
-    const injuries = state.safetyInjuries.filter(item => item.team_id === teamId);
+    const venue = opsState.safetyVenues.find(item => (item.team_ids || []).includes(teamId)) || opsState.safetyVenues[0] || null;
+    const weather = opsState.safetyWeather.find(item => item.team_id === teamId) || null;
+    const injuries = opsState.safetyInjuries.filter(item => item.team_id === teamId);
     const packet = {
       version: 3,
       savedAt: new Date().toISOString(),
@@ -1118,10 +1181,10 @@
       shelter_notes: form.elements.shelterNotes.value.trim(),
       evacuation_notes: form.elements.evacuationNotes.value.trim(),
       safety_notes: form.elements.safetyNotes.value.trim(),
-      updated_by: global.currentSession.id,
+      updated_by: currentSession.id,
       updated_at: new Date().toISOString()
     };
-    const { error } = await global.supabaseClient.from("csw_venue_status").upsert(payload, { onConflict: "venue" });
+    const { error } = await supabaseClient.from("csw_venue_status").upsert(payload, { onConflict: "venue" });
     if (error) return toast("Could not save the venue packet: " + error.message, "error");
     toast("Venue safety packet saved.", "success");
     await renderSafetyOpsPanel();
@@ -1139,19 +1202,19 @@
       aqi: form.elements.aqi.value === "" ? null : Number(form.elements.aqi.value),
       action: form.elements.action.value,
       notes: form.elements.notes.value.trim(),
-      recorded_by: global.currentSession.id,
-      recorded_by_name: global.currentSession.name || global.currentSession.email || "Staff"
+      recorded_by: currentSession.id,
+      recorded_by_name: currentSession.name || currentSession.email || "Staff"
     };
-    const { error } = await global.supabaseClient.from("csw_weather_decisions").insert(payload);
+    const { error } = await supabaseClient.from("csw_weather_decisions").insert(payload);
     if (error) return toast("Could not record the weather decision: " + error.message, "error");
     toast("Weather decision recorded.", "success");
     await renderSafetyOpsPanel();
   }
 
   async function updateInjuryStatus(id, status) {
-    const injury = state.safetyInjuries.find(item => item.id === id);
+    const injury = opsState.safetyInjuries.find(item => item.id === id);
     if (!injury || !teamAllowed(injury.team_id)) return toast("That athlete is outside your supervision.", "error");
-    const { error } = await global.supabaseClient.from("csw_injury_reports").update({
+    const { error } = await supabaseClient.from("csw_injury_reports").update({
       status,
       return_to_play_date: status === "return_to_play" ? new Date().toISOString().slice(0, 10) : null,
       updated_at: new Date().toISOString()
@@ -1162,7 +1225,7 @@
   }
 
   function renderGatePassHtml() {
-    const passes = state.gatePasses;
+    const passes = opsState.gatePasses;
     const issued = passes.filter(item => item.status === "issued").length;
     const used = passes.filter(item => item.status === "used").length;
     const revoked = passes.filter(item => item.status === "revoked").length;
@@ -1180,7 +1243,7 @@
           <form onsubmit="SupervisorOps.createGatePass(event)" class="grid sm:grid-cols-2 gap-2">
             <label class="sm:col-span-2 text-[10px] font-bold uppercase text-slate-600">Event
               <select name="eventId" id="gate-pass-event" onchange="SupervisorOps.selectGateEvent(this.value)" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
-                ${state.gateEvents.length ? state.gateEvents.map(event => `<option value="${esc(event.id)}" ${state.gateEventId === event.id ? "selected" : ""}>${esc(event.title)}${event.event_date ? ` · ${esc(formatDate(event.event_date))}` : ""}</option>`).join("") : `<option value="">No big events available</option>`}
+                ${opsState.gateEvents.length ? opsState.gateEvents.map(event => `<option value="${esc(event.id)}" ${opsState.gateEventId === event.id ? "selected" : ""}>${esc(event.title)}${event.event_date ? ` · ${esc(formatDate(event.event_date))}` : ""}</option>`).join("") : `<option value="">No big events available</option>`}
               </select>
             </label>
             <input name="holderName" required maxlength="160" placeholder="Pass holder name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -1230,29 +1293,29 @@
     const target = $("admin-panel-gatepass");
     if (!target) return;
     target.innerHTML = panel("Gate Passes", "Issue QR gate passes and check guests in at the gate.", `<p class="text-sm text-slate-500">Loading events...</p>`);
-    if (!global.supabaseClient) return;
-    const { data, error } = await global.supabaseClient.rpc("list_csw_big_events");
+    if (!supabaseClient) return;
+    const { data, error } = await supabaseClient.rpc("list_csw_big_events");
     if (error) {
       target.innerHTML = panel("Gate Passes", "Issue QR gate passes and check guests in at the gate.", `<p class="text-sm text-rose-700">Could not load events: ${esc(error.message)}</p>`);
       return;
     }
-    state.gateEvents = Array.isArray(data) ? data : [];
-    if (!state.gateEvents.length) {
+    opsState.gateEvents = Array.isArray(data) ? data : [];
+    if (!opsState.gateEvents.length) {
       target.innerHTML = panel("Gate Passes", "Issue QR gate passes and check guests in at the gate.", `<p class="text-sm text-slate-500">Create a big event first, then issue gate passes here.</p>`);
       return;
     }
-    if (!state.gateEventId || !state.gateEvents.some(event => event.id === state.gateEventId)) {
-      state.gateEventId = state.gateEvents[0].id;
+    if (!opsState.gateEventId || !opsState.gateEvents.some(event => event.id === opsState.gateEventId)) {
+      opsState.gateEventId = opsState.gateEvents[0].id;
     }
-    const passes = await global.supabaseClient.from("csw_gate_passes").select("*").eq("event_id", state.gateEventId).order("issued_at", { ascending: false }).limit(200);
-    state.gatePasses = passes.error ? [] : (passes.data || []).filter(item => teamAllowed(item.team_id));
+    const passes = await supabaseClient.from("csw_gate_passes").select("*").eq("event_id", opsState.gateEventId).order("issued_at", { ascending: false }).limit(200);
+    opsState.gatePasses = passes.error ? [] : (passes.data || []).filter(item => teamAllowed(item.team_id));
     target.innerHTML = panel("Gate Passes", "Issue QR gate passes and check guests in at the gate.", renderGatePassHtml());
   }
 
   async function selectGateEvent(eventId) {
-    state.gateEventId = eventId;
-    const passes = await global.supabaseClient.from("csw_gate_passes").select("*").eq("event_id", eventId).order("issued_at", { ascending: false }).limit(200);
-    state.gatePasses = passes.error ? [] : (passes.data || []);
+    opsState.gateEventId = eventId;
+    const passes = await supabaseClient.from("csw_gate_passes").select("*").eq("event_id", eventId).order("issued_at", { ascending: false }).limit(200);
+    opsState.gatePasses = passes.error ? [] : (passes.data || []);
     await renderGatePassPanel();
   }
 
@@ -1267,10 +1330,10 @@
       holder_name: form.elements.holderName.value.trim(),
       holder_email: form.elements.holderEmail.value.trim().toLowerCase(),
       pass_code: makePassCode(),
-      issued_by: global.currentSession.id,
+      issued_by: currentSession.id,
       notes: form.elements.notes.value.trim()
     };
-    const { error } = await global.supabaseClient.from("csw_gate_passes").insert(payload);
+    const { error } = await supabaseClient.from("csw_gate_passes").insert(payload);
     if (error) return toast("Could not issue the gate pass: " + error.message, "error");
     form.elements.holderName.value = "";
     form.elements.holderEmail.value = "";
@@ -1327,7 +1390,7 @@
     const form = event.target;
     const code = form.elements.passCode.value.trim();
     if (!code) return;
-    const { data, error } = await global.supabaseClient.rpc("check_in_csw_gate_pass", { p_pass_code: code });
+    const { data, error } = await supabaseClient.rpc("check_in_csw_gate_pass", { p_pass_code: code });
     const result = $("gate-pass-result");
     if (error) {
       if (result) result.innerHTML = `<div class="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">${esc(error.message)}</div>`;
@@ -1339,11 +1402,11 @@
         : `<div class="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">${esc(data?.reason === "already_used" ? "This pass was already used." : data?.reason === "revoked" ? "This pass was revoked." : "This pass cannot be used.")}</div>`;
     }
     form.reset();
-    await selectGateEvent(state.gateEventId);
+    await selectGateEvent(opsState.gateEventId);
   }
 
   async function showGatePassQr(passId) {
-    const item = state.gatePasses.find(pass => pass.id === passId);
+    const item = opsState.gatePasses.find(pass => pass.id === passId);
     if (!item) return;
     const modal = document.createElement("div");
     modal.className = "fixed inset-0 z-[300] flex items-center justify-center bg-slate-900/70 p-4";
@@ -1369,6 +1432,7 @@
     renderAdminSupervisorPanel: renderAdminSupervisorPanelSafe,
     renderSupervisorWorkspacePanel,
     renderCompliancePanel,
+    savePhysicalStatus,
     renderSafetyOpsPanel,
     renderGatePassPanel,
     setComplianceFilter,
