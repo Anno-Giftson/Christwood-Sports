@@ -1618,47 +1618,6 @@
         </div>
       </div>
 
-      <div id="school-settings-card" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">School Athletics Identity</h2>
-        <p class="text-xs text-slate-500 mt-1">These labels appear across the public portal. Only Athletic Directors can change them.</p>
-        <form onsubmit="saveSchoolSettings(event)" class="grid sm:grid-cols-2 gap-4 mt-4">
-          <label class="block text-xs font-bold uppercase text-slate-600">Conference name
-            <input id="edit-school-conference" type="text" required maxlength="120" placeholder="Chennai District" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
-          </label>
-          <label class="block text-xs font-bold uppercase text-slate-600">Division / category
-            <input id="edit-school-division" type="text" required maxlength="80" placeholder="Senior School" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
-          </label>
-
-          <div class="sm:col-span-2 border-t border-slate-200 pt-4">
-            <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">School Calendar &amp; Automation</h3>
-            <p class="text-xs text-slate-500 mt-1">Set the school year and season end dates. When automation is on, the daily background job archives due seasons and promotes students after the school year ends.</p>
-          </div>
-          <label class="block text-xs font-bold uppercase text-slate-600">School year starts
-            <input id="edit-school-year-start" type="date" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
-          </label>
-          <label class="block text-xs font-bold uppercase text-slate-600">School year ends
-            <input id="edit-school-year-end" type="date" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
-          </label>
-          <div class="sm:col-span-2">
-            <div class="text-xs font-bold uppercase text-slate-600">Season end dates</div>
-            <div id="season-end-date-fields" class="grid sm:grid-cols-3 gap-3 mt-1"></div>
-            <p class="text-[11px] text-slate-500 mt-1">A season is archived on the first daily automation run after its end date.</p>
-          </div>
-          <div class="sm:col-span-2 grid sm:grid-cols-3 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <label class="flex items-start gap-2 text-xs font-bold text-slate-700"><input id="edit-automation-enabled" type="checkbox" class="mt-0.5 rounded" /><span>Enable automation</span></label>
-            <label class="flex items-start gap-2 text-xs font-bold text-slate-700"><input id="edit-auto-archive" type="checkbox" class="mt-0.5 rounded" /><span>Archive sports after season end</span></label>
-            <label class="flex items-start gap-2 text-xs font-bold text-slate-700"><input id="edit-auto-promote" type="checkbox" class="mt-0.5 rounded" /><span>Promote students after school year end</span></label>
-          </div>
-          <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
-            <p id="school-automation-status" class="text-[11px] text-slate-500">Automation has not run yet.</p>
-            <button type="button" onclick="runSchoolAutomation({force:true})" class="px-3 py-2 rounded-xl bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold">Run due automation now</button>
-          </div>
-          <div class="sm:col-span-2 flex justify-end">
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm">Save School Settings</button>
-          </div>
-        </form>
-      </div>
-
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>

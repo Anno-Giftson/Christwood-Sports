@@ -122,6 +122,89 @@
     return "completed";
   }
 
+  function questionLabel(question) {
+    return typeof question === "string" ? question : String(question?.label || "");
+  }
+
+  function answerText(value) {
+    if (Array.isArray(value)) return value.map(answerText).filter(Boolean).join(", ");
+    if (value && typeof value === "object") return Object.values(value).map(answerText).filter(Boolean).join(", ");
+    return String(value ?? "");
+  }
+
+  function parseClockMinutes(value) {
+    const match = String(value || "").match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+    if (!match) return null;
+    let hour = Number(match[1]);
+    const minute = Number(match[2] || 0);
+    const suffix = String(match[3] || "").toLowerCase();
+    if (suffix === "pm" && hour < 12) hour += 12;
+    if (suffix === "am" && hour === 12) hour = 0;
+    if (!suffix && hour >= 1 && hour <= 7) hour += 12;
+    if (hour > 23 || minute > 59) return null;
+    return hour * 60 + minute;
+  }
+
+  function eventWindow(event, kind = "practice") {
+    const date = String(event?.date || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const tokens = [...String(event?.time || "").matchAll(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/ig)].map(match => match[0]);
+    const duration = kind === "practice" ? 120 : 180;
+    let startMinutes = parseClockMinutes(tokens[0]);
+    if (startMinutes === null) startMinutes = 16 * 60;
+    let endMinutes = parseClockMinutes(tokens[1]);
+    if (endMinutes === null || endMinutes <= startMinutes) endMinutes = startMinutes + duration;
+    const start = new Date(`${date}T00:00:00`);
+    start.setMinutes(startMinutes);
+    const end = new Date(`${date}T00:00:00`);
+    end.setMinutes(endMinutes);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+    return { startsAt: start.toISOString(), endsAt: end.toISOString() };
+  }
+
+  function scheduledSupervisionEvents() {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const games = (state?.games || [])
+      .filter(game => !["Cancelled", "Postponed"].includes(game.status))
+      .map(game => ({ kind: "game", id: game.id, teamId: game.teamId, opponent: game.opponent || "", date: game.date, time: game.time || "", location: game.location || "" }));
+    const practices = (state?.practices || [])
+      .map(practice => ({ kind: "practice", id: practice.id, teamId: practice.teamId, opponent: "", date: practice.date, time: practice.time || "", location: practice.location || "" }));
+    return [...games, ...practices]
+      .filter(event => event.id && event.date && new Date(`${event.date}T23:59:59`) >= today)
+      .sort((a, b) => {
+        const aw = eventWindow(a, a.kind)?.startsAt || "";
+        const bw = eventWindow(b, b.kind)?.startsAt || "";
+        return aw.localeCompare(bw);
+      })
+      .slice(0, 60);
+  }
+
+  function eventLabel(event) {
+    return event.kind === "practice" ? "Practice" : "Game / Contest";
+  }
+
+  function eventTitle(event) {
+    const team = teamName(event.teamId);
+    return event.kind === "practice"
+      ? `${team} practice`
+      : `${team}${event.opponent ? ` vs ${event.opponent}` : " game"}`;
+  }
+
+  function eventAssignments(event) {
+    return (opsState.assignments || []).filter(assignment =>
+      assignment.eventType === event.kind &&
+      String(assignment.eventId) === String(event.id) &&
+      assignmentState(assignment) !== "revoked"
+    );
+  }
+
+  function supervisorResponseFor(userId, formId) {
+    return (opsState.supervisorResponses || []).find(response =>
+      String(response.userId) === String(userId) && String(response.formId) === String(formId)
+    );
+  }
+
   function verificationLabel(status) {
     return {
       not_submitted: "No certificate submitted",
@@ -147,7 +230,7 @@
     } else if (row.physical_status === "expired" || (days !== null && days < 0)) {
       issues.push("Physical expired");
       bump("red");
-    } else if (days !== null && days <= 60) {
+    } else if (row.physical_status === "current" && days !== null && days <= 60) {
       const reminderWindow = days <= 7 ? "7-day" : days <= 30 ? "30-day" : "60-day";
       issues.push(`Physical expires in ${days} day${days === 1 ? "" : "s"} (${reminderWindow} reminder)`);
       bump("amber");
@@ -160,7 +243,7 @@
       Boolean(row.emergency_contact_name && row.emergency_contact_phone);
     if (!emergencyConfirmed) {
       issues.push("Emergency contact missing");
-      bump("red");
+      bump("amber");
     }
     if (Number(row.formsRequired || 0) > Number(row.formsSubmitted || 0)) {
       issues.push(`${Number(row.formsRequired) - Number(row.formsSubmitted)} form(s) outstanding`);
@@ -236,6 +319,8 @@
     directory: [],
     assignments: [],
     verifications: [],
+    supervisorForms: [],
+    supervisorResponses: [],
     loading: false,
     complianceRows: [],
     complianceTeam: "",
@@ -332,6 +417,34 @@
     opsState.directory = Array.isArray(directoryResult.data) ? directoryResult.data : [];
     opsState.assignments = Array.isArray(assignmentsResult.data) ? assignmentsResult.data : [];
     opsState.verifications = verificationsResult.error ? [] : (verificationsResult.data || []);
+    await loadSupervisorIntakeData(true);
+  }
+
+  async function loadSupervisorIntakeData(includeAllResponses = false) {
+    if (!supabaseClient || !currentSession) return;
+    let formsQuery = supabaseClient.from("csw_supervisor_forms").select("*").order("created_at", { ascending: true });
+    if (!includeAllResponses) formsQuery = formsQuery.eq("active", true);
+    let responsesQuery = supabaseClient.from("csw_supervisor_form_responses").select("*").order("submitted_at", { ascending: false });
+    if (!includeAllResponses) responsesQuery = responsesQuery.eq("user_id", currentSession.id);
+    const [formsResult, responsesResult] = await Promise.all([formsQuery, responsesQuery]);
+    if (formsResult.error) console.warn("Could not load supervisor intake forms:", formsResult.error.message);
+    if (responsesResult.error) console.warn("Could not load supervisor intake responses:", responsesResult.error.message);
+    opsState.supervisorForms = (formsResult.error ? [] : (formsResult.data || [])).map(form => ({
+      id: form.id,
+      title: form.title,
+      description: form.description || "",
+      questions: Array.isArray(form.questions) ? form.questions : [],
+      active: form.active !== false,
+      createdAt: form.created_at
+    }));
+    opsState.supervisorResponses = (responsesResult.error ? [] : (responsesResult.data || [])).map(response => ({
+      id: response.id,
+      formId: response.form_id,
+      userId: response.user_id,
+      answers: response.answers || {},
+      submittedAt: response.submitted_at,
+      updatedAt: response.updated_at
+    }));
   }
 
   function supervisorAccountOptions(selectedId = "") {
@@ -361,9 +474,127 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         ${actions.join("")}
-        <button type="button" onclick="SupervisorOps.prefillAssignment('${esc(person.userId)}')" class="px-2 py-1 rounded-lg bg-sky-100 text-christwood-blue text-[10px] font-bold">Assign</button>
       </div>
     </div>`;
+  }
+
+  function supervisorFormsAdminHtml() {
+    const forms = opsState.supervisorForms || [];
+    return `<div class="rounded-xl border border-slate-200 p-4">
+      <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Supervisor intake forms</h3>
+      <p class="text-[11px] text-slate-500 mb-3">Create forms to collect contact details, availability, experience, and references. Supervisors complete them in their workspace; responses appear inside each event's supervision card.</p>
+      <form onsubmit="SupervisorOps.createSupervisorForm(event)" class="space-y-2">
+        <input name="title" required maxlength="160" placeholder="Form title, e.g. New supervisor intake" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <textarea name="description" rows="2" maxlength="2000" placeholder="What this form is for" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+        <textarea name="questions" required rows="4" placeholder="One question per line, e.g. Phone number&#10;Availability this season&#10;Previous supervision experience" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Create intake form</button>
+      </form>
+      <div class="mt-3 space-y-2">
+        ${forms.length ? forms.map(form => `<div class="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+          <div><div class="text-xs font-bold text-slate-900">${esc(form.title)}</div><div class="text-[10px] text-slate-500">${form.questions.length} question(s)</div></div>
+          <button type="button" onclick="SupervisorOps.deleteSupervisorForm('${esc(form.id)}')" class="text-[10px] font-bold text-rose-600 hover:underline">Delete</button>
+        </div>`).join("") : `<p class="text-[11px] text-slate-500">No intake forms yet.</p>`}
+      </div>
+    </div>`;
+  }
+
+  function intakeResponsesHtml(userId) {
+    const forms = opsState.supervisorForms || [];
+    if (!forms.length) return `<p class="text-[10px] text-slate-500 mt-2">No intake forms have been created yet.</p>`;
+    const rows = forms.map(form => ({ form, response: supervisorResponseFor(userId, form.id) }));
+    const submitted = rows.filter(row => row.response).length;
+    return `<details class="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+      <summary class="cursor-pointer text-[10px] font-bold text-sky-700">Intake responses (${submitted}/${rows.length})</summary>
+      <div class="mt-2 space-y-2">
+        ${rows.map(({ form, response }) => `<div class="rounded-lg border border-slate-200 bg-white p-2">
+          <div class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-bold text-slate-800">${esc(form.title)}</span>${chip(response ? "Submitted" : "Not submitted", response ? "green" : "amber")}</div>
+          ${response ? form.questions.map(question => `<div class="text-[10px] text-slate-600 mt-1"><span class="font-bold">${esc(questionLabel(question))}:</span> ${esc(answerText(response.answers?.[questionLabel(question)]) || "—")}</div>`).join("") : `<p class="text-[10px] text-slate-500 mt-1">No response yet.</p>`}
+        </div>`).join("")}
+      </div>
+    </details>`;
+  }
+
+  function eventAssignmentCard(assignment) {
+    const status = assignmentState(assignment);
+    const tone = status === "active" ? "green" : status === "upcoming" ? "sky" : status === "revoked" ? "red" : "slate";
+    return `<div class="rounded-xl border border-slate-200 bg-white p-3">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div class="text-sm font-bold text-slate-900">${esc(assignment.name || assignment.email || "Supervisor")}</div>
+          <div class="text-[11px] text-slate-500">${esc(assignment.email || "")}</div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          ${chip(status, tone)}
+          ${status !== "revoked" ? `<button type="button" onclick="SupervisorOps.revokeAssignment('${esc(assignment.id)}')" class="text-[10px] font-bold text-rose-600 hover:underline">Revoke</button>` : ""}
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-1.5 mt-2">${(assignment.features || []).map(feature => chip(featureLabel(feature), "violet")).join("")}</div>
+      ${assignment.notes ? `<p class="text-[11px] text-slate-600 mt-2">${esc(assignment.notes)}</p>` : ""}
+      ${intakeResponsesHtml(assignment.userId)}
+    </div>`;
+  }
+
+  function eventIntakeRosterHtml() {
+    const forms = opsState.supervisorForms || [];
+    const responses = opsState.supervisorResponses || [];
+    if (!forms.length || !responses.length) return "";
+    return `<details class="rounded-lg border border-slate-200 bg-white p-3">
+      <summary class="cursor-pointer text-[10px] font-bold text-sky-700">Intake responses from all supervisors (${responses.length})</summary>
+      <div class="mt-2 space-y-2">
+        ${responses.map(response => {
+          const form = forms.find(item => item.id === response.formId);
+          const person = (opsState.directory || []).find(item => item.userId === response.userId);
+          return `<div class="rounded-lg border border-slate-200 bg-slate-50 p-2">
+            <div class="text-[11px] font-bold text-slate-800">${esc(person?.name || person?.email || response.userId)}</div>
+            <div class="text-[10px] text-slate-500">${esc(form?.title || "Intake form")}${response.submittedAt ? ` · ${esc(formatDateTime(response.submittedAt))}` : ""}</div>
+            ${form ? form.questions.map(question => `<div class="text-[10px] text-slate-600 mt-1"><span class="font-bold">${esc(questionLabel(question))}:</span> ${esc(answerText(response.answers?.[questionLabel(question)]) || "—")}</div>`).join("") : ""}
+          </div>`;
+        }).join("")}
+      </div>
+    </details>`;
+  }
+
+  function eventSupervisionCard(event) {
+    const window = eventWindow(event, event.kind);
+    const assignments = eventAssignments(event);
+    const options = supervisorAccountOptions();
+    const defaults = event.kind === "practice"
+      ? ["attendance_mode", "team_roster", "facilities"]
+      : ["game_scores", "team_roster", "facilities"];
+    return `<details class="rounded-xl border border-slate-200 bg-slate-50/60">
+      <summary class="cursor-pointer p-4 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          ${chip(eventLabel(event), event.kind === "practice" ? "sky" : "violet")}
+          <span class="font-bold text-sm text-slate-900">${esc(eventTitle(event))}</span>
+          <span class="text-[11px] text-slate-500">${esc(formatDate(event.date))}${event.time ? ` · ${esc(event.time)}` : ""}${event.location ? ` · ${esc(event.location)}` : ""}</span>
+        </div>
+        <span class="text-[11px] font-bold text-slate-600">${assignments.length} supervisor${assignments.length === 1 ? "" : "s"}</span>
+      </summary>
+      <div class="border-t border-slate-200 p-4 space-y-3">
+        ${assignments.length ? assignments.map(eventAssignmentCard).join("") : `<p class="text-xs text-slate-500">No supervisors assigned to this event yet.</p>`}
+        ${window ? `<form onsubmit="SupervisorOps.createEventAssignment(event)" data-event-type="${esc(event.kind)}" data-event-id="${esc(event.id)}" data-team-id="${esc(event.teamId || "")}" data-starts-at="${esc(window.startsAt)}" data-ends-at="${esc(window.endsAt)}" class="grid sm:grid-cols-2 gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
+          <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-bold uppercase text-christwood-blue">Assign a supervisor</div>
+            <div class="text-[10px] text-slate-500">${esc(formatDateTime(window.startsAt))} – ${esc(formatDateTime(window.endsAt))}</div>
+          </div>
+          <label class="text-[10px] font-bold uppercase text-slate-600">Person
+            <select name="userId" required class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">${options || `<option value="">No accounts available</option>`}</select>
+          </label>
+          <label class="text-[10px] font-bold uppercase text-slate-600">Assignment title
+            <input name="title" required maxlength="160" value="${esc(eventTitle(event))} supervision" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          </label>
+          <details class="sm:col-span-2">
+            <summary class="cursor-pointer text-[10px] font-bold text-slate-600">Tools this supervisor can access</summary>
+            <div class="grid sm:grid-cols-2 gap-1 mt-2">
+              ${Object.entries(FEATURE_LABELS).map(([key, label]) => `<label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700"><input type="checkbox" name="features" value="${esc(key)}" ${defaults.includes(key) ? "checked" : ""} class="rounded" /> ${esc(label)}</label>`).join("")}
+            </div>
+          </details>
+          <textarea name="notes" rows="2" maxlength="2000" placeholder="Instructions for this supervisor" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+          <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Assign supervisor</button>
+        </form>` : `<p class="text-xs text-amber-700">Add a date and time to this event before assigning supervisors.</p>`}
+        ${eventIntakeRosterHtml()}
+      </div>
+    </details>`;
   }
 
   function assignmentCard(assignment, showActions = true) {
@@ -388,15 +619,16 @@
 
   function renderAdminSupervisorHtml() {
     const pending = opsState.directory.filter(person => person.verificationStatus === "pending");
-    const verified = opsState.directory.filter(person => person.verificationStatus === "verified");
     const active = opsState.assignments.filter(item => item.isActive);
-    const upcoming = opsState.assignments.filter(item => assignmentState(item) === "upcoming");
+    const events = scheduledSupervisionEvents();
+    const linked = opsState.assignments.filter(item => item.eventType && item.eventId && assignmentState(item) !== "revoked");
+    const unlinked = opsState.assignments.filter(item => !(item.eventType && item.eventId) && assignmentState(item) !== "revoked");
     return `
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3"><div class="text-2xl font-bold text-emerald-800">${active.length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Active assignments</div></div>
-        <div class="rounded-xl bg-sky-50 border border-sky-200 p-3"><div class="text-2xl font-bold text-christwood-blue">${upcoming.length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Upcoming</div></div>
+        <div class="rounded-xl bg-sky-50 border border-sky-200 p-3"><div class="text-2xl font-bold text-christwood-blue">${events.length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Scheduled events</div></div>
+        <div class="rounded-xl bg-violet-50 border border-violet-200 p-3"><div class="text-2xl font-bold text-violet-800">${opsState.supervisorForms.length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Intake forms</div></div>
         <div class="rounded-xl bg-amber-50 border border-amber-200 p-3"><div class="text-2xl font-bold text-amber-700">${pending.length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Certificates to review</div></div>
-        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3"><div class="text-2xl font-bold text-slate-700">${verified.length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Verified people</div></div>
       </div>
 
       <div class="grid lg:grid-cols-2 gap-4">
@@ -410,38 +642,41 @@
             <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Create account</button>
           </form>
         </div>
-
-        <div class="rounded-xl border border-slate-200 p-4">
-          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Assign supervision</h3>
-          <p class="text-[11px] text-slate-500 mb-3">Only people with an approved certificate can receive a time-limited assignment. Access ends automatically at the end time.</p>
-          <form onsubmit="SupervisorOps.createAssignment(event)" class="grid sm:grid-cols-2 gap-2">
-            <label class="sm:col-span-2 text-[10px] font-bold uppercase text-slate-600">Person
-              <select name="userId" id="supervisor-assign-user" required class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">${supervisorAccountOptions() || `<option value="">No accounts available</option>`}</select>
-            </label>
-            <input name="title" required maxlength="160" placeholder="Assignment title" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <select name="teamId" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">All sports</option>${teams().map(team => `<option value="${esc(team.id)}">${esc(team.name)}</option>`).join("")}</select>
-            <input name="startsAt" type="datetime-local" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <input name="endsAt" type="datetime-local" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <div class="sm:col-span-2 grid sm:grid-cols-2 gap-1 rounded-xl border border-slate-200 p-2">
-              ${Object.entries(FEATURE_LABELS).map(([key, label]) => `<label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700"><input type="checkbox" name="features" value="${esc(key)}" class="rounded" /> ${esc(label)}</label>`).join("")}
-            </div>
-            <textarea name="notes" rows="2" maxlength="2000" placeholder="Instructions for this supervisor" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
-            <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Create time-limited assignment</button>
-          </form>
-        </div>
+        ${supervisorFormsAdminHtml()}
       </div>
+
+      <div id="supervisor-events" class="rounded-xl border border-slate-200 p-4 mt-4">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Event supervision</h3>
+            <p class="text-[11px] text-slate-500">Open a scheduled practice, game, or contest to assign supervisors. Background certificates are optional; intake responses appear inside each event.</p>
+          </div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${events.length} event${events.length === 1 ? "" : "s"}</span>
+        </div>
+        ${events.length ? `<div class="space-y-3 mt-3">${events.map(eventSupervisionCard).join("")}</div>` : `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center mt-3">
+          <p class="text-sm font-semibold text-slate-800">No practices, games, or contests are scheduled.</p>
+          <p class="text-xs text-slate-500 mt-1">Add an event in Schedule &amp; Game Day first, then assign supervisors here.</p>
+        </div>`}
+      </div>
+
+      ${unlinked.length ? `<div class="rounded-xl border border-slate-200 p-4 mt-4">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Other assignments</h3>
+        <p class="text-[11px] text-slate-500 mb-3">These were created before event linking. They can still be revoked.</p>
+        <div class="space-y-2">${unlinked.map(item => assignmentCard(item)).join("")}</div>
+      </div>` : ""}
 
       <div class="grid lg:grid-cols-2 gap-4 mt-4">
         <div class="rounded-xl border border-slate-200 p-4">
-          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Certificate review</h3>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Background certificates <span class="text-[10px] font-bold text-slate-500">(optional)</span></h3>
+          <p class="text-[11px] text-slate-500 mb-3">Certificates are optional. Review them if a supervisor uploads one.</p>
           <div class="space-y-2 max-h-[28rem] overflow-y-auto">
             ${opsState.directory.length ? opsState.directory.filter(person => person.role !== "AD").map(verificationRow).join("") : `<p class="text-xs text-slate-500">No accounts yet. Create a supervisor account or invite a parent first.</p>`}
           </div>
         </div>
         <div class="rounded-xl border border-slate-200 p-4">
-          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Assignments</h3>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Event-linked assignments</h3>
           <div class="space-y-2 max-h-[28rem] overflow-y-auto">
-            ${opsState.assignments.length ? opsState.assignments.map(item => assignmentCard(item)).join("") : `<p class="text-xs text-slate-500">No supervision assignments yet.</p>`}
+            ${linked.length ? linked.map(item => assignmentCard(item)).join("") : `<p class="text-xs text-slate-500">No event-linked assignments yet. Open an event above to assign a supervisor.</p>`}
           </div>
         </div>
       </div>
@@ -451,12 +686,12 @@
   async function renderAdminSupervisorPanel() {
     const target = $("admin-panel-supervisor");
     if (!target) return;
-    target.innerHTML = panel("Supervision", "Create supervisor accounts, review background certificates, and grant time-limited access to selected tools.", `<p class="text-sm text-slate-500">Loading supervision settings...</p>`);
+    target.innerHTML = panel("Supervision", "Create supervisor accounts, optional certificates, and assign supervisors inside scheduled practices, games, and contests.", `<p class="text-sm text-slate-500">Loading supervision settings...</p>`);
     if (!supabaseClient || !currentSession) return;
     if (!isAd()) return renderSupervisorWorkspacePanel();
     try {
       await loadAdminSupervisorData();
-      target.innerHTML = panel("Supervision", "Create supervisor accounts, review background certificates, and grant time-limited access to selected tools.", renderAdminSupervisorHtml());
+      target.innerHTML = panel("Supervision", "Create supervisor accounts, optional certificates, and assign supervisors inside scheduled practices, games, and contests.", renderAdminSupervisorHtml());
     } catch (error) {
       target.innerHTML = panel("Supervision", "Supervisor management", `<p class="text-sm text-rose-700">Could not load supervision settings: ${esc(error.message || error)}</p>`);
     }
@@ -468,8 +703,8 @@
     return `<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Background verification</h3>
-          <p class="text-xs text-slate-500 mt-1">Upload a private certificate, clearance letter, or background-check document. Only you and the Athletic Director can open it.</p>
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Background verification <span class="text-[10px] font-bold text-slate-500">(optional)</span></h3>
+          <p class="text-xs text-slate-500 mt-1">Optional. Upload a private certificate, clearance letter, or background-check document. Only you and the Athletic Director can open it.</p>
         </div>
         ${chip(verificationLabel(status), tone)}
       </div>
@@ -514,6 +749,29 @@
     </div>`;
   }
 
+  function supervisorIntakeFormsHtml() {
+    const forms = opsState.supervisorForms || [];
+    return `<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm mt-4">
+      <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Supervisor intake forms</h3>
+      <p class="text-xs text-slate-500 mt-1">Complete these so the Athletic Director has your contact, availability, and experience information. Responses appear inside the event supervision card.</p>
+      ${forms.length ? `<div class="space-y-3 mt-3">
+        ${forms.map(form => {
+          const response = supervisorResponseFor(currentSession?.id, form.id);
+          return `<form onsubmit="SupervisorOps.submitSupervisorIntakeForm(event, '${esc(form.id)}')" class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div><div class="text-sm font-bold text-slate-900">${esc(form.title)}</div>${form.description ? `<div class="text-[11px] text-slate-500 mt-0.5">${esc(form.description)}</div>` : ""}</div>
+              ${chip(response ? "Submitted" : "Not submitted", response ? "green" : "amber")}
+            </div>
+            ${form.questions.map(question => `<label class="block text-[10px] font-bold uppercase text-slate-600">${esc(questionLabel(question))}
+              <textarea data-question="${esc(questionLabel(question))}" rows="2" maxlength="2000" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">${esc(answerText(response?.answers?.[questionLabel(question)]))}</textarea>
+            </label>`).join("")}
+            <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">${response ? "Update response" : "Submit response"}</button>
+          </form>`;
+        }).join("")}
+      </div>` : `<p class="text-xs text-slate-500 mt-3">No intake forms have been created yet.</p>`}
+    </div>`;
+  }
+
   function renderWorkspaceHtml() {
     const data = opsState.workspace || {};
     const assignments = Array.isArray(data.assignments) ? data.assignments : [];
@@ -540,6 +798,7 @@
         ${upcoming.length ? `<p class="text-xs font-semibold text-sky-700 mt-3">Next assignment: ${esc(upcoming[0].title)} · starts ${esc(formatDateTime(upcoming[0].startsAt))}</p>` : ""}
       </div>`}
 
+      ${supervisorIntakeFormsHtml()}
       <div class="mt-4">${verificationPanel(verification)}</div>
     `;
   }
@@ -549,11 +808,12 @@
     if (!target) return;
     target.innerHTML = panel("Supervision", "Your time-limited supervision work", `<p class="text-sm text-slate-500">Loading your supervision work...</p>`);
     const data = await refreshSession();
+    await loadSupervisorIntakeData(false);
     if (!data) {
       target.innerHTML = panel("Supervision", "Your time-limited supervision work", `<div class="rounded-xl border border-dashed border-slate-300 p-8 text-center">
         <p class="font-semibold text-slate-800">You don't have any supervising work to do right now.</p>
         <p class="text-xs text-slate-500 mt-1">Ask the Athletic Director to assign supervision work to this account.</p>
-      </div>`);
+      </div>${supervisorIntakeFormsHtml()}`);
       return;
     }
     target.innerHTML = panel("Supervision", "Your time-limited supervision work", renderWorkspaceHtml());
@@ -640,37 +900,88 @@
     await renderAdminSupervisorPanel();
   }
 
-  function prefillAssignment(userId) {
-    const select = $("supervisor-assign-user");
-    if (select) {
-      select.value = userId;
-      select.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-    const form = select?.closest("form");
-    if (form?.elements.title) form.elements.title.focus();
+  async function createSupervisorForm(event) {
+    event.preventDefault();
+    if (!isAd()) return toast("Only an Athletic Director can create supervisor intake forms.", "error");
+    if (!supabaseClient) return toast("The cloud connection is unavailable.", "error");
+    const form = event.target;
+    const title = form.elements.title.value.trim().slice(0, 160);
+    const description = form.elements.description.value.trim().slice(0, 2000);
+    const questions = form.elements.questions.value.split(/\r?\n/)
+      .map(question => question.trim().slice(0, 300))
+      .filter(Boolean)
+      .slice(0, 40);
+    if (!title || !questions.length) return toast("Enter a form title and at least one question.", "error");
+    const { error } = await supabaseClient.from("csw_supervisor_forms").insert({
+      title,
+      description,
+      questions,
+      created_by: currentSession.id
+    });
+    if (error) return toast("Could not create the intake form: " + error.message, "error");
+    toast("Supervisor intake form created.", "success");
+    await renderAdminSupervisorPanel();
   }
 
-  async function createAssignment(event) {
+  async function deleteSupervisorForm(id) {
+    if (!isAd() || !supabaseClient) return;
+    const confirmed = typeof global.appConfirm === "function"
+      ? await global.appConfirm({ title: "Delete intake form?", message: "Delete this form and every supervisor response attached to it?", confirmLabel: "Delete" })
+      : true;
+    if (!confirmed) return;
+    const { error } = await supabaseClient.from("csw_supervisor_forms").delete().eq("id", id);
+    if (error) return toast("Could not delete the intake form: " + error.message, "error");
+    toast("Supervisor intake form deleted.", "success");
+    await renderAdminSupervisorPanel();
+  }
+
+  async function submitSupervisorIntakeForm(event, formId) {
+    event.preventDefault();
+    if (!supabaseClient || !currentSession) return toast("The cloud connection is unavailable.", "error");
+    const form = event.target;
+    const answers = {};
+    form.querySelectorAll("[data-question]").forEach(input => {
+      answers[input.dataset.question] = input.value.trim().slice(0, 2000);
+    });
+    const { error } = await supabaseClient.from("csw_supervisor_form_responses").upsert({
+      form_id: formId,
+      user_id: currentSession.id,
+      answers,
+      updated_at: new Date().toISOString()
+    }, { onConflict: "form_id,user_id" });
+    if (error) return toast("Could not save the intake form: " + error.message, "error");
+    toast("Supervisor intake form saved.", "success");
+    await loadSupervisorIntakeData(false);
+    await renderSupervisorWorkspacePanel();
+  }
+
+  async function createEventAssignment(event) {
     event.preventDefault();
     if (!isAd()) return toast("Only an Athletic Director can assign supervision.", "error");
+    if (!supabaseClient) return toast("The cloud connection is unavailable.", "error");
     const form = event.target;
     const features = [...form.querySelectorAll('input[name="features"]:checked')].map(input => input.value);
-    if (!features.length) return toast("Choose at least one supervised feature.", "error");
-    const startsAt = form.elements.startsAt.value ? new Date(form.elements.startsAt.value).toISOString() : "";
-    const endsAt = form.elements.endsAt.value ? new Date(form.elements.endsAt.value).toISOString() : "";
-    if (!startsAt || !endsAt || new Date(endsAt) <= new Date(startsAt)) return toast("Choose a valid start and end time.", "error");
+    if (!features.length) return toast("Choose at least one supervised tool.", "error");
+    const userId = form.elements.userId.value;
+    if (!userId) return toast("Choose a person to assign.", "error");
+    const startsAt = form.dataset.startsAt || "";
+    const endsAt = form.dataset.endsAt || "";
+    if (!startsAt || !endsAt || new Date(endsAt) <= new Date(startsAt)) {
+      return toast("This event does not have a valid start and end time.", "error");
+    }
     const { error } = await supabaseClient.rpc("create_csw_supervisor_assignment", {
-      p_user_id: form.elements.userId.value,
+      p_user_id: userId,
       p_title: form.elements.title.value.trim(),
-      p_team_id: form.elements.teamId.value || null,
+      p_team_id: form.dataset.teamId || null,
       p_features: features,
       p_starts_at: startsAt,
       p_ends_at: endsAt,
-      p_notes: form.elements.notes.value.trim()
+      p_notes: form.elements.notes.value.trim(),
+      p_event_type: form.dataset.eventType || null,
+      p_event_id: form.dataset.eventId || null
     });
     if (error) return toast("Could not create the assignment: " + error.message, "error");
-    form.reset();
-    toast("Supervision assignment created.", "success");
+    toast("Supervisor assigned to this event.", "success");
     await renderAdminSupervisorPanel();
   }
 
@@ -701,6 +1012,19 @@
 
   function complianceTone(level) {
     return level === "red" ? "red" : level === "amber" ? "amber" : "green";
+  }
+
+  function physicalStatusLabel(status = "") {
+    return {
+      current: "Cleared",
+      pending: "Pending",
+      expired: "Expired",
+      waived: "Waived"
+    }[String(status || "").toLowerCase()] || "Pending";
+  }
+
+  function physicalStatusTone(status = "") {
+    return status === "current" ? "green" : status === "waived" ? "sky" : status === "expired" ? "red" : "amber";
   }
 
   function physicalStatusOptions(selected = "") {
@@ -760,7 +1084,7 @@
             ${rows.length ? rows.map(row => `<tr>
               <td class="p-2"><div class="font-bold text-slate-900">${esc(row.student_name || row.student_email)}</div><div class="text-[10px] text-slate-500">${esc(row.student_email)}${row.grade ? ` · Grade ${esc(row.grade)}` : ""}</div></td>
               <td class="p-2 text-[11px]">${esc((row.team_ids || []).map(teamName).join(", ") || "Unassigned")}</td>
-              <td class="p-2 text-[11px]">${esc(row.physical_status || "pending")}${row.physical_expires_on ? `<div class="text-[10px] text-slate-500">${esc(formatDate(row.physical_expires_on))}</div>` : ""}</td>
+              <td class="p-2 text-[11px]">${chip(physicalStatusLabel(row.physical_status), physicalStatusTone(row.physical_status))}${row.physical_expires_on ? `<div class="text-[10px] text-slate-500">Expires ${esc(formatDate(row.physical_expires_on))}</div>` : ""}</td>
               <td class="p-2 text-[11px]">${row.medicalDetail && row.emergency_contact_name && row.emergency_contact_phone ? `${esc(row.emergency_contact_name)}<div class="text-[10px] text-slate-500">${esc(row.emergency_contact_phone)}</div>` : row.emergencyContactConfirmed ? `<span class="text-emerald-700 font-bold">Confirmed</span>` : `<span class="text-rose-700 font-bold">Missing</span>`}</td>
               <td class="p-2 text-[11px]">${row.media_consent === false ? `<span class="text-amber-700 font-bold">Withheld</span>` : `<span class="text-emerald-700 font-bold">Allowed</span>`}</td>
               <td class="p-2 text-[11px]">${Number(row.formsSubmitted || 0)}/${Number(row.formsRequired || 0)}</td>
@@ -1450,8 +1774,10 @@
     uploadVerification,
     openVerificationFile,
     reviewVerification,
-    prefillAssignment,
-    createAssignment,
+    createEventAssignment,
+    createSupervisorForm,
+    deleteSupervisorForm,
+    submitSupervisorIntakeForm,
     revokeAssignment,
     selectGateEvent,
     createGatePass,
