@@ -604,7 +604,10 @@
             <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Notification Center</h2>
             <p class="text-xs text-slate-500 mt-1">Delivery history, review queues, and schedule changes in one place. Delivery is not guaranteed.</p>
           </div>
-          <button type="button" onclick="AdminProductivity.renderNotificationCenter()" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold">Refresh</button>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="AdminProductivity.retryFailedNotifications()" ${failedLogs.length ? "" : "disabled"} class="px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-bold disabled:opacity-40">Retry failed (${failedLogs.length})</button>
+            <button type="button" onclick="AdminProductivity.renderNotificationCenter()" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold">Refresh</button>
+          </div>
         </div>
         <div class="mt-4 grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <button type="button" onclick="AdminProductivity.openIssue('photos')" class="text-left rounded-xl bg-amber-50 border border-amber-200 p-4"><div class="text-2xl font-display font-bold text-amber-700">${pendingPhotos}</div><div class="text-[11px] font-bold uppercase text-amber-700">Photos awaiting review</div></button>
@@ -659,6 +662,37 @@
       ["Time", "Channel", "Action", "Recipients", "Status", "Detail"],
       ...lastNotificationRows.map(log => [log.at, log.channel, log.action, log.recipientCount, log.status, log.message])
     ]);
+  }
+
+  async function retryFailedNotifications() {
+    if (typeof isAd === "function" && !isAd()) return toast("Only an Athletic Director can retry notifications.", "error");
+    const failed = (getState().notificationLogs || []).filter(log => log.status === "failed");
+    if (!failed.length) return toast("There are no failed notifications to retry.", "info");
+    if (typeof window.retryNotificationLog !== "function") return toast("Retry is not available in this browser session.", "error");
+    if (!(await appConfirm({
+      title: "Retry failed notifications?",
+      message: `Retry ${failed.length} failed delivery attempt${failed.length === 1 ? "" : "s"}? Attempts without saved retry details are skipped.`,
+      confirmLabel: "Retry Failed",
+      tone: "primary",
+      icon: "↻"
+    }))) return;
+    let retried = 0;
+    let skipped = 0;
+    let failedAgain = 0;
+    for (const log of failed) {
+      const result = await window.retryNotificationLog(log.id);
+      if (result === null) skipped += 1;
+      else if (result) retried += 1;
+      else failedAgain += 1;
+    }
+    await renderNotificationCenter();
+    if (typeof renderAdminDashboard === "function") renderAdminDashboard();
+    const details = [
+      `${retried} retried`,
+      failedAgain ? `${failedAgain} still failing` : "",
+      skipped ? `${skipped} skipped (no retry details)` : ""
+    ].filter(Boolean).join(", ");
+    toast(`Notification retry finished: ${details}.`, retried ? "success" : "info");
   }
 
   // ---------- Season rollover ----------
@@ -812,6 +846,7 @@
     renderNotificationTable,
     toggleNotificationCenterLog,
     exportNotificationLogCsv,
+    retryFailedNotifications,
     renderRolloverPanel,
     runRollover
   };

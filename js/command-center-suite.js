@@ -13,6 +13,7 @@
   const appState = () => (typeof state !== "undefined" ? state : (root.state || {}));
   const session = () => (typeof currentSession !== "undefined" ? currentSession : (root.currentSession || null));
   const isAd = () => session()?.role === "AD";
+  const supabase = () => (typeof supabaseClient !== "undefined" ? supabaseClient : (root.supabaseClient || null));
   const isStaff = () => ["AD", "COACH"].includes(session()?.role);
   const afState = () => root.AdvancedFeatures?.state || {};
   const PREFIX = "christwood-command-center:";
@@ -177,18 +178,20 @@
     notifications: "Notifications",
     kpis: "Key numbers",
     "quick-actions": "Quick actions",
+    "recent-activity": "Recent activity",
     "schedule-attention": "Next 7 days and needs attention",
     inbox: "Unified inbox",
     "notification-log": "Notification delivery log",
     "audit-log": "Audit log",
     backup: "Backup and download"
   };
-  const DEFAULT_WIDGET_ORDER = ["notifications", "kpis", "quick-actions", "schedule-attention", "inbox", "notification-log", "audit-log", "backup"];
+  const DEFAULT_WIDGET_ORDER = ["notifications", "kpis", "quick-actions", "recent-activity", "schedule-attention", "inbox", "notification-log", "audit-log", "backup"];
 
   function identifyWidget(element, index) {
     if (element.id === "admin-dashboard-notifications") return "notifications";
     if (element.id === "admin-dashboard-kpis") return "kpis";
     if (element.id === "cc-unified-inbox") return "inbox";
+    if (element.id === "cc-recent-activity") return "recent-activity";
     const text = element.textContent || "";
     if (/Quick Actions/.test(text)) return "quick-actions";
     if (/Next 7 Days/.test(text) && /Needs Attention/.test(text)) return "schedule-attention";
@@ -354,6 +357,34 @@
     renderOfflineStatus();
   }
 
+  let myTasksOnly = false;
+
+  function actionAssignments() {
+    const saved = readJson(keyFor("action-assignments"), {});
+    return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  }
+
+  function assignActionToMe(id) {
+    const me = session();
+    if (!me?.id || !id) return;
+    const assignments = actionAssignments();
+    assignments[id] = { id: me.id, name: me.name || me.email || "You" };
+    writeJson(keyFor("action-assignments"), assignments);
+    renderActionQueue();
+  }
+
+  function unassignAction(id) {
+    const assignments = actionAssignments();
+    delete assignments[id];
+    writeJson(keyFor("action-assignments"), assignments);
+    renderActionQueue();
+  }
+
+  function toggleMyTasks(force) {
+    myTasksOnly = typeof force === "boolean" ? force : !myTasksOnly;
+    renderActionQueue();
+  }
+
   function actionQueueItems() {
     const data = appState();
     const teams = data.teams || [];
@@ -397,15 +428,20 @@
       });
     });
     const dismissed = new Set(readJson(keyFor("dismissed-actions"), []));
-    return items.filter(item => !dismissed.has(item.id)).slice(0, 12);
+    const assignments = actionAssignments();
+    return items.filter(item => !dismissed.has(item.id)).slice(0, 12).map(item => {
+      const assignment = assignments[item.id];
+      return { ...item, assignedTo: assignment?.id || "", assignedName: assignment?.name || "" };
+    });
   }
 
   function renderActionQueue() {
     const target = $("admin-dashboard-attention");
     if (!target || !isAd()) return;
-    const items = actionQueueItems();
+    const allItems = actionQueueItems();
+    const items = myTasksOnly ? allItems.filter(item => item.assignedTo === session()?.id) : allItems;
     if (!items.length) {
-      target.innerHTML = `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">Everything looks complete. New issues will appear here.</div>`;
+      target.innerHTML = `<div class="rounded-xl border ${myTasksOnly ? "border-sky-200 bg-sky-50 text-sky-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"} p-4 text-xs font-semibold">${myTasksOnly ? "No tasks are assigned to you yet. Use Assign to me on an action." : "Everything looks complete. New issues will appear here."}</div>`;
       return;
     }
     const tones = {
@@ -413,12 +449,24 @@
       amber: "border-amber-200 bg-amber-50 text-amber-900",
       slate: "border-slate-200 bg-slate-50 text-slate-700"
     };
-    target.innerHTML = `<div class="space-y-2">${items.map(item => `<div class="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3 ${tones[item.tone] || tones.slate}">
+    const me = session();
+    target.innerHTML = `<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Action queue</span>
+      <div class="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-[10px] font-bold">
+        <button type="button" onclick="CommandCenter.toggleMyTasks(false)" class="rounded-md px-2 py-1 ${myTasksOnly ? "text-slate-500 hover:bg-slate-50" : "bg-christwood-blue text-white"}">All</button>
+        <button type="button" onclick="CommandCenter.toggleMyTasks(true)" class="rounded-md px-2 py-1 ${myTasksOnly ? "bg-christwood-blue text-white" : "text-slate-500 hover:bg-slate-50"}">My tasks${me?.id ? ` (${allItems.filter(item => item.assignedTo === me.id).length})` : ""}</button>
+      </div>
+    </div>
+    <div class="space-y-2">${items.map(item => `<div class="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3 ${tones[item.tone] || tones.slate}">
       <div class="min-w-0">
         <div class="text-xs font-extrabold">${esc(item.title)}</div>
         <div class="mt-0.5 text-[11px] opacity-80">${esc(item.detail || "")}</div>
+        ${item.assignedName ? `<div class="mt-1 text-[10px] font-bold opacity-70">Assigned to ${esc(item.assignedName)}</div>` : ""}
       </div>
-      <div class="flex shrink-0 items-center gap-2">
+      <div class="flex shrink-0 flex-wrap items-center gap-2">
+        ${item.assignedTo === me?.id
+          ? `<button type="button" onclick="CommandCenter.unassignAction('${esc(item.id)}')" class="rounded-lg bg-white/80 px-2 py-1.5 text-[10px] font-bold hover:bg-white" title="Remove this assignment">Unassign</button>`
+          : `<button type="button" onclick="CommandCenter.assignActionToMe('${esc(item.id)}')" class="rounded-lg bg-white/80 px-2 py-1.5 text-[10px] font-bold hover:bg-white">${item.assignedTo ? "Assign to me" : "Claim"}</button>`}
         <button type="button" onclick="CommandCenter.openAction('${esc(item.tab)}')" class="rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px] font-bold hover:bg-white">Open</button>
         <button type="button" onclick="CommandCenter.dismissAction('${esc(item.id)}')" class="rounded-lg px-2 py-1.5 text-[11px] font-bold opacity-70 hover:opacity-100" title="Dismiss until the data changes">Done</button>
       </div>
@@ -869,6 +917,8 @@
     </div>`;
   }
 
+  let portfolioEmergencyData = null;
+
   async function openAthletePortfolio(studentId) {
     const data = appState();
     const student = (data.studentDirectory || []).find(item => String(item.id) === String(studentId));
@@ -886,9 +936,9 @@
     const presentLike = attendance.Present + attendance.Tardy + attendance.Excused;
     const attendanceRate = tracked ? Math.round(presentLike / tracked * 100) : null;
     let awards = (afState().awards || []).filter(award => String(award.student_email || "").toLowerCase() === email);
-    if (!awards.length && root.supabaseClient) {
+    if (!awards.length && supabase()) {
       try {
-        const { data } = await root.supabaseClient.from("csw_awards")
+        const { data } = await supabase().from("csw_awards")
           .select("award,student_email,student_name,award_year,season,message")
           .eq("student_email", email)
           .order("award_year", { ascending: false })
@@ -898,6 +948,24 @@
         awards = [];
       }
     }
+    let eligibility = null;
+    if (supabase()) {
+      try {
+        const { data: rows } = await supabase().from("csw_athlete_eligibility")
+          .select("emergency_contact_name,emergency_contact_phone,physical_status,physical_expires_on,media_consent,academic_eligible")
+          .eq("student_email", email)
+          .limit(1);
+        eligibility = (rows || [])[0] || null;
+      } catch {
+        eligibility = null;
+      }
+    }
+    portfolioEmergencyData = {
+      student,
+      teams: teams.map(team => ({ name: team.name, number: (team.roster || []).find(item => String(item.email || "").toLowerCase() === email)?.number || "" })),
+      eligibility,
+      printedAt: new Date()
+    };
     const games = (data.games || []).filter(game => teamIds.includes(game.teamId) && (!Array.isArray(game.participants) || !game.participants.length || game.participants.some(participant => String(participant).toLowerCase() === email))).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 8);
     const rosterGroups = teams.map(team => {
       const player = (team.roster || []).find(item => String(item.email || "").toLowerCase() === email);
@@ -920,7 +988,7 @@
           <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-christwood-blue text-lg font-bold text-white">${esc((student.name || "?").charAt(0).toUpperCase())}</div>
           <div><span class="text-[10px] font-extrabold uppercase tracking-widest text-christwood-royal">Athlete portfolio</span><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">${esc(student.name || "Student-athlete")}</h2><p class="text-xs text-slate-500">${esc(student.email || "")} · ${esc(String(student.grade || "").match(/^\d+$/) ? `Grade ${student.grade}` : student.grade || "Grade not set")}</p></div>
         </div>
-        <div class="flex gap-2"><button type="button" onclick="CommandCenter.printPortfolio()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Print</button><button type="button" onclick="document.getElementById('cc-athlete-portfolio')?.remove()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Close</button></div>
+        <div class="flex flex-wrap gap-2"><button type="button" onclick="CommandCenter.printEmergencyCard()" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100">Emergency card</button><button type="button" onclick="CommandCenter.printPortfolio()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Print</button><button type="button" onclick="document.getElementById('cc-athlete-portfolio')?.remove()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Close</button></div>
       </div>
       <div class="mt-4 grid gap-3 sm:grid-cols-4">
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3"><div class="text-2xl font-bold text-christwood-blue">${teams.length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Programs</div></div>
@@ -937,6 +1005,48 @@
         <div class="rounded-xl border border-slate-200 p-4"><h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Recent games</h3><div class="mt-2 space-y-2">${games.length ? games.map(game => `<div class="rounded-lg bg-slate-50 p-2 text-xs"><span class="font-bold text-slate-800">${esc(teamName(game.teamId))} ${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent || "TBD")}</span><span class="block text-[11px] text-slate-500">${esc(formatDate(game.date))} · ${esc(game.status || "Upcoming")}</span></div>`).join("") : `<p class="text-xs text-slate-500">No games recorded.</p>`}</div></div>
       </div>
     </div>`;
+  }
+
+  function printEmergencyCard() {
+    const data = portfolioEmergencyData;
+    if (!data?.student) return toast("Open an athlete portfolio first.", "error");
+    const eligibility = data.eligibility || {};
+    const win = window.open("", "_blank");
+    if (!win) return toast("Allow pop-ups to print the emergency card.", "error");
+    win.opener = null;
+    const teams = data.teams.map(team => `${team.name}${team.number ? ` #${team.number}` : ""}`).join(", ") || "No program listed";
+    const printed = data.printedAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+    win.document.write(`<!doctype html><html><head><title>Emergency card — ${esc(data.student.name || "Athlete")}</title><style>
+      body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#0f172a}
+      .card{max-width:720px;border:2px solid #0f172a;border-radius:14px;padding:20px}
+      h1{font-size:24px;margin:0} .muted{color:#475569;font-size:12px}
+      .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+      .field{border:1px solid #cbd5e1;border-radius:10px;padding:10px}
+      .label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;font-weight:700}
+      .value{font-size:14px;font-weight:700;margin-top:2px;word-break:break-word}
+      .alert{border-color:#fecdd3;background:#fff1f2;color:#9f1239}
+      .note{margin-top:16px;font-size:11px;color:#475569}
+      @media print{body{padding:0}.card{border-width:2px}}
+    </style></head><body>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start">
+          <div><div class="muted" style="font-weight:800;text-transform:uppercase;letter-spacing:.12em">Christwood Athletics</div><h1>${esc(data.student.name || "Student-athlete")}</h1><div class="muted">${esc(data.student.email || "")} · ${esc(String(data.student.grade || "").match(/^\d+$/) ? `Grade ${data.student.grade}` : data.student.grade || "Grade not set")}</div></div>
+          <div class="muted" style="text-align:right">Emergency card<br>${esc(printed)}</div>
+        </div>
+        <div class="grid">
+          <div class="field"><div class="label">Programs</div><div class="value">${esc(teams)}</div></div>
+          <div class="field ${eligibility.emergency_contact_name && eligibility.emergency_contact_phone ? "" : "alert"}"><div class="label">Emergency contact</div><div class="value">${esc(eligibility.emergency_contact_name || "Not recorded")}</div><div class="value" style="font-size:16px">${esc(eligibility.emergency_contact_phone || "")}</div></div>
+          <div class="field"><div class="label">Physical clearance</div><div class="value">${esc(eligibility.physical_status || "Not recorded")}</div><div class="muted">${eligibility.physical_expires_on ? `Expires ${esc(eligibility.physical_expires_on)}` : ""}</div></div>
+          <div class="field"><div class="label">Academic eligibility</div><div class="value">${eligibility.academic_eligible === false ? "Flagged — check with the office" : "No flag recorded"}</div></div>
+          <div class="field"><div class="label">Media consent</div><div class="value">${eligibility.media_consent === false ? "Withheld" : "No restriction recorded"}</div></div>
+          <div class="field"><div class="label">Generated</div><div class="value">${esc(printed)}</div></div>
+        </div>
+        <div class="note">Confidential student information. Share only with authorized staff and emergency responders. Shred after use. This card does not replace medical records or the school's emergency plan.</div>
+      </div>
+    </body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
   }
 
   function printPortfolio() {
@@ -1002,11 +1112,70 @@
     workspace.__ccUndoWrapped = true;
   }
 
+  let recentActivityRequest = 0;
+
+  function recentActivityFallbackRows() {
+    return (appState().notificationLogs || []).slice(0, 8).map(log => ({
+      when: log.at,
+      action: log.channel || "Notification",
+      entity: log.action || "send",
+      actor: "This device",
+      detail: log.message || ""
+    }));
+  }
+
+  async function renderRecentActivity() {
+    const target = $("cc-recent-activity");
+    if (!target || !isStaff()) return;
+    const request = ++recentActivityRequest;
+    target.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Recent activity</h3>
+          <p class="mt-1 text-xs text-slate-500">The latest changes recorded in the audit trail.</p>
+        </div>
+        <button type="button" onclick="CommandCenter.renderRecentActivity()" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Refresh</button>
+      </div>
+      <div id="cc-recent-activity-body" class="mt-3"><p class="text-xs text-slate-500">Loading recent activity…</p></div>
+    </div>`;
+    let rows = [];
+    if (supabase()) {
+      const { data, error } = await supabase()
+        .from("csw_audit_log")
+        .select("id,actor_id,action,entity,record_id,occurred_at")
+        .order("occurred_at", { ascending: false })
+        .limit(8);
+      if (request !== recentActivityRequest) return;
+      if (!error) {
+        rows = (data || []).map(row => ({
+          when: row.occurred_at,
+          action: row.action,
+          entity: row.entity,
+          actor: (appState().staffUsers || []).find(user => user.id === row.actor_id)?.name || "System",
+          detail: row.record_id || ""
+        }));
+      }
+    }
+    if (!rows.length) rows = recentActivityFallbackRows();
+    const body = $("cc-recent-activity-body");
+    if (!body || request !== recentActivityRequest) return;
+    body.innerHTML = rows.length
+      ? `<div class="divide-y divide-slate-100">${rows.map(row => `<div class="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-slate-800">${esc(row.action || "Update")} <span class="font-semibold text-slate-500">${esc(row.entity || "")}</span></div>
+            <div class="mt-0.5 text-[11px] text-slate-500">${esc(row.actor || "System")}${row.detail ? ` · ${esc(row.detail)}` : ""}</div>
+          </div>
+          <time class="shrink-0 text-[10px] text-slate-400">${esc(row.when ? (typeof root.formatStorageDate === "function" ? root.formatStorageDate(row.when) : new Date(row.when).toLocaleString()) : "")}</time>
+        </div>`).join("")}</div>`
+      : `<p class="text-xs text-slate-500">No recent activity has been recorded yet.</p>`;
+  }
+
   function renderDashboardEnhancements() {
     if (!isStaff()) return;
     renderDashboardToolbar();
     renderActionQueue();
     renderUnifiedInbox();
+    renderRecentActivity();
     applyDashboardLayout();
     cacheOfflineData(false);
     renderOfflineStatus();
@@ -1073,6 +1242,9 @@
     openAction,
     dismissAction,
     resetDismissedActions,
+    assignActionToMe,
+    unassignAction,
+    toggleMyTasks,
     cacheOfflineData,
     renderOfflineStatus,
     renderGameDayRunbook,
@@ -1088,6 +1260,7 @@
     previewAnnouncement,
     openAthletePortfolio,
     printPortfolio,
+    printEmergencyCard,
     shareSchedule,
     offerUndo,
     _test: { parseTimeRange, rangesOverlap, findSchedulingConflicts, actionQueueItems, inboxItems }

@@ -211,14 +211,14 @@ async function sendPushNotification(payload) {
     if (error) {
       console.warn("Push notification request failed:", error.message || error);
       if (typeof recordNotificationLog === "function") {
-        recordNotificationLog({ channel: "Push", action: payload?.type || "push", status: "failed", message: error.message || "Push request failed." });
+        recordNotificationLog({ channel: "Push", action: payload?.type || "push", status: "failed", message: error.message || "Push request failed.", retry: { service: "push", payload } });
       }
       return null;
     }
     if (data?.error) {
       console.warn("Push notification request was rejected:", data.error);
       if (typeof recordNotificationLog === "function") {
-        recordNotificationLog({ channel: "Push", action: payload?.type || "push", status: "failed", message: data.error });
+        recordNotificationLog({ channel: "Push", action: payload?.type || "push", status: "failed", message: data.error, retry: { service: "push", payload } });
       }
       return null;
     }

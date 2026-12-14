@@ -97,3 +97,23 @@ test("unified inbox aggregates notifications, photos, volunteers, forms, and sch
   const items = context.CommandCenter._test.inboxItems();
   assert.equal(items.map(item => item.id).sort().join(","), "forms,notifications,photos,scheduled,volunteers");
 });
+
+test("action queue items can be claimed by the signed-in user", () => {
+  const context = loadSuite();
+  context.state = {
+    teams: [{ id: "t1", name: "Football", roster: [], coach: "Coach Rivera", season: "Fall" }],
+    games: [],
+    announcements: [],
+    studentDirectory: [],
+    staffUsers: []
+  };
+  const item = context.CommandCenter._test.actionQueueItems().find(entry => entry.id === "missing-rosters");
+  assert.ok(item);
+  context.CommandCenter.assignActionToMe(item.id);
+  const claimed = context.CommandCenter._test.actionQueueItems().find(entry => entry.id === item.id);
+  assert.equal(claimed.assignedTo, "suite-test");
+  assert.equal(claimed.assignedName, "Test AD");
+  context.CommandCenter.unassignAction(item.id);
+  const released = context.CommandCenter._test.actionQueueItems().find(entry => entry.id === item.id);
+  assert.equal(released.assignedTo, "");
+});

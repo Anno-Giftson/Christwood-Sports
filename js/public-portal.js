@@ -288,10 +288,13 @@
         .sort((left, right) => String(left.eventDate).localeCompare(String(right.eventDate)) || String(left.startTime || "").localeCompare(String(right.startTime || "")))
         .slice(0, 4);
       eventsEl.innerHTML = thisWeek.length
-        ? thisWeek.map(event => `<button type="button" onclick="EventPlanner.openPublicEvent('${escapeHtml(event.slug)}')" class="block w-full text-left rounded-lg border border-slate-100 bg-slate-50 p-2 hover:border-christwood-royal">
-            <div class="font-bold text-slate-800">${escapeHtml(event.title || "Big event")}</div>
-            <div class="text-slate-500">${escapeHtml(event.eventDate || "")}${event.startTime ? ` · ${escapeHtml(event.startTime)}` : ""}${event.location ? ` · ${escapeHtml(event.location)}` : ""}</div>
-          </button>`).join("")
+        ? thisWeek.map(event => `<div class="rounded-lg border border-slate-100 bg-slate-50 p-2">
+            <button type="button" onclick="EventPlanner.openPublicEvent('${escapeHtml(event.slug)}')" class="block w-full text-left hover:text-christwood-royal">
+              <div class="font-bold text-slate-800">${escapeHtml(event.title || "Big event")}</div>
+              <div class="text-slate-500">${escapeHtml(event.eventDate || "")}${event.startTime ? ` · ${escapeHtml(event.startTime)}` : ""}${event.location ? ` · ${escapeHtml(event.location)}` : ""}</div>
+            </button>
+            <button type="button" onclick="EventPlanner.downloadPublicIcsFor('${escapeHtml(event.slug)}')" class="mt-1 font-bold text-christwood-royal hover:underline">Add to calendar</button>
+          </div>`).join("")
         : `<p class="text-slate-500">No big events in the next 7 days.</p>`;
       if (!publicEvents.length && !todayDashboardEventsLoading && !todayDashboardEventsAttempted && window.EventPlanner?.loadPublicBigEvents) {
         todayDashboardEventsLoading = true;
@@ -2777,7 +2780,87 @@
       return "md:col-span-1";
     }
 
+    const acknowledgedAnnouncementIds = new Set();
+    let announcementAcksLoadedFor = "";
+    let announcementAcksUser = "";
+
+    function loadAnnouncementAcks() {
+      const userId = currentSession?.id || "";
+      if (announcementAcksUser !== userId) {
+        acknowledgedAnnouncementIds.clear();
+        announcementAcksLoadedFor = "";
+        announcementAcksUser = userId;
+      }
+      if (!currentSession || !supabaseClient || announcementAcksLoadedFor === currentSession.id) return;
+      announcementAcksLoadedFor = currentSession.id;
+      supabaseClient.from("csw_announcement_acknowledgements")
+        .select("announcement_id")
+        .eq("user_id", currentSession.id)
+        .then(({ data }) => {
+          let changed = false;
+          (data || []).forEach(row => {
+            if (row.announcement_id && !acknowledgedAnnouncementIds.has(row.announcement_id)) {
+              acknowledgedAnnouncementIds.add(row.announcement_id);
+              changed = true;
+            }
+          });
+          if (changed) renderAnnouncementsGrid();
+        }, () => {});
+    }
+
+    async function acknowledgeAnnouncement(id) {
+      if (!currentSession) {
+        showToast("Sign in to acknowledge announcements.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("Connect to the cloud to acknowledge this announcement.", "error");
+        return;
+      }
+      const { error } = await supabaseClient.rpc("acknowledge_csw_announcement", { p_announcement_id: id });
+      if (error) {
+        showToast("Could not save your acknowledgement: " + error.message, "error");
+        return;
+      }
+      acknowledgedAnnouncementIds.add(id);
+      showToast("Announcement acknowledged.", "success");
+      renderAnnouncementsGrid();
+    }
+
+    async function resendAnnouncementToUnacknowledged(id) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can resend announcement reminders.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("Connect to the cloud before sending reminders.", "error");
+        return;
+      }
+      const announcement = state.announcements.find(item => String(item.id) === String(id));
+      if (!announcement) {
+        showToast("Announcement not found.", "error");
+        return;
+      }
+      const { data, error } = await supabaseClient.rpc("resend_csw_announcement_to_unacknowledged", {
+        p_announcement_id: announcement.id,
+        p_title: announcement.title || "Athletics announcement",
+        p_body: announcement.body || "",
+        p_link: announcement.linkUrl || "#announcements-section",
+        p_roles: Array.isArray(announcement.audienceRoles) ? announcement.audienceRoles : [],
+        p_grades: Array.isArray(announcement.audienceGrades) ? announcement.audienceGrades : []
+      });
+      if (error) {
+        showToast("Could not resend the reminder: " + error.message, "error");
+        return;
+      }
+      const recipients = Number(data?.recipients) || 0;
+      showToast(recipients
+        ? `Reminder queued for ${recipients} audience member${recipients === 1 ? "" : "s"} who have not acknowledged.`
+        : "Everyone in this audience has already acknowledged.", recipients ? "success" : "info");
+    }
+
     function renderAnnouncementsGrid() {
+      loadAnnouncementAcks();
       const announcements = getPublicSeasonData().announcements.filter(announcement =>
         selectedAcademicYear !== "CURRENT" || isAnnouncementVisibleToSession(announcement)
       );
@@ -2817,7 +2900,10 @@
             <h3 class="font-display text-xl font-bold text-christwood-blue uppercase leading-snug break-words">${escapeHtml(a.title)}</h3>
             <p class="text-sm text-slate-700 mt-2 leading-relaxed whitespace-pre-line break-words">${escapeHtml(a.body)}</p>
             ${renderAnnouncementMediaHtml(a)}
-            ${linkUrl ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex mt-4 px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">${escapeHtml(a.linkText || "Learn more")} <span aria-hidden="true" class="ml-1">↗</span></a>` : ""}
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+              ${linkUrl ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">${escapeHtml(a.linkText || "Learn more")} <span aria-hidden="true" class="ml-1">↗</span></a>` : ""}
+              ${currentSession ? `<button type="button" onclick="acknowledgeAnnouncement('${escapeHtml(a.id)}')" class="inline-flex px-3 py-2 rounded-xl border ${acknowledgedAnnouncementIds.has(a.id) ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"} text-xs font-bold transition">${acknowledgedAnnouncementIds.has(a.id) ? "Acknowledged ✓" : "Acknowledge"}</button>` : ""}
+            </div>
           </div>
         </article>
       `;
@@ -2863,8 +2949,9 @@
               ${event.location ? `<div>${escapeHtml(event.location)}</div>` : ""}
             </div>` : ""}
           </div>
-          <div class="mt-4 border-t border-slate-100 pt-4">
-            <button type="button" onclick="EventPlanner.openPublicEvent('${escapeHtml(event.slug)}')" class="w-full rounded-xl bg-christwood-blue px-3.5 py-2 text-xs font-bold text-white transition hover:bg-christwood-royal">View event page →</button>
+          <div class="mt-4 flex gap-2 border-t border-slate-100 pt-4">
+            <button type="button" onclick="EventPlanner.openPublicEvent('${escapeHtml(event.slug)}')" class="min-w-0 flex-1 rounded-xl bg-christwood-blue px-3.5 py-2 text-xs font-bold text-white transition hover:bg-christwood-royal">View event page →</button>
+            <button type="button" onclick="EventPlanner.downloadPublicIcsFor('${escapeHtml(event.slug)}')" class="shrink-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50" title="Download a calendar file">Add to calendar</button>
           </div>
         </article>`;
       }).join("");
@@ -3223,6 +3310,7 @@
             </select>
             <button type="button" data-ui-action="toggleAnnouncementPin" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold hover:bg-amber-200">${a.pinned ? "Unpin" : "Pin"}</button>
             <button type="button" data-ui-action="createPageFromAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 text-xs font-bold hover:bg-emerald-200">Create page</button>
+            <button type="button" onclick="resendAnnouncementToUnacknowledged('${escapeHtml(a.id)}')" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold hover:bg-amber-200">Resend to non-acknowledgers</button>
             <button type="button" data-ui-action="startEditAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold hover:bg-sky-200">Edit</button>
             <button type="button" data-ui-action="deleteAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100">Delete</button>
           </div>

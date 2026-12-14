@@ -3684,6 +3684,7 @@
   EventPlanner.removeBigEventTagFromButton = removeBigEventTagFromButton;
   EventPlanner.downloadIcs = downloadIcs;
   EventPlanner.downloadPublicIcs = downloadPublicIcs;
+  EventPlanner.downloadPublicIcsFor = downloadPublicIcsFor;
   EventPlanner.saveShareLinkExpiry = saveShareLinkExpiry;
   EventPlanner.extendShareLink = extendShareLink;
   EventPlanner.toggleShareLinkRevoked = toggleShareLinkRevoked;
@@ -3829,6 +3830,16 @@
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast("Calendar invite downloaded.", "success");
+  }
+
+  function downloadPublicIcsFor(slug) {
+    const event = (plannerState.publicEvents || []).find(item => item.slug === slug) ||
+      (plannerState.publicEvent?.slug === slug ? plannerState.publicEvent : null);
+    if (!event) {
+      toast("Open the event page first, then try Add to calendar again.", "info");
+      return;
+    }
+    downloadIcs(event);
   }
 
   function downloadPublicIcs() {

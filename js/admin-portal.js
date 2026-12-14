@@ -2725,6 +2725,119 @@
       if (includePlanner) window.EventPlanner?.openForEvent("practice", data.id);
     }
 
+    function practiceDateKey(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    }
+
+    function practiceDateFromKey(value) {
+      return new Date(`${value}T12:00:00`);
+    }
+
+    async function copyLastWeekPractices() {
+      if (!currentSession) {
+        showToast("Sign in before copying practices.", "error");
+        return;
+      }
+      const teamId = document.getElementById("prac-team-select")?.value;
+      if (!teamId) {
+        showToast("Choose a team before copying last week's practices.", "error");
+        return;
+      }
+      if (!canStaffManageTeam(currentSession, teamId)) {
+        showToast("You are not authorized to schedule practice for this team.", "error");
+        return;
+      }
+      if (!supabaseClient || !navigator.onLine) {
+        showToast("Connect to the cloud before copying practices.", "error");
+        return;
+      }
+
+      const anchorValue = document.getElementById("prac-date")?.value || practiceDateKey(new Date());
+      const anchor = practiceDateFromKey(anchorValue);
+      if (Number.isNaN(anchor.getTime())) {
+        showToast("Choose a valid target date first.", "error");
+        return;
+      }
+      const weekdayOffset = (anchor.getDay() + 6) % 7;
+      const weekStart = new Date(anchor);
+      weekStart.setDate(anchor.getDate() - weekdayOffset);
+      const sourceStart = new Date(weekStart);
+      sourceStart.setDate(weekStart.getDate() - 7);
+      const sourceEnd = new Date(weekStart);
+      sourceEnd.setDate(weekStart.getDate() - 1);
+      const sourceStartKey = practiceDateKey(sourceStart);
+      const sourceEndKey = practiceDateKey(sourceEnd);
+
+      const currentPractices = getCurrentSeasonData().practices || [];
+      const source = currentPractices.filter(practice =>
+        practice.teamId === teamId &&
+        practice.date >= sourceStartKey &&
+        practice.date <= sourceEndKey
+      );
+      if (!source.length) {
+        showToast("There are no practices for this team in the previous week.", "info");
+        return;
+      }
+
+      const targetRows = source.map(practice => {
+        const target = practiceDateFromKey(practice.date);
+        target.setDate(target.getDate() + 7);
+        return {
+          date: practiceDateKey(target),
+          time: practice.time || "",
+          location: practice.location || ""
+        };
+      });
+      const existing = new Set(currentPractices
+        .filter(practice => practice.teamId === teamId)
+        .map(practice => `${practice.date}|${practice.time || ""}|${practice.location || ""}`));
+      const rows = targetRows.filter(row => !existing.has(`${row.date}|${row.time}|${row.location}`));
+      const skipped = targetRows.length - rows.length;
+      if (!rows.length) {
+        showToast("Those practices are already scheduled for this week.", "info");
+        return;
+      }
+
+      if (!(await appConfirm({
+        title: "Copy last week's practices?",
+        message: `Copy ${rows.length} practice${rows.length === 1 ? "" : "s"} for this team into the week of ${weekStart.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}${skipped ? `. ${skipped} already exist and will be skipped.` : "."}`,
+        confirmLabel: "Copy Practices",
+        tone: "primary",
+        icon: "📅"
+      }))) return;
+
+      const inserts = rows.map(row => ({
+        id: `p-${crypto.randomUUID()}`,
+        team_id: teamId,
+        practice_date: row.date,
+        practice_time: row.time,
+        location: row.location,
+        updated_by: currentSession.id
+      }));
+      const { data, error } = await supabaseClient
+        .from("csw_practices")
+        .insert(inserts)
+        .select("id,team_id,practice_date,practice_time,location");
+      if (error) {
+        showToast("Could not copy practices: " + error.message, "error");
+        return;
+      }
+      (data || []).forEach(row => {
+        state.practices.unshift({
+          id: row.id,
+          teamId: row.team_id,
+          date: row.practice_date,
+          time: row.practice_time || "",
+          location: row.location || "",
+          attendance: {}
+        });
+      });
+      renderAdminPractices();
+      renderAttendanceSummary();
+      renderPublicPortal();
+      showToast(`Copied ${data?.length || rows.length} practice${(data?.length || rows.length) === 1 ? "" : "s"}${skipped ? `; ${skipped} duplicate${skipped === 1 ? "" : "s"} skipped` : ""}.`, "success");
+    }
+
     function renderAdminPractices() {
       const currentPractices = getCurrentSeasonData().practices;
       const allowedPractices = currentSession.role === "AD"

@@ -1381,7 +1381,40 @@
       return message;
     }
 
-    function recordNotificationLog({ channel = "Notification", action = "send", recipientCount = 0, status = "accepted", message = "" } = {}) {
+    const NOTIFICATION_RETRY_KEY = "christwood_notification_retries";
+
+    function readNotificationRetryMap() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(NOTIFICATION_RETRY_KEY) || "{}");
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function writeNotificationRetryMap(map) {
+      try {
+        const entries = Object.entries(map).sort((left, right) => String(right[1]?.at || "").localeCompare(String(left[1]?.at || ""))).slice(0, 25);
+        localStorage.setItem(NOTIFICATION_RETRY_KEY, JSON.stringify(Object.fromEntries(entries)));
+      } catch {
+        // Retry details stay in memory only when storage is unavailable.
+      }
+    }
+
+    function saveNotificationRetry(id, retry) {
+      if (!id || !retry?.service) return;
+      const map = readNotificationRetryMap();
+      map[id] = { ...retry, at: new Date().toISOString() };
+      writeNotificationRetryMap(map);
+    }
+
+    function removeNotificationRetry(id) {
+      const map = readNotificationRetryMap();
+      delete map[id];
+      writeNotificationRetryMap(map);
+    }
+
+    function recordNotificationLog({ channel = "Notification", action = "send", recipientCount = 0, status = "accepted", message = "", retry = null } = {}) {
       // The log is an AD dashboard view of the shared state. Public schedule
       // signups and coach actions must not try to write the shared row.
       if (currentSession?.role !== "AD") return;
@@ -1394,6 +1427,7 @@
         status: status === "failed" ? "failed" : "accepted",
         message: String(message || "").slice(0, 300)
       };
+      if (entry.status === "failed" && retry) saveNotificationRetry(entry.id, retry);
       state.notificationLogs = [entry, ...(state.notificationLogs || [])].slice(0, 100);
       try {
         persistState();
@@ -1408,7 +1442,8 @@
         action: payload?.type || payload?.action || "send",
         recipientCount: 0,
         status: "failed",
-        message
+        message,
+        retry: { service: "schedule-alerts", payload }
       });
       if (!supabaseClient) {
         logFailure("Schedule alert service is not ready.");
@@ -1452,15 +1487,16 @@
     async function callAppsScriptBridge(action, dataObj) {
       const cfg = (state.webhookConfig && state.webhookConfig.url) ? state.webhookConfig : GAS_DEFAULT;
       const recipientCount = Array.isArray(dataObj?.recipients) ? dataObj.recipients.length : 0;
-      const logAttempt = (status, message = "") => recordNotificationLog({
+      const logAttempt = (status, message = "", retry = null) => recordNotificationLog({
         channel: "Apps Script",
         action: action || "send",
         recipientCount,
         status,
-        message
+        message,
+        retry
       });
       const fail = (message) => {
-        logAttempt("failed", message);
+        logAttempt("failed", message, { service: "apps-script", action, data: dataObj });
         console.error("Apps Script Bridge Delivery Error:", message);
         showToast("Could not send the notification: " + message, "error");
         return { ok: false, error: message };
@@ -1560,6 +1596,30 @@
         clearTimeout(timeoutId);
       }
     }
+
+    async function retryNotificationLog(id) {
+      const log = (state.notificationLogs || []).find(item => item.id === id && item.status === "failed");
+      if (!log) return false;
+      const descriptor = readNotificationRetryMap()[id];
+      if (!descriptor?.service) return null;
+      let ok = false;
+      if (descriptor.service === "push") {
+        if (typeof sendPushNotification !== "function") return null;
+        ok = Boolean(await sendPushNotification(descriptor.payload));
+      } else if (descriptor.service === "schedule-alerts") {
+        ok = Boolean((await callScheduleAlertService(descriptor.payload))?.ok);
+      } else if (descriptor.service === "apps-script") {
+        ok = Boolean((await callAppsScriptBridge(descriptor.action, descriptor.data))?.ok);
+      }
+      if (ok) {
+        state.notificationLogs = (state.notificationLogs || []).filter(item => item.id !== id);
+        removeNotificationRetry(id);
+        try { persistState(); } catch {}
+      }
+      return ok;
+    }
+
+    if (typeof window !== "undefined") window.retryNotificationLog = retryNotificationLog;
 
     function toPersistedSession(sessionObj) {
       if (!sessionObj || typeof sessionObj !== "object") return null;
