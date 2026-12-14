@@ -419,6 +419,7 @@ async function refreshAuditLog() {
   target.innerHTML = `<p class="text-xs text-slate-500">Loading audit entries...</p>`;
   const action = document.getElementById("audit-action-filter")?.value || "";
   const entity = document.getElementById("audit-entity-filter")?.value.trim() || "";
+  const actorFilter = document.getElementById("audit-actor-filter")?.value.trim().toLowerCase() || "";
   const from = document.getElementById("audit-from-filter")?.value || "";
   const to = document.getElementById("audit-to-filter")?.value || "";
   const rowLimit = Math.max(1, Math.min(200, Number(document.getElementById("audit-row-limit")?.value) || 25));
@@ -436,7 +437,11 @@ async function refreshAuditLog() {
     target.innerHTML = `<p class="text-xs text-rose-700">Could not load the audit log: ${escapeHtml(error.message)}</p>`;
     return;
   }
-  lastAuditRows = data || [];
+  lastAuditRows = (data || []).filter(row => {
+    if (!actorFilter) return true;
+    const actor = (state.staffUsers || []).find(user => user.id === row.actor_id);
+    return `${actor?.name || ""} ${actor?.email || ""} ${row.actor_id || ""}`.toLowerCase().includes(actorFilter);
+  });
   if (!lastAuditRows.length) {
     target.innerHTML = `<p class="text-xs text-slate-500">No audit entries match the current filters.</p>`;
     return;

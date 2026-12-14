@@ -15,6 +15,12 @@
   let historyIndex = -1;
   let palettePurpose = "new-tab";
   let loadedForUser = "";
+  let closedTabs = [];
+  let omniboxOpen = false;
+  let omniboxQuery = "";
+  let omniboxIndex = 0;
+  let dragTabId = "";
+  let tabMenu = null;
 
   function sessionId() {
     try {
@@ -68,6 +74,7 @@
   }
 
   function readState() {
+    closedTabs = [];
     let saved = {};
     try {
       saved = typeof localStorage === "undefined" ? {} : JSON.parse(localStorage.getItem(storageKey()) || "{}") || {};
@@ -77,13 +84,13 @@
     const meta = config().meta;
     tabs = Array.isArray(saved.tabs)
       ? saved.tabs
-        .map(entry => entry && entry.id ? { id: String(entry.id), tab: normalizeTab(entry.tab) } : null)
+        .map(entry => entry && entry.id ? { id: String(entry.id), tab: normalizeTab(entry.tab), pinned: Boolean(entry.pinned) } : null)
         .filter(entry => entry && meta[entry.tab] && isAllowed(entry.tab))
       : [];
     activeId = typeof saved.activeId === "string" ? saved.activeId : "";
     if (!tabs.length) {
       const tab = normalizeTab(defaultTab());
-      tabs = [{ id: uid(), tab }];
+      tabs = [{ id: uid(), tab, pinned: false }];
       activeId = tabs[0].id;
     }
     if (!tabs.some(entry => entry.id === activeId)) activeId = tabs[0].id;
@@ -234,19 +241,24 @@
     return `<span class="admin-browser-tab-favicon" style="background:${color}" aria-hidden="true">${mark}</span>`;
   }
 
+  function orderedTabs() {
+    return [...tabs.filter(entry => entry.pinned), ...tabs.filter(entry => !entry.pinned)];
+  }
+
   function renderBrowserBar() {
     const target = $("admin-browser-bar");
     if (!target) return;
-    const entries = tabs.filter(entry => isAllowed(entry.tab)).map(entry => {
+    const entries = orderedTabs().filter(entry => isAllowed(entry.tab)).map(entry => {
       const active = entry.id === activeId;
+      const pinned = Boolean(entry.pinned);
       const label = esc(tabLabel(entry.tab));
       return `
-        <div class="admin-browser-tab ${active ? "is-active" : ""}">
-          <button type="button" role="tab" aria-selected="${active}" class="admin-browser-tab-main" onclick="AdminWorkspace.activateTab('${entry.id}')" title="${label}">
+        <div class="admin-browser-tab ${active ? "is-active" : ""} ${pinned ? "is-pinned" : ""}" data-tab-id="${entry.id}" draggable="true" title="${label}">
+          <button type="button" role="tab" aria-selected="${active}" aria-label="${label}" class="admin-browser-tab-main" onclick="AdminWorkspace.activateTab('${entry.id}')" title="${label}">
             ${faviconFor(entry.tab)}
-            <span class="admin-browser-tab-label">${label}</span>
+            ${pinned ? "" : `<span class="admin-browser-tab-label">${label}</span>`}
           </button>
-          <button type="button" class="admin-browser-tab-close" onclick="event.stopPropagation(); AdminWorkspace.closeTab('${entry.id}')" aria-label="Close ${label}" title="Close tab">&times;</button>
+          ${pinned ? "" : `<button type="button" class="admin-browser-tab-close" onclick="event.stopPropagation(); AdminWorkspace.closeTab('${entry.id}')" aria-label="Close ${label}" title="Close tab">&times;</button>`}
         </div>`;
     }).join("");
     target.innerHTML = `
@@ -257,21 +269,328 @@
         </div>
         <div class="admin-browser-tabs" role="tablist" aria-label="Open command center pages">${entries}</div>
         <div class="admin-browser-actions">
-          <button type="button" onclick="AdminWorkspace.openPalette('new-tab')" class="admin-workspace-newtab-btn" title="Open a new tab">${browserIcons.plus}<span>New tab</span></button>
+          <button type="button" onclick="AdminWorkspace.openOmnibox()" class="admin-workspace-newtab-btn admin-omnibox-trigger" title="New tab (Alt+Shift+T)">${browserIcons.plus}<span>New tab</span></button>
           <span class="admin-browser-divider" aria-hidden="true"></span>
-          <button type="button" onclick="AdminWorkspace.openPalette('new-tab')" class="admin-workspace-icon-btn" aria-label="Search pages" title="Search pages">${browserIcons.search}</button>
+          <button type="button" onclick="AdminWorkspace.openOmnibox()" class="admin-workspace-icon-btn admin-omnibox-trigger" aria-label="Search tabs and sections" title="Search tabs and sections">${browserIcons.search}</button>
           <button type="button" onclick="AdminWorkspace.showLaunchpad()" class="admin-workspace-icon-btn" aria-label="Launchpad" title="Launchpad">${browserIcons.grid}</button>
           <button type="button" onclick="WorkspacePreferences.openSettings()" class="admin-workspace-icon-btn" aria-label="View settings" title="View settings">${browserIcons.gear}</button>
         </div>
-      </div>`;
-    const activeTab = target.querySelector(".admin-browser-tab.is-active");
-    const tabsEl = target.querySelector(".admin-browser-tabs");
-    if (activeTab && tabsEl && typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => {
-        if (tabsEl.scrollWidth <= tabsEl.clientWidth) return;
-        tabsEl.scrollLeft = Math.max(0, activeTab.offsetLeft - tabsEl.offsetLeft - 8);
-      });
+      </div>
+      ${omniboxOpen ? renderOmniboxShell() : ""}`;
+    bindTabStripEvents(target);
+    if (omniboxOpen) {
+      const input = $("admin-browser-omnibox-input");
+      input?.focus();
+      if (input?.setSelectionRange) input.setSelectionRange(input.value.length, input.value.length);
+      renderOmniboxResults();
+    } else {
+      const activeTab = target.querySelector?.(".admin-browser-tab.is-active");
+      const tabsEl = target.querySelector?.(".admin-browser-tabs");
+      if (activeTab && tabsEl && typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => {
+          if (tabsEl.scrollWidth <= tabsEl.clientWidth) return;
+          tabsEl.scrollLeft = Math.max(0, activeTab.offsetLeft - tabsEl.offsetLeft - 8);
+        });
+      }
     }
+  }
+
+  function renderOmniboxShell() {
+    return `
+      <div class="admin-browser-omnibox" id="admin-browser-omnibox">
+        <div class="admin-browser-omnibox-bar">
+          <span class="admin-browser-omnibox-icon" aria-hidden="true">${browserIcons.search}</span>
+          <input id="admin-browser-omnibox-input" type="search" autocomplete="off" spellcheck="false"
+            placeholder="Search tabs and sections…" aria-label="Search tabs and sections"
+            value="${esc(omniboxQuery)}" aria-controls="admin-browser-omnibox-results" aria-expanded="true" />
+          <kbd class="admin-browser-omnibox-hint">Esc</kbd>
+        </div>
+        <div id="admin-browser-omnibox-results" class="admin-browser-omnibox-results" role="listbox" aria-label="Search results"></div>
+      </div>`;
+  }
+
+  function bindTabStripEvents(target) {
+    target.querySelectorAll?.("[data-tab-id]").forEach(element => {
+      element.addEventListener("contextmenu", event => {
+        event.preventDefault();
+        showTabMenu(event, element.dataset.tabId);
+      });
+      element.addEventListener("dragstart", event => {
+        dragTabId = element.dataset.tabId || "";
+        element.classList.add("is-dragging");
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", dragTabId);
+        }
+      });
+      element.addEventListener("dragend", () => {
+        dragTabId = "";
+        element.classList.remove("is-dragging");
+        target.querySelectorAll?.(".is-drop-target").forEach(item => item.classList.remove("is-drop-target"));
+      });
+      element.addEventListener("dragover", event => {
+        if (!dragTabId || dragTabId === element.dataset.tabId) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+        element.classList.add("is-drop-target");
+      });
+      element.addEventListener("dragleave", () => element.classList.remove("is-drop-target"));
+      element.addEventListener("drop", event => {
+        event.preventDefault();
+        element.classList.remove("is-drop-target");
+        moveTab(dragTabId, element.dataset.tabId);
+      });
+    });
+    const input = $("admin-browser-omnibox-input");
+    if (input) {
+      input.addEventListener("input", () => {
+        omniboxQuery = input.value;
+        omniboxIndex = 0;
+        renderOmniboxResults();
+      });
+      input.addEventListener("keydown", handleOmniboxKeydown);
+    }
+  }
+
+  function omniboxResults() {
+    const query = omniboxQuery.trim().toLowerCase();
+    const { groups, meta } = config();
+    const openByTab = new Map(tabs.map(entry => [entry.tab, entry.id]));
+    const results = [];
+    const seen = new Set();
+    groups.forEach(group => {
+      (group.tabs || []).forEach(tab => {
+        if (seen.has(tab) || !meta[tab] || !isAllowed(tab)) return;
+        seen.add(tab);
+        const label = meta[tab].label;
+        const haystack = `${label} ${group.label}`.toLowerCase();
+        if (query && !haystack.includes(query)) return;
+        const labelLower = label.toLowerCase();
+        const score = !query
+          ? 0
+          : labelLower === query
+            ? 100
+            : labelLower.startsWith(query)
+              ? 80
+              : labelLower.split(/\s+/).some(word => word.startsWith(query))
+                ? 60
+                : 40;
+        results.push({ tab, label, group: group.label, openId: openByTab.get(tab) || "", score });
+      });
+    });
+    results.sort((a, b) => (b.openId ? 1 : 0) - (a.openId ? 1 : 0) || b.score - a.score || a.label.localeCompare(b.label));
+    return results.slice(0, 12);
+  }
+
+  function renderOmniboxResults() {
+    const container = $("admin-browser-omnibox-results");
+    if (!container) return;
+    const results = omniboxResults();
+    if (!results.length) {
+      container.innerHTML = `<div class="admin-browser-omnibox-empty">No tabs or sections match “${esc(omniboxQuery)}”.</div>`;
+      return;
+    }
+    if (omniboxIndex >= results.length) omniboxIndex = 0;
+    container.innerHTML = results.map((result, index) => `
+      <div class="admin-browser-omnibox-result ${index === omniboxIndex ? "is-active" : ""}" data-omnibox-index="${index}" role="option" aria-selected="${index === omniboxIndex}">
+        <span class="admin-browser-omnibox-favicon">${faviconFor(result.tab)}</span>
+        <span class="admin-browser-omnibox-copy">
+          <span class="admin-browser-omnibox-title">${esc(result.label)}</span>
+          <span class="admin-browser-omnibox-subtitle">${esc(result.group)}${result.openId ? " · Open tab" : ""}</span>
+        </span>
+        ${result.openId
+          ? `<button type="button" class="admin-browser-omnibox-switch" data-switch-tab="${result.openId}">Switch to this tab</button>`
+          : `<span class="admin-browser-omnibox-open">Open</span>`}
+      </div>`).join("");
+    container.querySelectorAll("[data-omnibox-index]").forEach(element => {
+      element.addEventListener("click", event => {
+        if (event.target.closest("[data-switch-tab]")) return;
+        chooseOmniboxResult(Number(element.dataset.omniboxIndex));
+      });
+    });
+    container.querySelectorAll("[data-switch-tab]").forEach(button => {
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        const id = button.dataset.switchTab;
+        omniboxOpen = false;
+        omniboxQuery = "";
+        omniboxIndex = 0;
+        activateTab(id);
+      });
+    });
+  }
+
+  function handleOmniboxKeydown(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeOmnibox();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const results = omniboxResults();
+      if (!results.length) return;
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      omniboxIndex = (omniboxIndex + delta + results.length) % results.length;
+      renderOmniboxResults();
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      chooseOmniboxResult(omniboxIndex);
+    }
+  }
+
+  function chooseOmniboxResult(index) {
+    const result = omniboxResults()[index];
+    if (!result) return;
+    omniboxOpen = false;
+    omniboxQuery = "";
+    omniboxIndex = 0;
+    if (result.openId) activateTab(result.openId);
+    else openTab(result.tab);
+  }
+
+  function openOmnibox() {
+    if (mode !== "browser") {
+      root.WorkspacePreferences?.setViewMode?.("browser");
+      mode = "browser";
+    }
+    omniboxOpen = true;
+    omniboxQuery = "";
+    omniboxIndex = 0;
+    renderBrowserBar();
+  }
+
+  function closeOmnibox() {
+    if (!omniboxOpen) return;
+    omniboxOpen = false;
+    omniboxQuery = "";
+    omniboxIndex = 0;
+    renderBrowserBar();
+  }
+
+  function showTabMenu(event, id) {
+    closeTabMenu();
+    const entry = tabs.find(item => item.id === id);
+    if (!entry) return;
+    const left = Math.max(8, Math.min(event.clientX, (typeof window !== "undefined" ? window.innerWidth : 1024) - 230));
+    const top = Math.max(8, Math.min(event.clientY, (typeof window !== "undefined" ? window.innerHeight : 768) - 250));
+    tabMenu = document.createElement("div");
+    tabMenu.id = "admin-tab-menu";
+    tabMenu.className = "admin-tab-menu";
+    tabMenu.style.left = `${left}px`;
+    tabMenu.style.top = `${top}px`;
+    tabMenu.setAttribute("role", "menu");
+    tabMenu.innerHTML = `
+      <button type="button" role="menuitem" onclick="AdminWorkspace.pinTab('${id}', ${entry.pinned ? "false" : "true"})">${entry.pinned ? "Unpin tab" : "Pin tab"}</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.duplicateTab('${id}')">Duplicate tab</button>
+      <div class="admin-tab-menu-divider"></div>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTab('${id}')">Close tab</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.closeOtherTabs('${id}')">Close other tabs</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTabsToRight('${id}')">Close tabs to the right</button>`;
+    document.body.appendChild(tabMenu);
+  }
+
+  function closeTabMenu() {
+    tabMenu?.remove();
+    tabMenu = null;
+  }
+
+  function pinTab(id, pinned) {
+    const entry = tabs.find(item => item.id === id);
+    if (!entry) return;
+    entry.pinned = Boolean(pinned);
+    if (entry.pinned) tabs = [entry, ...tabs.filter(item => item.id !== id)];
+    closeTabMenu();
+    persist();
+    renderBrowserBar();
+  }
+
+  function duplicateTab(id) {
+    const index = tabs.findIndex(item => item.id === id);
+    if (index < 0) return;
+    const source = tabs[index];
+    const clone = { id: uid(), tab: source.tab, pinned: false };
+    tabs.splice(index + 1, 0, clone);
+    activeId = clone.id;
+    pushHistory(activeId);
+    closeTabMenu();
+    persist();
+    renderBrowserBar();
+    root.switchAdminTab?.(clone.tab, { fromWorkspace: true, scroll: false, persist: true });
+  }
+
+  function closeOtherTabs(id) {
+    const entry = tabs.find(item => item.id === id);
+    if (!entry) return;
+    tabs = [entry];
+    activeId = entry.id;
+    history = [activeId];
+    historyIndex = 0;
+    closeTabMenu();
+    persist();
+    renderBrowserBar();
+    root.switchAdminTab?.(entry.tab, { fromWorkspace: true, scroll: false, persist: true });
+  }
+
+  function closeTabsToRight(id) {
+    const order = orderedTabs();
+    const index = order.findIndex(item => item.id === id);
+    if (index < 0) return;
+    const remove = new Set(order.slice(index + 1).map(item => item.id));
+    if (!remove.size) return;
+    tabs = tabs.filter(item => !remove.has(item.id));
+    if (remove.has(activeId)) activeId = id;
+    history = history.filter(tabId => tabs.some(item => item.id === tabId));
+    if (!history.length) history = [activeId];
+    historyIndex = history.length - 1;
+    closeTabMenu();
+    persist();
+    renderBrowserBar();
+    const entry = tabs.find(item => item.id === activeId);
+    if (entry) root.switchAdminTab?.(entry.tab, { fromWorkspace: true, scroll: false, persist: true });
+  }
+
+  function moveTab(sourceId, targetId) {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    const sourceIndex = tabs.findIndex(item => item.id === sourceId);
+    const target = tabs.find(item => item.id === targetId);
+    if (sourceIndex < 0 || !target) return;
+    const [moved] = tabs.splice(sourceIndex, 1);
+    moved.pinned = Boolean(target.pinned);
+    const targetIndex = tabs.findIndex(item => item.id === targetId);
+    tabs.splice(targetIndex < 0 ? tabs.length : targetIndex, 0, moved);
+    dragTabId = "";
+    persist();
+    renderBrowserBar();
+  }
+
+  function reopenClosedTab() {
+    const last = closedTabs.pop();
+    if (!last) return;
+    openTab(last.tab);
+    const entry = tabs.find(item => item.tab === normalizeTab(last.tab));
+    if (!entry) return;
+    entry.pinned = Boolean(last.pinned);
+    activeId = entry.id;
+    pushHistory(activeId);
+    persist();
+    renderBrowserBar();
+  }
+
+  function cycleTab(delta) {
+    const order = orderedTabs().filter(entry => isAllowed(entry.tab));
+    if (order.length < 2) return;
+    const index = order.findIndex(entry => entry.id === activeId);
+    const next = order[(index + delta + order.length) % order.length];
+    activateTab(next.id);
+  }
+
+  function activateTabIndex(index) {
+    const order = orderedTabs().filter(entry => isAllowed(entry.tab));
+    const entry = order[index];
+    if (entry) activateTab(entry.id);
   }
 
   function renderFocusBar() {
@@ -368,7 +687,7 @@
     if (!current) return;
     let entry = tabs.find(item => item.tab === current);
     if (!entry) {
-      entry = { id: uid(), tab: current };
+      entry = { id: uid(), tab: current, pinned: false };
       tabs.push(entry);
     }
     if (entry.id !== activeId) {
@@ -384,7 +703,7 @@
     if (!isAllowed(next)) return;
     let entry = tabs.find(item => item.tab === next);
     if (!entry) {
-      entry = { id: uid(), tab: next };
+      entry = { id: uid(), tab: next, pinned: false };
       tabs.push(entry);
     }
     activeId = entry.id;
@@ -409,11 +728,14 @@
   function closeTab(id) {
     const index = tabs.findIndex(item => item.id === id);
     if (index < 0) return;
-    const wasActive = tabs[index].id === activeId;
+    const closing = tabs[index];
+    closedTabs.push({ tab: closing.tab, pinned: Boolean(closing.pinned) });
+    if (closedTabs.length > 12) closedTabs.shift();
+    const wasActive = closing.id === activeId;
     tabs.splice(index, 1);
     if (!tabs.length) {
       const tab = normalizeTab(defaultTab());
-      tabs.push({ id: uid(), tab });
+      tabs.push({ id: uid(), tab, pinned: false });
       activeId = tabs[0].id;
       history = [activeId];
       historyIndex = 0;
@@ -567,7 +889,7 @@
           const existing = tabs.find(item => item.tab === next);
           if (existing) activeId = existing.id;
           else {
-            tabs.push({ id: uid(), tab: next });
+            tabs.push({ id: uid(), tab: next, pinned: false });
             activeId = tabs[tabs.length - 1].id;
           }
           pushHistory(activeId);
@@ -609,12 +931,57 @@
     applyViewMode(mode);
   }
 
-  if (typeof document !== "undefined") document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && $("admin-page-palette") && !$("admin-page-palette").classList.contains("hidden")) {
-      event.preventDefault();
-      closePalette();
-    }
-  });
+  if (typeof document !== "undefined") {
+    document.addEventListener("keydown", event => {
+      if (event.key !== "Escape") return;
+      if (omniboxOpen) {
+        event.preventDefault();
+        closeOmnibox();
+        return;
+      }
+      if (tabMenu) {
+        event.preventDefault();
+        closeTabMenu();
+        return;
+      }
+      if ($("admin-page-palette") && !$("admin-page-palette").classList.contains("hidden")) {
+        event.preventDefault();
+        closePalette();
+      }
+    });
+
+    document.addEventListener("click", event => {
+      if (tabMenu && !tabMenu.contains(event.target)) closeTabMenu();
+      if (omniboxOpen && !event.target?.closest?.("#admin-browser-bar, .admin-omnibox-trigger")) closeOmnibox();
+    });
+
+    document.addEventListener("keydown", event => {
+      if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+      const admin = $("admin-view");
+      if (!admin || admin.classList.contains("hidden")) return;
+      if (event.target?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+      const key = String(event.key || "").toLowerCase();
+      if (key === "t") {
+        event.preventDefault();
+        openOmnibox();
+      } else if (key === "w") {
+        event.preventDefault();
+        closeTab(activeId);
+      } else if (key === "r") {
+        event.preventDefault();
+        reopenClosedTab();
+      } else if (event.code === "BracketRight") {
+        event.preventDefault();
+        cycleTab(1);
+      } else if (event.code === "BracketLeft") {
+        event.preventDefault();
+        cycleTab(-1);
+      } else if (/^Digit[1-9]$/.test(event.code || "")) {
+        event.preventDefault();
+        activateTabIndex(Number(event.code.slice(5)) - 1);
+      }
+    });
+  }
 
   root.AdminWorkspace = {
     init,
@@ -626,6 +993,16 @@
     closeTab,
     back: () => navigateHistory(-1),
     forward: () => navigateHistory(1),
+    openOmnibox,
+    closeOmnibox,
+    pinTab,
+    duplicateTab,
+    closeOtherTabs,
+    closeTabsToRight,
+    closeTabMenu,
+    reopenClosedTab,
+    cycleTab,
+    activateTabIndex,
     openPalette,
     closePalette,
     filterPalette,
@@ -635,7 +1012,7 @@
     showLaunchpad,
     renderLaunchpad,
     get state() {
-      return { mode, tabs: tabs.map(entry => ({ ...entry })), activeId, history: [...history], historyIndex };
+      return { mode, tabs: tabs.map(entry => ({ ...entry })), activeId, history: [...history], historyIndex, omniboxOpen, closedTabs: closedTabs.map(entry => ({ ...entry })) };
     }
   };
 })();

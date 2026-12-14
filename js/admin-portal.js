@@ -176,6 +176,12 @@
     function isAdminTabAllowed(tab, isAd) {
       const meta = ADMIN_TAB_META[tab];
       if (!meta) return false;
+      const previewRole = window.__cswPreviewRole;
+      if (previewRole) {
+        if (previewRole === "AD") return !Array.isArray(meta.roles) || meta.roles.includes("AD");
+        if (previewRole === "COACH") return !meta.adOnly && (!Array.isArray(meta.roles) || meta.roles.includes("COACH"));
+        return false;
+      }
       const supervisorFeatures = window.SupervisorOps?.featuresForTab?.(tab) || [];
       const hasSupervisorFeature = supervisorFeatures.some(feature => currentSession?.supervisorFeatures?.includes(feature));
       if (currentSession?.role === "SUPERVISOR") {
@@ -4922,6 +4928,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           <td class="py-3 px-4 text-right whitespace-nowrap space-x-3">
             ${isAd ? `
               <button type="button" data-ui-action="openEditStudentModal" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-christwood-royal hover:underline">Edit Info</button>
+              <button type="button" onclick="CommandCenter.openAthletePortfolio('${escapeHtml(student.id)}')" class="text-xs font-bold text-indigo-700 hover:underline">Portfolio</button>
               ${demoteAction}
               ${student.grade !== "Archived" ? `<button type="button" data-ui-action="setStudentTemporaryPassword" data-user-id="${escapeHtml(student.id)}" class="text-xs font-bold text-sky-700 hover:underline">Set Temp Password</button>` : ""}
               ${student.grade !== "Archived" ? `<button type="button" data-ui-action="sendResetEmailById" data-user-id="${escapeHtml(student.id)}" data-account-type="STUDENT" class="text-xs font-bold text-christwood-royal hover:underline">Send Password Reset</button>` : ""}

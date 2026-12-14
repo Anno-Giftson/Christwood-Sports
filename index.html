@@ -458,6 +458,10 @@
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
             Download Schedule
           </button>
+          <button onclick="CommandCenter.shareSchedule()" class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-bold transition hover:bg-slate-50 flex items-center gap-1.5" title="Share this schedule with families">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.7 13.3 15.3 17m0-10-6.6 3.7M18 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm9 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+            Share
+          </button>
           
         </div>
       </div>
@@ -1246,6 +1250,16 @@
         <h1 id="admin-portal-heading" class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Athletics Management Center</h1>
       </div>
       <div class="flex flex-wrap items-center gap-3">
+        <label class="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-600" title="Preview the admin center as another role. Actions are disabled while previewing.">
+          <span class="uppercase tracking-wider text-slate-500">View as</span>
+          <select id="admin-role-preview" onchange="CommandCenter.setPreviewRole(this.value)" class="border-0 bg-transparent text-xs font-bold text-christwood-blue outline-none">
+            <option value="">My role</option>
+            <option value="AD">Athletic Director</option>
+            <option value="COACH">Coach</option>
+            <option value="PARENT">Parent</option>
+            <option value="STUDENT">Student</option>
+          </select>
+        </label>
         <button id="admin-view-settings-btn" type="button" onclick="WorkspacePreferences.openSettings()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
           View
         </button>
@@ -1261,21 +1275,8 @@
       </div>
     </div>
 
-    <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">My Staff Account</span>
-        <h2 class="font-display text-lg font-bold text-christwood-blue uppercase">Change My Portal Password</h2>
-        <p class="text-xs text-slate-500 mt-0.5">Use at least 8 characters with lowercase, uppercase, number, and symbol.</p>
-      </div>
-      <form onsubmit="handleStaffSelfPasswordReset(event)" class="flex flex-wrap items-center gap-2.5">
-        <input type="password" id="staff-current-self-pass" required autocomplete="current-password" placeholder="Current password" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input type="password" id="staff-new-self-pass" required minlength="8" placeholder="New password" title="At least 8 characters with lowercase, uppercase, number, and symbol." class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
-        <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition shrink-0">
-          Update My Password
-        </button>
-      </form>
-    </div>
-    
+    <div id="admin-role-preview-banner" class="hidden mb-5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900"></div>
+
     <div id="staff-profile-photo-card" class="hidden bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm mb-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-center gap-4">
@@ -1321,6 +1322,7 @@
       <div id="admin-panels" class="min-w-0 space-y-6">
     <!-- TAB 0: AD Dashboard -->
     <div id="admin-panel-dashboard" class="hidden space-y-6">
+      <div id="cc-dashboard-toolbar"></div>
       <div id="admin-dashboard-kpis" class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>
 
       <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
@@ -1351,6 +1353,8 @@
           <div id="admin-dashboard-attention"></div>
         </div>
       </div>
+
+      <div id="cc-unified-inbox"></div>
 
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
@@ -1394,6 +1398,9 @@
           </label>
           <label class="text-[11px] font-bold uppercase text-slate-600">Entity contains
             <input id="audit-entity-filter" type="search" onchange="refreshAuditLog()" placeholder="e.g., csw_profiles" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal" />
+          </label>
+          <label class="text-[11px] font-bold uppercase text-slate-600">Actor contains
+            <input id="audit-actor-filter" type="search" onchange="refreshAuditLog()" placeholder="Name or email" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal" />
           </label>
           <label class="text-[11px] font-bold uppercase text-slate-600">From
             <input id="audit-from-filter" type="date" onchange="refreshAuditLog()" class="block mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal" />
@@ -1494,6 +1501,8 @@
         </form>
       </div>
 
+      <div id="cc-game-day-runbook"></div>
+
       <div id="schedule-csv-import-panel" class="bg-sky-50 border border-sky-200 rounded-2xl p-5 sm:p-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -1567,6 +1576,8 @@
           </div>
         </form>
       </div>
+
+      <div id="cc-conflict-radar"></div>
 
       <!-- Season Attendance Summary & CSV Export -->
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
@@ -1647,6 +1658,8 @@
           <div id="admin-season-assignments" class="mt-3 space-y-2"></div>
         </div>
       </div>
+
+      <div id="cc-season-planning"></div>
 
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -2341,6 +2354,8 @@
           </div>
         </form>
       </div>
+      <div id="cc-announcement-templates"></div>
+
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex items-center justify-between mb-4">
           <h2 id="news-form-heading" class="font-display text-xl font-bold text-christwood-blue uppercase">Publish Department Announcement</h2>
@@ -3649,6 +3664,7 @@
   <script src="./js/admin-workspace.js"></script>
   <script src="./js/workspace-preferences.js"></script>
   <script src="./js/advanced-admin.js"></script>
+  <script src="./js/command-center-suite.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   <script src="./js/health-gameday.js"></script>
   <script src="./js/supervisor-ops.js"></script>

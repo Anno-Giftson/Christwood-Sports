@@ -3328,7 +3328,23 @@
         </form>
       </div>
     ` : "";
+    const passwordCard = `
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-widest text-christwood-royal">My Staff Account</span>
+            <h2 class="font-display text-lg font-bold uppercase text-christwood-blue">Change My Portal Password</h2>
+            <p class="mt-0.5 text-xs text-slate-500">Use at least 8 characters with lowercase, uppercase, number, and symbol.</p>
+          </div>
+          <form onsubmit="handleStaffSelfPasswordReset(event)" class="flex flex-wrap items-center gap-2.5">
+            <input type="password" id="staff-current-self-pass" required autocomplete="current-password" placeholder="Current password" class="rounded-xl border border-slate-300 px-3.5 py-2 text-xs" />
+            <input type="password" id="staff-new-self-pass" required minlength="8" placeholder="New password" title="At least 8 characters with lowercase, uppercase, number, and symbol." class="rounded-xl border border-slate-300 px-3.5 py-2 text-xs" />
+            <button type="submit" class="shrink-0 rounded-xl bg-christwood-blue px-4 py-2 text-xs font-bold text-white transition hover:bg-christwood-royal">Update My Password</button>
+          </form>
+        </div>
+      </div>`;
     target.innerHTML = panel("Notification & Device Settings", "Control alerts, attendance lock behavior, and data retention.", `
+      ${passwordCard}
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>

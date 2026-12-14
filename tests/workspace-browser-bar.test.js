@@ -50,3 +50,17 @@ test("browser mode renders a Chrome-style tab strip with actions", () => {
   assert.match(bar.innerHTML, /admin-browser-tab-favicon" style="background:#0284c7"/);
   assert.match(bar.innerHTML, /admin-browser-tab-favicon" style="background:#059669"/);
 });
+
+test("browser mode opens an inline omnibox and pins tabs", () => {
+  workspace.openOmnibox();
+  assert.match(bar.innerHTML, /admin-browser-omnibox/);
+  assert.match(bar.innerHTML, /Search tabs and sections/);
+  assert.match(bar.innerHTML, /admin-browser-omnibox-results/);
+  workspace.closeOmnibox();
+
+  const students = workspace.state.tabs.find(entry => entry.tab === "students");
+  workspace.pinTab(students.id, true);
+  assert.match(bar.innerHTML, /is-pinned/);
+  assert.match(bar.innerHTML, /is-pinned/);
+  assert.equal(workspace.state.tabs.find(entry => entry.tab === "students").pinned, true);
+});
