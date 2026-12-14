@@ -7,7 +7,6 @@
     let storageCleanupScan = null;
     let storageCleanupBusy = false;
     const selectedStudentIds = new Set();
-    const adminTabHistory = [];
     let adminNavQuery = "";
     const STUDENT_DEMOTION_TARGETS = { "10": "9", "11": "10", "12": "11", "Graduated": "12" };
 
@@ -80,31 +79,6 @@
     function getActiveAdminTab() {
       return getVisibleAdminTab() || "games";
     }
-
-    function updateAdminBackButton() {
-      const button = document.getElementById("admin-back-btn");
-      if (!button) return;
-      const current = getVisibleAdminTab();
-      const fallback = currentSession?.role === "AD" ? "dashboard" : "games";
-      const previous = adminTabHistory[adminTabHistory.length - 1];
-      const target = previous && isAdminTabAllowed(previous, currentSession?.role === "AD") ? previous : fallback;
-      const visible = Boolean(current && current !== target);
-      button.classList.toggle("hidden", !visible);
-      if (visible) button.textContent = `← Back to ${ADMIN_TAB_META[target]?.label || "previous section"}`;
-    }
-
-    window.adminGoBack = function () {
-      const fallback = currentSession?.role === "AD" ? "dashboard" : "games";
-      let target = "";
-      while (adminTabHistory.length) {
-        const candidate = adminTabHistory.pop();
-        if (candidate && candidate !== getVisibleAdminTab() && isAdminTabAllowed(candidate, currentSession?.role === "AD")) {
-          target = candidate;
-          break;
-        }
-      }
-      switchAdminTab(target || fallback, { fromHistory: true, persist: true });
-    };
 
     function adminPinStorageKey() {
       return `christwood-admin-pins:${currentSession?.id || "guest"}`;
@@ -541,11 +515,6 @@
         showToast("This section is not available for your role.", "error");
         return;
       }
-      const previousTab = getVisibleAdminTab();
-      if (!options.fromHistory && previousTab && previousTab !== tab) {
-        adminTabHistory.push(previousTab);
-        if (adminTabHistory.length > 20) adminTabHistory.shift();
-      }
       if (options.persist !== false) setStoredAdminTab(tab);
       recordRecentAdminTab(tab);
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
@@ -590,7 +559,6 @@
           window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? "auto" : "smooth" });
         }
       }
-      updateAdminBackButton();
       window.AdminWorkspace?.onAdminTabChanged?.(tab, options);
     }
 
