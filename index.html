@@ -1639,7 +1639,10 @@
             <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Program Details</h2>
             <p class="text-xs text-slate-500">Update program contacts, season record, public overview, and coaching staff. Roster management now lives in its own tab.</p>
           </div>
-          <select id="admin-team-selector" onchange="loadAdminTeamEditor()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-christwood-blue bg-white"></select>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="admin-team-selector" onchange="loadAdminTeamEditor()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-christwood-blue bg-white"></select>
+            <button type="button" onclick="openTeamPagePreview(document.getElementById('admin-team-selector').value)" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Preview page</button>
+          </div>
         </div>
         <div class="flex flex-wrap gap-2 mb-4">
           <button id="archive-selected-sport-btn" type="button" onclick="archiveSelectedSport()" class="hidden px-4 py-2 rounded-xl bg-violet-100 text-violet-900 border border-violet-200 text-xs font-bold">Archive This Sport</button>
@@ -2762,6 +2765,7 @@
       <div class="sticky bottom-0 mt-5 border-t border-slate-200 bg-slate-50/95 py-4 backdrop-blur flex flex-wrap items-center justify-between gap-3">
         <button id="page-builder-delete-btn" type="button" onclick="deletePageFromBuilder()" class="hidden px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold hover:bg-rose-100">Delete Page</button>
         <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="openPagePreviewDraft()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50">Preview</button>
           <button type="button" onclick="closePageBuilder()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
           <button type="button" onclick="savePageBuilder()" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-sm font-bold">Save Page</button>
         </div>

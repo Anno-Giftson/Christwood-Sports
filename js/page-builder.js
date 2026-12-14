@@ -1072,10 +1072,189 @@ async function publishAllDraftCustomPages() {
   showToast(`${drafts.length} page${drafts.length === 1 ? "" : "s"} published.`, "success");
 }
 
+let pagePreviewDevice = "desktop";
+let pagePreviewPage = null;
+
+function ensurePagePreviewModal() {
+  let modal = document.getElementById("page-preview-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "page-preview-modal";
+    modal.className = "hidden fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm";
+    modal.innerHTML = `<div class="flex h-full flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-slate-900 px-3 py-2 text-white sm:px-5">
+        <div class="min-w-0">
+          <p class="text-[10px] font-bold uppercase tracking-widest text-sky-300">Preview</p>
+          <h2 id="page-preview-title" class="truncate font-display text-base font-bold uppercase sm:text-lg">Page preview</h2>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div class="flex rounded-lg border border-slate-600 p-0.5" role="group" aria-label="Preview width">
+            <button type="button" data-preview-device="desktop" onclick="setPagePreviewDevice('desktop')" class="rounded-md px-2.5 py-1 text-[11px] font-bold">Desktop</button>
+            <button type="button" data-preview-device="mobile" onclick="setPagePreviewDevice('mobile')" class="rounded-md px-2.5 py-1 text-[11px] font-bold">Mobile</button>
+          </div>
+          <button id="page-preview-live-btn" type="button" class="rounded-lg border border-slate-600 px-3 py-1.5 text-[11px] font-bold hover:bg-slate-800">Open live page</button>
+          <button type="button" onclick="closePagePreview()" class="rounded-lg bg-white px-3 py-1.5 text-[11px] font-bold text-slate-900 hover:bg-slate-100">Close</button>
+        </div>
+      </div>
+      <div class="min-h-0 flex-1 overflow-y-auto bg-slate-100 p-2 sm:p-5">
+        <div id="page-preview-shell" class="mx-auto w-full max-w-5xl overflow-hidden rounded-xl bg-white shadow-2xl transition-all">
+          <div id="page-preview-content" class="min-h-[70vh]"></div>
+        </div>
+      </div>
+    </div>`;
+    document.body.appendChild(modal);
+  }
+  return modal;
+}
+
+function setPagePreviewDevice(device) {
+  pagePreviewDevice = device === "mobile" ? "mobile" : "desktop";
+  const shell = document.getElementById("page-preview-shell");
+  if (shell) {
+    shell.className = pagePreviewDevice === "mobile"
+      ? "mx-auto w-full max-w-[390px] overflow-hidden rounded-[2rem] border-[10px] border-slate-900 bg-white shadow-2xl transition-all"
+      : "mx-auto w-full max-w-5xl overflow-hidden rounded-xl bg-white shadow-2xl transition-all";
+  }
+  document.querySelectorAll("#page-preview-modal [data-preview-device]").forEach(button => {
+    const active = button.dataset.previewDevice === pagePreviewDevice;
+    button.className = `rounded-md px-2.5 py-1 text-[11px] font-bold ${active ? "bg-white text-slate-900" : "text-slate-300 hover:bg-slate-800"}`;
+  });
+}
+
+function previewPageHtml(page) {
+  const blocks = Array.isArray(page.blocks) ? page.blocks : [];
+  return `<div class="px-4 py-6 sm:px-8 sm:py-10">
+    <div class="mx-auto max-w-3xl">
+      <p class="text-[11px] font-bold uppercase tracking-widest text-christwood-royal">Christwood Athletics</p>
+      <h1 class="mt-1 font-display text-3xl font-bold uppercase text-christwood-blue sm:text-4xl">${escapeHtml(page.title || "Untitled page")}</h1>
+      ${page.summary ? `<p class="mt-2 text-sm leading-relaxed text-slate-600">${escapeHtml(page.summary)}</p>` : ""}
+      <div class="mt-7 space-y-5">${blocks.length ? blocks.map(block => renderCustomPageBlock(block, page)).join("") : `<p class="text-sm text-slate-500">This page does not have any content yet.</p>`}</div>
+    </div>
+  </div>`;
+}
+
+function openPagePreview(page, options = {}) {
+  if (!page) return;
+  const modal = ensurePagePreviewModal();
+  pagePreviewPage = page;
+  modal.classList.remove("hidden");
+  document.getElementById("page-preview-title").textContent = page.title || "Page preview";
+  const content = document.getElementById("page-preview-content");
+  content.innerHTML = previewPageHtml(page);
+  const liveButton = document.getElementById("page-preview-live-btn");
+  const canOpenLive = Boolean(page.slug && (page.status === "published" || currentSession?.role === "AD"));
+  liveButton.classList.toggle("hidden", !canOpenLive);
+  liveButton.onclick = () => {
+    closePagePreview();
+    if (options.teamId) {
+      openSportPage(options.teamId);
+    } else if (canOpenLive) {
+      openCustomPage(page.slug);
+    }
+  };
+  content.querySelectorAll("form").forEach(form => {
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      showToast("This is a preview. Forms can only be submitted on the live page.", "info");
+    });
+  });
+  content.onclick = event => {
+    const link = event.target.closest("a");
+    if (!link) return;
+    const href = link.getAttribute("href") || "";
+    if (href.startsWith("#page/")) {
+      event.preventDefault();
+      const slug = decodeURIComponent(href.slice(6));
+      const next = customPages.find(item => item.slug === slug);
+      if (next) openPagePreview(next, options);
+      return;
+    }
+    if (href.startsWith("#team/")) {
+      event.preventDefault();
+      const teamId = decodeURIComponent(href.slice(6));
+      closePagePreview();
+      openSportPage(teamId);
+    }
+  };
+  setPagePreviewDevice(pagePreviewDevice);
+  window.scrollTo({ top: 0, behavior: "auto" });
+}
+
+function openPagePreviewDraft() {
+  if (!pageBuilderDraft) return;
+  const draft = capturePageBuilderDraft();
+  const page = {
+    ...draft,
+    slug: draft.slug || pageBuilderDraft.slug || "",
+    status: draft.status || pageBuilderDraft.status || "draft",
+    blocks: Array.isArray(draft.blocks) ? draft.blocks : []
+  };
+  openPagePreview(page);
+}
+
+function closePagePreview() {
+  document.getElementById("page-preview-modal")?.classList.add("hidden");
+  pagePreviewPage = null;
+}
+
+function openTeamPagePreview(teamId) {
+  if (!teamId) return;
+  const team = state.teams.find(item => item.id === teamId);
+  if (!team) {
+    showToast("Choose a program before previewing its page.", "info");
+    return;
+  }
+  const modal = ensurePagePreviewModal();
+  modal.classList.remove("hidden");
+  document.getElementById("page-preview-title").textContent = `${team.name} — live public preview`;
+  const content = document.getElementById("page-preview-content");
+  const url = new URL(`${window.location.origin}${window.location.pathname}${window.location.search}`);
+  url.searchParams.set("preview", "1");
+  url.hash = `team/${encodeURIComponent(teamId)}`;
+  content.innerHTML = `<div class="border-b border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+    <strong>Live public page.</strong> Save your program changes first to see them here. You can click tabs, links, and photos inside this preview.
+  </div>
+  <iframe title="${escapeHtml(team.name)} public page preview" src="${escapeHtml(url.href)}" class="h-[calc(100vh-12rem)] min-h-[480px] w-full border-0 bg-white"></iframe>`;
+  const liveButton = document.getElementById("page-preview-live-btn");
+  liveButton.classList.remove("hidden");
+  liveButton.onclick = () => {
+    closePagePreview();
+    openSportPage(teamId);
+  };
+  setPagePreviewDevice("desktop");
+}
+
+function openUrlPreview({ title = "Page preview", url = "", note = "" } = {}) {
+  if (!url) return;
+  const modal = ensurePagePreviewModal();
+  modal.classList.remove("hidden");
+  document.getElementById("page-preview-title").textContent = title;
+  const content = document.getElementById("page-preview-content");
+  content.onclick = null;
+  content.innerHTML = `${note ? `<div class="border-b border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">${escapeHtml(note)}</div>` : ""}
+    <iframe title="${escapeHtml(title)}" src="${escapeHtml(url)}" class="h-[calc(100vh-12rem)] min-h-[480px] w-full border-0 bg-white"></iframe>`;
+  const liveButton = document.getElementById("page-preview-live-btn");
+  liveButton.classList.remove("hidden");
+  liveButton.onclick = () => {
+    const liveUrl = new URL(url, window.location.href);
+    liveUrl.searchParams.delete("preview");
+    window.open(liveUrl.href, "_blank", "noopener,noreferrer");
+  };
+  setPagePreviewDevice("desktop");
+}
+
+window.openUrlPreview = openUrlPreview;
+
 function previewCustomPage(pageId) {
   const page = customPages.find(item => item.id === pageId);
-  if (page) openCustomPage(page.slug);
+  if (page) openPagePreview(page);
 }
+
+window.openPagePreview = openPagePreview;
+window.openPagePreviewDraft = openPagePreviewDraft;
+window.closePagePreview = closePagePreview;
+window.setPagePreviewDevice = setPagePreviewDevice;
+window.openTeamPagePreview = openTeamPagePreview;
 
 async function openPageSubmissions(pageId) {
   const page = customPages.find(item => item.id === pageId);

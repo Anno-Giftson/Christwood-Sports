@@ -6,7 +6,7 @@
       if (activeSportPageId && !document.getElementById("sport-detail-view").classList.contains("hidden")) {
         const activeTeam = state.teams.find(team => team.id === activeSportPageId);
         if (activeTeam) {
-          const canManageTeam = currentSession &&
+          const canManageTeam = !window.cswIsPreviewMode?.() && currentSession &&
             (currentSession.role === "AD" || canStaffManageTeam(currentSession, activeTeam.id));
           document.getElementById("sport-subtab-roster").classList.toggle("hidden", !canManageTeam);
           document.getElementById("sport-page-manage-btn").classList.toggle("hidden", !canManageTeam);

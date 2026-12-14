@@ -1496,7 +1496,7 @@
 
       document.getElementById("sport-page-record").textContent = `Record: ${team.record}`;
       document.getElementById("sport-page-title").textContent = team.name;
-      const canManage = currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, team.id));
+      const canManage = !window.cswIsPreviewMode?.() && currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, team.id));
       const programSettings = getTeamProgramSettings(team.id);
       document.getElementById("sport-page-season").textContent =
         `${PortalTools.formatSeason(team.season)}${programSettings.teamLevel ? ` • ${programSettings.teamLevel}` : ""} Program`;
@@ -1609,7 +1609,7 @@
       const roster = team.roster || [];
       const photos = currentData.teamPhotos.filter(p => p.teamId === team.id && safePublicMediaUrl(p.url));
       const forms = currentData.teamForms.filter(f => f.teamId === team.id);
-      const canManage = currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, team.id));
+      const canManage = !window.cswIsPreviewMode?.() && currentSession && (currentSession.role === "AD" || canStaffManageTeam(currentSession, team.id));
 
       // Overview Bio & Quick Facts
       document.getElementById("sport-overview-bio").textContent =

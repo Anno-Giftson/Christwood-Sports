@@ -4,6 +4,8 @@
   tableName: "csw_forces_state"
 };
 
+window.cswIsPreviewMode = () => new URLSearchParams(window.location.search).get("preview") === "1";
+
     const PUSH_PUBLIC_KEY = "BOu56ISIxbyQcZ3rg1wmLWJ9fGBCmhY1CIOhfaPBH3g9K_5XN3UpTherD_CT0Dq6I4WM4X3-n9VWX1y8CxifPxI";
 
     const GAS_DEFAULT = {
@@ -126,3 +128,13 @@
     let pushSyncTimer = null;
     let stateChannel = null;
     let authListenerAttached = false;
+
+    document.addEventListener("submit", event => {
+      if (!window.cswIsPreviewMode()) return;
+      if (!event.target.closest("#public-view, #sport-detail-view, #big-event-view")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof showToast === "function") {
+        showToast("This is a preview. Forms can only be submitted on the live page.", "info");
+      }
+    }, true);
