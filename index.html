@@ -1553,7 +1553,10 @@
             <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Schedule Team Practice</h2>
             <p class="text-[11px] text-slate-500 mt-1">Choose a team and date, then add a practice or repeat last week's schedule.</p>
           </div>
-          <button type="button" onclick="copyLastWeekPractices()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Copy last week's practices</button>
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <div id="offline-attendance-status" class="text-right"></div>
+            <button type="button" onclick="copyLastWeekPractices()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Copy last week's practices</button>
+          </div>
         </div>
         <form onsubmit="addPracticeSession(event)" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>

@@ -2839,6 +2839,10 @@
     }
 
     function renderAdminPractices() {
+      renderOfflineAttendanceStatus();
+      if (navigator.onLine && readAttendanceQueue().length && !attendanceFlushBusy) {
+        setTimeout(flushAttendanceQueue, 0);
+      }
       const currentPractices = getCurrentSeasonData().practices;
       const allowedPractices = currentSession.role === "AD"
         ? currentPractices
@@ -3091,6 +3095,93 @@
       showToast(value ? "Private note saved." : "Private note removed.", "success");
     }
 
+    let attendanceFlushBusy = false;
+
+    function attendanceQueueKey() {
+      return `christwood-offline-attendance:${currentSession?.id || "guest"}`;
+    }
+
+    function readAttendanceQueue() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(attendanceQueueKey()) || "[]");
+        return Array.isArray(parsed) ? parsed.filter(entry => entry && entry.practiceId && entry.teamId && entry.email) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function writeAttendanceQueue(queue) {
+      try {
+        localStorage.setItem(attendanceQueueKey(), JSON.stringify(queue.slice(-200)));
+      } catch {}
+    }
+
+    function queueAttendanceChange(entry) {
+      const queue = readAttendanceQueue().filter(item =>
+        !(item.practiceId === entry.practiceId && item.email === entry.email)
+      );
+      queue.push({ ...entry, at: new Date().toISOString() });
+      writeAttendanceQueue(queue);
+      renderOfflineAttendanceStatus();
+    }
+
+    function renderOfflineAttendanceStatus() {
+      const target = document.getElementById("offline-attendance-status");
+      if (!target) return;
+      const count = readAttendanceQueue().length;
+      if (!count) {
+        target.innerHTML = navigator.onLine
+          ? ""
+          : `<span class="text-[10px] font-bold text-amber-700">Offline: attendance changes will be saved locally.</span>`;
+        return;
+      }
+      target.innerHTML = `<span class="text-[10px] font-bold text-amber-700">${count} attendance change${count === 1 ? "" : "s"} waiting to sync</span>
+        <button type="button" onclick="flushAttendanceQueue()" class="ml-2 rounded-lg bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-900 hover:bg-amber-200">Sync now</button>`;
+    }
+
+    async function flushAttendanceQueue() {
+      if (attendanceFlushBusy || !navigator.onLine || !supabaseClient || !currentSession) {
+        renderOfflineAttendanceStatus();
+        return;
+      }
+      const queue = readAttendanceQueue();
+      if (!queue.length) {
+        renderOfflineAttendanceStatus();
+        return;
+      }
+      attendanceFlushBusy = true;
+      const remaining = [];
+      let saved = 0;
+      for (const entry of queue) {
+        let request = supabaseClient.from("csw_practice_attendance").delete()
+          .eq("practice_id", entry.practiceId)
+          .eq("team_id", entry.teamId)
+          .eq("student_email", entry.email);
+        if (entry.status) {
+          request = supabaseClient.from("csw_practice_attendance").upsert({
+            practice_id: entry.practiceId,
+            team_id: entry.teamId,
+            student_email: entry.email,
+            status: entry.status,
+            updated_by: currentSession.id
+          }, { onConflict: "practice_id,team_id,student_email" });
+        }
+        const { error } = await request;
+        if (error) remaining.push(entry);
+        else saved += 1;
+      }
+      writeAttendanceQueue(remaining);
+      attendanceFlushBusy = false;
+      renderOfflineAttendanceStatus();
+      if (saved) {
+        renderAttendanceSummary();
+        showToast(`${saved} offline attendance change${saved === 1 ? "" : "s"} synced.`, "success");
+      }
+      if (remaining.length) {
+        showToast(`${remaining.length} attendance change${remaining.length === 1 ? "" : "s"} still waiting to sync.`, "error");
+      }
+    }
+
     async function setPracticeAttendance(practiceId, studentEmail, status) {
       const prac = state.practices.find(p => p.id === practiceId);
       if (!prac) return;
@@ -3102,14 +3193,19 @@
         renderAdminPractices();
         return;
       }
-      if (!supabaseClient || !navigator.onLine) {
-        showToast("Attendance was not saved. Reconnect to the internet and try again.", "error");
-        renderAdminPractices();
-        return;
-      }
       if (status && !TeamOperationsTools.isAttendanceStatus(status)) {
         showToast("Select a valid attendance status.", "error");
         renderAdminPractices();
+        return;
+      }
+      if (!supabaseClient || !navigator.onLine) {
+        if (!prac.attendance) prac.attendance = {};
+        if (status) prac.attendance[email] = status;
+        else delete prac.attendance[email];
+        queueAttendanceChange({ practiceId, teamId: prac.teamId, email, status: status || "" });
+        renderAdminPractices();
+        renderAttendanceSummary();
+        showToast("Attendance saved offline. It will sync when you reconnect.", "info");
         return;
       }
 
@@ -3133,11 +3229,15 @@
         renderAdminPractices();
         return;
       }
+      writeAttendanceQueue(readAttendanceQueue().filter(item =>
+        !(item.practiceId === practiceId && item.email === email)
+      ));
       if (!prac.attendance) prac.attendance = {};
       if (status) prac.attendance[email] = status;
       else delete prac.attendance[email];
       renderAdminPractices();
       renderAttendanceSummary();
+      renderOfflineAttendanceStatus();
       showToast(status ? "Attendance saved." : "Attendance mark cleared.", "success");
     }
 
@@ -6532,6 +6632,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       event.target.reset();
       showToast("Payment added for parents.", "success");
       await renderAdminPayments();
+    }
+
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("online", () => flushAttendanceQueue());
     }
 
     async function deletePaymentObligation(paymentId) {
