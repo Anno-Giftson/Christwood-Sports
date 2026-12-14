@@ -59,7 +59,7 @@
     });
 
     const actions = [
-      { id: "add-contest", title: "Add a contest", subtitle: "Schedules & Scores", tab: "games", action: "add-contest", adOnly: false },
+      { id: "add-contest", title: "Add a contest", subtitle: "Games & Contests", tab: "games", action: "add-contest", adOnly: false },
       { id: "register-student", title: "Register a student", subtitle: "Student Directory", tab: "students", action: "register-student", adOnly: true },
       { id: "send-announcement", title: "Publish an announcement", subtitle: "Announcements", tab: "news", action: "send-announcement", adOnly: true },
       { id: "import-roster", title: "Import a roster spreadsheet", subtitle: "Student Directory", tab: "students", action: "import-roster", adOnly: true },

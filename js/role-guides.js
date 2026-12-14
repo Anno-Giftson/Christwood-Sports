@@ -34,7 +34,7 @@
         },
         {
           title: "Game day and attendance",
-          body: "Use Schedules & Scores for contests and final scores, Practices & Attendance for sessions and check-in links, and Game Day for travel, bus, and RSVP details."
+          body: "Use Games & Contests for contests and final scores, Practices & Attendance for sessions and check-in links, and Game Day for travel, bus, and RSVP details."
         },
         {
           title: "Review and communicate",
@@ -94,9 +94,9 @@
         {
           title: "Schedule, attendance, and game day",
           features: [
-            { name: "Schedules & Scores", where: "Schedule & Game Day → Schedules & Scores", body: "Add contests, bulk-import schedules, edit matchups, post final scores, set bus details, and send schedule or score push alerts." },
+            { name: "Games & Contests", where: "Schedule & Game Day → Games & Contests", body: "Add contests, bulk-import schedules, edit matchups, post final scores, set bus details, and send schedule or score push alerts." },
             { name: "Practices & Attendance", where: "Schedule & Game Day → Practices & Attendance", body: "Schedule practices, open attendance sessions, share kiosk check-in links, mark students present, tardy, excused, or absent, and choose the default for unmarked students." },
-            { name: "Attendance summary", where: "Schedules & Scores → Season Attendance Summary", body: "See present, tardy, excused, absent, unmarked, and attendance percentage totals for a program, and download the spreadsheet." },
+            { name: "Attendance summary", where: "Games & Contests → Season Attendance Summary", body: "See present, tardy, excused, absent, unmarked, and attendance percentage totals for a program, and download the spreadsheet." },
             { name: "Game Day", where: "Schedule & Game Day → Game Day", body: "Review travel, bus assignments, family bus RSVPs, and game-day volunteer needs." },
             { name: "Class Excusals", where: "Schedule & Game Day → Class Excusals", body: "Release an early-dismissal pass, notify the faculty mailing list, and keep an issued-pass log." }
           ]
@@ -159,7 +159,7 @@
         {
           title: "Schedule and game day",
           features: [
-            { name: "Schedules & Scores", where: "Schedule & Game Day → Schedules & Scores", body: "View and edit contests for your teams and post final scores. If your access is limited, score changes are sent for review." },
+            { name: "Games & Contests", where: "Schedule & Game Day → Games & Contests", body: "View and edit contests for your teams and post final scores. If your access is limited, score changes are sent for review." },
             { name: "Practices & Attendance", where: "Schedule & Game Day → Practices & Attendance", body: "Schedule practices and run attendance sessions. Mark present, tardy, excused, or absent and use bulk marking for the rest of the roster." },
             { name: "Attendance kiosk", where: "Attendance session → Check-in link", body: "Share the kiosk link with athletes or open attendance mode on your device. Kiosk lock prevents students from changing the session." },
             { name: "Game Day", where: "Schedule & Game Day → Game Day", body: "See travel plans, bus assignments, and family bus RSVPs for your away contests." },

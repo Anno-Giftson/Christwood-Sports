@@ -24,16 +24,23 @@ const {
   formatSeason
 } = globalThis.PortalTools;
 
+function appStateContext() {
+  return vm.createContext({
+    document: { title: "", addEventListener() {} },
+    window: { location: { search: "" } }
+  });
+}
+
 function loadDefaultTeams() {
   const source = fs.readFileSync(path.join(__dirname, "../js/app-state.js"), "utf8");
-  const context = vm.createContext({ document: { title: "" } });
+  const context = appStateContext();
   vm.runInContext(`${source}\n;globalThis.__defaultTeams = DEFAULT_TEAMS;`, context);
   return context.__defaultTeams;
 }
 
 function loadDefaultFamilyResources() {
   const source = fs.readFileSync(path.join(__dirname, "../js/app-state.js"), "utf8");
-  const context = vm.createContext({ document: { title: "" } });
+  const context = appStateContext();
   vm.runInContext(`${source}\n;globalThis.__familyResources = state.familyResources;`, context);
   return context.__familyResources;
 }

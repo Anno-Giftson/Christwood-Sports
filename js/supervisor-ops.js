@@ -31,7 +31,7 @@
 
   const FEATURE_LABELS = {
     attendance_mode: "Attendance",
-    game_scores: "Schedules & Scores",
+    game_scores: "Games & Contests",
     team_roster: "Programs & Rosters",
     forms_review: "Forms Review",
     photos_review: "Photo Review",
@@ -1046,6 +1046,7 @@
 
   function renderComplianceHtml() {
     const rows = filteredComplianceRows();
+    const canEditEmergency = currentSession?.role === "AD";
     const red = opsState.complianceRows.filter(row => row._status.level === "red").length;
     const amber = opsState.complianceRows.filter(row => row._status.level === "amber").length;
     const green = opsState.complianceRows.filter(row => row._status.level === "green").length;
@@ -1075,6 +1076,7 @@
         </label>
         <button type="button" onclick="SupervisorOps.exportCompliance()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Export CSV</button>
       </div>
+      <p class="mb-2 text-[11px] text-slate-500">Add or edit an emergency contact from the <strong>Emergency</strong> column or the row action.</p>
       <div class="overflow-x-auto border border-slate-200 rounded-xl">
         <table class="w-full text-left text-xs">
           <thead class="bg-slate-100 text-[10px] uppercase text-slate-600">
@@ -1085,7 +1087,7 @@
               <td class="p-2"><div class="font-bold text-slate-900">${esc(row.student_name || row.student_email)}</div><div class="text-[10px] text-slate-500">${esc(row.student_email)}${row.grade ? ` · Grade ${esc(row.grade)}` : ""}</div></td>
               <td class="p-2 text-[11px]">${esc((row.team_ids || []).map(teamName).join(", ") || "Unassigned")}</td>
               <td class="p-2 text-[11px]">${chip(physicalStatusLabel(row.physical_status), physicalStatusTone(row.physical_status))}${row.physical_expires_on ? `<div class="text-[10px] text-slate-500">Expires ${esc(formatDate(row.physical_expires_on))}</div>` : ""}</td>
-              <td class="p-2 text-[11px]">${row.medicalDetail && row.emergency_contact_name && row.emergency_contact_phone ? `${esc(row.emergency_contact_name)}<div class="text-[10px] text-slate-500">${esc(row.emergency_contact_phone)}</div>` : row.emergencyContactConfirmed ? `<span class="text-emerald-700 font-bold">Confirmed</span>` : `<span class="text-rose-700 font-bold">Missing</span>`}</td>
+              <td class="p-2 text-[11px]">${row.medicalDetail && row.emergency_contact_name && row.emergency_contact_phone ? `${esc(row.emergency_contact_name)}<div class="text-[10px] text-slate-500">${esc(row.emergency_contact_phone)}</div>${canEditEmergency ? `<button type="button" onclick="SupervisorOps.openEmergencyContactModal('${esc(row.id)}')" class="text-[10px] font-bold text-sky-700 hover:underline">Edit</button>` : ""}` : row.emergencyContactConfirmed ? `<span class="text-emerald-700 font-bold">Confirmed</span>${canEditEmergency ? `<button type="button" onclick="SupervisorOps.openEmergencyContactModal('${esc(row.id)}')" class="block text-[10px] font-bold text-sky-700 hover:underline">Add details</button>` : ""}` : canEditEmergency ? `<button type="button" onclick="SupervisorOps.openEmergencyContactModal('${esc(row.id)}')" class="rounded-lg bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-800 hover:bg-rose-200">Add emergency contact</button>` : `<span class="text-rose-700 font-bold">Missing</span>`}</td>
               <td class="p-2 text-[11px]">${row.media_consent === false ? `<span class="text-amber-700 font-bold">Withheld</span>` : `<span class="text-emerald-700 font-bold">Allowed</span>`}</td>
               <td class="p-2 text-[11px]">${Number(row.formsSubmitted || 0)}/${Number(row.formsRequired || 0)}</td>
               <td class="p-2 text-[11px]">${esc(row.paymentStatus || "not_required")}${row.paymentDueCents ? `<div class="text-[10px] text-slate-500">₹${(row.paymentDueCents / 100).toFixed(2)} due</div>` : ""}</td>
@@ -1103,15 +1105,7 @@
                       <button type="submit" class="w-full px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Save physical</button>
                     </form>
                   </details>` : `<button type="button" onclick="switchAdminTab('nurse')" class="text-[10px] font-bold text-sky-700 hover:underline">Physicals</button>`}
-                  ${currentSession?.role === "AD" ? `<details class="w-full">
-                    <summary class="cursor-pointer text-[10px] font-bold text-emerald-700">Emergency contact</summary>
-                    <form onsubmit="SupervisorOps.saveEmergencyContact(event, '${esc(row.id)}')" class="mt-1 space-y-1 min-w-[12rem]">
-                      <input name="name" required maxlength="160" value="${esc(row.emergency_contact_name || "")}" placeholder="Contact name" class="w-full px-2 py-1 rounded-lg border border-slate-300 text-[10px]" />
-                      <input name="phone" required maxlength="40" value="${esc(row.emergency_contact_phone || "")}" placeholder="Phone number" class="w-full px-2 py-1 rounded-lg border border-slate-300 text-[10px]" />
-                      <button type="submit" class="w-full px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">Save emergency contact</button>
-                      <span data-autosave-status class="block text-[9px] font-semibold text-emerald-700"></span>
-                    </form>
-                  </details>` : ""}
+                  ${canEditEmergency ? `<button type="button" onclick="SupervisorOps.openEmergencyContactModal('${esc(row.id)}')" class="text-[10px] font-bold text-emerald-700 hover:underline">${row.emergency_contact_name && row.emergency_contact_phone ? "Edit emergency contact" : "Add emergency contact"}</button>` : ""}
                   <button type="button" onclick="switchAdminTab('forms')" class="text-[10px] font-bold text-sky-700 hover:underline">Forms</button>
                 </div>
               </td>
@@ -1196,6 +1190,7 @@
     };
     const { error } = await supabaseClient.from("csw_athlete_eligibility").update(payload).eq("id", id);
     if (error) return toast("Could not update physical status: " + error.message, "error");
+    await window.OperationsTools?.loadEligibility?.(supabaseClient, true);
     if (silent) {
       const status = form.querySelector("[data-autosave-status]");
       if (status) status.textContent = "Saved";
@@ -1203,6 +1198,54 @@
     }
     toast("Physical status updated.", "success");
     await renderCompliancePanel();
+  }
+
+  function openEmergencyContactModal(id) {
+    if (currentSession?.role !== "AD") return toast("Only an Athletic Director can update emergency contacts.", "error");
+    const row = opsState.complianceRows.find(item => item.id === id);
+    if (!row) return;
+    document.getElementById("emergency-contact-modal")?.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "emergency-contact-modal";
+    overlay.className = "fixed inset-0 z-[115] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
+    overlay.innerHTML = `
+      <form onsubmit="SupervisorOps.saveEmergencyContact(event, '${esc(id)}')" role="dialog" aria-modal="true" aria-labelledby="emergency-contact-title" class="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        <div class="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4">
+          <div>
+            <h3 id="emergency-contact-title" class="font-display text-lg font-bold uppercase text-christwood-blue">Emergency Contact</h3>
+            <p class="mt-0.5 text-xs text-slate-500">Add the person coaches should call first.</p>
+          </div>
+          <button type="button" data-emergency-close aria-label="Close" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200">✕</button>
+        </div>
+        <div class="space-y-4 p-5">
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div class="font-bold text-sm text-slate-900">${esc(row.student_name || row.student_email)}</div>
+            <div class="text-[11px] text-slate-500">${esc(row.student_email)}${row.grade ? ` · Grade ${esc(row.grade)}` : ""}</div>
+            <div class="mt-1 text-[11px] font-semibold text-slate-600">${esc((row.team_ids || []).map(teamName).join(", ") || "Unassigned")}</div>
+          </div>
+          <label class="block text-xs font-bold uppercase text-slate-600">Contact name
+            <input name="name" required maxlength="160" value="${esc(row.emergency_contact_name || "")}" placeholder="Parent / guardian name" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm normal-case" />
+          </label>
+          <label class="block text-xs font-bold uppercase text-slate-600">Phone number
+            <input name="phone" type="tel" required maxlength="40" value="${esc(row.emergency_contact_phone || "")}" placeholder="Phone number" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm normal-case" />
+          </label>
+          <p class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-[11px] leading-5 text-sky-900">This contact is available to coaches and game-day staff when they open the athlete's compliance record.</p>
+        </div>
+        <div class="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-4">
+          <button type="button" data-emergency-close class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700">Save emergency contact</button>
+        </div>
+      </form>`;
+    document.body.appendChild(overlay);
+    const close = () => {
+      document.removeEventListener("keydown", onKey);
+      overlay.remove();
+    };
+    const onKey = event => { if (event.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    overlay.querySelectorAll("[data-emergency-close]").forEach(button => button.addEventListener("click", close));
+    overlay.addEventListener("click", event => { if (event.target === overlay) close(); });
+    overlay.querySelector('input[name="name"]')?.focus();
   }
 
   async function saveEmergencyContact(event, id) {
@@ -1219,6 +1262,8 @@
       emergency_contact_phone: phone.slice(0, 40)
     }).eq("id", id);
     if (error) return toast("Could not update the emergency contact: " + error.message, "error");
+    await window.OperationsTools?.loadEligibility?.(supabaseClient, true);
+    form.closest("#emergency-contact-modal")?.querySelector("[data-emergency-close]")?.click();
     if (silent) {
       const status = form.querySelector("[data-autosave-status]");
       if (status) status.textContent = "Saved";
@@ -1801,6 +1846,7 @@
     renderSupervisorWorkspacePanel,
     renderCompliancePanel,
     savePhysicalStatus,
+    openEmergencyContactModal,
     saveEmergencyContact,
     renderSafetyOpsPanel,
     renderGatePassPanel,

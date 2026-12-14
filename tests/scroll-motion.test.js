@@ -12,8 +12,7 @@ function loadCore(overrides = {}) {
     getElementById: () => null,
     querySelector: () => null,
     querySelectorAll: () => [],
-    addEventListener: () => {},
-    ...(overrides.document || {})
+    addEventListener: () => {}
   };
   const context = {
     console,
@@ -41,6 +40,7 @@ function loadCore(overrides = {}) {
     scrollY: 0,
     ...overrides
   };
+  context.document = { ...document, ...(overrides.document || {}) };
   context.window = context;
   context.globalThis = context;
   const vmContext = vm.createContext(context);

@@ -890,6 +890,10 @@ function handlePageBuilderAction(target, event) {
     const field = target.dataset.pageField;
     if (!field) return;
     block[field] = target.type === "checkbox" ? target.checked : target.value;
+    if (block.type === "heading" && field === "text") {
+      const titleInput = document.getElementById("page-builder-title-input");
+      if (titleInput && !titleInput.value.trim()) titleInput.value = String(target.value || "").trim().slice(0, 120);
+    }
     return;
   }
   if (action === "addFormField") {
@@ -918,15 +922,18 @@ function handlePageBuilderAction(target, event) {
 
 async function savePageBuilder() {
   if (!pageBuilderDraft || currentSession?.role !== "AD") return;
-  const title = document.getElementById("page-builder-title-input").value.trim();
+  const titleInput = document.getElementById("page-builder-title-input");
+  const firstHeading = (pageBuilderDraft.blocks || []).find(block => block.type === "heading" && String(block.text || "").trim());
+  const title = titleInput.value.trim() || String(firstHeading?.text || "").trim().slice(0, 120);
   const rawSlug = document.getElementById("page-builder-slug-input").value.trim();
   const navLabel = document.getElementById("page-builder-nav-input").value.trim();
   const summary = document.getElementById("page-builder-summary-input").value.trim();
   const status = document.getElementById("page-builder-status-input").value;
   if (!title) {
-    showToast("Enter a page heading.", "error");
+    showToast("Enter a page heading, or add a Heading block first.", "error");
     return;
   }
+  titleInput.value = title;
   if (title.length > 120 || summary.length > 300 || navLabel.length > 40) {
     showToast("One or more page fields are too long.", "error");
     return;

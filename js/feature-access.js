@@ -3,7 +3,7 @@
 
   const CATALOG = [
     { key: "attendance_mode", label: "Attendance Mode", baseline: ["AD", "COACH"], limited: true, coachGrantable: true },
-    { key: "game_scores", label: "Schedules & Scores", baseline: ["AD", "COACH"], limited: true },
+    { key: "game_scores", label: "Games & Contests", baseline: ["AD", "COACH"], limited: true },
     { key: "team_roster", label: "Programs & Rosters", baseline: ["AD", "COACH"], limited: true },
     { key: "forms_review", label: "Forms Review", baseline: ["AD", "COACH"], limited: true, coachGrantable: true },
     { key: "photos_review", label: "Photo Review", baseline: ["AD", "COACH"], limited: true, coachGrantable: true },

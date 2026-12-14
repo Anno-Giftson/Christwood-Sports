@@ -143,6 +143,10 @@
   let scoutingCache = [];
   let venueCache = [];
   let matchDayCache = [];
+  let nurseView = "list";
+  let nurseSelectedId = "";
+  let nurseCalendarMonth = new Date().toISOString().slice(0, 7);
+  let nurseRows = [];
   let publicLoadedAt = 0;
   let editingLineupId = "";
   let editingScoutingId = "";
@@ -360,11 +364,157 @@
   };
 
   // ---------- Nurse physicals ----------
+  function nurseStatusChip(status = "") {
+    const meta = {
+      current: ["Cleared", "border-emerald-200 bg-emerald-100 text-emerald-800"],
+      pending: ["Pending", "border-amber-200 bg-amber-100 text-amber-800"],
+      expired: ["Not cleared", "border-rose-200 bg-rose-100 text-rose-800"],
+      waived: ["Waived", "border-sky-200 bg-sky-100 text-sky-800"]
+    }[status] || ["Pending", "border-amber-200 bg-amber-100 text-amber-800"];
+    return `<span class="inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${meta[1]}">${meta[0]}</span>`;
+  }
+
+  function nurseCalendarHtml(selectedDate = "") {
+    const [year, month] = nurseCalendarMonth.split("-").map(Number);
+    const first = new Date(year, month - 1, 1);
+    const monthLabel = first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const todayValue = today();
+    const cells = [];
+    for (let index = 0; index < first.getDay(); index += 1) cells.push('<span class="h-8"></span>');
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const value = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const selected = value === selectedDate;
+      const isToday = value === todayValue;
+      const tone = selected
+        ? "border-christwood-blue bg-christwood-blue text-white"
+        : isToday
+          ? "border-christwood-blue bg-sky-50 text-christwood-blue"
+          : "border-transparent text-slate-700 hover:bg-slate-100";
+      cells.push(`<button type="button" data-nurse-calendar-day="${value}" onclick="HealthGameday.pickNurseDate('${value}')" class="h-8 rounded-lg border text-[11px] font-semibold ${tone}">${day}</button>`);
+    }
+    return `<div id="nurse-calendar" class="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+      <div class="mb-2 flex items-center justify-between">
+        <button type="button" onclick="HealthGameday.shiftNurseCalendar(-1)" class="rounded-lg px-2 py-1 text-sm font-bold text-slate-600 hover:bg-slate-100">‹</button>
+        <div class="text-xs font-bold uppercase text-slate-700">${esc(monthLabel)}</div>
+        <button type="button" onclick="HealthGameday.shiftNurseCalendar(1)" class="rounded-lg px-2 py-1 text-sm font-bold text-slate-600 hover:bg-slate-100">›</button>
+      </div>
+      <div class="grid grid-cols-7 gap-1 text-center text-[9px] font-bold uppercase text-slate-400">${["S", "M", "T", "W", "T", "F", "S"].map(day => `<span>${day}</span>`).join("")}</div>
+      <div class="mt-1 grid grid-cols-7 gap-1">${cells.join("")}</div>
+      <p class="mt-2 text-[10px] leading-4 text-slate-500">Click a date to set the physical date. Expiry moves to one year later.</p>
+    </div>`;
+  }
+
+  function renderNurseListView(rows) {
+    return `<div class="overflow-x-auto">
+      <table class="w-full text-left text-xs"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-2 pr-2">Athlete</th><th>Status</th><th>Physical date</th><th>Expires</th><th>Notes</th><th></th></tr></thead><tbody class="divide-y divide-slate-200">
+        ${rows.length ? rows.map(row => {
+          const formId = `physical-form-${row.id}`;
+          return `<tr>
+          <td class="py-2 pr-2"><div class="font-bold text-slate-800">${esc(row.student_name || row.student_email)}</div><div class="text-[10px] text-slate-500">${esc((row.team_ids || []).map(teamName).join(", ") || row.student_email)}</div></td>
+          <td class="py-2 pr-2"><select form="${esc(formId)}" name="physical_status" class="px-2 py-1 rounded-lg border border-slate-300 text-[10px]">${[["pending", "Pending"], ["current", "Cleared"], ["expired", "Not cleared"], ["waived", "Waived"]].map(([value, label]) => `<option value="${value}" ${row.physical_status === value ? "selected" : ""}>${label}</option>`).join("")}</select></td>
+          <td class="py-2 pr-2 whitespace-nowrap"><input form="${esc(formId)}" name="physical_date" type="date" value="${esc(row.physical_date || "")}" class="px-2 py-1 rounded-lg border border-slate-300 text-[10px]" /></td>
+          <td class="py-2 pr-2 whitespace-nowrap"><input form="${esc(formId)}" name="physical_expires_on" type="date" value="${esc(row.physical_expires_on || "")}" class="px-2 py-1 rounded-lg border border-slate-300 text-[10px]" /></td>
+          <td class="py-2 pr-2 max-w-xs"><input form="${esc(formId)}" name="notes" maxlength="2000" value="${esc(row.notes || "")}" placeholder="Notes" class="w-full px-2 py-1 rounded-lg border border-slate-300 text-[10px]" /></td>
+          <td class="py-2"><form id="${esc(formId)}" onsubmit="HealthGameday.savePhysical(event, '${esc(row.id)}')"><button type="submit" class="px-2 py-1 rounded-lg bg-christwood-blue text-white text-[10px] font-bold">Save</button></form></td>
+        </tr>`;
+        }).join("") : emptyRow("No students in the Physicals list yet. The list updates automatically. If a student was just added, an Athletic Director can click Refresh student list.", 6)}
+      </tbody></table>
+    </div>`;
+  }
+
+  function renderNurseStudentEditor(row) {
+    const status = row.physical_status || "pending";
+    const physicalDate = row.physical_date || "";
+    const choices = [
+      ["current", "Cleared", "Can play"],
+      ["pending", "Pending", "Waiting on paperwork"],
+      ["expired", "Not cleared", "Cannot play"],
+      ["waived", "Waived", "Approved exception"]
+    ].map(([value, label, detail]) => `
+      <label class="cursor-pointer">
+        <input type="radio" name="physical_status" value="${value}" ${status === value ? "checked" : ""} class="peer sr-only" />
+        <span class="flex h-full flex-col rounded-xl border-2 border-slate-200 bg-white p-3 transition peer-checked:border-christwood-blue peer-checked:bg-sky-50 peer-checked:ring-2 peer-checked:ring-sky-200">
+          <span class="text-xs font-bold text-slate-900">${label}</span>
+          <span class="mt-0.5 text-[10px] leading-4 text-slate-500">${detail}</span>
+        </span>
+      </label>`).join("");
+    return `<div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2"><h3 class="font-display text-xl font-bold uppercase text-christwood-blue">${esc(row.student_name || row.student_email)}</h3>${nurseStatusChip(status)}</div>
+          <p class="text-[11px] text-slate-500">${esc(row.student_email)}${row.grade ? ` · Grade ${esc(row.grade)}` : ""} · ${esc((row.team_ids || []).map(teamName).join(", ") || "Unassigned")}</p>
+        </div>
+        <button type="button" onclick="HealthGameday.nextNurseAthlete('${esc(row.id)}')" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-100">Next student →</button>
+      </div>
+      <form onsubmit="HealthGameday.saveNursePhysical(event, '${esc(row.id)}')" class="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
+        <div class="space-y-4">
+          <div>
+            <div class="text-xs font-bold uppercase text-slate-600">Physical status</div>
+            <div class="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">${choices}</div>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="block text-[10px] font-bold uppercase text-slate-600">Physical date
+              <input id="nurse-physical-date" name="physical_date" type="date" value="${esc(physicalDate)}" onchange="HealthGameday.syncNurseExpiry(this.value)" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+            </label>
+            <label class="block text-[10px] font-bold uppercase text-slate-600">Expires on
+              <input id="nurse-physical-expiry" name="physical_expires_on" type="date" value="${esc(row.physical_expires_on || "")}" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+            </label>
+          </div>
+          <div class="grid gap-3 rounded-xl border border-sky-200 bg-sky-50 p-3 sm:grid-cols-2">
+            <div class="sm:col-span-2 text-[10px] font-bold uppercase text-sky-900">Emergency contact</div>
+            <label class="block text-[10px] font-bold uppercase text-sky-900">Name
+              <input name="emergency_contact_name" maxlength="160" value="${esc(row.emergency_contact_name || "")}" placeholder="Parent / guardian" class="mt-1 w-full rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm normal-case" />
+            </label>
+            <label class="block text-[10px] font-bold uppercase text-sky-900">Phone
+              <input name="emergency_contact_phone" type="tel" maxlength="40" value="${esc(row.emergency_contact_phone || "")}" placeholder="Phone number" class="mt-1 w-full rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm normal-case" />
+            </label>
+          </div>
+          <label class="block text-[10px] font-bold uppercase text-slate-600">Notes
+            <textarea name="notes" rows="3" maxlength="2000" placeholder="Physical notes" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm normal-case">${esc(row.notes || "")}</textarea>
+          </label>
+          <div class="flex flex-wrap justify-end gap-2">
+            <button type="submit" name="action" value="save" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">Save</button>
+            <button type="submit" name="action" value="next" class="rounded-xl bg-christwood-blue px-4 py-2.5 text-xs font-bold text-white hover:bg-christwood-royal">Save &amp; next →</button>
+          </div>
+        </div>
+        <div>${nurseCalendarHtml(physicalDate)}</div>
+      </form>
+    </div>`;
+  }
+
+  function renderNurseUpdateView(rows) {
+    const selected = rows.find(row => row.id === nurseSelectedId) || rows[0] || null;
+    if (selected && !nurseSelectedId) nurseSelectedId = selected.id;
+    const list = rows.map(row => {
+      const query = `${row.student_name || ""} ${row.student_email || ""} ${(row.team_ids || []).map(teamName).join(" ")}`.toLowerCase();
+      return `<button type="button" data-nurse-student-row data-nurse-search="${esc(query)}" onclick="HealthGameday.selectNurseAthlete('${esc(row.id)}')" class="w-full rounded-xl border p-3 text-left transition ${selected?.id === row.id ? "border-christwood-blue bg-sky-50 shadow-sm" : "border-slate-200 bg-white hover:bg-slate-50"}">
+        <div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-slate-900">${esc(row.student_name || row.student_email)}</span>${nurseStatusChip(row.physical_status)}</div>
+        <div class="mt-0.5 text-[10px] text-slate-500">${esc(row.grade ? `Grade ${row.grade}` : "")}${row.grade && row.team_ids?.length ? " · " : ""}${esc((row.team_ids || []).map(teamName).join(", "))}</div>
+      </button>`;
+    }).join("");
+    return `<div class="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+      <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+        <label class="block text-[10px] font-bold uppercase text-slate-600">Find student
+          <input oninput="HealthGameday.filterNurseStudents(this.value)" placeholder="Name, email, or sport" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs" />
+        </label>
+        <div class="mt-2 max-h-[34rem] space-y-1.5 overflow-y-auto">${list || `<p class="text-xs text-slate-500">No students in the Physicals list yet.</p>`}</div>
+      </div>
+      <div>${selected ? renderNurseStudentEditor(selected) : `<div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Select a student to update their physical.</div>`}</div>
+    </div>`;
+  }
+
   async function renderNursePanel() {
     const target = $("admin-panel-nurse");
     if (!target || !supabaseClient) return;
     if (isAd()) await HG.autoSyncEligibility();
     const [rows, injuries] = await Promise.all([loadEligibility(), loadInjuries()]);
+    nurseRows = rows;
+    if (nurseView === "update") {
+      if (!rows.some(row => row.id === nurseSelectedId)) nurseSelectedId = rows[0]?.id || "";
+      const selectedRow = rows.find(row => row.id === nurseSelectedId);
+      if (selectedRow?.physical_date) nurseCalendarMonth = selectedRow.physical_date.slice(0, 7);
+    }
     const current = rows.filter(row => row.physical_status === "current").length;
     const expired = rows.filter(row => row.physical_status === "expired").length;
     const pending = rows.filter(row => row.physical_status === "pending").length;
@@ -380,21 +530,14 @@
         <div class="rounded-xl bg-amber-50 border border-amber-200 p-3"><div class="text-[10px] font-bold uppercase text-amber-700">Pending</div><div class="font-display text-2xl font-bold text-amber-800">${pending}</div></div>
         <div class="rounded-xl bg-rose-50 border border-rose-200 p-3"><div class="text-[10px] font-bold uppercase text-rose-700">Expired</div><div class="font-display text-2xl font-bold text-rose-800">${expired}</div></div>
       </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-2 pr-2">Athlete</th><th>Status</th><th>Physical date</th><th>Expires</th><th>Notes</th><th></th></tr></thead><tbody class="divide-y divide-slate-200">
-          ${rows.length ? rows.map(row => {
-            const formId = `physical-form-${row.id}`;
-            return `<tr>
-            <td class="py-2 pr-2"><div class="font-bold text-slate-800">${esc(row.student_name || row.student_email)}</div><div class="text-[10px] text-slate-500">${esc((row.team_ids || []).map(teamName).join(", ") || row.student_email)}</div></td>
-            <td class="py-2 pr-2"><select form="${esc(formId)}" name="physical_status" class="px-2 py-1 rounded-lg border border-slate-300 text-[10px]">${["pending", "current", "expired", "waived"].map(value => `<option value="${value}" ${row.physical_status === value ? "selected" : ""}>${value}</option>`).join("")}</select></td>
-            <td class="py-2 pr-2 whitespace-nowrap"><input form="${esc(formId)}" name="physical_date" type="date" value="${esc(row.physical_date || "")}" class="px-2 py-1 rounded-lg border border-slate-300 text-[10px]" /></td>
-            <td class="py-2 pr-2 whitespace-nowrap"><input form="${esc(formId)}" name="physical_expires_on" type="date" value="${esc(row.physical_expires_on || "")}" class="px-2 py-1 rounded-lg border border-slate-300 text-[10px]" /></td>
-            <td class="py-2 pr-2 max-w-xs"><input form="${esc(formId)}" name="notes" maxlength="2000" value="${esc(row.notes || "")}" placeholder="Notes" class="w-full px-2 py-1 rounded-lg border border-slate-300 text-[10px]" /></td>
-            <td class="py-2"><form id="${esc(formId)}" onsubmit="HealthGameday.savePhysical(event, '${esc(row.id)}')"><button type="submit" class="px-2 py-1 rounded-lg bg-christwood-blue text-white text-[10px] font-bold">Save</button></form></td>
-          </tr>`;
-          }).join("") : emptyRow("No students in the Physicals list yet. The list updates automatically. If a student was just added, an Athletic Director can click Refresh student list.", 6)}
-        </tbody></table>
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex rounded-xl border border-slate-300 bg-slate-100 p-1">
+          <button type="button" onclick="HealthGameday.setNurseView('list')" class="rounded-lg px-3 py-1.5 text-[11px] font-bold ${nurseView === "list" ? "bg-white text-christwood-blue shadow-sm" : "text-slate-600"}">List view</button>
+          <button type="button" onclick="HealthGameday.setNurseView('update')" class="rounded-lg px-3 py-1.5 text-[11px] font-bold ${nurseView === "update" ? "bg-white text-christwood-blue shadow-sm" : "text-slate-600"}">Nurse update view</button>
+        </div>
+        <p class="text-[11px] text-slate-500">${nurseView === "update" ? "Pick a student, click a date, choose a status, then save and move to the next person." : "Edit each row directly, or switch to the update view for a guided workflow."}</p>
       </div>
+      ${nurseView === "update" ? renderNurseUpdateView(rows) : renderNurseListView(rows)}
       <div class="mt-6 rounded-xl border border-slate-200 p-4">
         <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Injury medical detail &amp; return-to-play clearance</h3>
         <p class="text-[11px] text-slate-500 mt-1">Diagnosis, treatment, and medical notes are visible to nurses and ADs only. Coaches see playing availability only.</p>
@@ -420,6 +563,101 @@
     `);
   }
   HG.renderNursePanel = renderNursePanel;
+
+  HG.setNurseView = function (view) {
+    nurseView = view === "update" ? "update" : "list";
+    if (nurseView === "update" && !nurseSelectedId && nurseRows.length) nurseSelectedId = nurseRows[0].id;
+    renderNursePanel();
+  };
+
+  HG.selectNurseAthlete = function (id) {
+    nurseSelectedId = id;
+    const row = nurseRows.find(item => item.id === id);
+    if (row?.physical_date) nurseCalendarMonth = row.physical_date.slice(0, 7);
+    renderNursePanel();
+  };
+
+  HG.nextNurseAthlete = function (id) {
+    const index = nurseRows.findIndex(item => item.id === id);
+    if (index < 0) return;
+    const next = nurseRows[index + 1] || nurseRows[0];
+    if (!next) return;
+    if (index === nurseRows.length - 1 && nurseRows.length > 1) toast("Back to the first student.");
+    HG.selectNurseAthlete(next.id);
+  };
+
+  HG.filterNurseStudents = function (value) {
+    const query = String(value || "").trim().toLowerCase();
+    document.querySelectorAll("[data-nurse-student-row]").forEach(row => {
+      row.classList.toggle("hidden", Boolean(query) && !String(row.dataset.nurseSearch || "").includes(query));
+    });
+  };
+
+  HG.pickNurseDate = function (date) {
+    const dateInput = $("nurse-physical-date");
+    if (dateInput) dateInput.value = date;
+    HG.syncNurseExpiry(date);
+    nurseCalendarMonth = String(date).slice(0, 7);
+    const calendar = $("nurse-calendar");
+    if (calendar) calendar.outerHTML = nurseCalendarHtml(date);
+  };
+
+  HG.shiftNurseCalendar = function (delta) {
+    const [year, month] = nurseCalendarMonth.split("-").map(Number);
+    const next = new Date(year, month - 1 + Number(delta || 0), 1);
+    nurseCalendarMonth = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+    const calendar = $("nurse-calendar");
+    if (calendar) calendar.outerHTML = nurseCalendarHtml($("nurse-physical-date")?.value || "");
+  };
+
+  HG.syncNurseExpiry = function (value) {
+    const expiry = $("nurse-physical-expiry");
+    if (!expiry || !value) return;
+    const date = new Date(`${value}T12:00:00`);
+    if (Number.isNaN(date.getTime())) return;
+    date.setFullYear(date.getFullYear() + 1);
+    expiry.value = date.toISOString().slice(0, 10);
+  };
+
+  HG.saveNursePhysical = async function (event, id) {
+    event.preventDefault();
+    if (!isAd() && !isNurse()) return toast("Only a nurse or Athletic Director can update physical status.", "error");
+    if (!supabaseClient) return toast("The cloud connection is unavailable; physical status was not saved.", "error");
+    const form = event.target;
+    const physicalDate = form.elements.physical_date.value || null;
+    let expires = form.elements.physical_expires_on.value || null;
+    if (form.elements.physical_status.value === "current" && physicalDate && !expires) {
+      const next = new Date(`${physicalDate}T12:00:00`);
+      next.setFullYear(next.getFullYear() + 1);
+      expires = next.toISOString().slice(0, 10);
+    }
+    const emergencyName = form.elements.emergency_contact_name.value.trim();
+    const emergencyPhone = form.elements.emergency_contact_phone.value.trim();
+    const payload = {
+      physical_status: form.elements.physical_status.value,
+      physical_date: physicalDate,
+      physical_expires_on: expires,
+      notes: form.elements.notes.value.trim().slice(0, 2000)
+    };
+    if (emergencyName || emergencyPhone) {
+      payload.emergency_contact_name = emergencyName.slice(0, 160);
+      payload.emergency_contact_phone = emergencyPhone.slice(0, 40);
+    }
+    const { error } = await supabaseClient.from("csw_athlete_eligibility").update(payload).eq("id", id);
+    if (error) return toast("Could not update physical status: " + error.message, "error");
+    await window.OperationsTools?.loadEligibility?.(supabaseClient, true);
+    const row = nurseRows.find(item => item.id === id);
+    toast(`Physical updated${row ? ` for ${row.student_name || row.student_email}` : ""}.`, "success");
+    if ((event.submitter?.value || "save") === "next") {
+      const index = nurseRows.findIndex(item => item.id === id);
+      const next = nurseRows[index + 1] || nurseRows[0];
+      if (next) {
+        nurseSelectedId = next.id;
+        if (next.physical_date) nurseCalendarMonth = next.physical_date.slice(0, 7);
+      }
+    }
+    await renderNursePanel();
+  };
 
   HG.saveInjuryMedical = async function (event, injuryId) {
     event.preventDefault();
@@ -451,6 +689,7 @@
   HG.savePhysical = async function (event, id) {
     event.preventDefault();
     if (!isAd() && !isNurse()) return toast("Only a nurse or Athletic Director can update physical status.", "error");
+    if (!supabaseClient) return toast("The cloud connection is unavailable; physical status was not saved.", "error");
     const form = event.target;
     const { error } = await supabaseClient.from("csw_athlete_eligibility").update({
       physical_status: form.elements.physical_status.value,
@@ -459,6 +698,7 @@
       notes: form.elements.notes.value.trim().slice(0, 2000)
     }).eq("id", id);
     if (error) return toast("Could not update physical status: " + error.message, "error");
+    await window.OperationsTools?.loadEligibility?.(supabaseClient, true);
     toast("Physical status updated.", "success");
     renderNursePanel();
   };

@@ -7,6 +7,8 @@ const vm = require("node:vm");
 const context = vm.createContext({
   customPages: [],
   URL,
+  window: { addEventListener() {} },
+  document: { addEventListener() {} },
   escapeHtml: value => String(value),
   safeEmailAddress: value => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(value || "").trim()) ? String(value).trim() : ""
 });
@@ -89,4 +91,52 @@ test("page form file fields advertise accepted uploads", () => {
   assert.match(html, /type="file"/);
   assert.match(html, /accept="image\/\*[^"]*"/);
   assert.match(html, /required/);
+});
+
+test("page title falls back to the first heading block", async () => {
+  const fields = {
+    "page-builder-title-input": { value: "" },
+    "page-builder-slug-input": { value: "" },
+    "page-builder-nav-input": { value: "" },
+    "page-builder-summary-input": { value: "" },
+    "page-builder-status-input": { value: "draft" }
+  };
+  let saved = null;
+  context.document.getElementById = id => fields[id] || null;
+  context.currentSession = { id: "ad-1", role: "AD" };
+  context.supabaseClient = {
+    from() {
+      return {
+        upsert(payload) {
+          saved = payload;
+          return {
+            select() {
+              return { single() { return Promise.resolve({ data: payload, error: null }); } };
+            }
+          };
+        }
+      };
+    }
+  };
+  context.closePageBuilder = () => {};
+  context.renderAdminPages = () => {};
+  context.renderCustomPages = () => {};
+  context.renderCustomPageView = () => {};
+  context.showToast = () => {};
+  vm.runInContext(`activeCustomPageSlug = ""; customPages = []; pageBuilderIsNew = true; pageBuilderDraft = {
+    id: "page-title-fallback",
+    title: "",
+    slug: "",
+    navLabel: "",
+    summary: "",
+    status: "draft",
+    sortOrder: 0,
+    blocks: [{ id: "heading-1", type: "heading", text: "Summer Training" }]
+  };`, context);
+
+  await context.savePageBuilder();
+
+  assert.equal(saved.title, "Summer Training");
+  assert.equal(saved.slug, "summer-training");
+  assert.equal(fields["page-builder-title-input"].value, "Summer Training");
 });

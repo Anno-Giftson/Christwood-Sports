@@ -46,7 +46,7 @@
     }
     if (!(row.emergency_contact_name && row.emergency_contact_phone) && row.emergencyContactConfirmed !== true) {
       reasons.push("Emergency contact missing");
-      bump("red");
+      bump("amber");
     }
     if (Number(row.formsRequired || 0) > Number(row.formsSubmitted || 0)) {
       reasons.push(`${Number(row.formsRequired) - Number(row.formsSubmitted)} form(s) outstanding`);
@@ -67,7 +67,7 @@
     }
     return {
       level,
-      label: level === "red" ? "Not cleared" : level === "amber" ? "Expiring / attention" : "Cleared",
+      label: level === "red" ? "Not cleared" : level === "amber" ? "Needs attention" : "Cleared",
       days,
       reasons
     };

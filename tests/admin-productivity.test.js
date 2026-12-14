@@ -17,7 +17,7 @@ const meta = {
   students: { label: "Student Directory", adOnly: true },
   staff: { label: "Staff Accounts", adOnly: true },
   parents: { label: "Parents", adOnly: true },
-  games: { label: "Schedules & Scores", adOnly: false }
+  games: { label: "Games & Contests", adOnly: false }
 };
 
 test("search text is trimmed and lowercased", () => {

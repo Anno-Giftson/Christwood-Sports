@@ -88,7 +88,7 @@
     { id: "facilities", label: "Facilities", adOnly: false },
     { id: "parents", label: "Parents", adOnly: true },
     { id: "photos", label: "Photos", adOnly: false },
-    { id: "awards", label: "Awards", adOnly: true },
+    { id: "awards", label: "Awards & Honors", adOnly: true },
     { id: "honors", label: "Honors", adOnly: true },
     { id: "settings", label: "Settings", adOnly: false },
     { id: "access", label: "Access & Permissions", adOnly: true },
@@ -1851,6 +1851,13 @@
       </div>
     `);
     AF.applyAwardTemplate();
+    await renderHonorsPanel();
+    const honorsPanel = $("admin-panel-honors");
+    const honorsCard = honorsPanel?.firstElementChild;
+    if (honorsCard) {
+      honorsCard.classList.add("mt-6");
+      target.appendChild(honorsCard);
+    }
   }
   AF.renderAwardsPanel = renderAwardsPanel;
 
@@ -3013,7 +3020,7 @@
   // ---------- Alumni and Hall of Fame ----------
   async function renderHonorsPanel() {
     const target = $("admin-panel-honors");
-    if (!target || !isAd()) return;
+    if (!target || !isAd() || !supabaseClient) return;
     const { data } = await supabaseClient.from("csw_alumni_honors").select("*").order("graduation_year", { ascending: false }).limit(200);
     const honors = data || [];
     target.innerHTML = panel("Alumni & Hall of Fame", "Add alumni, team honors, and legacy recognition for the public honors page.", `
@@ -3046,14 +3053,14 @@
     });
     if (error) return toast("Could not add honor: " + error.message, "error");
     form.reset();
-    renderHonorsPanel();
+    renderAwardsPanel();
     AF.loadPublicExtras(true);
   };
 
   AF.deleteAlumniHonor = async function (id) {
     if (!(await appConfirm({ title: "Delete honor?", message: "Delete this alumni honor?", confirmLabel: "Delete" }))) return;
     await supabaseClient.from("csw_alumni_honors").delete().eq("id", id);
-    renderHonorsPanel();
+    renderAwardsPanel();
     AF.loadPublicExtras(true);
   };
 

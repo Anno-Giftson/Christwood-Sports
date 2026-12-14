@@ -22,7 +22,7 @@ test("supervisor tabs map to delegated feature keys", () => {
   assert.deepEqual(featuresForTab("facilities"), ["facilities"]);
   assert.deepEqual(featuresForTab("teamops"), ["teamops", "equipment"]);
   assert.equal(featureForTab("unknown"), "");
-  assert.equal(featureLabel("game_scores"), "Schedules & Scores");
+  assert.equal(featureLabel("game_scores"), "Games & Contests");
   assert.equal(featureLabel("equipment"), "Equipment");
 });
 
@@ -57,7 +57,7 @@ test("compliance status flags missing, expiring, and complete records", () => {
   assert.equal(complianceStatus(complete, today).level, "green");
   assert.equal(complianceStatus({ ...complete, physical_expires_on: "2026-12-20" }, today).level, "amber");
   assert.equal(complianceStatus({ ...complete, physical_status: "expired" }, today).level, "red");
-  assert.equal(complianceStatus({ ...complete, emergency_contact_phone: "" }, today).level, "red");
+  assert.equal(complianceStatus({ ...complete, emergency_contact_phone: "" }, today).level, "amber");
   assert.equal(complianceStatus({ ...complete, formsSubmitted: 1 }, today).level, "amber");
   assert.equal(complianceStatus({ ...complete, media_consent: false }, today).level, "amber");
 });

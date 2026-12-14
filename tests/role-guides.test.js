@@ -101,7 +101,7 @@ test("guide renders sections and feature descriptions into the page", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "role-guides.js"), "utf8");
   vm.runInContext(source, context, { filename: "js/role-guides.js" });
   context.FeatureGuideTools.renderGuide("AD");
-  assert.match(elements.get("feature-guide-content").innerHTML, /Schedules &amp; Scores|Schedules & Scores/);
+  assert.match(elements.get("feature-guide-content").innerHTML, /Games &amp; Contests|Games & Contests/);
   assert.match(elements.get("feature-guide-content").innerHTML, /Access Control/);
   assert.equal(elements.get("feature-guide-title").textContent, "AD Feature Guide");
 });

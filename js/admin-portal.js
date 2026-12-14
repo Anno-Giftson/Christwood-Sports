@@ -14,7 +14,7 @@
     const ADMIN_NAV_GROUPS = [
       { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
       { id: "people", label: "People", tabs: ["students", "staff", "staffdirectory", "administration", "parents", "progress", "volunteers", "safety", "nurse", "compliance", "supervisor"] },
-      { id: "programs", label: "Programs & Teams", tabs: ["teams", "rosters", "bigevents", "tryouts", "teamops", "matchprep", "awards", "honors"] },
+      { id: "programs", label: "Programs & Teams", tabs: ["teams", "rosters", "bigevents", "tryouts", "teamops", "matchprep", "awards"] },
       { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations", "safetyops", "gatepass"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
       { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "access", "sis", "dataquality", "rollover", "analytics"] }
@@ -37,9 +37,9 @@
       tryouts: { label: "Tryouts", adOnly: false },
       teamops: { label: "Team Ops", adOnly: false },
       progress: { label: "Student Progress", adOnly: false },
-      awards: { label: "Awards", adOnly: true },
+      awards: { label: "Awards & Honors", adOnly: true },
       honors: { label: "Honors", adOnly: true },
-      games: { label: "Schedules & Scores", adOnly: false },
+      games: { label: "Games & Contests", adOnly: false },
       practices: { label: "Practices & Attendance", adOnly: false },
       attendance: { label: "Attendance", adOnly: false },
       gameday: { label: "Game Day", adOnly: false },
@@ -270,8 +270,8 @@
         const defaultOpenGroupId = activeGroupId || ADMIN_NAV_GROUPS[0]?.id || "";
         const storedOpenGroup = getStoredAdminNavOpenGroup();
         const openGroupId = storedOpenGroup === null ? defaultOpenGroupId : storedOpenGroup;
-        const pinnedTabs = getPinnedAdminTabs().filter(tab => isAdminTabAllowed(tab, isAd));
-        const recentTabs = getRecentAdminTabs().filter(tab => isAdminTabAllowed(tab, isAd) && !pinnedTabs.includes(tab));
+        const pinnedTabs = getPinnedAdminTabs().filter(tab => tab !== "honors" && isAdminTabAllowed(tab, isAd));
+        const recentTabs = getRecentAdminTabs().filter(tab => tab !== "honors" && isAdminTabAllowed(tab, isAd) && !pinnedTabs.includes(tab));
         const pinnedHtml = pinnedTabs.length ? `
           <div class="admin-nav-pinned">
             <p class="admin-nav-pinned-label">Pinned</p>
@@ -528,6 +528,7 @@
     }
 
     function switchAdminTab(tab, options = {}) {
+      if (tab === "honors") tab = "awards";
       if (!isAdminTabAllowed(tab, currentSession?.role === "AD")) {
         showToast("This section is not available for your role.", "error");
         return;
