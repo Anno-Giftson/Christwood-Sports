@@ -640,3 +640,207 @@ html.dark header {
 html.dark .hero-pattern {
   background-color: #020617;
 }
+
+/* ---------- Personal workspace appearance ---------- */
+html {
+  --csw-accent: #0B2341;
+  --csw-accent-strong: #004088;
+  --csw-accent-soft: #e0f2fe;
+  --csw-accent-deep: #061529;
+  --csw-accent-light: #93c5fd;
+}
+
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .bg-christwood-blue { background-color: var(--csw-accent) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .text-christwood-blue { color: var(--csw-accent) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .border-christwood-blue { border-color: var(--csw-accent) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .bg-christwood-royal { background-color: var(--csw-accent-strong) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .text-christwood-royal { color: var(--csw-accent-strong) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .border-christwood-royal { border-color: var(--csw-accent-strong) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .bg-christwood-navy { background-color: var(--csw-accent-deep) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .text-christwood-navy { color: var(--csw-accent-deep) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .hover\:bg-christwood-royal:hover { background-color: var(--csw-accent-strong) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .hover\:text-christwood-blue:hover { color: var(--csw-accent) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .hover\:border-christwood-royal:hover { border-color: var(--csw-accent-strong) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .focus\:border-christwood-royal:focus { border-color: var(--csw-accent-strong) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .csw-selected-option { background-color: var(--csw-accent-soft) !important; }
+html[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .ring-christwood-royal\/20 { --tw-ring-color: var(--csw-accent-soft) !important; }
+html[data-csw-accent] #admin-view .admin-nav-item.is-active { background-color: var(--csw-accent) !important; }
+html[data-csw-accent] #admin-view .admin-nav-group[open] > summary .admin-nav-group-count {
+  background-color: var(--csw-accent-soft) !important;
+  color: var(--csw-accent-strong) !important;
+}
+
+html.dark[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .text-christwood-blue,
+html.dark[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .text-christwood-royal {
+  color: var(--csw-accent-light) !important;
+}
+html.dark[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .border-christwood-blue,
+html.dark[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .border-christwood-royal {
+  border-color: var(--csw-accent-light) !important;
+}
+html.dark[data-csw-accent] #admin-view .admin-nav-item.is-active {
+  background-color: var(--csw-accent-strong) !important;
+}
+html.dark[data-csw-accent] :is(#admin-view, #workspace-prefs-modal, #admin-page-palette) .csw-selected-option {
+  background-color: #1e293b !important;
+}
+
+/* Density */
+html[data-csw-density="compact"] #admin-view .p-6 { padding: 1rem !important; }
+html[data-csw-density="compact"] #admin-view .p-5 { padding: 0.875rem !important; }
+html[data-csw-density="compact"] #admin-view .p-4 { padding: 0.75rem !important; }
+html[data-csw-density="compact"] #admin-view .gap-6 { gap: 1rem !important; }
+html[data-csw-density="compact"] #admin-view .gap-5 { gap: 0.9rem !important; }
+html[data-csw-density="compact"] #admin-view .gap-4 { gap: 0.75rem !important; }
+html[data-csw-density="compact"] #admin-view .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem !important; }
+html[data-csw-density="compact"] #admin-view .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem !important; }
+html[data-csw-density="compact"] #admin-view .mb-6 { margin-bottom: 1rem !important; }
+html[data-csw-density="compact"] #admin-view .mt-6 { margin-top: 1rem !important; }
+
+html[data-csw-density="tight"] #admin-view .p-6 { padding: 0.75rem !important; }
+html[data-csw-density="tight"] #admin-view .p-5 { padding: 0.7rem !important; }
+html[data-csw-density="tight"] #admin-view .p-4 { padding: 0.6rem !important; }
+html[data-csw-density="tight"] #admin-view .gap-6 { gap: 0.75rem !important; }
+html[data-csw-density="tight"] #admin-view .gap-5 { gap: 0.7rem !important; }
+html[data-csw-density="tight"] #admin-view .gap-4 { gap: 0.6rem !important; }
+html[data-csw-density="tight"] #admin-view .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem !important; }
+html[data-csw-density="tight"] #admin-view .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.6rem !important; }
+html[data-csw-density="tight"] #admin-view .mb-6 { margin-bottom: 0.75rem !important; }
+html[data-csw-density="tight"] #admin-view .mt-6 { margin-top: 0.75rem !important; }
+
+html[data-csw-density="spacious"] #admin-view .p-6 { padding: 2rem !important; }
+html[data-csw-density="spacious"] #admin-view .p-5 { padding: 1.75rem !important; }
+html[data-csw-density="spacious"] #admin-view .p-4 { padding: 1.25rem !important; }
+html[data-csw-density="spacious"] #admin-view .gap-6 { gap: 2rem !important; }
+html[data-csw-density="spacious"] #admin-view .gap-5 { gap: 1.75rem !important; }
+html[data-csw-density="spacious"] #admin-view .gap-4 { gap: 1.25rem !important; }
+html[data-csw-density="spacious"] #admin-view .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 2rem !important; }
+html[data-csw-density="spacious"] #admin-view .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.25rem !important; }
+html[data-csw-density="spacious"] #admin-view .mb-6 { margin-bottom: 2rem !important; }
+html[data-csw-density="spacious"] #admin-view .mt-6 { margin-top: 2rem !important; }
+
+/* Style */
+html[data-csw-style="casual"] #admin-view .font-display {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+html[data-csw-style="casual"] #admin-view .rounded-2xl { border-radius: 1.25rem !important; }
+html[data-csw-style="casual"] #admin-view .shadow-sm { box-shadow: 0 10px 30px -18px rgba(15, 23, 42, 0.35) !important; }
+
+html[data-csw-style="minimal"] #admin-view .shadow-sm,
+html[data-csw-style="minimal"] #admin-view .shadow-md,
+html[data-csw-style="minimal"] #admin-view .shadow-lg,
+html[data-csw-style="minimal"] #admin-view .shadow-xl { box-shadow: none !important; }
+html[data-csw-style="minimal"] #admin-view .rounded-2xl { border-radius: 0.5rem !important; }
+html[data-csw-style="minimal"] #admin-view .font-display { letter-spacing: 0 !important; }
+
+html[data-csw-style="bold"] #admin-view .rounded-2xl { border-width: 2px !important; }
+html[data-csw-style="bold"] #admin-view .font-display { letter-spacing: 0.02em !important; }
+html[data-csw-style="bold"] #admin-view .shadow-sm { box-shadow: 0 8px 0 -6px var(--csw-accent-soft), 0 1px 2px rgba(0, 0, 0, 0.05) !important; }
+
+/* Workspace layout modes */
+#admin-view.admin-workspace-browser #admin-layout,
+#admin-view.admin-workspace-focus #admin-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+#admin-view.admin-workspace-browser #admin-layout > aside,
+#admin-view.admin-workspace-focus #admin-layout > aside {
+  display: none !important;
+}
+
+.admin-workspace-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  border-radius: 0.55rem;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #475569;
+  font-size: 0.85rem;
+  font-weight: 700;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+.admin-workspace-icon-btn:hover:not(:disabled) { background: #f8fafc; color: var(--csw-accent); border-color: #cbd5e1; }
+.admin-workspace-icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.admin-workspace-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 0.55rem;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--csw-accent);
+  white-space: nowrap;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.admin-workspace-pill-btn:hover { background: var(--csw-accent-soft); border-color: var(--csw-accent); }
+
+.admin-browser-tabs {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 18rem;
+  align-items: center;
+  gap: 0.25rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+}
+.admin-browser-tabs::-webkit-scrollbar { height: 4px; }
+.admin-browser-tabs::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+.admin-browser-tab {
+  display: inline-flex;
+  max-width: 15rem;
+  flex: none;
+  align-items: center;
+  gap: 0.1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.6rem;
+  background: #f8fafc;
+  color: #475569;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.admin-browser-tab.is-active {
+  border-color: var(--csw-accent);
+  background: var(--csw-accent-soft);
+  color: var(--csw-accent-strong);
+}
+.admin-browser-tab-main {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.4rem 0.3rem 0.4rem 0.7rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.admin-browser-tab-close {
+  padding: 0.4rem 0.55rem 0.4rem 0.25rem;
+  font-size: 0.85rem;
+  line-height: 1;
+  color: #94a3b8;
+}
+.admin-browser-tab-close:hover { color: #e11d48; }
+
+html.dark .admin-workspace-icon-btn,
+html.dark .admin-workspace-pill-btn,
+html.dark .admin-browser-tab {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+html.dark .admin-workspace-icon-btn:hover:not(:disabled),
+html.dark .admin-workspace-pill-btn:hover {
+  background: #334155;
+  color: var(--csw-accent-light);
+}
+html.dark .admin-browser-tab.is-active {
+  background: #0f172a;
+  border-color: var(--csw-accent-light);
+  color: var(--csw-accent-light);
+}

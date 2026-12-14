@@ -81,7 +81,7 @@
 
   const afState = {
     initialized: false,
-    preferences: { notification_preferences: {}, attendance_lock: true },
+    preferences: { notification_preferences: {}, attendance_lock: true, ui_preferences: {} },
     notifications: [],
     notificationsOpen: false,
     dashboardNotificationsOpen: false,
@@ -118,15 +118,17 @@
   function loadPreferences() {
     if (!supabaseClient || !currentSession) return Promise.resolve(afState.preferences);
     return supabaseClient.from("csw_user_preferences")
-      .select("notification_preferences, attendance_lock")
+      .select("notification_preferences, attendance_lock, ui_preferences")
       .eq("user_id", currentSession.id)
       .maybeSingle()
       .then(({ data }) => {
         if (data) {
           afState.preferences = {
             notification_preferences: data.notification_preferences || {},
-            attendance_lock: data.attendance_lock !== false
+            attendance_lock: data.attendance_lock !== false,
+            ui_preferences: data.ui_preferences || {}
           };
+          window.WorkspacePreferences?.applyRemote?.(afState.preferences.ui_preferences);
         }
         return afState.preferences;
       })
@@ -144,6 +146,7 @@
       user_id: currentSession.id,
       notification_preferences: afState.preferences.notification_preferences || {},
       attendance_lock: afState.preferences.attendance_lock !== false,
+      ui_preferences: afState.preferences.ui_preferences || {},
       updated_at: new Date().toISOString()
     }, { onConflict: "user_id" });
     if (error) {

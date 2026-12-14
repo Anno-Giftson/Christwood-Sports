@@ -3329,6 +3329,16 @@
       </div>
     ` : "";
     target.innerHTML = panel("Notification & Device Settings", "Control alerts, attendance lock behavior, and data retention.", `
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Command Center View</h2>
+            <p class="text-xs text-slate-500 mt-1">Choose your layout, accent color, density, and style. This only changes your own workspace.</p>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-md bg-sky-50 text-christwood-royal border border-sky-200 text-[10px] font-extrabold uppercase tracking-wider">Personal</span>
+        </div>
+        <div id="workspace-settings-summary" data-workspace-summary class="mt-4"></div>
+      </div>
       ${schoolCard}
       <div class="grid md:grid-cols-2 gap-4">
         <div class="rounded-xl border border-slate-200 p-4">
@@ -3400,6 +3410,7 @@
         <div id="af-audit-results" class="mt-3"></div>
       </div>` : ""}
     `);
+    window.WorkspacePreferences?.renderSettingsSummary?.("workspace-settings-summary");
     renderSchoolIdentity();
   }
   AF.renderSettingsPanel = renderSettingsPanel;

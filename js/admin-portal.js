@@ -375,6 +375,7 @@
 
     window.getAdminNavConfig = () => ({ groups: ADMIN_NAV_GROUPS, meta: ADMIN_TAB_META });
     window.togglePinnedAdminTab = togglePinnedAdminTab;
+    window.isAdminTabAllowed = tab => isAdminTabAllowed(tab, currentSession?.role === "AD");
 
     function setAdminNavActive(tab) {
       const nav = document.getElementById("admin-nav");
@@ -403,6 +404,8 @@
     function renderAdminPortal() {
       if (!currentSession) return;
       window.AdvancedFeatures?.injectAdminTabs?.();
+      window.WorkspacePreferences?.refresh?.();
+      window.AdminWorkspace?.init?.();
       if (currentSession.role === "SUPERVISOR") {
         renderSchoolIdentity();
         document.getElementById("admin-role-pill").textContent = "Supervisor";
@@ -413,6 +416,7 @@
         renderAdminNav();
         const supervisorTab = isAdminTabAllowed("supervisor", false) ? "supervisor" : "supervisor";
         switchAdminTab(supervisorTab, { scroll: false, persist: false });
+        window.AdminWorkspace?.refresh?.();
         window.ProfilePhoto?.renderStaffCard?.();
         return;
       }
@@ -425,6 +429,7 @@
         document.querySelector('#admin-view button[onclick="switchMainView(\'chat\')"]')?.classList.add("hidden");
         renderAdminNav();
         switchAdminTab("supervisor", { scroll: false, persist: false });
+        window.AdminWorkspace?.refresh?.();
         window.ProfilePhoto?.renderStaffCard?.();
         return;
       }
@@ -444,6 +449,7 @@
         renderAdminNav();
         setAdminNavActive("nurse");
         setStoredAdminTab("nurse");
+        window.AdminWorkspace?.refresh?.();
         window.ProfilePhoto?.renderStaffCard?.();
         window.AdvancedFeatures?.onAdminTab?.("nurse");
         return;
@@ -516,6 +522,7 @@
       if (!restoreLastAdminTab() && !isAd) {
         switchAdminTab("games", { scroll: false, persist: false });
       }
+      window.AdminWorkspace?.refresh?.();
     }
 
     function syncStudentDirectoryPermissions() {
@@ -583,6 +590,7 @@
         }
       }
       updateAdminBackButton();
+      window.AdminWorkspace?.onAdminTabChanged?.(tab, options);
     }
 
     function getArchivedTeamSnapshot(team) {

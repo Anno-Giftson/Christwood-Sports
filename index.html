@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
   <script src="./js/tailwind-config.js"></script>
-  <link rel="stylesheet" href="./css/app.css?v=48">
+  <link rel="stylesheet" href="./css/app.css?v=49">
 </head>
 <body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-christwood-royal selection:text-white">
   <a href="#public-view" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[300] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-christwood-blue focus:text-white focus:font-bold">Skip to main content</a>
@@ -1249,6 +1249,9 @@
         <button id="admin-back-btn" type="button" onclick="adminGoBack()" class="hidden px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
           ← Back
         </button>
+        <button id="admin-view-settings-btn" type="button" onclick="WorkspacePreferences.openSettings()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
+          View
+        </button>
         <button onclick="switchMainView('chat')" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 text-sm font-bold shadow-sm transition">
           Open Team Chat
         </button>
@@ -1293,8 +1296,12 @@
       </div>
     </div>
 
+    <div id="admin-browser-bar" class="hidden mb-4 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm"></div>
+    <div id="admin-focus-bar" class="hidden mb-4"></div>
+    <div id="admin-launchpad" class="hidden"></div>
+
     <!-- Admin Sub-Navigation -->
-    <div class="grid gap-6 lg:grid-cols-[248px_minmax(0,1fr)] lg:items-start">
+    <div id="admin-layout" class="grid gap-6 lg:grid-cols-[248px_minmax(0,1fr)] lg:items-start">
       <aside class="lg:sticky lg:top-24">
         <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
@@ -3642,6 +3649,8 @@
   <script src="./js/chat-archive.js"></script>
   <script src="./js/push-notifications.js"></script>
   <script src="./js/advanced-core.js"></script>
+  <script src="./js/admin-workspace.js"></script>
+  <script src="./js/workspace-preferences.js"></script>
   <script src="./js/advanced-admin.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   <script src="./js/health-gameday.js"></script>
