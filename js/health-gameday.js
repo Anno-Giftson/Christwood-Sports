@@ -391,17 +391,17 @@
         : isToday
           ? "border-christwood-blue bg-sky-50 text-christwood-blue"
           : "border-transparent text-slate-700 hover:bg-slate-100";
-      cells.push(`<button type="button" data-nurse-calendar-day="${value}" onclick="HealthGameday.pickNurseDate('${value}')" class="h-8 rounded-lg border text-[11px] font-semibold ${tone}">${day}</button>`);
+      cells.push(`<button type="button" data-nurse-calendar-day="${value}" onclick="HealthGameday.pickNurseDate('${value}')" class="h-9 rounded-lg border text-xs font-semibold ${tone}">${day}</button>`);
     }
-    return `<div id="nurse-calendar" class="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-      <div class="mb-2 flex items-center justify-between">
-        <button type="button" onclick="HealthGameday.shiftNurseCalendar(-1)" class="rounded-lg px-2 py-1 text-sm font-bold text-slate-600 hover:bg-slate-100">‹</button>
-        <div class="text-xs font-bold uppercase text-slate-700">${esc(monthLabel)}</div>
-        <button type="button" onclick="HealthGameday.shiftNurseCalendar(1)" class="rounded-lg px-2 py-1 text-sm font-bold text-slate-600 hover:bg-slate-100">›</button>
+    return `<div id="nurse-calendar" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div class="mb-3 flex items-center justify-between">
+        <button type="button" onclick="HealthGameday.shiftNurseCalendar(-1)" class="rounded-lg px-2.5 py-1.5 text-base font-bold text-slate-600 hover:bg-slate-100">‹</button>
+        <div class="text-sm font-bold uppercase text-slate-700">${esc(monthLabel)}</div>
+        <button type="button" onclick="HealthGameday.shiftNurseCalendar(1)" class="rounded-lg px-2.5 py-1.5 text-base font-bold text-slate-600 hover:bg-slate-100">›</button>
       </div>
-      <div class="grid grid-cols-7 gap-1 text-center text-[9px] font-bold uppercase text-slate-400">${["S", "M", "T", "W", "T", "F", "S"].map(day => `<span>${day}</span>`).join("")}</div>
-      <div class="mt-1 grid grid-cols-7 gap-1">${cells.join("")}</div>
-      <p class="mt-2 text-[10px] leading-4 text-slate-500">Click a date to set the physical date. Expiry moves to one year later.</p>
+      <div class="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold uppercase text-slate-400">${["S", "M", "T", "W", "T", "F", "S"].map(day => `<span>${day}</span>`).join("")}</div>
+      <div class="mt-2 grid grid-cols-7 gap-1.5">${cells.join("")}</div>
+      <p class="mt-3 text-[11px] leading-5 text-slate-500">Click a date to set the physical date. Expiry moves to one year later.</p>
     </div>`;
   }
 
@@ -434,51 +434,54 @@
     ].map(([value, label, detail]) => `
       <label class="cursor-pointer">
         <input type="radio" name="physical_status" value="${value}" ${status === value ? "checked" : ""} class="peer sr-only" />
-        <span class="flex h-full flex-col rounded-xl border-2 border-slate-200 bg-white p-3 transition peer-checked:border-christwood-blue peer-checked:bg-sky-50 peer-checked:ring-2 peer-checked:ring-sky-200">
-          <span class="text-xs font-bold text-slate-900">${label}</span>
-          <span class="mt-0.5 text-[10px] leading-4 text-slate-500">${detail}</span>
+        <span class="flex h-full flex-col rounded-xl border-2 border-slate-200 bg-white p-4 transition peer-checked:border-christwood-blue peer-checked:bg-sky-50 peer-checked:ring-2 peer-checked:ring-sky-200">
+          <span class="text-sm font-bold text-slate-900">${label}</span>
+          <span class="mt-1 text-[11px] leading-5 text-slate-500">${detail}</span>
         </span>
       </label>`).join("");
-    return `<div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-      <div class="flex flex-wrap items-start justify-between gap-3">
+    return `<div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+      <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div class="flex flex-wrap items-center gap-2"><h3 class="font-display text-xl font-bold uppercase text-christwood-blue">${esc(row.student_name || row.student_email)}</h3>${nurseStatusChip(status)}</div>
-          <p class="text-[11px] text-slate-500">${esc(row.student_email)}${row.grade ? ` · Grade ${esc(row.grade)}` : ""} · ${esc((row.team_ids || []).map(teamName).join(", ") || "Unassigned")}</p>
+          <div class="flex flex-wrap items-center gap-2"><h3 class="font-display text-2xl font-bold uppercase text-christwood-blue">${esc(row.student_name || row.student_email)}</h3>${nurseStatusChip(status)}</div>
+          <p class="mt-1 text-xs text-slate-500">${esc(row.student_email)}${row.grade ? ` · Grade ${esc(row.grade)}` : ""} · ${esc((row.team_ids || []).map(teamName).join(", ") || "Unassigned")}</p>
         </div>
-        <button type="button" onclick="HealthGameday.nextNurseAthlete('${esc(row.id)}')" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-100">Next student →</button>
+        <button type="button" onclick="HealthGameday.nextNurseAthlete('${esc(row.id)}')" class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">Next student →</button>
       </div>
-      <form onsubmit="HealthGameday.saveNursePhysical(event, '${esc(row.id)}')" class="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
-        <div class="space-y-4">
+      <form onsubmit="HealthGameday.saveNursePhysical(event, '${esc(row.id)}')" class="mt-5 grid gap-5 2xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div class="space-y-5">
           <div>
             <div class="text-xs font-bold uppercase text-slate-600">Physical status</div>
-            <div class="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">${choices}</div>
+            <div class="mt-2 grid grid-cols-2 gap-3 2xl:grid-cols-4">${choices}</div>
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="block text-[10px] font-bold uppercase text-slate-600">Physical date
-              <input id="nurse-physical-date" name="physical_date" type="date" value="${esc(physicalDate)}" onchange="HealthGameday.syncNurseExpiry(this.value)" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+              <input id="nurse-physical-date" name="physical_date" type="date" value="${esc(physicalDate)}" onchange="HealthGameday.syncNurseExpiry(this.value)" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" />
             </label>
             <label class="block text-[10px] font-bold uppercase text-slate-600">Expires on
-              <input id="nurse-physical-expiry" name="physical_expires_on" type="date" value="${esc(row.physical_expires_on || "")}" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
+              <input id="nurse-physical-expiry" name="physical_expires_on" type="date" value="${esc(row.physical_expires_on || "")}" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" />
             </label>
           </div>
-          <div class="grid gap-3 rounded-xl border border-sky-200 bg-sky-50 p-3 sm:grid-cols-2">
+          <div class="grid gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 sm:grid-cols-2">
             <div class="sm:col-span-2 text-[10px] font-bold uppercase text-sky-900">Emergency contact</div>
             <label class="block text-[10px] font-bold uppercase text-sky-900">Name
-              <input name="emergency_contact_name" maxlength="160" value="${esc(row.emergency_contact_name || "")}" placeholder="Parent / guardian" class="mt-1 w-full rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm normal-case" />
+              <input name="emergency_contact_name" maxlength="160" value="${esc(row.emergency_contact_name || "")}" placeholder="Parent / guardian" class="mt-1.5 w-full rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-sm normal-case" />
             </label>
             <label class="block text-[10px] font-bold uppercase text-sky-900">Phone
-              <input name="emergency_contact_phone" type="tel" maxlength="40" value="${esc(row.emergency_contact_phone || "")}" placeholder="Phone number" class="mt-1 w-full rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm normal-case" />
+              <input name="emergency_contact_phone" type="tel" maxlength="40" value="${esc(row.emergency_contact_phone || "")}" placeholder="Phone number" class="mt-1.5 w-full rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-sm normal-case" />
             </label>
           </div>
           <label class="block text-[10px] font-bold uppercase text-slate-600">Notes
-            <textarea name="notes" rows="3" maxlength="2000" placeholder="Physical notes" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm normal-case">${esc(row.notes || "")}</textarea>
+            <textarea name="notes" rows="4" maxlength="2000" placeholder="Physical notes" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm normal-case">${esc(row.notes || "")}</textarea>
           </label>
-          <div class="flex flex-wrap justify-end gap-2">
-            <button type="submit" name="action" value="save" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">Save</button>
-            <button type="submit" name="action" value="next" class="rounded-xl bg-christwood-blue px-4 py-2.5 text-xs font-bold text-white hover:bg-christwood-royal">Save &amp; next →</button>
+          <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+            <button type="button" onclick="HealthGameday.cancelNurseEdit('${esc(row.id)}')" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">Cancel</button>
+            <div class="flex flex-wrap gap-2">
+              <button type="submit" name="action" value="save" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">Save</button>
+              <button type="submit" name="action" value="next" class="rounded-xl bg-christwood-blue px-4 py-2.5 text-xs font-bold text-white hover:bg-christwood-royal">Save &amp; next →</button>
+            </div>
           </div>
         </div>
-        <div>${nurseCalendarHtml(physicalDate)}</div>
+        <div class="max-w-sm">${nurseCalendarHtml(physicalDate)}</div>
       </form>
     </div>`;
   }
@@ -488,17 +491,17 @@
     if (selected && !nurseSelectedId) nurseSelectedId = selected.id;
     const list = rows.map(row => {
       const query = `${row.student_name || ""} ${row.student_email || ""} ${(row.team_ids || []).map(teamName).join(" ")}`.toLowerCase();
-      return `<button type="button" data-nurse-student-row data-nurse-search="${esc(query)}" onclick="HealthGameday.selectNurseAthlete('${esc(row.id)}')" class="w-full rounded-xl border p-3 text-left transition ${selected?.id === row.id ? "border-christwood-blue bg-sky-50 shadow-sm" : "border-slate-200 bg-white hover:bg-slate-50"}">
-        <div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-slate-900">${esc(row.student_name || row.student_email)}</span>${nurseStatusChip(row.physical_status)}</div>
-        <div class="mt-0.5 text-[10px] text-slate-500">${esc(row.grade ? `Grade ${row.grade}` : "")}${row.grade && row.team_ids?.length ? " · " : ""}${esc((row.team_ids || []).map(teamName).join(", "))}</div>
+      return `<button type="button" data-nurse-student-row data-nurse-search="${esc(query)}" onclick="HealthGameday.selectNurseAthlete('${esc(row.id)}')" class="w-full rounded-xl border p-3.5 text-left transition ${selected?.id === row.id ? "border-christwood-blue bg-sky-50 shadow-sm" : "border-slate-200 bg-white hover:bg-slate-50"}">
+        <div class="flex items-center justify-between gap-2"><span class="text-sm font-bold text-slate-900">${esc(row.student_name || row.student_email)}</span>${nurseStatusChip(row.physical_status)}</div>
+        <div class="mt-1 text-[11px] text-slate-500">${esc(row.grade ? `Grade ${row.grade}` : "")}${row.grade && row.team_ids?.length ? " · " : ""}${esc((row.team_ids || []).map(teamName).join(", "))}</div>
       </button>`;
     }).join("");
-    return `<div class="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+    return `<div class="grid gap-5 xl:grid-cols-[18rem_minmax(0,1fr)]">
+      <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
         <label class="block text-[10px] font-bold uppercase text-slate-600">Find student
-          <input oninput="HealthGameday.filterNurseStudents(this.value)" placeholder="Name, email, or sport" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs" />
+          <input oninput="HealthGameday.filterNurseStudents(this.value)" placeholder="Name, email, or sport" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs" />
         </label>
-        <div class="mt-2 max-h-[34rem] space-y-1.5 overflow-y-auto">${list || `<p class="text-xs text-slate-500">No students in the Physicals list yet.</p>`}</div>
+        <div class="mt-3 max-h-[34rem] space-y-2 overflow-y-auto">${list || `<p class="text-xs text-slate-500">No students in the Physicals list yet.</p>`}</div>
       </div>
       <div>${selected ? renderNurseStudentEditor(selected) : `<div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Select a student to update their physical.</div>`}</div>
     </div>`;
@@ -530,12 +533,12 @@
         <div class="rounded-xl bg-amber-50 border border-amber-200 p-3"><div class="text-[10px] font-bold uppercase text-amber-700">Pending</div><div class="font-display text-2xl font-bold text-amber-800">${pending}</div></div>
         <div class="rounded-xl bg-rose-50 border border-rose-200 p-3"><div class="text-[10px] font-bold uppercase text-rose-700">Expired</div><div class="font-display text-2xl font-bold text-rose-800">${expired}</div></div>
       </div>
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div class="inline-flex rounded-xl border border-slate-300 bg-slate-100 p-1">
           <button type="button" onclick="HealthGameday.setNurseView('list')" class="rounded-lg px-3 py-1.5 text-[11px] font-bold ${nurseView === "list" ? "bg-white text-christwood-blue shadow-sm" : "text-slate-600"}">List view</button>
           <button type="button" onclick="HealthGameday.setNurseView('update')" class="rounded-lg px-3 py-1.5 text-[11px] font-bold ${nurseView === "update" ? "bg-white text-christwood-blue shadow-sm" : "text-slate-600"}">Nurse update view</button>
         </div>
-        <p class="text-[11px] text-slate-500">${nurseView === "update" ? "Pick a student, click a date, choose a status, then save and move to the next person." : "Edit each row directly, or switch to the update view for a guided workflow."}</p>
+        <p class="max-w-xl text-xs leading-5 text-slate-500">${nurseView === "update" ? "Pick a student, click a date, choose a status, then save and move to the next person." : "Edit each row directly, or switch to the update view for a guided workflow."}</p>
       </div>
       ${nurseView === "update" ? renderNurseUpdateView(rows) : renderNurseListView(rows)}
       <div class="mt-6 rounded-xl border border-slate-200 p-4">
@@ -575,6 +578,22 @@
     const row = nurseRows.find(item => item.id === id);
     if (row?.physical_date) nurseCalendarMonth = row.physical_date.slice(0, 7);
     renderNursePanel();
+  };
+
+  HG.cancelNurseEdit = function (id) {
+    const row = nurseRows.find(item => item.id === id);
+    if (!row) return;
+    const form = document.querySelector(`#admin-panel-nurse form[onsubmit*="${id}"]`);
+    if (form) form.reset();
+    const date = row.physical_date || "";
+    const dateInput = $("nurse-physical-date");
+    if (dateInput) dateInput.value = date;
+    const expiryInput = $("nurse-physical-expiry");
+    if (expiryInput) expiryInput.value = row.physical_expires_on || "";
+    nurseCalendarMonth = date ? date.slice(0, 7) : today().slice(0, 7);
+    const calendar = $("nurse-calendar");
+    if (calendar) calendar.outerHTML = nurseCalendarHtml(date);
+    toast("Changes discarded.");
   };
 
   HG.nextNurseAthlete = function (id) {
