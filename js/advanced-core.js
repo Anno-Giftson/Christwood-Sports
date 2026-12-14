@@ -525,7 +525,7 @@
       const bell = document.createElement("button");
       bell.id = "btn-notifications";
       bell.type = "button";
-      bell.className = "hidden text-sky-300 hover:text-white font-semibold transition";
+      bell.className = "hidden max-sm:hidden text-sky-300 hover:text-white font-semibold transition";
       bell.onclick = AF.toggleNotifications;
       utility.insertBefore(bell, $("btn-push-alerts"));
     }
