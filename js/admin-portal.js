@@ -5787,6 +5787,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const email = document.getElementById("edit-staff-email").value.trim().toLowerCase();
       const phone = document.getElementById("edit-staff-phone").value.trim();
       const role = document.getElementById("edit-staff-role").value;
+      const previousEmail = safeEmailAddress(user.email).toLowerCase();
+      const previousName = String(user.name || "").trim();
       if (!name || !email) {
         showToast("Enter a staff name and email address.", "error");
         return;
@@ -5830,6 +5832,22 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       user.phone = phone;
       user.role = role;
       if (role !== "AD") user.nurseAccess = false;
+      if (previousEmail && previousEmail !== user.email) {
+        state.teams.forEach(team => {
+          (team.coaches || []).forEach(coach => {
+            if (safeEmailAddress(coach.email).toLowerCase() === previousEmail) {
+              coach.name = user.name;
+              coach.email = user.email;
+            }
+          });
+          if (safeEmailAddress(team.email).toLowerCase() === previousEmail) {
+            team.email = user.email;
+          }
+          if (previousName && String(team.coach || "").trim().toLowerCase() === previousName.toLowerCase()) {
+            team.coach = user.name;
+          }
+        });
+      }
       if (id === currentSession.id) {
         currentSession.email = user.email;
         sanitizeStoredSession();
@@ -5981,7 +5999,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     } else {
       team.coaches.push({ name: safeName, title, email: safeEmail });
     }
-    if (team.coach === "Coach TBD" || !team.coach) {
+    if (team.coach === "Coach TBD" || !team.coach || String(team.coach).trim().toLowerCase() === safeName.toLowerCase()) {
       team.coach = safeName;
       team.email = safeEmail;
     }
