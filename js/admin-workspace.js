@@ -126,33 +126,54 @@
     $("admin-layout")?.classList.toggle("hidden", mode === "launchpad");
   }
 
+  const browserIcons = {
+    back: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg>`,
+    forward: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg>`,
+    plus: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>`,
+    search: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8.75" cy="8.75" r="4.75"/><path d="m12.25 12.25 4 4"/></svg>`,
+    grid: `<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="1.3"/><circle cx="10" cy="5" r="1.3"/><circle cx="15" cy="5" r="1.3"/><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/><circle cx="5" cy="15" r="1.3"/><circle cx="10" cy="15" r="1.3"/><circle cx="15" cy="15" r="1.3"/></svg>`,
+    gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+    page: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.75h5.25L15 6.5v10.75H6z"/><path d="M11.25 2.75V6.5H15"/></svg>`
+  };
+
   function renderBrowserBar() {
     const target = $("admin-browser-bar");
     if (!target) return;
     const entries = tabs.filter(entry => isAllowed(entry.tab)).map(entry => {
       const active = entry.id === activeId;
+      const label = esc(tabLabel(entry.tab));
       return `
         <div class="admin-browser-tab ${active ? "is-active" : ""}">
-          <button type="button" class="admin-browser-tab-main" onclick="AdminWorkspace.activateTab('${entry.id}')" title="${esc(tabLabel(entry.tab))}">
-            <span class="truncate">${esc(tabLabel(entry.tab))}</span>
+          <button type="button" role="tab" aria-selected="${active}" class="admin-browser-tab-main" onclick="AdminWorkspace.activateTab('${entry.id}')" title="${label}">
+            <span class="admin-browser-tab-favicon">${browserIcons.page}</span>
+            <span class="admin-browser-tab-label">${label}</span>
           </button>
-          <button type="button" class="admin-browser-tab-close" onclick="event.stopPropagation(); AdminWorkspace.closeTab('${entry.id}')" aria-label="Close ${esc(tabLabel(entry.tab))}">&times;</button>
+          <button type="button" class="admin-browser-tab-close" onclick="event.stopPropagation(); AdminWorkspace.closeTab('${entry.id}')" aria-label="Close ${label}" title="Close tab">&times;</button>
         </div>`;
     }).join("");
     target.innerHTML = `
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1">
-          <button type="button" onclick="AdminWorkspace.back()" ${historyIndex <= 0 ? "disabled" : ""} class="admin-workspace-icon-btn" aria-label="Back" title="Back">←</button>
-          <button type="button" onclick="AdminWorkspace.forward()" ${historyIndex >= history.length - 1 ? "disabled" : ""} class="admin-workspace-icon-btn" aria-label="Forward" title="Forward">→</button>
+      <div class="admin-browser-shell">
+        <div class="admin-browser-history" aria-label="Tab history">
+          <button type="button" onclick="AdminWorkspace.back()" ${historyIndex <= 0 ? "disabled" : ""} class="admin-workspace-icon-btn" aria-label="Back" title="Back">${browserIcons.back}</button>
+          <button type="button" onclick="AdminWorkspace.forward()" ${historyIndex >= history.length - 1 ? "disabled" : ""} class="admin-workspace-icon-btn" aria-label="Forward" title="Forward">${browserIcons.forward}</button>
         </div>
         <div class="admin-browser-tabs" role="tablist" aria-label="Open command center pages">${entries}</div>
-        <div class="flex items-center gap-1.5 ml-auto">
-          <button type="button" onclick="AdminWorkspace.openPalette('new-tab')" class="admin-workspace-pill-btn">+ New tab</button>
-          <button type="button" onclick="AdminWorkspace.openPalette('new-tab')" class="admin-workspace-icon-btn" aria-label="Search pages" title="Search pages">⌕</button>
-          <button type="button" onclick="AdminWorkspace.showLaunchpad()" class="admin-workspace-icon-btn" aria-label="Launchpad" title="Launchpad">▦</button>
-          <button type="button" onclick="WorkspacePreferences.openSettings()" class="admin-workspace-icon-btn" aria-label="View settings" title="View settings">⚙</button>
+        <div class="admin-browser-actions">
+          <button type="button" onclick="AdminWorkspace.openPalette('new-tab')" class="admin-workspace-newtab-btn" title="Open a new tab">${browserIcons.plus}<span>New tab</span></button>
+          <span class="admin-browser-divider" aria-hidden="true"></span>
+          <button type="button" onclick="AdminWorkspace.openPalette('new-tab')" class="admin-workspace-icon-btn" aria-label="Search pages" title="Search pages">${browserIcons.search}</button>
+          <button type="button" onclick="AdminWorkspace.showLaunchpad()" class="admin-workspace-icon-btn" aria-label="Launchpad" title="Launchpad">${browserIcons.grid}</button>
+          <button type="button" onclick="WorkspacePreferences.openSettings()" class="admin-workspace-icon-btn" aria-label="View settings" title="View settings">${browserIcons.gear}</button>
         </div>
       </div>`;
+    const activeTab = target.querySelector(".admin-browser-tab.is-active");
+    const tabsEl = target.querySelector(".admin-browser-tabs");
+    if (activeTab && tabsEl && typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        if (tabsEl.scrollWidth <= tabsEl.clientWidth) return;
+        tabsEl.scrollLeft = Math.max(0, activeTab.offsetLeft - tabsEl.offsetLeft - 8);
+      });
+    }
   }
 
   function renderFocusBar() {
@@ -168,7 +189,7 @@
         </div>
         <div class="flex items-center gap-1.5">
           <button type="button" onclick="AdminWorkspace.showLaunchpad()" class="admin-workspace-pill-btn">Launchpad</button>
-          <button type="button" onclick="WorkspacePreferences.openSettings()" class="admin-workspace-icon-btn" aria-label="View settings" title="View settings">⚙</button>
+          <button type="button" onclick="WorkspacePreferences.openSettings()" class="admin-workspace-icon-btn" aria-label="View settings" title="View settings">${browserIcons.gear}</button>
         </div>
       </div>`;
   }
