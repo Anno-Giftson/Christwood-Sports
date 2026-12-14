@@ -4113,7 +4113,7 @@
     if (!force && plannerState.publicEvents.length && Date.now() - plannerState.publicEventsLoadedAt < 5 * 60 * 1000) {
       return plannerState.publicEvents;
     }
-    const { data, error } = await supabaseClient.rpc("list_public_csw_big_events", { p_days: 14 });
+    const { data, error } = await supabaseClient.rpc("list_public_csw_big_events", { p_days: 60 });
     if (error) {
       console.warn("Could not load public big events:", error.message);
       return readPublicEventsCache();

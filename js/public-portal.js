@@ -297,7 +297,7 @@
         todayDashboardEventsLoading = true;
         todayDashboardEventsAttempted = true;
         window.EventPlanner.loadPublicBigEvents()
-          .then(() => renderTodayDashboard())
+          .then(() => { renderTodayDashboard(); renderPublicBigEventsSection(); })
           .finally(() => { todayDashboardEventsLoading = false; });
       }
 
@@ -992,6 +992,8 @@
       if (!publicStaffLoaded) void loadPublicStaffDirectory();
       renderTeamsGrid();
       renderAnnouncementsGrid();
+      renderPublicBigEventsSection();
+      loadPublicBigEventsForSection();
       renderFamilyResources();
       if (typeof renderCustomPages === "function") renderCustomPages();
       if (typeof renderGameDayPanel === "function") renderGameDayPanel();
@@ -2823,6 +2825,61 @@
       checkUrgentAnnouncementPopup();
     }
 
+    function formatPublicEventDate(value) {
+      const date = new Date(`${value}T00:00:00`);
+      if (!value || Number.isNaN(date.getTime())) return value || "Date TBD";
+      return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+    }
+
+    function renderPublicBigEventsSection() {
+      const section = document.getElementById("public-big-events-section");
+      const grid = document.getElementById("public-big-events-grid");
+      if (!section || !grid) return;
+      const events = (window.EventPlanner?.getPublicBigEvents?.() || [])
+        .filter(event => event?.slug && event?.title)
+        .slice()
+        .sort((left, right) => String(left.eventDate || "").localeCompare(String(right.eventDate || "")) || String(left.startTime || "").localeCompare(String(right.startTime || "")))
+        .slice(0, 6);
+      section.classList.toggle("hidden", events.length === 0);
+      if (!events.length) {
+        grid.innerHTML = "";
+        return;
+      }
+      grid.innerHTML = events.map(event => {
+        const timeLabel = event.startTime
+          ? `${event.startTime}${event.endTime ? ` – ${event.endTime}` : ""}`
+          : "";
+        const statusLabel = event.status && !/^draft$/i.test(event.status) ? event.status : "Public event";
+        return `<article class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-christwood-blue hover:shadow-md">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="rounded-full bg-sky-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-christwood-blue">${escapeHtml(statusLabel)}</span>
+              <span class="text-xs font-semibold text-slate-500">${escapeHtml(formatPublicEventDate(event.eventDate))}</span>
+            </div>
+            <h3 class="mt-3 font-display text-xl font-bold uppercase leading-snug text-christwood-blue">${escapeHtml(event.title)}</h3>
+            <p class="mt-2 text-sm text-slate-600">${escapeHtml(event.summary || "Open the event page for the full schedule and details.")}</p>
+            ${timeLabel || event.location ? `<div class="mt-3 space-y-1 text-xs text-slate-500">
+              ${timeLabel ? `<div>${escapeHtml(timeLabel)}</div>` : ""}
+              ${event.location ? `<div>${escapeHtml(event.location)}</div>` : ""}
+            </div>` : ""}
+          </div>
+          <div class="mt-4 border-t border-slate-100 pt-4">
+            <button type="button" onclick="EventPlanner.openPublicEvent('${escapeHtml(event.slug)}')" class="w-full rounded-xl bg-christwood-blue px-3.5 py-2 text-xs font-bold text-white transition hover:bg-christwood-royal">View event page →</button>
+          </div>
+        </article>`;
+      }).join("");
+    }
+
+    let publicBigEventsSectionAttempted = false;
+
+    function loadPublicBigEventsForSection() {
+      if (publicBigEventsSectionAttempted || !supabaseClient || typeof window.EventPlanner?.loadPublicBigEvents !== "function") return;
+      publicBigEventsSectionAttempted = true;
+      window.EventPlanner.loadPublicBigEvents()
+        .then(() => { renderPublicBigEventsSection(); renderTodayDashboard(); })
+        .catch(() => {});
+    }
+
     function renderFamilyResources() {
       const resources = state.familyResources || {};
       const registrationUrl = safeExternalUrl(resources.registrationUrl);
@@ -2896,6 +2953,64 @@
         field?.scrollIntoView({ behavior: "smooth", block: "center" });
         field?.focus();
       }, 150);
+    }
+
+    function newsPageDraftFrom(source = {}) {
+      const title = String(source.title || "").trim() || "Athletics update";
+      const body = String(source.body || "").trim();
+      const blocks = [
+        { ...newPageBlock("heading"), text: title, level: "h2" },
+        { ...newPageBlock("text"), text: body || "Add the full story here." }
+      ];
+      const mediaUrl = safePublicMediaUrl(source.mediaUrl);
+      if (mediaUrl) {
+        blocks.push({ ...newPageBlock("image"), url: mediaUrl, alt: title, caption: title });
+      }
+      const linkUrl = safeExternalUrl(source.linkUrl);
+      if (linkUrl) {
+        blocks.push({ ...newPageBlock("button"), label: String(source.linkText || "Learn more").trim() || "Learn more", url: linkUrl });
+      }
+      return {
+        id: `page-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        slug: uniquePageSlug(title),
+        title,
+        summary: body.replace(/\s+/g, " ").slice(0, 300),
+        navLabel: "",
+        status: "draft",
+        blocks,
+        sortOrder: customPages.length
+      };
+    }
+
+    function openNewsPageDraft(source = {}) {
+      if (currentSession?.role !== "AD") {
+        showToast("Only an Athletic Director can create pages from news.", "error");
+        return;
+      }
+      if (typeof openPageBuilder !== "function") {
+        showToast("The page builder is unavailable right now.", "error");
+        return;
+      }
+      openPageBuilder("", { draft: newsPageDraftFrom(source), isNew: true });
+      showToast("Page draft created from this news item. Review it and publish when ready.", "info");
+    }
+
+    function createPageFromNewsDraft() {
+      openNewsPageDraft({
+        title: document.getElementById("news-title")?.value,
+        body: document.getElementById("news-body")?.value,
+        linkUrl: document.getElementById("news-link-url")?.value,
+        linkText: document.getElementById("news-link-text")?.value
+      });
+    }
+
+    function createPageFromAnnouncement(id) {
+      const announcement = state.announcements.find(item => item.id === id);
+      if (!announcement) {
+        showToast("That announcement could not be found.", "error");
+        return;
+      }
+      openNewsPageDraft(announcement);
     }
 
     function placePinnedAnnouncements() {
@@ -3107,6 +3222,7 @@
               <option value="full" ${a.cardSize === "full" ? "selected" : ""}>Full Width</option>
             </select>
             <button type="button" data-ui-action="toggleAnnouncementPin" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold hover:bg-amber-200">${a.pinned ? "Unpin" : "Pin"}</button>
+            <button type="button" data-ui-action="createPageFromAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 text-xs font-bold hover:bg-emerald-200">Create page</button>
             <button type="button" data-ui-action="startEditAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold hover:bg-sky-200">Edit</button>
             <button type="button" data-ui-action="deleteAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100">Delete</button>
           </div>

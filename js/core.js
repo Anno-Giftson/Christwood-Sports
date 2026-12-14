@@ -780,6 +780,7 @@
             result = selectGlobalSearchResult(target.dataset.resultType, target.dataset.resultId, target.dataset.teamId);
             break;
           case "toggleAnnouncementPin": result = toggleAnnouncementPin(target.dataset.announcementId); break;
+          case "createPageFromAnnouncement": result = createPageFromAnnouncement(target.dataset.announcementId); break;
           case "selectChatSearchResult":
             result = selectChatSearchResult(target.dataset.channelId, target.dataset.messageId);
             break;

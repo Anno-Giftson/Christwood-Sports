@@ -380,6 +380,20 @@
       </div>
     </section>
 
+    <!-- Public Big Event Pages -->
+    <section id="public-big-events-section" class="hidden py-12 sm:py-16 bg-white border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Public event pages</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Upcoming Big Events</h2>
+          </div>
+          <p class="text-xs text-slate-500">Open an event page for the full schedule, details, RSVP, and volunteer signup.</p>
+        </div>
+        <div id="public-big-events-grid" class="grid md:grid-cols-3 gap-5"></div>
+      </div>
+    </section>
+
     <section id="family-resources-section" class="scroll-mt-24 py-12 sm:py-16 bg-white border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="max-w-3xl mb-7">
@@ -2403,7 +2417,10 @@
             <input type="checkbox" id="news-pinned" class="w-4 h-4 rounded text-amber-600 border-amber-300" />
             <span>Pin to the top of the News section</span>
           </label>
-          <div class="flex justify-end">
+          <div class="flex flex-wrap justify-end gap-2">
+            <button type="button" onclick="createPageFromNewsDraft()" class="px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-christwood-blue font-bold text-sm transition">
+              Create page from this draft
+            </button>
             <button type="submit" id="btn-submit-news" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition">
               Publish to Portal
             </button>
@@ -2714,8 +2731,11 @@
   <section id="page-editor-view" class="hidden min-h-screen bg-slate-50">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       <div class="pb-4 mb-5 border-b border-slate-200">
-        <button type="button" onclick="closePageBuilder()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline mb-2">← Back to Pages</button>
-        <span class="block text-xs font-bold uppercase tracking-wider text-christwood-royal">Page Builder</span>
+        <div class="flex flex-wrap items-center gap-2 text-xs mb-2">
+          <button type="button" onclick="closePageBuilder()" class="inline-flex items-center gap-1.5 font-semibold text-slate-500 hover:text-christwood-royal hover:underline">← Back to pages</button>
+          <span class="text-slate-300" aria-hidden="true">/</span>
+          <span class="font-bold uppercase tracking-wider text-christwood-royal">Page builder</span>
+        </div>
         <h3 id="page-builder-title" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Edit Page</h3>
         <p class="text-xs text-slate-500 mt-1">Only the page heading is required. Drag blocks to reorder; changes stay in draft until you publish the page.<span id="page-builder-autosave-status" class="ml-2 text-[11px] font-semibold text-slate-500"></span></p>
       </div>
@@ -2779,11 +2799,14 @@
   <section id="big-event-editor-view" class="hidden min-h-screen bg-slate-50">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       <div class="pb-4 mb-5 border-b border-slate-200">
-        <div class="flex flex-wrap items-center gap-3 mb-2">
-          <button type="button" onclick="EventPlanner.closeBigEventEditor()" class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-christwood-royal hover:underline">← Back to Events</button>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+          <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+            <button type="button" onclick="EventPlanner.closeBigEventEditor()" class="inline-flex items-center gap-1.5 font-semibold text-slate-500 hover:text-christwood-royal hover:underline">← Back to events</button>
+            <span class="text-slate-300" aria-hidden="true">/</span>
+            <span id="big-event-editor-kicker" class="font-bold uppercase tracking-wider text-christwood-royal">Event workspace</span>
+          </div>
           <button type="button" data-undo-button data-undo-label="↶ Undo last change" onclick="CswAutoSave.undo()" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50">↶ Undo last change</button>
         </div>
-        <span id="big-event-editor-kicker" class="block text-xs font-bold uppercase tracking-wider text-christwood-royal">Big event project</span>
         <h1 id="big-event-editor-title" class="font-display text-2xl sm:text-3xl font-bold text-christwood-blue uppercase mt-1">Big event</h1>
         <p class="text-xs text-slate-500 mt-1">Only the event heading is required. Changes save automatically; collaborators and sharing unlock after the event is created.<span id="big-event-editor-autosave-status" class="ml-2 text-[11px] font-semibold text-slate-500"></span></p>
       </div>
