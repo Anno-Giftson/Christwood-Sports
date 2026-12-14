@@ -16,6 +16,34 @@
   const bigEventEditorTitle = () => document.getElementById("big-event-editor-title");
   const bigEventEditorKicker = () => document.getElementById("big-event-editor-kicker");
   const editorBody = () => plannerState.mode === "big" ? bigEventEditorBody() : modalBody();
+
+  const PUBLIC_PAGE_SETTING_OPTIONS = [
+    ["summary", "Intro summary", "The short summary shown at the top of the page."],
+    ["description", "About this event", "The longer public description."],
+    ["goodToKnow", "Good to know", "What to bring, schedule notes, venue notes, map, contacts, and FAQ."],
+    ["programs", "Programs / run sheet", "Program cards and the detailed run sheet."],
+    ["checklist", "Checklist", "The public checklist section."],
+    ["links", "Links & documents", "Public links added to the event."],
+    ["eventInfo", "Event information", "Date, time, venue, meeting point, event lead, and contact."],
+    ["tickets", "Ticket link", "The external ticket or RSVP link."],
+    ["rsvp", "RSVP form", "Name, email, role, attendance response, and notes."],
+    ["volunteer", "Volunteer signup", "Volunteer roles and the “I can volunteer” option."]
+  ];
+  const DEFAULT_PUBLIC_PAGE_SETTINGS = Object.fromEntries(PUBLIC_PAGE_SETTING_OPTIONS.map(([key]) => [key, true]));
+
+  function normalizePublicPageSettings(value) {
+    const source = value && typeof value === "object" ? value : {};
+    return Object.fromEntries(PUBLIC_PAGE_SETTING_OPTIONS.map(([key]) => [key, source[key] === undefined ? DEFAULT_PUBLIC_PAGE_SETTINGS[key] : Boolean(source[key])]));
+  }
+
+  function readPublicPageSettings(fallback) {
+    const base = normalizePublicPageSettings(fallback);
+    return Object.fromEntries(PUBLIC_PAGE_SETTING_OPTIONS.map(([key]) => {
+      const input = document.getElementById(`big-event-page-${key}`);
+      return [key, input ? input.checked : base[key]];
+    }));
+  }
+
   let bigEventDraftTimer = null;
   let bigEventDraftDirty = false;
   let bigEventDraftLastSnapshot = "";
@@ -126,6 +154,7 @@
     plannerState.bigEvent.tags = Array.isArray(plannerState.bigEvent.tags) ? plannerState.bigEvent.tags : [];
     plannerState.bigEvent.folder = plannerState.bigEvent.folder || "";
     plannerState.bigEvent.publicSections = plannerState.bigEvent.publicSections && typeof plannerState.bigEvent.publicSections === "object" ? plannerState.bigEvent.publicSections : {};
+    plannerState.bigEvent.publicSections.pageSettings = normalizePublicPageSettings(plannerState.bigEvent.publicSections.pageSettings);
     plannerState.bigEvent.volunteerSlots = Array.isArray(plannerState.bigEvent.volunteerSlots) ? plannerState.bigEvent.volunteerSlots : [];
     plannerState.bigEvent.shareLinkExpiresAt = plannerState.bigEvent.shareLinkExpiresAt || "";
     plannerState.bigEvent.shareLinkRevoked = Boolean(plannerState.bigEvent.shareLinkRevoked);
@@ -2092,7 +2121,7 @@
       logisticsNotes: "",
       tags: [],
       folder: "",
-      publicSections: {},
+      publicSections: { pageSettings: { ...DEFAULT_PUBLIC_PAGE_SETTINGS } },
       volunteerSlots: [],
       shareLinkExpiresAt: "",
       shareLinkRevoked: false,
@@ -2118,10 +2147,28 @@
 
   function publicSectionsHtml() {
     const sections = plannerState.bigEvent?.publicSections || {};
+    const pageSettings = normalizePublicPageSettings(sections.pageSettings);
     const faqText = (sections.faq || []).map(item => `${item.question || ""} | ${item.answer || ""}`).join("\n");
+    const sectionToggles = PUBLIC_PAGE_SETTING_OPTIONS.map(([key, label, help]) => `<label class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-white p-2.5">
+      <input id="big-event-page-${key}" data-public-page-toggle type="checkbox" ${pageSettings[key] ? "checked" : ""} class="mt-0.5 rounded border-slate-300" />
+      <span class="min-w-0"><span class="block text-[11px] font-bold text-slate-700">${esc(label)}</span><span class="mt-0.5 block text-[10px] leading-4 text-slate-500">${esc(help)}</span></span>
+    </label>`).join("");
     return `<details class="rounded-xl border border-slate-200 bg-slate-50 p-3" open>
       <summary class="cursor-pointer text-xs font-bold uppercase tracking-wide text-slate-600">Public page sections</summary>
-      <p class="mt-2 text-[11px] text-slate-500">Optional content that appears on the public event page. Leave a field blank to hide that section.</p>
+      <p class="mt-2 text-[11px] text-slate-500">Choose what appears on the public event page. Content stays saved when a section is hidden.</p>
+      <div class="mt-3 rounded-xl border border-slate-200 bg-slate-100/70 p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="text-xs font-bold uppercase text-slate-700">Show on public page</h4>
+            <p class="text-[11px] text-slate-500">Turn each section on or off. Editors can hide RSVP and volunteer signup independently.</p>
+          </div>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="EventPlanner.setAllPublicPageSections(true)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50">Show all</button>
+            <button type="button" onclick="EventPlanner.setAllPublicPageSections(false)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50">Hide all</button>
+          </div>
+        </div>
+        <div class="mt-2 grid sm:grid-cols-2 gap-2">${sectionToggles}</div>
+      </div>
       <div class="mt-3 grid sm:grid-cols-2 gap-3">
         <label class="block text-[11px] font-bold uppercase text-slate-600">What to bring
           <textarea id="big-event-public-what" rows="2" maxlength="2000" placeholder="Water bottle, cap, sports shoes..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case">${esc(sections.whatToBring || "")}</textarea>
@@ -2143,6 +2190,11 @@
         </label>
       </div>
     </details>`;
+  }
+
+  function setAllPublicPageSections(checked) {
+    document.querySelectorAll("[data-public-page-toggle]").forEach(input => { input.checked = Boolean(checked); });
+    markBigEventDraftDirty();
   }
 
   function volunteerSlotsHtml() {
@@ -2728,7 +2780,8 @@
         venueNotes: value("big-event-public-venue", sections.venueNotes),
         mapUrl: value("big-event-public-map", sections.mapUrl),
         contactNotes: value("big-event-public-contact", sections.contactNotes),
-        faq: parseFaqLines(value("big-event-public-faq", (sections.faq || []).map(item => `${item.question || ""} | ${item.answer || ""}`).join("\n")))
+        faq: parseFaqLines(value("big-event-public-faq", (sections.faq || []).map(item => `${item.question || ""} | ${item.answer || ""}`).join("\n"))),
+        pageSettings: readPublicPageSettings(sections.pageSettings)
       },
       volunteerSlots: Array.isArray(event.volunteerSlots) ? event.volunteerSlots : [],
       participants: Array.isArray(event.participants) ? event.participants : [],
@@ -3638,6 +3691,7 @@
   EventPlanner.addVolunteerSlot = addVolunteerSlot;
   EventPlanner.updateVolunteerSlot = updateVolunteerSlot;
   EventPlanner.removeVolunteerSlot = removeVolunteerSlot;
+  EventPlanner.setAllPublicPageSections = setAllPublicPageSections;
   EventPlanner.showPublicQr = showPublicQr;
   EventPlanner.closePublicQr = closePublicQr;
   EventPlanner.printPublicQr = printPublicQr;
@@ -3927,6 +3981,10 @@
   function publicEventContent(event) {
     const visibility = visibilityInfo(event.visibility);
     const isPublicPage = event.visibility === "public";
+    const pageSettings = normalizePublicPageSettings(event.publicSections?.pageSettings);
+    const showRsvp = Boolean(pageSettings.rsvp);
+    const showVolunteer = Boolean(pageSettings.volunteer);
+    const showTicket = Boolean(pageSettings.tickets) && Boolean(event.ticketUrl) && typeof safeExternalUrl === "function";
     const viewerScope = isPublicPage ? "full" : event.viewerScope || (event.canManage ? "full" : "overview");
     const viewerTeams = (event.teamAccess || []).map(row => row.teamName).filter(Boolean);
     const allTimeline = Array.isArray(event.timeline) ? event.timeline : [];
@@ -3934,7 +3992,7 @@
       ? allTimeline
       : allTimeline.filter(item => !["private", "staff"].includes(item.shareVisibility || "inherit"));
     const activeProgramId = plannerState.activeProgramPublicId;
-    const activeProgram = activeProgramId ? visibleTimeline.find(item => String(item.id) === String(activeProgramId)) : null;
+    const activeProgram = pageSettings.programs && activeProgramId ? visibleTimeline.find(item => String(item.id) === String(activeProgramId)) : null;
     const timeline = activeProgram ? [activeProgram] : visibleTimeline;
     const volunteerSlots = Array.isArray(event.volunteerSlots) ? event.volunteerSlots : [];
     const slotCounts = event.volunteerSlotCounts && typeof event.volunteerSlotCounts === "object" ? event.volunteerSlotCounts : {};
@@ -3945,9 +4003,18 @@
       const remaining = capacity > 0 ? Math.max(0, capacity - taken) : null;
       return `<option value="${esc(slot.id)}" ${full ? "disabled" : ""}>${esc(slot.label || "Volunteer role")}${full ? " — full" : remaining !== null ? ` — ${remaining} place${remaining === 1 ? "" : "s"} left` : ""}</option>`;
     }).join("");
+    const responseOptions = [
+      showRsvp ? `<option value="attending">Attending</option><option value="maybe">Maybe</option><option value="not_attending">Not attending</option>` : "",
+      showVolunteer ? `<option value="volunteer">I can volunteer</option>` : ""
+    ].join("");
+    const showResponseForm = isPublicPage && event.status !== "Cancelled" && (showRsvp || showVolunteer);
+    const showResponseCard = isPublicPage && (showRsvp || showVolunteer || showTicket);
+    const showEventInfo = Boolean(pageSettings.eventInfo);
+    const showAside = showEventInfo || showResponseCard || !isPublicPage;
+    const responseCardTitle = showRsvp && showVolunteer ? "RSVP / volunteer" : showVolunteer ? "Volunteer signup" : showRsvp ? "RSVP" : "Tickets";
     const programBanner = activeProgram
       ? `<div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-xs text-sky-900"><div><strong>Showing one program:</strong> ${esc(activeProgram.title || "Program")}. The rest of the run sheet is hidden from this link.</div><button type="button" onclick="EventPlanner.clearPublicProgramFilter()" class="rounded-lg border border-sky-300 bg-white px-3 py-1.5 font-bold text-sky-800 hover:bg-sky-100">View full event</button></div>`
-      : activeProgramId
+      : pageSettings.programs && activeProgramId
         ? `<div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">That program is not available on this page. <button type="button" onclick="EventPlanner.clearPublicProgramFilter()" class="font-bold underline">View the full event</button>.</div>`
         : "";
     const accessNotice = isPublicPage
@@ -3968,19 +4035,19 @@
     return `
       ${isPublicPage ? "" : `<div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"><strong>${visibility.label} event plan.</strong> ${visibility.detail}</div>`}
       ${programBanner}
-      ${activeProgram ? "" : accessNotice}
-      <div class="grid lg:grid-cols-[2fr_1fr] gap-6">
+      ${activeProgram || !pageSettings.programs ? "" : accessNotice}
+      <div class="grid ${showAside ? "lg:grid-cols-[2fr_1fr]" : ""} gap-6">
         <div class="space-y-6">
-          ${event.publicSummary || event.summary ? `<div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-sm text-slate-700 whitespace-pre-line">${esc(event.publicSummary || event.summary)}</p></div>` : ""}
-          ${event.description && !activeProgram ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">About this event</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.description)}</p></section>` : ""}
-          ${!activeProgram ? publicEventSectionsHtml(event) : ""}
-          <section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">${activeProgram ? "Program" : "Programs"}</h2><p class="text-xs text-slate-500 mt-1">${activeProgram ? "This program only. The rest of the run sheet is hidden from this link." : "Choose a program to see its full plan, students, and notes."}</p><div class="mt-4">${activeProgram ? publicTimelineHtml(timeline, viewerScope, 0) : publicProgramCardsHtml(timeline, event.slug, Number(event.hiddenTimelineCount) || 0)}</div></section>
-          ${!activeProgram && event.checklist?.length ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Checklist</h2><div class="mt-4">${publicChecklistHtml(event.checklist)}</div></section>` : ""}
+          ${pageSettings.summary && (event.publicSummary || event.summary) ? `<div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-sm text-slate-700 whitespace-pre-line">${esc(event.publicSummary || event.summary)}</p></div>` : ""}
+          ${pageSettings.description && event.description && !activeProgram ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">About this event</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.description)}</p></section>` : ""}
+          ${pageSettings.goodToKnow && !activeProgram ? publicEventSectionsHtml(event) : ""}
+          ${pageSettings.programs ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">${activeProgram ? "Program" : "Programs"}</h2><p class="text-xs text-slate-500 mt-1">${activeProgram ? "This program only. The rest of the run sheet is hidden from this link." : "Choose a program to see its full plan, students, and notes."}</p><div class="mt-4">${activeProgram ? publicTimelineHtml(timeline, viewerScope, 0) : publicProgramCardsHtml(timeline, event.slug, Number(event.hiddenTimelineCount) || 0)}</div></section>` : ""}
+          ${pageSettings.checklist && !activeProgram && event.checklist?.length ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Checklist</h2><div class="mt-4">${publicChecklistHtml(event.checklist)}</div></section>` : ""}
           ${!activeProgram && !isPublicPage && event.logisticsNotes && viewerScope !== "overview" ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Logistics</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.logisticsNotes)}</p></section>` : ""}
-          ${!activeProgram && publicLinksHtml(event.links) ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Links and documents</h2><div class="mt-3">${publicLinksHtml(event.links)}</div></section>` : ""}
+          ${pageSettings.links && !activeProgram && publicLinksHtml(event.links) ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Links and documents</h2><div class="mt-3">${publicLinksHtml(event.links)}</div></section>` : ""}
         </div>
-        <aside class="space-y-4">
-          <section class="rounded-2xl border border-slate-200 bg-white p-5">
+        ${showAside ? `<aside class="space-y-4">
+          ${showEventInfo ? `<section class="rounded-2xl border border-slate-200 bg-white p-5">
             <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">Event information</h2>
             <dl class="mt-3 space-y-2 text-sm">${details.map(([label, value]) => `<div><dt class="text-[10px] font-bold uppercase text-slate-500">${esc(label)}</dt><dd class="text-slate-800 font-semibold">${esc(value)}</dd></div>`).join("")}</dl>
             <div class="mt-4 flex flex-wrap gap-2">
@@ -3988,27 +4055,27 @@
               ${event.eventDate ? `<button type="button" onclick="EventPlanner.downloadPublicIcs()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Add to calendar</button>` : ""}
             </div>
             ${event.canManage && !window.cswIsPreviewMode?.() ? `<button type="button" onclick="EventPlanner.openBigEvent('${esc(event.id)}')" class="mt-3 w-full px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Edit this project</button>` : ""}
-          </section>
-          ${isPublicPage ? `<section class="rounded-2xl border border-slate-200 bg-white p-5">
-            <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">RSVP / volunteer</h2>
-            <p class="text-xs text-slate-500 mt-1">${Number(event.rsvpCount) || 0} response(s) so far. Submit again with the same email to update your answer.</p>
-            ${event.ticketUrl && typeof safeExternalUrl === "function" ? `<a href="${esc(safeExternalUrl(event.ticketUrl))}" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block px-3 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold">Tickets / reserve a seat ↗</a>` : ""}
-            ${event.status === "Cancelled" ? `<p class="text-xs text-rose-700 mt-2">This event has been cancelled.</p>` : `
+          </section>` : ""}
+          ${isPublicPage ? (showResponseCard ? `<section class="rounded-2xl border border-slate-200 bg-white p-5">
+            <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">${responseCardTitle}</h2>
+            ${showRsvp || showVolunteer ? `<p class="text-xs text-slate-500 mt-1">${Number(event.rsvpCount) || 0} response(s) so far. Submit again with the same email to update your answer.</p>` : ""}
+            ${showTicket ? `<a href="${esc(safeExternalUrl(event.ticketUrl))}" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block px-3 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold">Tickets / reserve a seat ↗</a>` : ""}
+            ${event.status === "Cancelled" ? `<p class="text-xs text-rose-700 mt-2">This event has been cancelled.</p>` : showResponseForm ? `
             <form onsubmit="event.preventDefault(); EventPlanner.submitPublicRsvp(this)" class="mt-3 space-y-2">
               <input name="name" required maxlength="160" placeholder="Your name" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
               <input name="email" type="email" required maxlength="320" placeholder="Email address" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
               <select name="role" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"><option value="Student">Student</option><option value="Parent">Parent</option><option value="Coach">Coach</option><option value="Community">Community</option></select>
-              <select name="response" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"><option value="attending">Attending</option><option value="maybe">Maybe</option><option value="not_attending">Not attending</option><option value="volunteer">I can volunteer</option></select>
-              ${volunteerSlotOptions ? `<select name="volunteer_slot" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"><option value="">Volunteer role (optional)</option>${volunteerSlotOptions}</select>` : ""}
-              <textarea name="notes" rows="2" maxlength="2000" placeholder="Notes or volunteer offer" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"></textarea>
-              <button type="submit" class="w-full px-3 py-2.5 rounded-xl bg-christwood-blue text-white text-xs font-bold">Send response</button>
-            </form>`}
-          </section>` : `<section class="rounded-2xl border border-slate-200 bg-white p-5">
+              ${showRsvp ? `<select name="response" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">${responseOptions}</select>` : `<input type="hidden" name="response" value="volunteer" />`}
+              ${showVolunteer && volunteerSlotOptions ? `<select name="volunteer_slot" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"><option value="">Volunteer role (optional)</option>${volunteerSlotOptions}</select>` : ""}
+              <textarea name="notes" rows="2" maxlength="2000" placeholder="${showVolunteer ? "Notes or volunteer offer" : "Notes (optional)"}" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"></textarea>
+              <button type="submit" class="w-full px-3 py-2.5 rounded-xl bg-christwood-blue text-white text-xs font-bold">${showRsvp ? "Send response" : "Sign up to volunteer"}</button>
+            </form>` : ""}
+          </section>` : "") : `<section class="rounded-2xl border border-slate-200 bg-white p-5">
             <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">Event access</h2>
             <p class="mt-2 text-xs text-slate-600">${visibility.detail}</p>
             <p class="mt-2 text-xs text-slate-500">RSVP and volunteer signup are only available on the public event page.</p>
           </section>`}
-        </aside>
+        </aside>` : ""}
       </div>`;
   }
 
@@ -4122,7 +4189,7 @@
     plannerState.activeSlug = slug;
     plannerState.publicEvent = data;
     if (data.visibility === "public" && !data.canManage && !window.cswIsPreviewMode?.() && supabaseClient) {
-      supabaseClient.rpc("record_csw_big_event_view", { p_slug: slug }).catch(() => {});
+      supabaseClient.rpc("record_csw_big_event_view", { p_slug: slug }).then(() => {}, () => {});
     }
     if (typeof setPortalDocumentTitle === "function") setPortalDocumentTitle(data.title);
     document.getElementById("public-big-event-kicker").textContent = "Big event";

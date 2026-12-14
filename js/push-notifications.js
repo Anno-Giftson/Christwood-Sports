@@ -192,7 +192,7 @@ function clearPushSubscriptionOnLogout() {
   let endpoint = "";
   try { endpoint = localStorage.getItem(PUSH_ENDPOINT_KEY) || ""; } catch {}
   if (endpoint && supabaseClient) {
-    supabaseClient.rpc("csw_delete_push_subscription", { p_endpoint: endpoint }).catch(() => {});
+    supabaseClient.rpc("csw_delete_push_subscription", { p_endpoint: endpoint }).then(() => {}, () => {});
   }
   try { localStorage.removeItem(PUSH_ENDPOINT_KEY); } catch {}
   pushSyncedForUser = "";
