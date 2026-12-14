@@ -115,6 +115,10 @@
           lastUserActivityAt = Date.now();
           return;
         }
+        if (isSessionPersistent()) {
+          lastUserActivityAt = Date.now();
+          return;
+        }
         const idleMs = Date.now() - lastUserActivityAt;
         if (idleMs >= 30 * 60 * 1000) {
           logoutUser("Signed out after 30 minutes of inactivity.");

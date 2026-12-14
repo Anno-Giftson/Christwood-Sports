@@ -137,7 +137,7 @@
   }
 
   function updateButtons() {
-    const buttons = document.querySelectorAll("#admin-undo-btn, [data-undo-button]");
+    const buttons = document.querySelectorAll("[data-undo-button]");
     buttons.forEach(button => {
       button.classList.toggle("hidden", history.length === 0);
       button.disabled = history.length === 0;

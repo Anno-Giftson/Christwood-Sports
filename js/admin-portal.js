@@ -393,6 +393,13 @@
       });
     }
 
+    function adminGreeting(name) {
+      const firstName = String(name || "").trim().split(/\s+/)[0] || "there";
+      const hour = new Date().getHours();
+      const salutation = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+      return `${salutation}, ${firstName}`;
+    }
+
     function renderAdminPortal() {
       if (!currentSession) return;
       window.AdvancedFeatures?.injectAdminTabs?.();
@@ -447,9 +454,7 @@
       document.querySelector('#admin-view button[onclick="switchMainView(\'chat\')"]')?.classList.remove("hidden");
 
       document.getElementById("admin-role-pill").textContent = isAd ? "Athletic Director" : "Head Coach";
-      document.getElementById("admin-portal-heading").textContent = isAd
-        ? "Athletic Director Command Center"
-        : `${currentSession.name}'s Coach Portal`;
+      document.getElementById("admin-portal-heading").textContent = adminGreeting(currentSession.name);
 
       const coachTeamIds = getCoachTeamIds(currentSession);
       const coachTeamNames = state.teams.filter(t => coachTeamIds.includes(t.id)).map(t => t.name);

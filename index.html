@@ -1249,9 +1249,6 @@
         <button id="admin-back-btn" type="button" onclick="adminGoBack()" class="hidden px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
           ← Back
         </button>
-        <button id="admin-undo-btn" type="button" onclick="CswAutoSave.undo()" class="hidden px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
-          ↶ Undo
-        </button>
         <button onclick="switchMainView('chat')" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 text-sm font-bold shadow-sm transition">
           Open Team Chat
         </button>
@@ -3212,8 +3209,9 @@
           <input type="text" id="new-group-name" required placeholder="e.g., Senior School Captains / Away Travel Squad" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
         </div>
         <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Associated Program</label>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Associated Program (optional)</label>
           <select id="new-group-team" data-ui-event="change" data-ui-action="populateGroupMemberCheckboxes" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"></select>
+          <p class="text-[11px] text-slate-500 mt-1">Pick a program to prefill its roster, or leave this blank and choose any students.</p>
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Who Can Send Messages?</label>
@@ -3239,9 +3237,9 @@
         <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs font-bold uppercase text-slate-700">Select Group Members</span>
-            <button type="button" data-ui-action="toggleAllGroupMembers" class="text-xs font-semibold text-christwood-royal hover:underline">Select / Deselect All</button>
+            <button type="button" id="new-group-select-all" data-ui-action="toggleAllGroupMembers" class="text-xs font-semibold text-christwood-royal hover:underline disabled:opacity-50">Select all</button>
           </div>
-          <div id="new-group-members-list" class="space-y-1.5 max-h-44 overflow-y-auto"></div>
+          <div id="new-group-members-list" onchange="syncGroupSelectAllLabel()" class="space-y-1.5 max-h-44 overflow-y-auto"></div>
         </div>
         <button type="submit" class="w-full py-3 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-md">
           Create Group Chat

@@ -1641,47 +1641,107 @@
         : state.teams.filter(t => canStaffManageTeam(currentSession, t.id));
 
       const teamSel = document.getElementById("new-group-team");
-      teamSel.innerHTML = allowedTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(t.season)})</option>`).join("");
+      teamSel.innerHTML = `<option value="">No program (optional)</option>` + allowedTeams.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(t.season)})</option>`).join("");
+      teamSel.value = "";
       populateGroupMemberCheckboxes();
       document.getElementById("create-group-modal").classList.remove("hidden");
     }
 
-    function populateGroupMemberCheckboxes() {
-      const teamId = document.getElementById("new-group-team").value;
-      const team = state.teams.find(t => t.id === teamId);
-      const container = document.getElementById("new-group-members-list");
-      const roster = team?.roster || [];
+    function groupMemberCandidates(teamId) {
+      const candidates = new Map();
+      const add = (email, name, detail, isTeamMember = false) => {
+        const key = String(email || "").trim().toLowerCase();
+        if (!key) return;
+        const existing = candidates.get(key);
+        if (existing) {
+          if (isTeamMember) existing.isTeamMember = true;
+          return;
+        }
+        candidates.set(key, {
+          email: String(email).trim(),
+          name: String(name || email).trim(),
+          detail: detail || "",
+          isTeamMember
+        });
+      };
 
-      if (roster.length === 0) {
-        container.innerHTML = `<p class="text-xs text-slate-500">No students rostered on this team yet. You can still create the group and add members later.</p>`;
+      const selectedTeam = state.teams.find(t => t.id === teamId);
+      (selectedTeam?.roster || []).forEach(player => {
+        add(player.email, player.name, player.number ? `#${player.number} • Team roster` : "Team roster", true);
+      });
+
+      (state.studentDirectory || []).forEach(student => {
+        const teamNames = (student.teamIds || []).map(id => state.teams.find(t => t.id === id)?.name).filter(Boolean);
+        add(student.email, student.name, `Grade ${student.grade || "—"}${teamNames.length ? ` • ${teamNames.join(", ")}` : ""}`);
+      });
+
+      const accessibleTeamIds = currentSession?.role === "AD" ? state.teams.map(t => t.id) : getCoachTeamIds(currentSession || {});
+      accessibleTeamIds.forEach(id => {
+        const team = state.teams.find(t => t.id === id);
+        (team?.roster || []).forEach(player => add(player.email, player.name, team.name));
+      });
+
+      return [...candidates.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    }
+
+    function renderGroupMemberCheckboxes(container, candidates, selectedEmails, checkboxName) {
+      if (!container) return;
+      if (!candidates.length) {
+        container.innerHTML = `<p class="text-xs text-slate-500">No students available yet. You can still create the group and add members later.</p>`;
         return;
       }
-
-      container.innerHTML = roster.map(r => `
+      const selected = new Set((selectedEmails || []).map(email => String(email).toLowerCase()));
+      container.innerHTML = candidates.map(candidate => `
         <label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
-          <input type="checkbox" name="new-group-member" value="${escapeHtml(r.email)}" checked class="w-4 h-4 rounded text-christwood-blue" />
-          <span>#${escapeHtml(r.number)} ${escapeHtml(r.name)} (${escapeHtml(r.email)})</span>
+          <input type="checkbox" name="${escapeHtml(checkboxName)}" value="${escapeHtml(candidate.email)}" ${selected.has(candidate.email.toLowerCase()) ? "checked" : ""} class="w-4 h-4 rounded text-christwood-blue" />
+          <span class="min-w-0">
+            <span class="block font-semibold text-slate-800 truncate">${escapeHtml(candidate.name)}</span>
+            <span class="block text-[10px] text-slate-500 truncate">${escapeHtml(candidate.email)}${candidate.detail ? ` • ${escapeHtml(candidate.detail)}` : ""}</span>
+          </span>
         </label>
       `).join("");
+    }
+
+    function syncGroupSelectAllLabel() {
+      const boxes = [...document.querySelectorAll('input[name="new-group-member"]')];
+      const button = document.getElementById("new-group-select-all");
+      if (!button) return;
+      const allSelected = boxes.length > 0 && boxes.every(box => box.checked);
+      button.textContent = allSelected ? "Clear all" : "Select all";
+      button.disabled = boxes.length === 0;
+    }
+
+    function populateGroupMemberCheckboxes() {
+      const teamId = document.getElementById("new-group-team").value;
+      const candidates = groupMemberCandidates(teamId);
+      const selected = teamId ? candidates.filter(candidate => candidate.isTeamMember).map(candidate => candidate.email) : [];
+      renderGroupMemberCheckboxes(document.getElementById("new-group-members-list"), candidates, selected, "new-group-member");
+      const syncEl = document.getElementById("new-group-sync-roster");
+      if (syncEl) {
+        syncEl.disabled = !teamId;
+        if (!teamId) syncEl.checked = false;
+      }
+      syncGroupSelectAllLabel();
     }
 
     function toggleAllGroupMembers() {
       const boxes = document.querySelectorAll('input[name="new-group-member"]');
       const anyUnchecked = [...boxes].some(b => !b.checked);
       boxes.forEach(b => { b.checked = anyUnchecked; });
+      syncGroupSelectAllLabel();
     }
 
     async function createCustomChatGroup(e) {
       e.preventDefault();
       const name = document.getElementById("new-group-name").value.trim();
-      const teamId = document.getElementById("new-group-team").value;
+      const teamId = document.getElementById("new-group-team").value || "";
       const permission = document.getElementById("new-group-permission").value;
       const memberEmails = [...document.querySelectorAll('input[name="new-group-member"]:checked')].map(b => b.value);
-      const syncRoster = document.getElementById("new-group-sync-roster")?.checked === true;
+      const syncRoster = Boolean(teamId) && document.getElementById("new-group-sync-roster")?.checked === true;
       const expiresValue = document.getElementById("new-group-expires")?.value || "";
       const expiresAt = expiresValue ? new Date(`${expiresValue}T23:59:59`).toISOString() : null;
-      if (!name || !teamId || !["ALL", "STAFF_ONLY", "AD_ONLY"].includes(permission)) {
-        showToast("Enter a group name, team, and choose who can send messages.", "error");
+      if (!name || !["ALL", "STAFF_ONLY", "AD_ONLY"].includes(permission)) {
+        showToast("Enter a group name and choose who can send messages.", "error");
         return;
       }
 
@@ -1692,7 +1752,7 @@
       const { data: row, error } = await supabaseClient.from("csw_chat_channels").insert({
         id: `grp-${crypto.randomUUID()}`,
         name,
-        team_id: teamId,
+        team_id: teamId || null,
         permission,
         member_emails: memberEmails,
         created_by: currentSession.id,
@@ -1711,6 +1771,7 @@
       activeChatChannelId = newGroup.id;
       closeModal("create-group-modal");
       document.getElementById("new-group-name").value = "";
+      document.getElementById("new-group-team").value = "";
       document.getElementById("new-group-expires").value = "";
       document.getElementById("new-group-sync-roster").checked = false;
       renderTeamChatHub();
@@ -1766,7 +1827,10 @@
       const expiresEl = document.getElementById("manage-group-expires");
       if (expiresEl) expiresEl.value = active.expiresAt ? new Date(active.expiresAt).toISOString().slice(0, 10) : "";
       const syncEl = document.getElementById("manage-group-sync-roster");
-      if (syncEl) syncEl.checked = active.type === "GROUP" && active.syncRoster === true;
+      if (syncEl) {
+        syncEl.checked = active.type === "GROUP" && active.syncRoster === true && Boolean(active.teamId);
+        syncEl.disabled = !active.teamId;
+      }
       const autoModEl = document.getElementById("manage-group-auto-moderation");
       if (autoModEl) {
         autoModEl.value = moderationOverride === true ? "on" : moderationOverride === false ? "off" : "inherit";
@@ -1782,21 +1846,16 @@
         nameWrap.classList.remove("hidden");
         membersWrap.classList.remove("hidden");
         deleteBtn.classList.remove("hidden");
-        const team = state.teams.find(t => t.id === active.teamId);
-        const roster = team?.roster || [];
         const currentMembers = (active.memberEmails || []).map(e => e.toLowerCase());
-
-        document.getElementById("manage-group-members-list").innerHTML = roster.length === 0
-          ? `<p class="text-xs text-slate-500">No rostered athletes available.</p>`
-          : roster.map(r => {
-              const checked = currentMembers.includes((r.email || "").toLowerCase());
-              return `
-                <label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
-                  <input type="checkbox" name="manage-group-member" value="${escapeHtml(r.email)}" ${checked ? "checked" : ""} class="w-4 h-4 rounded text-christwood-blue" />
-                  <span>#${escapeHtml(r.number)} ${escapeHtml(r.name)}</span>
-                </label>
-              `;
-            }).join("");
+        const candidates = groupMemberCandidates(active.teamId);
+        const seen = new Set(candidates.map(candidate => candidate.email.toLowerCase()));
+        currentMembers.forEach(email => {
+          if (!seen.has(email)) {
+            candidates.push({ email, name: email, detail: "Current member", isTeamMember: false });
+            seen.add(email);
+          }
+        });
+        renderGroupMemberCheckboxes(document.getElementById("manage-group-members-list"), candidates, currentMembers, "manage-group-member");
       } else {
         nameWrap.classList.add("hidden");
         membersWrap.classList.add("hidden");
@@ -1893,7 +1952,7 @@
             return;
           }
           let checkedMembers = [...document.querySelectorAll('input[name="manage-group-member"]:checked')].map(b => b.value);
-          if (syncRoster) {
+          if (syncRoster && grp.teamId) {
             const team = state.teams.find(t => t.id === grp.teamId);
             checkedMembers = (team?.roster || []).map(r => r.email).filter(Boolean);
           }
@@ -1912,7 +1971,7 @@
               quiet_start: quietStart,
               quiet_end: quietEnd,
               staff_only_mode: staffOnlyMode,
-              sync_roster: syncRoster,
+              sync_roster: Boolean(grp.teamId) && syncRoster,
               expires_at: expiresAt
             })
             .eq("id", grp.id)

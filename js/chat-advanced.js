@@ -289,7 +289,10 @@ async function syncRosterGroupMemberships() {
 function applyChatGroupTemplate(template) {
   const teamSelect = document.getElementById("new-group-team");
   const team = state.teams.find(item => item.id === teamSelect?.value);
-  if (!team) return;
+  if (!team) {
+    showToast("Choose a program first, or select members manually.", "info");
+    return;
+  }
   const nameInput = document.getElementById("new-group-name");
   const permissionInput = document.getElementById("new-group-permission");
   const syncInput = document.getElementById("new-group-sync-roster");
@@ -425,7 +428,10 @@ function openChatBroadcastModal() {
         <textarea id="chat-broadcast-message" rows="4" maxlength="1000" required placeholder="One announcement for every selected team and group..." class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm normal-case"></textarea>
       </label>
       <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-        <p class="text-xs font-bold uppercase text-slate-700 mb-2">Send to</p>
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <p class="text-xs font-bold uppercase text-slate-700">Send to</p>
+          <button type="button" id="chat-broadcast-select-all" class="text-xs font-semibold text-christwood-royal hover:underline disabled:opacity-50">Select all</button>
+        </div>
         <div class="grid sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto">
           ${channels.map(channel => `
             <label class="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-2 text-xs cursor-pointer">
@@ -444,7 +450,24 @@ function openChatBroadcastModal() {
       </div>
     </form>`, { wide: true });
 
-  document.getElementById("chat-broadcast-form")?.addEventListener("submit", async event => {
+  const broadcastForm = document.getElementById("chat-broadcast-form");
+  const broadcastBoxes = [...(broadcastForm?.querySelectorAll('input[name="chat-broadcast-channel"]') || [])];
+  const broadcastSelectAll = document.getElementById("chat-broadcast-select-all");
+  const syncBroadcastSelectAll = () => {
+    if (!broadcastSelectAll) return;
+    const allSelected = broadcastBoxes.length > 0 && broadcastBoxes.every(box => box.checked);
+    broadcastSelectAll.textContent = allSelected ? "Clear all" : "Select all";
+    broadcastSelectAll.disabled = broadcastBoxes.length === 0;
+  };
+  broadcastSelectAll?.addEventListener("click", () => {
+    const allSelected = broadcastBoxes.length > 0 && broadcastBoxes.every(box => box.checked);
+    broadcastBoxes.forEach(box => { box.checked = !allSelected; });
+    syncBroadcastSelectAll();
+  });
+  broadcastBoxes.forEach(box => box.addEventListener("change", syncBroadcastSelectAll));
+  syncBroadcastSelectAll();
+
+  broadcastForm?.addEventListener("submit", async event => {
     event.preventDefault();
     const text = document.getElementById("chat-broadcast-message").value.trim();
     const ids = [...document.querySelectorAll('input[name="chat-broadcast-channel"]:checked')].map(box => box.value);

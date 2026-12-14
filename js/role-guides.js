@@ -6,7 +6,7 @@
   const TUTORIALS = {
     AD: {
       label: "Athletic Director",
-      title: "Welcome to the AD Command Center",
+      title: "Welcome to your Athletics Dashboard",
       subtitle: "A quick tour of the tools that run the department.",
       steps: [
         {
