@@ -132,9 +132,107 @@
     plus: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>`,
     search: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8.75" cy="8.75" r="4.75"/><path d="m12.25 12.25 4 4"/></svg>`,
     grid: `<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="1.3"/><circle cx="10" cy="5" r="1.3"/><circle cx="15" cy="5" r="1.3"/><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/><circle cx="5" cy="15" r="1.3"/><circle cx="10" cy="15" r="1.3"/><circle cx="15" cy="15" r="1.3"/></svg>`,
-    gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
-    page: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.75h5.25L15 6.5v10.75H6z"/><path d="M11.25 2.75V6.5H15"/></svg>`
+    gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
   };
+
+  const faviconGlyphs = {
+    grid: `<rect x="3.25" y="3.25" width="5.5" height="5.5" rx="1.2"/><rect x="11.25" y="3.25" width="5.5" height="5.5" rx="1.2"/><rect x="3.25" y="11.25" width="5.5" height="5.5" rx="1.2"/><rect x="11.25" y="11.25" width="5.5" height="5.5" rx="1.2"/>`,
+    bell: `<path d="M5.25 8.25a4.75 4.75 0 0 1 9.5 0c0 4 1.5 5 1.5 5H3.75s1.5-1 1.5-5"/><path d="M8 16.25a2.2 2.2 0 0 0 4 0"/>`,
+    users: `<circle cx="7.25" cy="7.5" r="2.5"/><path d="M3 16.25c0-2.4 1.9-4.25 4.25-4.25S11.5 13.85 11.5 16.25"/><circle cx="13.75" cy="7.75" r="2"/><path d="M12.5 12.25c2.1.15 3.75 1.8 3.75 4"/>`,
+    user: `<circle cx="10" cy="6.5" r="2.75"/><path d="M4.75 16.5c0-2.9 2.35-5.25 5.25-5.25s5.25 2.35 5.25 5.25"/>`,
+    briefcase: `<rect x="3.5" y="6.5" width="13" height="9" rx="2"/><path d="M7.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 12.5 5v1.5"/><path d="M3.5 10.5h13"/>`,
+    home: `<path d="M3.5 9.25 10 3.5l6.5 5.75"/><path d="M5.25 8.5v7.25h9.5V8.5"/>`,
+    heart: `<path d="M10 16.25S3.5 12.5 3.5 8.4A3.4 3.4 0 0 1 10 6.1a3.4 3.4 0 0 1 6.5 2.3c0 4.1-6.5 7.85-6.5 7.85Z"/>`,
+    chart: `<path d="M3.5 16.5h13"/><path d="M5.5 14V9M10 14V5.5M14.5 14v-3.5"/>`,
+    trophy: `<path d="M6 3.5h8v3.25a4 4 0 0 1-8 0z"/><path d="M6 5H3.75v1.25A2.75 2.75 0 0 0 6.5 9"/><path d="M14 5h2.25v1.25A2.75 2.75 0 0 1 13.5 9"/><path d="M10 10.75v3"/><path d="M7 16.5h6"/>`,
+    list: `<path d="M7 5h9M7 10h9M7 15h9"/><circle cx="4" cy="5" r=".9" fill="currentColor" stroke="none"/><circle cx="4" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="4" cy="15" r=".9" fill="currentColor" stroke="none"/>`,
+    calendar: `<rect x="3.25" y="4.75" width="13.5" height="12" rx="2"/><path d="M6.5 3v3M13.5 3v3M3.25 8.25h13.5"/><path d="M7 11.5h2M11 11.5h2M7 14h2"/>`,
+    clipboard: `<rect x="5" y="4" width="10" height="13" rx="2"/><path d="M7.5 4V2.75h5V4"/><path d="M7.75 8.25h4.5M7.75 11.25h4.5M7.75 14.25h3"/>`,
+    sliders: `<path d="M3.5 6h13M3.5 10h13M3.5 14h13"/><circle cx="7" cy="6" r="1.5" fill="currentColor" stroke="none"/><circle cx="13" cy="10" r="1.5" fill="currentColor" stroke="none"/><circle cx="8" cy="14" r="1.5" fill="currentColor" stroke="none"/>`,
+    star: `<path d="m10 3.5 1.8 3.65 4.05.6-2.93 2.85.69 4.03L10 12.73l-3.61 1.9.69-4.03-2.93-2.85 4.05-.6z"/>`,
+    check: `<rect x="3.5" y="3.5" width="13" height="13" rx="2"/><path d="m6.5 10 2.25 2.25L13.75 7"/>`,
+    flag: `<path d="M5 17V3.5"/><path d="M5 4.25c3.5-2 6.5 2 10 0v6.5c-3.5 2-6.5-2-10 0"/>`,
+    radio: `<circle cx="10" cy="10" r="2"/><path d="M6.5 6.5a5 5 0 0 0 0 7M13.5 6.5a5 5 0 0 1 0 7M4 4a8.5 8.5 0 0 0 0 12M16 4a8.5 8.5 0 0 1 0 12"/>`,
+    door: `<path d="M11.5 3.5H16v13h-4.5"/><path d="M3.5 10h8"/><path d="m8.5 7 3 3-3 3"/>`,
+    cloud: `<path d="M6.5 14.5h8a3 3 0 0 0 .25-6 4.5 4.5 0 0 0-8.6-1.1A3.5 3.5 0 0 0 6.5 14.5Z"/>`,
+    ticket: `<path d="M3.5 6.5h13v2a2 2 0 0 0 0 4v2h-13v-2a2 2 0 0 0 0-4z"/><path d="M11 6.5v8"/>`,
+    megaphone: `<path d="M4 8.5v3l9 4V4.5z"/><path d="M4 9.5h2.5v2H4z"/><path d="M6.5 11.5v3.25"/>`,
+    file: `<path d="M5.5 3.5h6L15 7v9.5h-9.5z"/><path d="M11.5 3.5V7H15"/><path d="M7.5 10h5M7.5 12.5h5"/>`,
+    image: `<rect x="3.5" y="4.5" width="13" height="11" rx="2"/><circle cx="7.5" cy="8.5" r="1.25"/><path d="m5 14 3.5-3.5 2.5 2.5 2-2 2 3"/>`,
+    building: `<path d="M4 16.5V4.5h7v12"/><path d="M11 9.5h5v7"/><path d="M6 7h2M6 10h2M6 13h2M13 12h1M13 15h1"/>`,
+    archive: `<rect x="3.5" y="4" width="13" height="4" rx="1"/><path d="M5 8v8h10V8"/><path d="M8 11h4"/>`,
+    lock: `<rect x="5" y="8.5" width="10" height="8" rx="2"/><path d="M7.5 8.5V6.75a2.5 2.5 0 0 1 5 0V8.5"/><circle cx="10" cy="12.25" r="1" fill="currentColor" stroke="none"/>`,
+    refresh: `<path d="M15.5 8A5.75 5.75 0 0 0 5.4 6.2L3.5 8"/><path d="M3.5 4.5V8H7"/><path d="M4.5 12a5.75 5.75 0 0 0 10.1 1.8l1.9-1.8"/><path d="M16.5 15.5V12H13"/>`,
+    database: `<ellipse cx="10" cy="5.5" rx="5.5" ry="2.5"/><path d="M4.5 5.5v9c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5v-9"/><path d="M4.5 10c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5"/>`,
+    shield: `<path d="M10 3.5 16 5.5v4.25c0 3.5-2.4 5.9-6 6.75-3.6-.85-6-3.25-6-6.75V5.5z"/><path d="m7.5 10 1.75 1.75 3.5-3.5"/>`,
+    eye: `<path d="M2.75 10S5.5 5.5 10 5.5 17.25 10 17.25 10 14.5 14.5 10 14.5 2.75 10 2.75 10Z"/><circle cx="10" cy="10" r="2.5"/>`
+  };
+
+  const faviconByTab = {
+    dashboard: "grid",
+    notifications: "bell",
+    students: "users",
+    staff: "user",
+    staffdirectory: "user",
+    administration: "briefcase",
+    parents: "home",
+    volunteers: "heart",
+    progress: "chart",
+    teams: "trophy",
+    rosters: "list",
+    bigevents: "calendar",
+    tryouts: "clipboard",
+    teamops: "sliders",
+    awards: "star",
+    honors: "star",
+    games: "calendar",
+    practices: "check",
+    attendance: "check",
+    gameday: "flag",
+    gamedaylive: "radio",
+    excusals: "door",
+    operations: "cloud",
+    safetyops: "cloud",
+    gatepass: "ticket",
+    news: "megaphone",
+    pages: "file",
+    media: "image",
+    photos: "image",
+    forms: "clipboard",
+    facilities: "building",
+    archives: "archive",
+    settings: "sliders",
+    access: "lock",
+    sis: "refresh",
+    dataquality: "database",
+    rollover: "refresh",
+    analytics: "chart",
+    safety: "shield",
+    nurse: "heart",
+    compliance: "clipboard",
+    supervisor: "eye",
+    matchprep: "clipboard"
+  };
+
+  const faviconColors = {
+    overview: "#0284c7",
+    people: "#7c3aed",
+    programs: "#d97706",
+    schedule: "#059669",
+    content: "#db2777",
+    administration: "#475569"
+  };
+
+  function faviconFor(tab) {
+    const group = config().groups.find(item => (item.tabs || []).includes(tab));
+    const color = faviconColors[group?.id] || faviconColors.administration;
+    const glyph = faviconGlyphs[faviconByTab[tab]];
+    const letter = esc(tabLabel(tab).charAt(0).toUpperCase());
+    const mark = glyph
+      ? `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${glyph}</svg>`
+      : `<span class="admin-browser-tab-favicon-letter">${letter}</span>`;
+    return `<span class="admin-browser-tab-favicon" style="background:${color}" aria-hidden="true">${mark}</span>`;
+  }
 
   function renderBrowserBar() {
     const target = $("admin-browser-bar");
@@ -145,7 +243,7 @@
       return `
         <div class="admin-browser-tab ${active ? "is-active" : ""}">
           <button type="button" role="tab" aria-selected="${active}" class="admin-browser-tab-main" onclick="AdminWorkspace.activateTab('${entry.id}')" title="${label}">
-            <span class="admin-browser-tab-favicon">${browserIcons.page}</span>
+            ${faviconFor(entry.tab)}
             <span class="admin-browser-tab-label">${label}</span>
           </button>
           <button type="button" class="admin-browser-tab-close" onclick="event.stopPropagation(); AdminWorkspace.closeTab('${entry.id}')" aria-label="Close ${label}" title="Close tab">&times;</button>

@@ -15,10 +15,14 @@ global.localStorage = {
 };
 global.currentSession = { id: "browser-bar-test", role: "AD" };
 global.getAdminNavConfig = () => ({
-  groups: [{ id: "overview", label: "Overview", tabs: ["dashboard", "students"] }],
+  groups: [
+    { id: "overview", label: "Overview", tabs: ["dashboard", "students"] },
+    { id: "schedule", label: "Schedule & Game Day", tabs: ["games"] }
+  ],
   meta: {
     dashboard: { label: "Dashboard" },
-    students: { label: "Student Directory" }
+    students: { label: "Student Directory" },
+    games: { label: "Games & Contests" }
   }
 });
 global.isAdminTabAllowed = () => true;
@@ -32,6 +36,7 @@ test("browser mode renders a Chrome-style tab strip with actions", () => {
   workspace.applyViewMode("browser");
   workspace.openTab("dashboard");
   workspace.openTab("students");
+  workspace.openTab("games");
 
   assert.match(bar.innerHTML, /admin-browser-shell/);
   assert.match(bar.innerHTML, /admin-browser-tab is-active/);
@@ -41,4 +46,7 @@ test("browser mode renders a Chrome-style tab strip with actions", () => {
   assert.match(bar.innerHTML, /admin-workspace-newtab-btn/);
   assert.match(bar.innerHTML, /New tab/);
   assert.match(bar.innerHTML, /Student Directory/);
+  assert.match(bar.innerHTML, /Games &amp; Contests/);
+  assert.match(bar.innerHTML, /admin-browser-tab-favicon" style="background:#0284c7"/);
+  assert.match(bar.innerHTML, /admin-browser-tab-favicon" style="background:#059669"/);
 });
