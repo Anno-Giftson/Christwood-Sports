@@ -55,5 +55,9 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Acknowledgement RPCs must be security definer functions';
   END IF;
+
+  IF position('csw_parent_profiles' IN pg_get_functiondef('public.resend_csw_announcement_to_unacknowledged(text,text,text,text,text[],text[])'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION 'Announcement reminders must include parent profiles';
+  END IF;
 END
 $test$;
