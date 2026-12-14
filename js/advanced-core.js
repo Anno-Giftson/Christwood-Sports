@@ -137,8 +137,12 @@
   AF.loadPreferences = loadPreferences;
 
   async function savePreferences(patch) {
-    if (!supabaseClient || !currentSession) {
+    if (!currentSession) {
       toast("Sign in to save your settings.", "error");
+      return false;
+    }
+    if (!supabaseClient) {
+      toast("Cloud sync is unavailable. Settings are saved on this device.", "error");
       return false;
     }
     afState.preferences = { ...afState.preferences, ...patch };

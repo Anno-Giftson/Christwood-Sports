@@ -375,7 +375,8 @@
 
     window.getAdminNavConfig = () => ({ groups: ADMIN_NAV_GROUPS, meta: ADMIN_TAB_META });
     window.togglePinnedAdminTab = togglePinnedAdminTab;
-    window.isAdminTabAllowed = tab => isAdminTabAllowed(tab, currentSession?.role === "AD");
+    const adminTabAllowedForSession = isAdminTabAllowed;
+    window.isAdminTabAllowed = tab => adminTabAllowedForSession(tab, currentSession?.role === "AD");
 
     function setAdminNavActive(tab) {
       const nav = document.getElementById("admin-nav");

@@ -126,6 +126,7 @@
     state = normalize({ ...state, ...patch });
     writeLocal();
     apply();
+    if (sessionId() === "guest") return false;
     const features = root.AdvancedFeatures;
     if (!features?.savePreferences) return true;
     try {
@@ -191,6 +192,20 @@
     const body = $("workspace-prefs-body");
     if (!body) return;
     const accent = ACCENTS[state.accent] || ACCENTS.blue;
+    const density = DENSITIES[state.density] || DENSITIES.comfortable;
+    const style = STYLES[state.style] || STYLES.professional;
+    const densityTokens = {
+      comfortable: { pad: "1rem", gap: "0.5rem", rowGap: "0.45rem", font: "0.75rem", line: "1.35" },
+      compact: { pad: "0.7rem", gap: "0.35rem", rowGap: "0.3rem", font: "0.7rem", line: "1.3" },
+      tight: { pad: "0.5rem", gap: "0.25rem", rowGap: "0.2rem", font: "0.66rem", line: "1.25" },
+      spacious: { pad: "1.5rem", gap: "0.75rem", rowGap: "0.7rem", font: "0.82rem", line: "1.45" }
+    }[state.density] || { pad: "1rem", gap: "0.5rem", rowGap: "0.45rem", font: "0.75rem", line: "1.35" };
+    const styleTokens = {
+      professional: { radius: "0.75rem", shadow: "0 1px 2px rgba(15,23,42,0.06)", border: "1px solid #e2e8f0", transform: "uppercase", tracking: "0.02em" },
+      casual: { radius: "1.25rem", shadow: "0 10px 30px -18px rgba(15,23,42,0.35)", border: "1px solid #e2e8f0", transform: "none", tracking: "0" },
+      minimal: { radius: "0.5rem", shadow: "none", border: "1px solid #e2e8f0", transform: "none", tracking: "0" },
+      bold: { radius: "0.75rem", shadow: `0 8px 0 -6px ${accent.soft}, 0 1px 2px rgba(0,0,0,0.05)`, border: `2px solid ${accent.strong}`, transform: "uppercase", tracking: "0.04em" }
+    }[state.style] || { radius: "0.75rem", shadow: "0 1px 2px rgba(15,23,42,0.06)", border: "1px solid #e2e8f0", transform: "uppercase", tracking: "0.02em" };
     body.innerHTML = `
       <section>
         <h3 class="text-xs font-extrabold uppercase tracking-widest text-slate-500">Command center layout</h3>
@@ -219,13 +234,26 @@
         </div>
       </section>
       <section class="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4" style="border-left:4px solid ${accent.accent}">
-        <p class="text-[11px] font-extrabold uppercase tracking-widest" style="color:${accent.strong}">Preview</p>
-        <div class="mt-2 rounded-xl bg-white border border-slate-200 p-4 shadow-sm">
-          <h4 class="font-display text-lg font-bold uppercase" style="color:${accent.accent}">Games &amp; Contests</h4>
-          <p class="text-xs text-slate-500 mt-1">This is how your section headings, cards, and accent controls will look.</p>
-          <div class="flex flex-wrap items-center gap-2 mt-3">
-            <span class="px-3 py-1.5 rounded-lg text-xs font-bold text-white" style="background:${accent.accent}">Primary action</span>
-            <span class="px-3 py-1.5 rounded-lg text-xs font-bold border" style="color:${accent.strong};border-color:${accent.strong}">Secondary action</span>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-[11px] font-extrabold uppercase tracking-widest" style="color:${accent.strong}">Preview</p>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${density.label} · ${style.label}</span>
+        </div>
+        <div class="mt-2 bg-white" style="border-radius:${styleTokens.radius};border:${styleTokens.border};box-shadow:${styleTokens.shadow};padding:${densityTokens.pad}">
+          <h4 class="font-display text-lg font-bold" style="color:${accent.accent};text-transform:${styleTokens.transform};letter-spacing:${styleTokens.tracking}">Games &amp; Contests</h4>
+          <p style="margin-top:${densityTokens.rowGap};font-size:${densityTokens.font};line-height:${densityTokens.line};color:#64748b">This is how your section headings, cards, and accent controls will look.</p>
+          <div class="flex flex-wrap items-center" style="gap:${densityTokens.gap};margin-top:${densityTokens.gap}">
+            <span class="text-xs font-bold text-white" style="background:${accent.accent};border-radius:${styleTokens.radius};padding:${densityTokens.gap} 0.8rem">Primary action</span>
+            <span class="text-xs font-bold" style="color:${accent.strong};border:1px solid ${accent.strong};border-radius:${styleTokens.radius};padding:${densityTokens.gap} 0.8rem">Secondary action</span>
+          </div>
+          <div style="display:grid;gap:${densityTokens.rowGap};margin-top:${densityTokens.gap}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:${densityTokens.gap};border:${styleTokens.border};border-radius:${styleTokens.radius};padding:${densityTokens.pad}">
+              <span style="font-size:${densityTokens.font};font-weight:700;color:#334155">Varsity Football</span>
+              <span style="font-size:${densityTokens.font};color:#64748b">Fri · 4:00 PM</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:${densityTokens.gap};border:${styleTokens.border};border-radius:${styleTokens.radius};padding:${densityTokens.pad}">
+              <span style="font-size:${densityTokens.font};font-weight:700;color:#334155">JV Basketball</span>
+              <span style="font-size:${densityTokens.font};color:#64748b">Sat · 10:00 AM</span>
+            </div>
           </div>
         </div>
       </section>`;
@@ -258,7 +286,7 @@
     renderModalBody();
     setSavedStatus("Reset");
     const features = root.AdvancedFeatures;
-    if (features?.savePreferences) {
+    if (sessionId() !== "guest" && features?.savePreferences) {
       Promise.resolve(features.savePreferences({ ui_preferences: state })).catch(() => {});
     }
   }
