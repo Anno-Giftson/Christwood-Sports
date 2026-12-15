@@ -20,6 +20,11 @@ test("live edit bridge streams field changes into the public page", () => {
   assert.match(source, /data-live-edit-follow/);
   assert.match(source, /#public-big-event-title/);
   assert.match(source, /targets\.find\(isVisible\)/);
+  assert.match(source, /csw-live-edit-anchor/);
+  assert.match(source, /csw-live-edit-program/);
+  assert.match(source, /data-live-anchor/);
+  assert.match(source, /focusAnchor/);
+  assert.match(source, /showProgram/);
 });
 
 test("big events and sports pages expose live edit controls", () => {
@@ -33,6 +38,13 @@ test("big events and sports pages expose live edit controls", () => {
   assert.match(index, /<script src="\.\/js\/live-edit\.js"><\/script>/);
   assert.match(index, /data-live-field="record"/);
   assert.doesNotMatch(index, /id="sport-page-title"[^>]*data-live-field="title"/);
+  assert.match(index, /data-live-anchor="hero"/);
+  assert.match(eventPlanner, /data-live-anchor="programs"/);
+  assert.match(eventPlanner, /data-live-anchor="checklist"/);
+  assert.match(eventPlanner, /data-live-anchor="program-\$\{esc\(item\.id\)\}"/);
+  assert.match(eventPlanner, /LiveEditPreview\?\.showProgram/);
+  assert.match(eventPlanner, /LiveEditPreview\?\.clearProgram/);
+  assert.doesNotMatch(eventPlanner, /\/ data-live-anchor/);
 });
 
 test("the service worker caches the live edit script", () => {

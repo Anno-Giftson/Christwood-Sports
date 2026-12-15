@@ -156,6 +156,7 @@
     style.id = STYLE_ID;
     style.textContent = `
       [data-csw-live-focus="true"] { outline: 2px solid rgba(37, 99, 235, .75); outline-offset: 4px; background: rgba(37, 99, 235, .06); border-radius: 6px; transition: background .15s ease, outline-color .15s ease; }
+      [data-csw-live-anchor-focus="true"] { outline: 3px solid rgba(37, 99, 235, .8); outline-offset: 4px; border-radius: 12px; box-shadow: 0 0 0 6px rgba(37, 99, 235, .12); }
       #${OVERLAY_ID} { position: absolute; inset: 0; pointer-events: none; z-index: 2147483000; }
       #csw-live-focus-box { position: absolute; border: 2px solid #2563eb; border-radius: 8px; background: rgba(37, 99, 235, .07); box-shadow: 0 0 0 4px rgba(37, 99, 235, .12); pointer-events: none; }
       #csw-live-caret { position: absolute; width: 2px; border-radius: 1px; background: #2563eb; box-shadow: 0 0 0 2px rgba(37, 99, 235, .18); animation: csw-live-blink 1s steps(1) infinite; }
@@ -283,7 +284,37 @@
     let applyingScroll = false;
     let applyingScrollTimer = 0;
     let lastUserScroll = 0;
+    let anchorHighlightTimer = 0;
     const readyAt = Date.now() + 800;
+    const findAnchor = key => Array.from(root.document.querySelectorAll("[data-live-anchor]"))
+      .find(element => element.dataset.liveAnchor === key) || null;
+    const scrollToRatio = ratio => {
+      const doc = root.document.scrollingElement || root.document.documentElement;
+      const max = Math.max(0, (doc?.scrollHeight || 0) - (root.innerHeight || 0));
+      const top = Math.max(0, Math.min(max, Number(ratio || 0) * max));
+      applyingScroll = true;
+      markProgrammaticScroll(400);
+      root.clearTimeout(applyingScrollTimer);
+      root.scrollTo({ top, behavior: "auto" });
+      applyingScrollTimer = root.setTimeout(() => { applyingScroll = false; }, 300);
+    };
+    const scrollToAnchor = (key, { smooth = true, highlight = false } = {}) => {
+      const target = findAnchor(key);
+      if (!target) return false;
+      applyingScroll = true;
+      markProgrammaticScroll(smooth ? 800 : 450);
+      const top = Math.max(0, target.getBoundingClientRect().top + (root.scrollY || 0) - 16);
+      root.clearTimeout(applyingScrollTimer);
+      root.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+      applyingScrollTimer = root.setTimeout(() => { applyingScroll = false; }, smooth ? 800 : 450);
+      if (highlight) {
+        root.clearTimeout(anchorHighlightTimer);
+        root.document.querySelectorAll("[data-csw-live-anchor-focus]").forEach(element => element.removeAttribute("data-csw-live-anchor-focus"));
+        target.setAttribute("data-csw-live-anchor-focus", "true");
+        anchorHighlightTimer = root.setTimeout(() => target.removeAttribute("data-csw-live-anchor-focus"), 1800);
+      }
+      return true;
+    };
     const announceUserScroll = () => {
       if (Date.now() < readyAt || Date.now() < programmaticScrollUntil || Date.now() - lastUserScroll < 250) return;
       lastUserScroll = Date.now();
@@ -300,14 +331,24 @@
         if (!kind) kind = data.kind || "";
         setField(kind, data.field, data.value, { focus: data.focus !== false, caret: data.caret, label: data.label });
       } else if (data.type === "csw-live-edit-scroll") {
-        const doc = root.document.scrollingElement || root.document.documentElement;
-        const max = Math.max(0, (doc?.scrollHeight || 0) - (root.innerHeight || 0));
-        const top = Math.max(0, Math.min(max, Number(data.ratio || 0) * max));
-        applyingScroll = true;
-        markProgrammaticScroll(400);
-        root.clearTimeout(applyingScrollTimer);
-        root.scrollTo({ top, behavior: "auto" });
-        applyingScrollTimer = root.setTimeout(() => { applyingScroll = false; }, 300);
+        scrollToRatio(data.ratio);
+      } else if (data.type === "csw-live-edit-anchor") {
+        if (!scrollToAnchor(data.anchor, { smooth: data.smooth !== false, highlight: data.highlight === true }) && data.ratio != null) {
+          scrollToRatio(data.ratio);
+        }
+      } else if (data.type === "csw-live-edit-program") {
+        const anchor = data.programId ? `program-${data.programId}` : "programs";
+        if (data.slug && typeof root.EventPlanner?.openPublicEvent === "function") {
+          markProgrammaticScroll(2500);
+          root.EventPlanner.openPublicEvent(data.slug, false, data.programId || null)
+            .then(() => {
+              markProgrammaticScroll(1200);
+              root.setTimeout(() => scrollToAnchor(anchor, { smooth: true, highlight: true }), 350);
+            })
+            .catch(() => scrollToAnchor(anchor, { smooth: true, highlight: true }));
+        } else {
+          scrollToAnchor(anchor, { smooth: true, highlight: true });
+        }
       } else if (data.type === "csw-live-edit-close") {
         clearCaret();
       }
@@ -384,18 +425,48 @@
     return max > 0 ? Math.max(0, Math.min(1, top / max)) : 0;
   }
 
-  function sendScroll(element) {
-    if (!state.open || !state.followScroll || !state.ready) return;
-    send({ type: "csw-live-edit-scroll", ratio: scrollRatio(element) });
+  function currentEditorAnchor() {
+    const elements = Array.from(root.document.querySelectorAll("[data-live-anchor]"))
+      .filter(element => !element.closest(".csw-live-edit-panel"))
+      .filter(element => {
+        const rect = element.getBoundingClientRect();
+        const style = root.getComputedStyle(element);
+        return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
+      });
+    const viewportHeight = root.innerHeight || 800;
+    const viewportTarget = viewportHeight * 0.4;
+    let best = null;
+    elements.forEach(element => {
+      const rect = element.getBoundingClientRect();
+      if (rect.bottom <= 0 || rect.top >= viewportHeight) return;
+      const center = Math.max(0, Math.min(viewportHeight, rect.top + rect.height / 2));
+      const score = Math.abs(center - viewportTarget);
+      if (!best || score < best.score - 1 || (Math.abs(score - best.score) <= 1 && rect.height < best.rect.height)) {
+        best = { element, score, rect };
+      }
+    });
+    return best?.element.dataset.liveAnchor || "";
   }
 
-  function onParentScroll(event) {
+  function sendScroll(element) {
+    if (!state.open || !state.followScroll || !state.ready) return;
+    send({ type: "csw-live-edit-anchor", anchor: currentEditorAnchor(), ratio: scrollRatio(element), smooth: false });
+  }
+
+  function onParentScroll() {
     if (!state.open || !state.followScroll) return;
-    const ratio = scrollRatio(event.target);
     root.clearTimeout(state.scrollTimer);
-    state.scrollTimer = root.setTimeout(() => {
-      if (state.open && state.followScroll) send({ type: "csw-live-edit-scroll", ratio });
-    }, 50);
+    state.scrollTimer = root.setTimeout(() => sendScroll(), 50);
+  }
+
+  function focusAnchor(anchor, { highlight = true } = {}) {
+    if (!state.open || !state.ready || !anchor) return;
+    send({ type: "csw-live-edit-anchor", anchor, ratio: scrollRatio(), smooth: true, highlight });
+  }
+
+  function showProgram(programId) {
+    if (!state.open || !state.ready) return;
+    send({ type: "csw-live-edit-program", programId: programId ? String(programId) : null, slug: state.config?.slug || "" });
   }
 
   function setFollow(enabled) {
@@ -568,6 +639,9 @@
     open,
     close,
     refresh,
+    focusAnchor,
+    showProgram,
+    clearProgram: () => showProgram(null),
     isOpen: () => state.open,
     toggle: config => state.open ? close() : open(config)
   };

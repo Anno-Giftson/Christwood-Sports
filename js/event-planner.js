@@ -644,6 +644,15 @@
 
   function scrollToBigEventSection(id) {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const anchors = {
+      "big-event-section-details": "hero",
+      "big-event-section-participants": "programs",
+      "big-event-section-run-sheet": "programs",
+      "big-event-section-checklist": "checklist",
+      "big-event-section-team": "eventInfo",
+      "big-event-section-responses": "rsvp"
+    };
+    window.LiveEditPreview?.focusAnchor?.(anchors[id]);
   }
 
   function setModal(title, kicker) {
@@ -1014,12 +1023,14 @@
     plannerState.activeProgramId = plannerState.timeline[index].id;
     renderBigEventModal(false);
     window.setTimeout(() => bigEventEditorBody()?.scrollIntoView({ behavior: "smooth", block: "start" }), 20);
+    window.setTimeout(() => window.LiveEditPreview?.showProgram?.(id), 120);
   }
 
   function closeProgramDetail() {
     plannerState.activeProgramId = null;
     renderBigEventModal(false);
     window.setTimeout(() => document.getElementById("big-event-section-run-sheet")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+    window.setTimeout(() => window.LiveEditPreview?.clearProgram?.(), 120);
   }
 
   function updateProgramField(field, value) {
@@ -1084,7 +1095,7 @@
   }
 
   function programDetailHtml(item, index) {
-    return `<div class="space-y-4">
+    return `<div class="space-y-4" data-live-anchor="program-${esc(item.id)}">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <button type="button" onclick="EventPlanner.closeProgramDetail()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">← Back to run sheet</button>
         <div class="flex flex-wrap gap-2">
@@ -2153,7 +2164,7 @@
       <input id="big-event-page-${key}" data-public-page-toggle type="checkbox" ${pageSettings[key] ? "checked" : ""} class="mt-0.5 rounded border-slate-300" />
       <span class="min-w-0"><span class="block text-[11px] font-bold text-slate-700">${esc(label)}</span><span class="mt-0.5 block text-[10px] leading-4 text-slate-500">${esc(help)}</span></span>
     </label>`).join("");
-    return `<details class="rounded-xl border border-slate-200 bg-slate-50 p-3" open>
+    return `<details class="rounded-xl border border-slate-200 bg-slate-50 p-3" data-live-anchor="goodToKnow" open>
       <summary class="cursor-pointer text-xs font-bold uppercase tracking-wide text-slate-600">Public page sections</summary>
       <p class="mt-2 text-[11px] text-slate-500">Choose what appears on the public event page. Content stays saved when a section is hidden.</p>
       <div class="mt-3 rounded-xl border border-slate-200 bg-slate-100/70 p-3">
@@ -2171,22 +2182,22 @@
       </div>
       <div class="mt-3 grid sm:grid-cols-2 gap-3">
         <label class="block text-[11px] font-bold uppercase text-slate-600">What to bring
-          <textarea id="big-event-public-what" rows="2" maxlength="2000" placeholder="Water bottle, cap, sports shoes..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case">${esc(sections.whatToBring || "")}</textarea>
+          <textarea id="big-event-public-what" rows="2" maxlength="2000" placeholder="Water bottle, cap, sports shoes..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case" data-live-anchor="goodToKnow">${esc(sections.whatToBring || "")}</textarea>
         </label>
         <label class="block text-[11px] font-bold uppercase text-slate-600">Schedule notes
-          <textarea id="big-event-public-schedule" rows="2" maxlength="3000" placeholder="Reporting time, order of events..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case">${esc(sections.scheduleNotes || "")}</textarea>
+          <textarea id="big-event-public-schedule" rows="2" maxlength="3000" placeholder="Reporting time, order of events..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case" data-live-anchor="goodToKnow">${esc(sections.scheduleNotes || "")}</textarea>
         </label>
         <label class="block text-[11px] font-bold uppercase text-slate-600">Venue notes
-          <textarea id="big-event-public-venue" rows="2" maxlength="2000" placeholder="Gate, parking, seating..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case">${esc(sections.venueNotes || "")}</textarea>
+          <textarea id="big-event-public-venue" rows="2" maxlength="2000" placeholder="Gate, parking, seating..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case" data-live-anchor="goodToKnow">${esc(sections.venueNotes || "")}</textarea>
         </label>
         <label class="block text-[11px] font-bold uppercase text-slate-600">Map link
           <input id="big-event-public-map" type="url" maxlength="1000" value="${esc(sections.mapUrl || "")}" placeholder="https://maps.google.com/..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case" />
         </label>
         <label class="sm:col-span-2 block text-[11px] font-bold uppercase text-slate-600">Contact notes
-          <textarea id="big-event-public-contact" rows="2" maxlength="2000" placeholder="Who to contact on the day..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case">${esc(sections.contactNotes || "")}</textarea>
+          <textarea id="big-event-public-contact" rows="2" maxlength="2000" placeholder="Who to contact on the day..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case" data-live-anchor="goodToKnow">${esc(sections.contactNotes || "")}</textarea>
         </label>
         <label class="sm:col-span-2 block text-[11px] font-bold uppercase text-slate-600">FAQ (one per line: question | answer)
-          <textarea id="big-event-public-faq" rows="3" maxlength="6000" placeholder="Where do we park? | Use the main gate..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case">${esc(faqText)}</textarea>
+          <textarea id="big-event-public-faq" rows="3" maxlength="6000" placeholder="Where do we park? | Use the main gate..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-normal normal-case" data-live-anchor="goodToKnow">${esc(faqText)}</textarea>
         </label>
       </div>
     </details>`;
@@ -3118,7 +3129,7 @@
           </div>
         </div>
         ${readinessPanelHtml()}
-        <section id="big-event-section-details" class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3 scroll-mt-4">
+        <section id="big-event-section-details" data-live-anchor="hero" class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3 scroll-mt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Event details</h3>
@@ -3128,33 +3139,33 @@
           </div>
           <div class="grid sm:grid-cols-2 gap-3">
             <label class="block text-xs font-bold uppercase text-slate-600">Event heading (required)
-              <input id="big-event-title" value="${esc(event.title)}" required maxlength="180" placeholder="Christwood Sports Day" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+              <input id="big-event-title" value="${esc(event.title)}" required maxlength="180" placeholder="Christwood Sports Day" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="hero" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Public page slug
               <input id="big-event-slug" value="${esc(event.slug)}" maxlength="120" placeholder="christwood-sports-day" ${isAd() ? "" : "disabled title=\"Only an Athletic Director can change the public page address.\""} class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case disabled:bg-slate-100 disabled:text-slate-500" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Date
-              <input id="big-event-date" type="date" value="${esc(event.eventDate)}" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+              <input id="big-event-date" type="date" value="${esc(event.eventDate)}" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
             </label>
             <div class="grid grid-cols-2 gap-2">
               <label class="block text-xs font-bold uppercase text-slate-600">Start
-                <input id="big-event-start" value="${esc(event.startTime)}" placeholder="8:30 AM" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+                <input id="big-event-start" value="${esc(event.startTime)}" placeholder="8:30 AM" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
               </label>
               <label class="block text-xs font-bold uppercase text-slate-600">End
-                <input id="big-event-end" value="${esc(event.endTime)}" placeholder="3:00 PM" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+                <input id="big-event-end" value="${esc(event.endTime)}" placeholder="3:00 PM" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
               </label>
             </div>
             <label class="block text-xs font-bold uppercase text-slate-600">Venue / location
-              <input id="big-event-location" value="${esc(event.location)}" maxlength="500" placeholder="Christwood Sports Ground" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+              <input id="big-event-location" value="${esc(event.location)}" maxlength="500" placeholder="Christwood Sports Ground" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Meeting point
-              <input id="big-event-meeting" value="${esc(event.meetingPoint)}" maxlength="500" placeholder="Main gate / assembly hall" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+              <input id="big-event-meeting" value="${esc(event.meetingPoint)}" maxlength="500" placeholder="Main gate / assembly hall" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Event lead
-              <input id="big-event-lead" value="${esc(event.eventLead)}" maxlength="160" placeholder="Name or role" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+              <input id="big-event-lead" value="${esc(event.eventLead)}" maxlength="160" placeholder="Name or role" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Contact email
-              <input id="big-event-contact" type="email" value="${esc(event.contactEmail)}" maxlength="320" placeholder="askus@christwood.edu.in" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+              <input id="big-event-contact" type="email" value="${esc(event.contactEmail)}" maxlength="320" placeholder="askus@christwood.edu.in" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Ticket / RSVP link
               <input id="big-event-ticket-url" type="url" value="${esc(event.ticketUrl || "")}" maxlength="1000" placeholder="https://..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
@@ -3166,21 +3177,21 @@
           </div>
           <div class="grid sm:grid-cols-2 gap-3">
             <label class="block text-xs font-bold uppercase text-slate-600">Short summary
-              <textarea id="big-event-summary" rows="2" maxlength="600" placeholder="One or two lines for the project card" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(event.summary)}</textarea>
+              <textarea id="big-event-summary" rows="2" maxlength="600" placeholder="One or two lines for the project card" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="summary">${esc(event.summary)}</textarea>
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Public notes
-              <textarea id="big-event-public-summary" rows="2" maxlength="2000" placeholder="What students and parents should know first" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(event.publicSummary)}</textarea>
+              <textarea id="big-event-public-summary" rows="2" maxlength="2000" placeholder="What students and parents should know first" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="summary">${esc(event.publicSummary)}</textarea>
               <span class="mt-1 block text-[11px] font-normal normal-case text-slate-500">Shown on the public event page and in shared notifications.</span>
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Full public description
-              <textarea id="big-event-description" rows="3" maxlength="6000" placeholder="Purpose, format, rules, what to bring" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(event.description)}</textarea>
+              <textarea id="big-event-description" rows="3" maxlength="6000" placeholder="Purpose, format, rules, what to bring" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="description">${esc(event.description)}</textarea>
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Private notes (staff only)
               <textarea id="big-event-logistics" rows="3" maxlength="6000" placeholder="Transport, equipment, permissions, safety, contingencies" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(event.logisticsNotes)}</textarea>
               <span class="mt-1 block text-[11px] font-normal normal-case text-slate-500">Internal notes for staff and assigned event people. Not shown on the public page.</span>
             </label>
           </div>
-          <div class="space-y-2">
+          <div class="space-y-2" data-live-anchor="links">
             <div class="flex items-center justify-between gap-2"><h4 class="text-xs font-bold uppercase text-slate-600">Links and documents</h4><button type="button" onclick="EventPlanner.addLink()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">+ Add link</button></div>
             <div class="space-y-2">${linksHtml()}</div>
           </div>
@@ -3198,7 +3209,7 @@
           ${volunteerSlotsHtml()}
         </section>
 
-        <section id="big-event-section-participants" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
+        <section id="big-event-section-participants" data-live-anchor="programs" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
           <div>
             <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Participating students</h3>
             <p class="text-[11px] text-slate-500">Pick the students taking part in this event. Their names appear in the event packet and they can be notified from Share settings.</p>
@@ -3206,7 +3217,7 @@
           ${bigEventParticipantsHtml()}
         </section>
 
-        <section id="big-event-section-run-sheet" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
+        <section id="big-event-section-run-sheet" data-live-anchor="programs" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Programs &amp; run sheet</h3><p class="text-[11px] text-slate-500">Each card is one program with its own students, notes, sharing, and public page. Open a card to edit it; reorder cards and the start times follow the list order. ${runSheetStats.count ? `<strong class="text-slate-700">${runSheetStats.count} program${runSheetStats.count === 1 ? "" : "s"} · ${durationLabel(runSheetStats.total)} total.${runSheetStats.sports.length ? ` Sports: ${runSheetStats.sports.map(esc).join(", ")}.` : ""}</strong>` : ""}</p></div>
             <button type="button" onclick="EventPlanner.addItem('timeline')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">+ Add program</button>
@@ -3215,7 +3226,7 @@
           ${tagManagerHtml("timeline")}
         </section>
 
-        <section id="big-event-section-checklist" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
+        <section id="big-event-section-checklist" data-live-anchor="checklist" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Task checklist</h3><p class="text-[11px] text-slate-500">Permissions, equipment, volunteers, safety, communications, and cleanup.</p></div>
             <button type="button" onclick="EventPlanner.addItem('checklist')" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">+ Add task</button>
@@ -3227,7 +3238,7 @@
         ${saved ? `
         ${teamAccessSectionHtml()}
 
-        <section id="big-event-section-team" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
+        <section id="big-event-section-team" data-live-anchor="eventInfo" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
           <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Event team &amp; responsibilities</h3><p class="text-[11px] text-slate-500">The Athletic Director assigns registered coaches and students, appoints leads, and controls who can view or edit this plan.</p></div>
           <div class="space-y-2">${collaboratorsHtml()}</div>
           ${isAd() ? `<div class="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
@@ -3242,7 +3253,7 @@
           </div>` : ""}
         </section>
 
-        <section id="big-event-section-responses" data-manage-only="true" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
+        <section id="big-event-section-responses" data-manage-only="true" data-live-anchor="rsvp" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Responses</h3><p class="text-[11px] text-slate-500">RSVPs and volunteer offers submitted from the public page.</p></div>
             <button type="button" onclick="EventPlanner.exportRsvpsCsv()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Download CSV</button>
@@ -3856,6 +3867,7 @@
       title: event.title || "Big event",
       url: url.href,
       openUrl: publicEventUrl(event.slug),
+      slug: event.slug,
       getFields: liveEditFields,
       getMessages: liveEditMessages
     });
@@ -4008,7 +4020,7 @@
       return `<p class="text-sm text-slate-500">The run sheet has not been published yet.</p>`;
     }
     return `<div class="space-y-3">${hiddenCount > 0 ? `<p class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">Some programs are visible only to their assigned sport teams.</p>` : ""}<div class="grid sm:grid-cols-2 gap-3">${items.map((item, index) => `
-      <a href="${esc(programEventUrl(slug, item.id))}" onclick="event.preventDefault(); EventPlanner.openPublicEvent('${esc(slug)}', false, '${esc(item.id)}')" class="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-christwood-blue hover:shadow-md">
+      <a href="${esc(programEventUrl(slug, item.id))}" data-live-anchor="program-${esc(item.id)}" onclick="event.preventDefault(); EventPlanner.openPublicEvent('${esc(slug)}', false, '${esc(item.id)}')" class="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-christwood-blue hover:shadow-md">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <span class="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-christwood-blue text-white text-[11px] font-bold">${index + 1}</span>
@@ -4028,7 +4040,7 @@
       return `<p class="text-sm text-slate-500">${viewerScope === "full" ? "The run sheet has not been published yet." : "Detailed run-sheet points are not shared with you."}</p>`;
     }
     return `<div class="space-y-3">${hiddenCount > 0 ? `<p class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">Some run-sheet points are visible only to their assigned sport teams.</p>` : ""}${items.map((item, index) => `
-      <div class="rounded-xl border border-slate-200 bg-white p-4">
+      <div class="rounded-xl border border-slate-200 bg-white p-4" data-live-anchor="program-${esc(item.id)}">
         <div class="flex flex-wrap items-center gap-2">
           <span class="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-christwood-blue text-white text-xs font-bold">${index + 1}</span>
           <span class="text-sm font-bold text-christwood-blue">${esc(item.startTime ? timeRange(item.startTime, item.durationMinutes) : "Time TBD")}</span>
@@ -4072,7 +4084,7 @@
       ["contactNotes", "Contact on the day", sections.contactNotes]
     ].filter(([, , value]) => String(value || "").trim());
     if (!cards.length && !faq.length && !sections.mapUrl) return "";
-    return `<section class="rounded-2xl border border-slate-200 bg-white p-5">
+    return `<section class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="goodToKnow">
       <h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Good to know</h2>
       <div class="mt-3 grid sm:grid-cols-2 gap-3">
         ${cards.map(([key, label, value]) => `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3"><h3 class="text-[10px] font-bold uppercase tracking-wide text-slate-500">${esc(label)}</h3><p data-live-field="${key}" class="mt-1 text-sm text-slate-700 whitespace-pre-line">${esc(value)}</p></div>`).join("")}
@@ -4142,16 +4154,16 @@
       ${activeProgram || !pageSettings.programs ? "" : accessNotice}
       <div class="grid ${showAside ? "lg:grid-cols-[2fr_1fr]" : ""} gap-6">
         <div class="space-y-6">
-          ${pageSettings.summary && (event.publicSummary || event.summary) ? `<div class="rounded-2xl border border-slate-200 bg-white p-5"><p data-live-field="summary" class="text-sm text-slate-700 whitespace-pre-line">${esc(event.publicSummary || event.summary)}</p></div>` : ""}
-          ${pageSettings.description && event.description && !activeProgram ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">About this event</h2><p data-live-field="event-description" class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.description)}</p></section>` : ""}
+          ${pageSettings.summary && (event.publicSummary || event.summary) ? `<div class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="summary"><p data-live-field="summary" class="text-sm text-slate-700 whitespace-pre-line">${esc(event.publicSummary || event.summary)}</p></div>` : ""}
+          ${pageSettings.description && event.description && !activeProgram ? `<section class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="description"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">About this event</h2><p data-live-field="event-description" class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.description)}</p></section>` : ""}
           ${pageSettings.goodToKnow && !activeProgram ? publicEventSectionsHtml(event) : ""}
-          ${pageSettings.programs ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">${activeProgram ? "Program" : "Programs"}</h2><p class="text-xs text-slate-500 mt-1">${activeProgram ? "This program only. The rest of the run sheet is hidden from this link." : "Choose a program to see its full plan, students, and notes."}</p><div class="mt-4">${activeProgram ? publicTimelineHtml(timeline, viewerScope, 0) : publicProgramCardsHtml(timeline, event.slug, Number(event.hiddenTimelineCount) || 0)}</div></section>` : ""}
-          ${pageSettings.checklist && !activeProgram && event.checklist?.length ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Checklist</h2><div class="mt-4">${publicChecklistHtml(event.checklist)}</div></section>` : ""}
+          ${pageSettings.programs ? `<section class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="programs"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">${activeProgram ? "Program" : "Programs"}</h2><p class="text-xs text-slate-500 mt-1">${activeProgram ? "This program only. The rest of the run sheet is hidden from this link." : "Choose a program to see its full plan, students, and notes."}</p><div class="mt-4">${activeProgram ? publicTimelineHtml(timeline, viewerScope, 0) : publicProgramCardsHtml(timeline, event.slug, Number(event.hiddenTimelineCount) || 0)}</div></section>` : ""}
+          ${pageSettings.checklist && !activeProgram && event.checklist?.length ? `<section class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="checklist"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Checklist</h2><div class="mt-4">${publicChecklistHtml(event.checklist)}</div></section>` : ""}
           ${!activeProgram && !isPublicPage && event.logisticsNotes && viewerScope !== "overview" ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Logistics</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.logisticsNotes)}</p></section>` : ""}
-          ${pageSettings.links && !activeProgram && publicLinksHtml(event.links) ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Links and documents</h2><div class="mt-3">${publicLinksHtml(event.links)}</div></section>` : ""}
+          ${pageSettings.links && !activeProgram && publicLinksHtml(event.links) ? `<section class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="links"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Links and documents</h2><div class="mt-3">${publicLinksHtml(event.links)}</div></section>` : ""}
         </div>
         ${showAside ? `<aside class="space-y-4">
-          ${showEventInfo ? `<section class="rounded-2xl border border-slate-200 bg-white p-5">
+          ${showEventInfo ? `<section class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="eventInfo">
             <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">Event information</h2>
             <dl class="mt-3 space-y-2 text-sm">${details.map(([key, label, value]) => `<div><dt class="text-[10px] font-bold uppercase text-slate-500">${esc(label)}</dt><dd data-live-field="${key}" class="text-slate-800 font-semibold">${esc(value)}</dd></div>`).join("")}</dl>
             <div class="mt-4 flex flex-wrap gap-2">
@@ -4160,7 +4172,7 @@
             </div>
             ${event.canManage && !window.cswIsPreviewMode?.() ? `<button type="button" onclick="EventPlanner.openBigEvent('${esc(event.id)}')" class="mt-3 w-full px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Edit this project</button>` : ""}
           </section>` : ""}
-          ${isPublicPage ? (showResponseCard ? `<section class="rounded-2xl border border-slate-200 bg-white p-5">
+          ${isPublicPage ? (showResponseCard ? `<section class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="rsvp">
             <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">${responseCardTitle}</h2>
             ${showRsvp || showVolunteer ? `<p class="text-xs text-slate-500 mt-1">${Number(event.rsvpCount) || 0} response(s) so far. Submit again with the same email to update your answer.</p>` : ""}
             ${showTicket ? `<a href="${esc(safeExternalUrl(event.ticketUrl))}" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block px-3 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold">Tickets / reserve a seat ↗</a>` : ""}
