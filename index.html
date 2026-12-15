@@ -38,7 +38,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
   <script src="./js/tailwind-config.js"></script>
-  <link rel="stylesheet" href="./css/app.css?v=64">
+  <link rel="stylesheet" href="./css/app.css?v=65">
   <script>
     try {
       if (new URLSearchParams(window.location.search).get("pane") === "1") {
@@ -755,18 +755,18 @@
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <div class="flex items-center gap-2">
-              <span id="sport-page-season" class="px-2.5 py-0.5 rounded-md bg-white/15 text-sky-200 text-xs font-bold uppercase tracking-wider">Season</span>
-              <span id="sport-page-record" class="px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-xs font-bold">Record: 0-0</span>
+              <span id="sport-page-season" data-live-field="seasonLabel" class="px-2.5 py-0.5 rounded-md bg-white/15 text-sky-200 text-xs font-bold uppercase tracking-wider">Season</span>
+              <span id="sport-page-record" data-live-field="record" class="px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-xs font-bold">Record: 0-0</span>
             </div>
-            <h1 id="sport-page-title" class="font-display text-4xl sm:text-5xl font-bold uppercase mt-2 tracking-tight">Program Name</h1>
-            <p id="sport-page-coach" class="text-sm text-slate-300 mt-1">Head Coach: Coach TBD</p>
+            <h1 id="sport-page-title" data-live-field="title" class="font-display text-4xl sm:text-5xl font-bold uppercase mt-2 tracking-tight">Program Name</h1>
+            <p id="sport-page-coach" data-live-field="coach" class="text-sm text-slate-300 mt-1">Head Coach: Coach TBD</p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
             <span id="sport-page-favorite"></span>
             <button type="button" onclick="copySportPageLink()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold transition">
               Copy link
             </button>
-            <a id="sport-page-email-btn" href="mailto:askus@christwood.edu.in" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold transition">
+            <a id="sport-page-email-btn" data-live-field="email" href="mailto:askus@christwood.edu.in" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold transition">
               Contact Head Coach
             </a>
             <button id="sport-page-manage-btn" onclick="jumpToManageCurrentSport()" class="hidden px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-christwood-navy text-xs font-extrabold transition shadow-md">
@@ -796,11 +796,11 @@
         <div class="lg:col-span-2 space-y-6">
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-3">Program Overview</h2>
-            <p id="sport-overview-bio" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line"></p>
+            <p id="sport-overview-bio" data-live-field="bio" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line"></p>
           </div>
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Program-Specific Information</h3>
-            <div id="sport-overview-program-details" class="space-y-4 text-sm text-slate-700">
+            <div id="sport-overview-program-details" data-live-field="programDetails" class="space-y-4 text-sm text-slate-700">
               <p class="text-xs text-slate-500">No public program details have been added.</p>
             </div>
           </div>
@@ -824,8 +824,8 @@
             <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Quick Facts</h3>
             <dl class="space-y-2.5 text-sm">
               <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Season</dt><dd id="sport-fact-season" class="font-bold text-slate-900"></dd></div>
-              <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Classification</dt><dd id="sport-fact-classification" class="font-bold text-slate-900"></dd></div>
-              <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Team Level</dt><dd id="sport-fact-level" class="font-bold text-slate-900"></dd></div>
+              <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Classification</dt><dd id="sport-fact-classification" data-live-field="classification" class="font-bold text-slate-900"></dd></div>
+              <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Team Level</dt><dd id="sport-fact-level" data-live-field="level" class="font-bold text-slate-900"></dd></div>
               <div class="flex justify-between py-1.5 border-b border-slate-100"><dt class="text-slate-500">Roster</dt><dd id="sport-fact-roster" class="font-bold text-slate-900">Not posted</dd></div>
               <div class="flex justify-between py-1.5"><dt class="text-slate-500">Active Forms</dt><dd id="sport-fact-forms" class="font-bold text-christwood-royal"></dd></div>
             </dl>
@@ -3664,6 +3664,7 @@
   <script src="./js/autosave-undo.js"></script>
   <script src="./js/event-planner.js"></script>
   <script src="./js/page-builder.js"></script>
+  <script src="./js/live-edit.js"></script>
   <script src="./js/admin-productivity.js"></script>
   <script src="./js/admin-tools.js"></script>
   <script src="./js/chat-archive.js"></script>

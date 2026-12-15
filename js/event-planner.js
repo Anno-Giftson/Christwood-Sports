@@ -3109,6 +3109,7 @@
             <button type="button" data-view-keep="true" onclick="EventPlanner.scrollToBigEventSection('big-event-section-responses')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200">Responses</button>
           </div>
           <div class="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" onclick="EventPlanner.toggleLiveEdit()" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">Live edit</button>
             <button type="button" onclick="EventPlanner.openEventPreview()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Preview page</button>
             <button type="button" onclick="EventPlanner.openShareSettings()" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Share settings</button>
             <button type="button" onclick="EventPlanner.downloadIcs()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Add to calendar</button>
@@ -3271,6 +3272,7 @@
     }
     bindPlannerDragAndDrop();
     updateVisibilityHelp();
+    window.LiveEditPreview?.refresh?.();
   }
 
   function addLink() {
@@ -3673,6 +3675,7 @@
   EventPlanner.updateVisibilityHelp = updateVisibilityHelp;
   EventPlanner.updateVisibilityChoice = updateVisibilityChoice;
   EventPlanner.openShareSettings = openShareSettings;
+  EventPlanner.toggleLiveEdit = toggleLiveEdit;
   EventPlanner.closeShareSettings = closeShareSettings;
   EventPlanner.toggleSharePanel = openShareSettings;
   EventPlanner.scrollToBigEventSection = scrollToBigEventSection;
@@ -3766,6 +3769,96 @@
     } else {
       openPublicPreview(event.slug);
     }
+  }
+
+  function liveEditValue(id) {
+    return document.getElementById(id)?.value ?? "";
+  }
+
+  function liveEditMeta() {
+    const time = [liveEditValue("big-event-start"), liveEditValue("big-event-end")].filter(Boolean).join(" – ");
+    return [liveEditValue("big-event-date"), time, liveEditValue("big-event-location")].filter(Boolean).join(" · ");
+  }
+
+  function liveEditSummary() {
+    return liveEditValue("big-event-public-summary") || liveEditValue("big-event-summary");
+  }
+
+  function liveEditFields() {
+    return [
+      { key: "title", selector: "#big-event-title", label: "Event heading", value: liveEditValue("big-event-title") },
+      { key: "summary", selector: "#big-event-public-summary, #big-event-summary", label: "Public summary", value: liveEditSummary() },
+      { key: "description", selector: "#big-event-description", label: "Event description", value: liveEditValue("big-event-description") },
+      { key: "date", selector: "#big-event-date", label: "Event date", value: liveEditValue("big-event-date") },
+      { key: "timeStart", selector: "#big-event-start", label: "Start time", value: liveEditValue("big-event-start") },
+      { key: "timeEnd", selector: "#big-event-end", label: "End time", value: liveEditValue("big-event-end") },
+      { key: "location", selector: "#big-event-location", label: "Venue", value: liveEditValue("big-event-location") },
+      { key: "meetingPoint", selector: "#big-event-meeting", label: "Meeting point", value: liveEditValue("big-event-meeting") },
+      { key: "eventLead", selector: "#big-event-lead", label: "Event lead", value: liveEditValue("big-event-lead") },
+      { key: "contactEmail", selector: "#big-event-contact", label: "Contact email", value: liveEditValue("big-event-contact") },
+      { key: "whatToBring", selector: "#big-event-public-what", label: "What to bring", value: liveEditValue("big-event-public-what") },
+      { key: "scheduleNotes", selector: "#big-event-public-schedule", label: "Schedule notes", value: liveEditValue("big-event-public-schedule") },
+      { key: "venueNotes", selector: "#big-event-public-venue", label: "Venue notes", value: liveEditValue("big-event-public-venue") },
+      { key: "contactNotes", selector: "#big-event-public-contact", label: "Contact on the day", value: liveEditValue("big-event-public-contact") },
+      { key: "faq", selector: "#big-event-public-faq", label: "FAQ", value: liveEditValue("big-event-public-faq") }
+    ];
+  }
+
+  function liveEditMessages(key, target) {
+    const caret = typeof target.selectionStart === "number" ? target.selectionStart : null;
+    const direct = (field, value = target.value) => [{ field, value, caret, focus: true }];
+    switch (key) {
+      case "title":
+      case "description":
+      case "meetingPoint":
+      case "eventLead":
+      case "contactEmail":
+      case "whatToBring":
+      case "scheduleNotes":
+      case "venueNotes":
+      case "contactNotes":
+      case "faq":
+        return direct(key);
+      case "summary":
+        return [{ field: "summary", value: liveEditSummary(), caret, focus: true }];
+      case "date":
+        return [{ field: "date", value: target.value, focus: false }, { field: "meta", value: liveEditMeta(), focus: true }];
+      case "timeStart":
+      case "timeEnd":
+        return [{ field: "time", value: [liveEditValue("big-event-start"), liveEditValue("big-event-end")].filter(Boolean).join(" – "), focus: false }, { field: "meta", value: liveEditMeta(), focus: true }];
+      case "location":
+        return [{ field: "location", value: target.value, caret, focus: false }, { field: "meta", value: liveEditMeta(), focus: true }];
+      default:
+        return [];
+    }
+  }
+
+  function toggleLiveEdit() {
+    if (!window.LiveEditPreview) {
+      toast("Live edit is unavailable right now.", "error");
+      return;
+    }
+    if (window.LiveEditPreview.isOpen()) {
+      window.LiveEditPreview.close();
+      return;
+    }
+    syncBigEventFormToState(false);
+    const event = plannerState.bigEvent;
+    if (!event?.slug) {
+      toast("Save the event first to use live edit.", "info");
+      return;
+    }
+    const url = new URL(publicEventUrl(event.slug));
+    url.searchParams.set("preview", "1");
+    url.searchParams.set("liveedit", "1");
+    window.LiveEditPreview.open({
+      kind: "big-event",
+      title: event.title || "Big event",
+      url: url.href,
+      openUrl: publicEventUrl(event.slug),
+      getFields: liveEditFields,
+      getMessages: liveEditMessages
+    });
   }
 
   function icsEscape(value) {
@@ -3973,19 +4066,19 @@
     const sections = event.publicSections && typeof event.publicSections === "object" ? event.publicSections : {};
     const faq = Array.isArray(sections.faq) ? sections.faq.filter(item => item?.question) : [];
     const cards = [
-      ["What to bring", sections.whatToBring],
-      ["Schedule notes", sections.scheduleNotes],
-      ["Venue notes", sections.venueNotes],
-      ["Contact on the day", sections.contactNotes]
-    ].filter(([, value]) => String(value || "").trim());
+      ["whatToBring", "What to bring", sections.whatToBring],
+      ["scheduleNotes", "Schedule notes", sections.scheduleNotes],
+      ["venueNotes", "Venue notes", sections.venueNotes],
+      ["contactNotes", "Contact on the day", sections.contactNotes]
+    ].filter(([, , value]) => String(value || "").trim());
     if (!cards.length && !faq.length && !sections.mapUrl) return "";
     return `<section class="rounded-2xl border border-slate-200 bg-white p-5">
       <h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Good to know</h2>
       <div class="mt-3 grid sm:grid-cols-2 gap-3">
-        ${cards.map(([label, value]) => `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3"><h3 class="text-[10px] font-bold uppercase tracking-wide text-slate-500">${esc(label)}</h3><p class="mt-1 text-sm text-slate-700 whitespace-pre-line">${esc(value)}</p></div>`).join("")}
+        ${cards.map(([key, label, value]) => `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3"><h3 class="text-[10px] font-bold uppercase tracking-wide text-slate-500">${esc(label)}</h3><p data-live-field="${key}" class="mt-1 text-sm text-slate-700 whitespace-pre-line">${esc(value)}</p></div>`).join("")}
         ${sections.mapUrl && safeLink(sections.mapUrl) ? `<div class="rounded-xl border border-sky-200 bg-sky-50 p-3"><h3 class="text-[10px] font-bold uppercase tracking-wide text-sky-700">Venue map</h3><a href="${esc(safeLink(sections.mapUrl))}" target="_blank" rel="noopener noreferrer" class="mt-1 inline-flex text-sm font-bold text-christwood-blue underline">Open in Maps ↗</a></div>` : ""}
       </div>
-      ${faq.length ? `<div class="mt-4 space-y-2">${faq.map(item => `<details class="rounded-xl border border-slate-200 p-3"><summary class="cursor-pointer text-sm font-bold text-slate-800">${esc(item.question)}</summary><p class="mt-2 text-sm text-slate-600 whitespace-pre-line">${esc(item.answer || "Please contact the Athletics Office for more information.")}</p></details>`).join("")}</div>` : ""}
+      ${faq.length ? `<div data-live-field="faq" class="mt-4 space-y-2">${faq.map(item => `<details class="rounded-xl border border-slate-200 p-3"><summary class="cursor-pointer text-sm font-bold text-slate-800">${esc(item.question)}</summary><p class="mt-2 text-sm text-slate-600 whitespace-pre-line">${esc(item.answer || "Please contact the Athletics Office for more information.")}</p></details>`).join("")}</div>` : ""}
     </section>`;
   }
 
@@ -4036,21 +4129,21 @@
           ? `<div class="mb-6 rounded-xl border border-sky-200 bg-sky-50 p-4 text-xs text-sky-900"><strong>Your sport's detailed plan.</strong> You can see run-sheet points for ${viewerTeams.length ? esc(viewerTeams.join(", ")) : "your assigned sport"}. Other sports' detailed points are hidden.</div>`
           : `<div class="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700"><strong>Event overview.</strong> Detailed run-sheet points are visible only to the assigned sport teams.</div>`;
     const details = [
-      ["Date", event.eventDate],
-      ["Time", [event.startTime, event.endTime].filter(Boolean).join(" – ")],
-      ["Venue", event.location],
-      ["Meeting point", event.meetingPoint],
-      ["Event lead", event.eventLead],
-      ["Contact", event.contactEmail]
-    ].filter(([, value]) => value);
+      ["date", "Date", event.eventDate],
+      ["time", "Time", [event.startTime, event.endTime].filter(Boolean).join(" – ")],
+      ["location", "Venue", event.location],
+      ["meetingPoint", "Meeting point", event.meetingPoint],
+      ["eventLead", "Event lead", event.eventLead],
+      ["contactEmail", "Contact", event.contactEmail]
+    ].filter(([, , value]) => value);
     return `
       ${isPublicPage ? "" : `<div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"><strong>${visibility.label} event plan.</strong> ${visibility.detail}</div>`}
       ${programBanner}
       ${activeProgram || !pageSettings.programs ? "" : accessNotice}
       <div class="grid ${showAside ? "lg:grid-cols-[2fr_1fr]" : ""} gap-6">
         <div class="space-y-6">
-          ${pageSettings.summary && (event.publicSummary || event.summary) ? `<div class="rounded-2xl border border-slate-200 bg-white p-5"><p class="text-sm text-slate-700 whitespace-pre-line">${esc(event.publicSummary || event.summary)}</p></div>` : ""}
-          ${pageSettings.description && event.description && !activeProgram ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">About this event</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.description)}</p></section>` : ""}
+          ${pageSettings.summary && (event.publicSummary || event.summary) ? `<div class="rounded-2xl border border-slate-200 bg-white p-5"><p data-live-field="summary" class="text-sm text-slate-700 whitespace-pre-line">${esc(event.publicSummary || event.summary)}</p></div>` : ""}
+          ${pageSettings.description && event.description && !activeProgram ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">About this event</h2><p data-live-field="event-description" class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.description)}</p></section>` : ""}
           ${pageSettings.goodToKnow && !activeProgram ? publicEventSectionsHtml(event) : ""}
           ${pageSettings.programs ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">${activeProgram ? "Program" : "Programs"}</h2><p class="text-xs text-slate-500 mt-1">${activeProgram ? "This program only. The rest of the run sheet is hidden from this link." : "Choose a program to see its full plan, students, and notes."}</p><div class="mt-4">${activeProgram ? publicTimelineHtml(timeline, viewerScope, 0) : publicProgramCardsHtml(timeline, event.slug, Number(event.hiddenTimelineCount) || 0)}</div></section>` : ""}
           ${pageSettings.checklist && !activeProgram && event.checklist?.length ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Checklist</h2><div class="mt-4">${publicChecklistHtml(event.checklist)}</div></section>` : ""}
@@ -4060,7 +4153,7 @@
         ${showAside ? `<aside class="space-y-4">
           ${showEventInfo ? `<section class="rounded-2xl border border-slate-200 bg-white p-5">
             <h2 class="font-display text-xl font-bold uppercase text-christwood-blue">Event information</h2>
-            <dl class="mt-3 space-y-2 text-sm">${details.map(([label, value]) => `<div><dt class="text-[10px] font-bold uppercase text-slate-500">${esc(label)}</dt><dd class="text-slate-800 font-semibold">${esc(value)}</dd></div>`).join("")}</dl>
+            <dl class="mt-3 space-y-2 text-sm">${details.map(([key, label, value]) => `<div><dt class="text-[10px] font-bold uppercase text-slate-500">${esc(label)}</dt><dd data-live-field="${key}" class="text-slate-800 font-semibold">${esc(value)}</dd></div>`).join("")}</dl>
             <div class="mt-4 flex flex-wrap gap-2">
               ${event.publicSections?.mapUrl && safeLink(event.publicSections.mapUrl) ? `<a href="${esc(safeLink(event.publicSections.mapUrl))}" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Open in Maps ↗</a>` : ""}
               ${event.eventDate ? `<button type="button" onclick="EventPlanner.downloadPublicIcs()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Add to calendar</button>` : ""}
@@ -4205,9 +4298,12 @@
     if (typeof setPortalDocumentTitle === "function") setPortalDocumentTitle(data.title);
     document.getElementById("public-big-event-kicker").textContent = "Big event";
     document.getElementById("public-big-event-title").textContent = data.title;
+    document.getElementById("public-big-event-title").dataset.liveField = "title";
     document.getElementById("public-big-event-summary").textContent = data.publicSummary || data.summary || "";
+    document.getElementById("public-big-event-summary").dataset.liveField = "summary";
     const meta = [data.eventDate, [data.startTime, data.endTime].filter(Boolean).join(" – "), data.location].filter(Boolean).join(" · ");
     document.getElementById("public-big-event-meta").textContent = meta;
+    document.getElementById("public-big-event-meta").dataset.liveField = "meta";
     content.innerHTML = publicEventContent(data);
     if (!fromHistory) {
       const hash = `#event/${encodeURIComponent(slug)}${programId ? `/program/${encodeURIComponent(programId)}` : ""}`;

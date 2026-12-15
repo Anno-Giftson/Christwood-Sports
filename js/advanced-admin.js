@@ -388,7 +388,10 @@
               ${teams.map(team => `<option value="${esc(team.id)}" ${team.id === selected ? "selected" : ""}>${esc(team.name)}</option>`).join("")}
             </select>
           </label>
-          <button type="button" onclick="openTeamPagePreview(document.getElementById('sport-page-team-selector').value)" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Preview public page</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="AdvancedFeatures.toggleSportPageLiveEdit()" class="rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-sky-700">Live edit</button>
+            <button type="button" onclick="openTeamPagePreview(document.getElementById('sport-page-team-selector').value)" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Preview public page</button>
+          </div>
         </div>
       </div>
 
@@ -453,6 +456,107 @@
   AF.selectSportPageTeam = function (teamId) {
     afState.sportPageTeamId = teamId;
     if (typeof selectSportPageTeam === "function") selectSportPageTeam(teamId);
+  };
+
+  function sportPageLiveTeam() {
+    const teamId = $("sport-page-team-selector")?.value || afState.sportPageTeamId;
+    return teams().find(team => team.id === teamId) || null;
+  }
+
+  function sportPageLiveElement(id) {
+    return $("admin-panel-sportpages")?.querySelector(`#${id}`) || null;
+  }
+
+  function sportPageLiveValue(id) {
+    return sportPageLiveElement(id)?.value ?? "";
+  }
+
+  function sportPageLiveCoach() {
+    const select = sportPageLiveElement("sport-page-coach");
+    return select?.selectedOptions?.[0]?.textContent?.trim() || "";
+  }
+
+  function sportPageLiveLevel() {
+    return sportPageLiveValue("sport-page-level").trim();
+  }
+
+  function sportPageLiveSeason() {
+    const team = sportPageLiveTeam();
+    const season = typeof window.PortalTools?.formatSeason === "function" ? window.PortalTools.formatSeason(team?.season) : "";
+    return `${season}${sportPageLiveLevel() ? ` • ${sportPageLiveLevel()}` : ""} Program`;
+  }
+
+  function sportPageLiveProgramDetails() {
+    return {
+      practiceLocations: sportPageLiveValue("sport-page-practice-locations"),
+      tryoutDetails: sportPageLiveValue("sport-page-tryout-details"),
+      resources: sportPageLiveValue("sport-page-resources")
+    };
+  }
+
+  function sportPageLiveFields() {
+    return [
+      { key: "record", selector: "#admin-panel-sportpages #sport-page-record", label: "Season record", value: sportPageLiveValue("sport-page-record") },
+      { key: "bio", selector: "#admin-panel-sportpages #sport-page-bio", label: "Public overview", value: sportPageLiveValue("sport-page-bio") },
+      { key: "coach", selector: "#admin-panel-sportpages #sport-page-coach", label: "Head coach", value: sportPageLiveCoach() },
+      { key: "email", selector: "#admin-panel-sportpages #sport-page-email", label: "Contact email", value: sportPageLiveValue("sport-page-email") },
+      { key: "classification", selector: "#admin-panel-sportpages #sport-page-classification", label: "Classification", value: sportPageLiveValue("sport-page-classification") },
+      { key: "level", selector: "#admin-panel-sportpages #sport-page-level", label: "Team level", value: sportPageLiveLevel() },
+      { key: "seasonLabel", selector: "#admin-panel-sportpages #sport-page-level", label: "Team level", value: sportPageLiveSeason() },
+      { key: "practiceLocations", selector: "#admin-panel-sportpages #sport-page-practice-locations", label: "Practice locations", value: sportPageLiveValue("sport-page-practice-locations") },
+      { key: "tryoutDetails", selector: "#admin-panel-sportpages #sport-page-tryout-details", label: "Tryout information", value: sportPageLiveValue("sport-page-tryout-details") },
+      { key: "resources", selector: "#admin-panel-sportpages #sport-page-resources", label: "Resource links", value: sportPageLiveValue("sport-page-resources") }
+    ];
+  }
+
+  function sportPageLiveMessages(key, target) {
+    const caret = typeof target.selectionStart === "number" ? target.selectionStart : null;
+    if (key === "record") return [{ field: "record", value: target.value, caret, focus: true }];
+    if (key === "bio") return [{ field: "bio", value: target.value, caret, focus: true }];
+    if (key === "email") return [{ field: "email", value: target.value, focus: true }];
+    if (key === "coach") return [{ field: "coach", value: sportPageLiveCoach(), focus: true }];
+    if (key === "classification") return [{ field: "classification", value: target.value, focus: true }];
+    if (key === "level") return [
+      { field: "level", value: target.value, caret, focus: true },
+      { field: "seasonLabel", value: sportPageLiveSeason(), focus: false }
+    ];
+    if (["practiceLocations", "tryoutDetails", "resources"].includes(key)) {
+      return [{ field: "programDetails", value: sportPageLiveProgramDetails(), focus: true }];
+    }
+    return [];
+  }
+
+  AF.toggleSportPageLiveEdit = function () {
+    if (!window.LiveEditPreview) {
+      toast("Live edit is unavailable right now.", "error");
+      return;
+    }
+    if (window.LiveEditPreview.isOpen()) {
+      window.LiveEditPreview.close();
+      return;
+    }
+    const team = sportPageLiveTeam();
+    if (!team) {
+      toast("Choose a program before opening live edit.", "info");
+      return;
+    }
+    const url = new URL(`${window.location.origin}${window.location.pathname}${window.location.search}`);
+    url.searchParams.delete("pane");
+    url.searchParams.delete("adminTab");
+    url.searchParams.set("preview", "1");
+    url.searchParams.set("liveedit", "1");
+    url.hash = `team/${encodeURIComponent(team.id)}`;
+    const publicUrl = new URL(url.href);
+    publicUrl.searchParams.delete("preview");
+    publicUrl.searchParams.delete("liveedit");
+    window.LiveEditPreview.open({
+      kind: "sport-page",
+      title: `${team.name} — live`,
+      url: url.href,
+      openUrl: publicUrl.href,
+      getFields: sportPageLiveFields,
+      getMessages: sportPageLiveMessages
+    });
   };
 
   async function renderFormsPanel() {

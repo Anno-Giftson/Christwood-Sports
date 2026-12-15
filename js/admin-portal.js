@@ -3790,14 +3790,18 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       );
     }
 
+    function sportPageEditorElement(id) {
+      return document.getElementById("admin-panel-sportpages")?.querySelector(`#${id}`) || null;
+    }
+
     function selectSportPageTeam(teamId) {
-      const select = document.getElementById("sport-page-team-selector");
+      const select = sportPageEditorElement("sport-page-team-selector");
       if (select && teamId) select.value = teamId;
       loadSportPageEditor();
     }
 
     function loadSportPageEditor() {
-      const select = document.getElementById("sport-page-team-selector");
+      const select = sportPageEditorElement("sport-page-team-selector");
       if (!select) return;
       const teams = sportPageTeams().slice().sort((left, right) => left.name.localeCompare(right.name));
       const previous = select.value;
@@ -3810,7 +3814,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
       const settings = getTeamProgramSettings(team.id);
       const setValue = (id, value) => {
-        const element = document.getElementById(id);
+        const element = sportPageEditorElement(id);
         if (element) element.value = value ?? "";
       };
       setValue("sport-page-record", team.record);
@@ -3822,7 +3826,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       setValue("sport-page-tryout-details", settings.tryoutDetails || "");
       setValue("sport-page-resources", settings.resourceLinks || "");
 
-      const coachSelect = document.getElementById("sport-page-coach");
+      const coachSelect = sportPageEditorElement("sport-page-coach");
       if (coachSelect) {
         const registered = findRegisteredCoachForTeam(team);
         populateRegisteredCoachSelect(coachSelect, {
@@ -3832,10 +3836,11 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         });
       }
 
-      const preview = document.getElementById("sport-page-preview");
+      const preview = sportPageEditorElement("sport-page-preview");
       if (preview) preview.dataset.teamId = team.id;
-      const publicLink = document.getElementById("sport-page-public-link");
+      const publicLink = sportPageEditorElement("sport-page-public-link");
       if (publicLink) publicLink.dataset.teamId = team.id;
+      window.LiveEditPreview?.refresh?.();
     }
 
     async function saveSportPageBasics(event) {
@@ -3847,12 +3852,12 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return;
       }
 
-      const coachValue = document.getElementById("sport-page-coach")?.value || "";
+      const coachValue = sportPageEditorElement("sport-page-coach")?.value || "";
       const selectedCoach = findRegisteredCoachById(coachValue);
       team.coach = selectedCoach?.name || (coachValue === "__legacy__" ? team.coach : "Coach TBD");
-      team.record = document.getElementById("sport-page-record").value.trim();
-      team.email = document.getElementById("sport-page-email").value.trim();
-      team.bio = document.getElementById("sport-page-bio").value.trim();
+      team.record = sportPageEditorElement("sport-page-record").value.trim();
+      team.email = sportPageEditorElement("sport-page-email").value.trim();
+      team.bio = sportPageEditorElement("sport-page-bio").value.trim();
       if (selectedCoach) {
         syncStaffCoachToTeam(team.id, selectedCoach.name, selectedCoach.email, "Head Coach", true);
         await assignRegisteredCoachToTeam(selectedCoach, team.id);
@@ -3879,12 +3884,12 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return;
       }
 
-      const classification = document.getElementById("sport-page-classification").value;
+      const classification = sportPageEditorElement("sport-page-classification").value;
       const allowedClassifications = ["", "Boys", "Girls", "Co-ed", "Unified", "Open", "Other"];
-      const teamLevel = document.getElementById("sport-page-level").value.trim();
-      const practiceLocations = document.getElementById("sport-page-practice-locations").value.trim();
-      const tryoutDetails = document.getElementById("sport-page-tryout-details").value.trim();
-      const resourceLinksText = document.getElementById("sport-page-resources").value.trim();
+      const teamLevel = sportPageEditorElement("sport-page-level").value.trim();
+      const practiceLocations = sportPageEditorElement("sport-page-practice-locations").value.trim();
+      const tryoutDetails = sportPageEditorElement("sport-page-tryout-details").value.trim();
+      const resourceLinksText = sportPageEditorElement("sport-page-resources").value.trim();
       const parsedResources = ProgramSettingsTools.parseResourceLinks(resourceLinksText);
       if (!allowedClassifications.includes(classification) || teamLevel.length > 80 ||
           practiceLocations.length > 2000 || tryoutDetails.length > 4000 ||

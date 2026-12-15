@@ -1,0 +1,35 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+const root = path.join(__dirname, "..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("live edit bridge streams field changes into the public page", () => {
+  const source = read("js/live-edit.js");
+  assert.match(source, /csw-live-edit-init/);
+  assert.match(source, /csw-live-edit-field/);
+  assert.match(source, /data-live-field/);
+  assert.match(source, /postMessage/);
+  assert.match(source, /scrollIntoView/);
+  assert.match(source, /csw-live-caret/);
+});
+
+test("big events and sports pages expose live edit controls", () => {
+  const eventPlanner = read("js/event-planner.js");
+  const advancedAdmin = read("js/advanced-admin.js");
+  const index = read("index.html");
+
+  assert.match(eventPlanner, /EventPlanner\.toggleLiveEdit = toggleLiveEdit/);
+  assert.match(eventPlanner, /data-live-field="\$\{key\}"/);
+  assert.match(advancedAdmin, /AF\.toggleSportPageLiveEdit = function/);
+  assert.match(index, /<script src="\.\/js\/live-edit\.js"><\/script>/);
+  assert.match(index, /data-live-field="record"/);
+});
+
+test("the service worker caches the live edit script", () => {
+  const serviceWorker = read("sw.js");
+  assert.match(serviceWorker, /\.\/js\/live-edit\.js/);
+  assert.match(serviceWorker, /christwood-shell-v\d+/);
+});
