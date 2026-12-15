@@ -517,6 +517,7 @@
         showToast("This section is not available for your role.", "error");
         return;
       }
+      window.AdminWorkspace?.closeSplitView?.();
       if (options.persist !== false && tab !== "newtab") setStoredAdminTab(tab);
       if (tab !== "newtab") recordRecentAdminTab(tab);
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];

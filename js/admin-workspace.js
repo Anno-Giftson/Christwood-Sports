@@ -22,6 +22,11 @@
   let newTabQuery = "";
   let dragTabId = "";
   let tabMenu = null;
+  let splitActive = false;
+  let splitLeftTab = "";
+  let splitRightTab = "";
+  let floatingSeq = 0;
+  let floatingZ = 40;
 
   function sessionId() {
     try {
@@ -48,6 +53,28 @@
 
   function normalizeTab(tab) {
     return tab === "honors" ? "awards" : tab;
+  }
+
+  function paneMode() {
+    if (typeof window === "undefined") return false;
+    return new URLSearchParams(window.location.search).get("pane") === "1";
+  }
+
+  function adminTabUrl(tab = "", { pane = false } = {}) {
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.hash = "#view/admin";
+    if (tab) url.searchParams.set("adminTab", normalizeTab(tab));
+    if (pane) url.searchParams.set("pane", "1");
+    return url.toString();
+  }
+
+  function applyAdminTabRequest() {
+    if (typeof window === "undefined") return;
+    const value = new URLSearchParams(window.location.search).get("adminTab") || "";
+    const tab = normalizeTab(value);
+    if (!tab || !isAllowed(tab)) return;
+    setTimeout(() => root.switchAdminTab?.(tab, { persist: false, scroll: false }), 0);
   }
 
   function tabLabel(tab) {
@@ -311,6 +338,50 @@
       </div>`;
   }
 
+  function ensureDropZones() {
+    if ($("admin-tab-dropzones") || paneMode() || !document.body?.appendChild) return;
+    const zones = document.createElement("div");
+    zones.id = "admin-tab-dropzones";
+    zones.className = "admin-tab-dropzones hidden";
+    zones.innerHTML = `
+      <div class="admin-tab-dropzone admin-tab-dropzone-top" data-drop-zone="top"><span>Open in browser tab</span></div>
+      <div class="admin-tab-dropzone admin-tab-dropzone-left" data-drop-zone="left"><span>Split left</span></div>
+      <div class="admin-tab-dropzone admin-tab-dropzone-right" data-drop-zone="right"><span>Split right</span></div>`;
+    document.body.appendChild(zones);
+    zones.querySelectorAll("[data-drop-zone]").forEach(zone => {
+      zone.addEventListener("dragover", event => {
+        if (!dragTabId) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+        zone.classList.add("is-over");
+      });
+      zone.addEventListener("dragleave", () => zone.classList.remove("is-over"));
+      zone.addEventListener("drop", event => {
+        event.preventDefault();
+        zone.classList.remove("is-over");
+        const entry = tabs.find(item => item.id === dragTabId);
+        const action = zone.dataset.dropZone;
+        hideDropZones();
+        if (!entry) return;
+        if (action === "top") window.open(adminTabUrl(entry.tab), "_blank", "noopener");
+        else openSplitView(entry.tab, action);
+      });
+    });
+  }
+
+  function showDropZones() {
+    if (paneMode() || splitActive) return;
+    ensureDropZones();
+    $("admin-tab-dropzones")?.classList.remove("hidden");
+  }
+
+  function hideDropZones() {
+    const zones = $("admin-tab-dropzones");
+    if (!zones) return;
+    zones.classList.add("hidden");
+    zones.querySelectorAll?.(".is-over").forEach(zone => zone.classList.remove("is-over"));
+  }
+
   function bindTabStripEvents(target) {
     target.querySelectorAll?.("[data-tab-id]").forEach(element => {
       element.addEventListener("contextmenu", event => {
@@ -323,12 +394,21 @@
         if (event.dataTransfer) {
           event.dataTransfer.effectAllowed = "move";
           event.dataTransfer.setData("text/plain", dragTabId);
+          const entry = tabs.find(item => item.id === dragTabId);
+          const ghost = document.createElement("div");
+          ghost.className = "admin-tab-drag-ghost";
+          ghost.textContent = entry ? tabLabel(entry.tab) : "Tab";
+          document.body?.appendChild(ghost);
+          event.dataTransfer.setDragImage?.(ghost, 18, 18);
+          setTimeout(() => ghost.remove(), 0);
         }
+        showDropZones();
       });
       element.addEventListener("dragend", () => {
         dragTabId = "";
         element.classList.remove("is-dragging");
         target.querySelectorAll?.(".is-drop-target").forEach(item => item.classList.remove("is-drop-target"));
+        hideDropZones();
       });
       element.addEventListener("dragover", event => {
         if (!dragTabId || dragTabId === element.dataset.tabId) return;
@@ -526,6 +606,7 @@
   }
 
   function openNewTab() {
+    closeSplitView();
     if (mode !== "browser") {
       root.WorkspacePreferences?.setViewMode?.("browser");
       mode = "browser";
@@ -553,6 +634,206 @@
     renderBrowserBar();
     root.switchAdminTab?.(next, { fromWorkspace: true, scroll: false, persist: true });
     if (next === "newtab") renderNewTabPage();
+  }
+
+  function ensureSplitShell() {
+    if ($("admin-split-shell")) return;
+    const host = $("admin-view");
+    const anchor = $("admin-layout");
+    if (!host || !anchor) return;
+    const shell = document.createElement("div");
+    shell.id = "admin-split-shell";
+    shell.className = "hidden";
+    host.insertBefore(shell, anchor);
+  }
+
+  function renderSplitView() {
+    const shell = $("admin-split-shell");
+    if (!shell) return;
+    shell.innerHTML = `
+      <div class="admin-split-toolbar">
+        <div class="admin-split-title">
+          <span class="admin-split-kicker">Split view</span>
+          <strong>${esc(tabLabel(splitLeftTab))}</strong>
+          <span class="admin-split-plus">+</span>
+          <strong>${esc(tabLabel(splitRightTab))}</strong>
+        </div>
+        <div class="admin-split-actions">
+          <button type="button" onclick="AdminWorkspace.swapSplitPanes()">Swap</button>
+          <button type="button" onclick="AdminWorkspace.closeSplitView()">Exit split</button>
+        </div>
+      </div>
+      <div id="admin-split-grid" class="admin-split-grid" style="--admin-split-left: 50%;">
+        <div class="admin-split-pane">
+          <iframe id="admin-split-left" title="${esc(tabLabel(splitLeftTab))}" src="${esc(adminTabUrl(splitLeftTab, { pane: true }))}" loading="eager"></iframe>
+        </div>
+        <div id="admin-split-divider" class="admin-split-divider" role="separator" aria-orientation="vertical" aria-label="Resize split panes" tabindex="0"></div>
+        <div class="admin-split-pane">
+          <iframe id="admin-split-right" title="${esc(tabLabel(splitRightTab))}" src="${esc(adminTabUrl(splitRightTab, { pane: true }))}" loading="eager"></iframe>
+        </div>
+      </div>`;
+    shell.classList.remove("hidden");
+    bindSplitDivider();
+  }
+
+  function bindSplitDivider() {
+    const grid = $("admin-split-grid");
+    const divider = $("admin-split-divider");
+    if (!grid || !divider) return;
+    const resizeTo = clientX => {
+      const rect = grid.getBoundingClientRect();
+      if (!rect.width) return;
+      const percent = Math.min(75, Math.max(25, ((clientX - rect.left) / rect.width) * 100));
+      grid.style.setProperty("--admin-split-left", `${percent}%`);
+    };
+    divider.addEventListener("pointerdown", event => {
+      event.preventDefault();
+      divider.setPointerCapture?.(event.pointerId);
+      const move = moveEvent => resizeTo(moveEvent.clientX);
+      const stop = () => {
+        divider.removeEventListener("pointermove", move);
+        divider.removeEventListener("pointerup", stop);
+        divider.removeEventListener("pointercancel", stop);
+      };
+      divider.addEventListener("pointermove", move);
+      divider.addEventListener("pointerup", stop);
+      divider.addEventListener("pointercancel", stop);
+    });
+    divider.addEventListener("keydown", event => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      const current = parseFloat(grid.style.getPropertyValue("--admin-split-left")) || 50;
+      grid.style.setProperty("--admin-split-left", `${Math.min(75, Math.max(25, current + (event.key === "ArrowLeft" ? -2 : 2)))}%`);
+    });
+  }
+
+  function openSplitView(tab, side = "right") {
+    const next = normalizeTab(tab);
+    if (!isAllowed(next) || next === "newtab") return;
+    if (mode !== "browser") {
+      root.WorkspacePreferences?.setViewMode?.("browser");
+      mode = "browser";
+    }
+    const active = tabs.find(entry => entry.id === activeId)?.tab;
+    const current = active && active !== "newtab" ? active : defaultTab();
+    const other = current === next
+      ? (tabs.find(entry => entry.tab !== next && entry.tab !== "newtab")?.tab || defaultTab())
+      : current;
+    splitLeftTab = side === "left" ? next : other;
+    splitRightTab = side === "left" ? other : next;
+    splitActive = true;
+    ensureSplitShell();
+    $("admin-view")?.classList.add("admin-workspace-split");
+    renderSplitView();
+  }
+
+  function closeSplitView() {
+    if (!splitActive) return;
+    splitActive = false;
+    splitLeftTab = "";
+    splitRightTab = "";
+    const shell = $("admin-split-shell");
+    if (shell) {
+      shell.classList.add("hidden");
+      shell.innerHTML = "";
+    }
+    $("admin-view")?.classList.remove("admin-workspace-split");
+  }
+
+  function swapSplitPanes() {
+    if (!splitActive) return;
+    [splitLeftTab, splitRightTab] = [splitRightTab, splitLeftTab];
+    renderSplitView();
+  }
+
+  function floatingLayer() {
+    let layer = $("admin-floating-layer");
+    if (layer) return layer;
+    if (!document.body?.appendChild) return null;
+    layer = document.createElement("div");
+    layer.id = "admin-floating-layer";
+    layer.className = "admin-floating-layer";
+    document.body.appendChild(layer);
+    return layer;
+  }
+
+  function openFloatingWindow(tab) {
+    const next = normalizeTab(tab);
+    if (!isAllowed(next) || next === "newtab" || paneMode()) return;
+    const layer = floatingLayer();
+    if (!layer) return;
+    floatingSeq += 1;
+    const offset = ((floatingSeq - 1) % 6) * 28;
+    const win = document.createElement("section");
+    win.id = `admin-float-${floatingSeq}`;
+    win.className = "admin-floating-window";
+    win.style.left = `${Math.max(12, 72 + offset)}px`;
+    win.style.top = `${Math.max(12, 96 + offset)}px`;
+    win.innerHTML = `
+      <header class="admin-floating-header">
+        <span class="admin-browser-tab-favicon" style="background:${faviconFor(next)}" aria-hidden="true"></span>
+        <strong>${esc(tabLabel(next))}</strong>
+        <div class="admin-floating-actions">
+          <button type="button" data-float-split="left" title="Split left">Split left</button>
+          <button type="button" data-float-split="right" title="Split right">Split right</button>
+          <button type="button" data-float-popout title="Open in browser tab" aria-label="Open in browser tab">&#8599;</button>
+          <button type="button" data-float-close title="Close window" aria-label="Close window">&#215;</button>
+        </div>
+      </header>
+      <iframe title="${esc(tabLabel(next))}" src="${esc(adminTabUrl(next, { pane: true }))}" loading="eager"></iframe>`;
+    layer.appendChild(win);
+    bindFloatingWindow(win, next);
+    return win.id;
+  }
+
+  function bindFloatingWindow(win, tab) {
+    const bringToFront = () => {
+      floatingZ += 1;
+      win.style.zIndex = String(floatingZ);
+    };
+    bringToFront();
+    win.addEventListener("pointerdown", bringToFront);
+    const header = win.querySelector?.(".admin-floating-header");
+    if (header) {
+      header.addEventListener("pointerdown", event => {
+        if (event.target?.closest?.("button")) return;
+        event.preventDefault();
+        bringToFront();
+        const rect = win.getBoundingClientRect();
+        const dx = event.clientX - rect.left;
+        const dy = event.clientY - rect.top;
+        header.setPointerCapture?.(event.pointerId);
+        const move = moveEvent => {
+          const maxX = Math.max(8, window.innerWidth - win.offsetWidth - 8);
+          const maxY = Math.max(8, window.innerHeight - 48);
+          win.style.left = `${Math.min(maxX, Math.max(8, moveEvent.clientX - dx))}px`;
+          win.style.top = `${Math.min(maxY, Math.max(8, moveEvent.clientY - dy))}px`;
+        };
+        const stop = () => {
+          header.removeEventListener("pointermove", move);
+          header.removeEventListener("pointerup", stop);
+          header.removeEventListener("pointercancel", stop);
+        };
+        header.addEventListener("pointermove", move);
+        header.addEventListener("pointerup", stop);
+        header.addEventListener("pointercancel", stop);
+      });
+    }
+    win.querySelectorAll?.("[data-float-split]").forEach(button => {
+      button.addEventListener("click", () => {
+        openSplitView(tab, button.dataset.floatSplit);
+        win.remove();
+      });
+    });
+    win.querySelector("[data-float-popout]")?.addEventListener("click", () => {
+      window.open(adminTabUrl(tab), "_blank", "noopener");
+      win.remove();
+    });
+    win.querySelector("[data-float-close]")?.addEventListener("click", () => win.remove());
+  }
+
+  function closeAllFloatingWindows() {
+    $("admin-floating-layer")?.querySelectorAll?.(".admin-floating-window").forEach(win => win.remove());
   }
 
   function openOmnibox() {
@@ -587,13 +868,16 @@
     tabMenu.style.top = `${top}px`;
     tabMenu.setAttribute("role", "menu");
     tabMenu.innerHTML = `
-      <button type="button" role="menuitem" onclick="AdminWorkspace.pinTab('${id}', ${entry.pinned ? "false" : "true"})">${entry.pinned ? "Unpin tab" : "Pin tab"}</button>
-      <button type="button" role="menuitem" onclick="AdminWorkspace.openTabInNewTab('${entry.tab}')">Open in new tab</button>
-      <button type="button" role="menuitem" onclick="AdminWorkspace.duplicateTab('${id}')">Duplicate tab</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTabMenu(); AdminWorkspace.pinTab('${id}', ${entry.pinned ? "false" : "true"})">${entry.pinned ? "Unpin tab" : "Pin tab"}</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTabMenu(); AdminWorkspace.openTabInNewTab('${entry.tab}')">Open in new tab</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTabMenu(); AdminWorkspace.duplicateTab('${id}')">Duplicate tab</button>
       <div class="admin-tab-menu-divider"></div>
-      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTab('${id}')">Close tab</button>
-      <button type="button" role="menuitem" onclick="AdminWorkspace.closeOtherTabs('${id}')">Close other tabs</button>
-      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTabsToRight('${id}')">Close tabs to the right</button>`;
+      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTabMenu(); AdminWorkspace.openSplitView('${entry.tab}', 'left')">Split left</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTabMenu(); AdminWorkspace.openSplitView('${entry.tab}', 'right')">Split right</button>
+      <div class="admin-tab-menu-divider"></div>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTabMenu(); AdminWorkspace.closeTab('${id}')">Close tab</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTabMenu(); AdminWorkspace.closeOtherTabs('${id}')">Close other tabs</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.closeTabMenu(); AdminWorkspace.closeTabsToRight('${id}')">Close tabs to the right</button>`;
     document.body.appendChild(tabMenu);
   }
 
@@ -781,12 +1065,17 @@
   }
 
   function applyViewMode(next) {
-    mode = VIEW_MODES.has(next) ? next : "classic";
+    mode = paneMode() ? "classic" : (VIEW_MODES.has(next) ? next : "classic");
     if (!initialized) return;
+    if (mode !== "browser") {
+      closeSplitView();
+      closeAllFloatingWindows();
+    }
     renderAll();
   }
 
   function syncActiveTab() {
+    if (paneMode()) return;
     if (mode !== "browser") {
       if (mode === "focus") renderFocusBar();
       return;
@@ -809,6 +1098,7 @@
   function openTab(tab, options = {}) {
     const next = normalizeTab(tab);
     if (!isAllowed(next)) return;
+    closeSplitView();
     let entry = tabs.find(item => item.tab === next);
     if (!entry) {
       entry = { id: uid(), tab: next, pinned: false };
@@ -827,6 +1117,7 @@
   function activateTab(id, options = {}) {
     const entry = tabs.find(item => item.id === id);
     if (!entry) return;
+    closeSplitView();
     activeId = id;
     if (options.recordHistory !== false) pushHistory(id);
     persist();
@@ -1023,8 +1314,14 @@
     if (loadedForUser !== sessionId()) {
       loadedForUser = sessionId();
       readState();
+      closeSplitView();
+      closeAllFloatingWindows();
     }
-    mode = root.WorkspacePreferences?.state?.viewMode || mode;
+    mode = paneMode() ? "classic" : (root.WorkspacePreferences?.state?.viewMode || mode);
+    if (mode !== "browser") {
+      closeSplitView();
+      closeAllFloatingWindows();
+    }
     syncActiveTab();
     renderAll();
   }
@@ -1036,11 +1333,12 @@
     }
     initialized = true;
     loadedForUser = sessionId();
-    mode = root.WorkspacePreferences?.state?.viewMode || mode;
+    mode = paneMode() ? "classic" : (root.WorkspacePreferences?.state?.viewMode || mode);
     readState();
     ensurePalette();
     ensureNewTabPanel();
     applyViewMode(mode);
+    applyAdminTabRequest();
   }
 
   if (typeof document !== "undefined") {
@@ -1065,6 +1363,20 @@
     document.addEventListener("click", event => {
       if (tabMenu && !tabMenu.contains(event.target)) closeTabMenu();
       if (omniboxOpen && !event.target?.closest?.("#admin-browser-bar, .admin-omnibox-trigger")) closeOmnibox();
+    });
+
+    const isTabDropTarget = target => Boolean(target?.closest?.("[data-tab-id], #admin-tab-dropzones, #admin-browser-bar, #admin-floating-layer"));
+    document.addEventListener("dragover", event => {
+      if (!dragTabId || !event.dataTransfer || isTabDropTarget(event.target)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    });
+    document.addEventListener("drop", event => {
+      if (!dragTabId || isTabDropTarget(event.target)) return;
+      const entry = tabs.find(item => item.id === dragTabId);
+      dragTabId = "";
+      hideDropZones();
+      if (entry && entry.tab !== "newtab") openFloatingWindow(entry.tab);
     });
 
     document.addEventListener("keydown", event => {
@@ -1104,6 +1416,12 @@
     openTabInNewTab,
     chooseNewTabSection,
     filterNewTab,
+    openSplitView,
+    closeSplitView,
+    swapSplitPanes,
+    openFloatingWindow,
+    closeAllFloatingWindows,
+    adminTabUrl,
     openTab,
     activateTab,
     closeTab,

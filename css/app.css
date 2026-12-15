@@ -758,6 +758,190 @@ html[data-csw-style="bold"] #admin-view .shadow-sm { box-shadow: 0 8px 0 -6px va
   }
 }
 
+/* Split tabs */
+#admin-view.admin-workspace-split #admin-browser-bar,
+#admin-view.admin-workspace-split #admin-focus-bar,
+#admin-view.admin-workspace-split #admin-launchpad,
+#admin-view.admin-workspace-split #admin-layout {
+  display: none !important;
+}
+.admin-split-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+  padding: 0.55rem 0.65rem 0.55rem 0.9rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.9rem;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.admin-split-title { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; font-size: 0.82rem; }
+.admin-split-title strong { color: #0f172a; font-weight: 800; }
+.admin-split-kicker { color: var(--csw-accent-strong, #1d4ed8); font-size: 0.64rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
+.admin-split-plus { color: #94a3b8; font-weight: 800; }
+.admin-split-actions { display: flex; align-items: center; gap: 0.4rem; }
+.admin-split-actions button {
+  padding: 0.42rem 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.6rem;
+  background: #fff;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.admin-split-actions button:hover { border-color: var(--csw-accent, #0284c7); color: var(--csw-accent-strong, #1d4ed8); background: var(--csw-accent-soft, #f0f9ff); }
+.admin-split-grid {
+  display: grid;
+  grid-template-columns: var(--admin-split-left, 50%) 10px minmax(0, 1fr);
+  height: calc(100vh - 13rem);
+  min-height: 30rem;
+  max-height: 90vh;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.9rem;
+  background: #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+.admin-split-pane { min-width: 0; overflow: hidden; background: #fff; }
+.admin-split-pane iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.admin-split-divider { position: relative; cursor: col-resize; background: #cbd5e1; touch-action: none; }
+.admin-split-divider::after { content: ""; position: absolute; inset: 0 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.55); }
+.admin-split-divider:hover,
+.admin-split-divider:focus-visible { background: var(--csw-accent, #0284c7); outline: none; }
+html.dark .admin-split-toolbar { background: #0f172a; border-color: #1e293b; }
+html.dark .admin-split-title strong { color: #e2e8f0; }
+html.dark .admin-split-actions button { background: #172033; border-color: #334155; color: #cbd5e1; }
+html.dark .admin-split-grid { background: #1e293b; border-color: #1e293b; }
+html.dark .admin-split-pane { background: #0f172a; }
+html.dark .admin-split-divider { background: #334155; }
+
+/* Tab tear-off targets */
+.admin-tab-dropzones { position: fixed; inset: 0; z-index: 160; pointer-events: none; }
+.admin-tab-dropzone {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed rgba(2, 132, 199, 0.55);
+  background: rgba(224, 242, 254, 0.82);
+  color: #075985;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: auto;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.admin-tab-dropzone span { padding: 0.55rem 0.9rem; border-radius: 999px; background: #fff; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12); }
+.admin-tab-dropzone-top { top: 0; left: 0; right: 0; height: 72px; border-radius: 0 0 1rem 1rem; }
+.admin-tab-dropzone-left { top: 72px; bottom: 0; left: 0; width: 18vw; min-width: 150px; border-radius: 0 1rem 1rem 0; }
+.admin-tab-dropzone-right { top: 72px; bottom: 0; right: 0; width: 18vw; min-width: 150px; border-radius: 1rem 0 0 1rem; }
+.admin-tab-dropzone.is-over { background: var(--csw-accent-soft, #e0f2fe); border-color: var(--csw-accent, #0284c7); }
+.admin-tab-drag-ghost {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  z-index: 200;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.7rem;
+  background: #fff;
+  color: #0f172a;
+  font-size: 0.8rem;
+  font-weight: 800;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+  white-space: nowrap;
+}
+html.dark .admin-tab-dropzone { background: rgba(12, 74, 110, 0.86); color: #e0f2fe; border-color: rgba(125, 211, 252, 0.6); }
+html.dark .admin-tab-dropzone span { background: #0f172a; }
+html.dark .admin-tab-drag-ghost { background: #0f172a; border-color: #334155; color: #e2e8f0; }
+
+/* Detached tab windows */
+.admin-floating-layer { position: fixed; inset: 0; z-index: 155; pointer-events: none; }
+.admin-floating-window {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  width: min(46rem, 92vw);
+  height: min(34rem, 82vh);
+  min-width: 22rem;
+  min-height: 16rem;
+  max-width: 96vw;
+  max-height: 94vh;
+  overflow: hidden;
+  resize: both;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.85rem;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  pointer-events: auto;
+}
+.admin-floating-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.admin-floating-header:active { cursor: grabbing; }
+.admin-floating-header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; color: #0f172a; }
+.admin-floating-actions { display: flex; align-items: center; gap: 0.3rem; margin-left: auto; }
+.admin-floating-actions button {
+  padding: 0.32rem 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #475569;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.admin-floating-actions button:hover { border-color: var(--csw-accent, #0284c7); color: var(--csw-accent-strong, #1d4ed8); }
+.admin-floating-window iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
+html.dark .admin-floating-window { background: #0f172a; border-color: #334155; }
+html.dark .admin-floating-header { background: #172033; border-color: #334155; }
+html.dark .admin-floating-header strong { color: #e2e8f0; }
+html.dark .admin-floating-actions button { background: #0f172a; border-color: #334155; color: #cbd5e1; }
+
+/* Embedded pane used by split view */
+html.admin-pane-embed body > header,
+html.admin-pane-embed body > footer,
+html.admin-pane-embed #top-utility-bar,
+html.admin-pane-embed #urgent-weather-banner,
+html.admin-pane-embed #session-email-banner,
+html.admin-pane-embed #public-view,
+html.admin-pane-embed #sport-detail-view,
+html.admin-pane-embed #team-chat-view,
+html.admin-pane-embed #student-portal-view,
+html.admin-pane-embed #parent-portal-view,
+html.admin-pane-embed #page-editor-view {
+  display: none !important;
+}
+html.admin-pane-embed body { background: #f8fafc; }
+html.admin-pane-embed #admin-view { max-width: none !important; padding: 0 !important; }
+html.admin-pane-embed #admin-view:not(.hidden) { display: block !important; }
+html.admin-pane-embed #admin-view > div:first-child,
+html.admin-pane-embed #admin-browser-bar,
+html.admin-pane-embed #admin-focus-bar,
+html.admin-pane-embed #admin-launchpad,
+html.admin-pane-embed #admin-layout > aside { display: none !important; }
+html.admin-pane-embed #admin-layout { display: block !important; }
+html.admin-pane-embed #admin-panels {
+  resize: none !important;
+  overflow: visible !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+}
+html.admin-pane-embed #admin-view .scroll-mt-24 { scroll-margin-top: 0 !important; }
+
 .admin-browser-shell {
   display: flex;
   align-items: center;

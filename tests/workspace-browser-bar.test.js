@@ -1,24 +1,40 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const bar = { innerHTML: "", querySelector: () => null };
+const classList = () => ({ add() {}, remove() {}, toggle() {}, contains: () => false });
+const bar = { innerHTML: "", querySelector: () => null, classList: classList() };
 const store = new Map();
 const elements = new Map();
-const panels = {
-  appendChild(element) {
-    if (element?.id) elements.set(element.id, element);
-  }
+const adminView = { classList: classList(), insertBefore: element => remember(element) };
+const adminLayout = { classList: classList() };
+const remember = element => {
+  if (element?.id) elements.set(element.id, element);
 };
+const panels = { appendChild: remember };
 
 global.document = {
   getElementById: id => {
     if (id === "admin-browser-bar") return bar;
     if (id === "admin-panels") return panels;
+    if (id === "admin-view") return adminView;
+    if (id === "admin-layout") return adminLayout;
     return elements.get(id) || null;
   },
-  createElement: () => ({ id: "", className: "", innerHTML: "", appendChild() {} }),
+  createElement: () => ({
+    id: "",
+    className: "",
+    innerHTML: "",
+    style: {},
+    classList: { add() {}, remove() {}, contains: () => false },
+    appendChild: remember,
+    insertBefore: remember,
+    addEventListener() {},
+    remove() {},
+    querySelector: () => null,
+    querySelectorAll: () => []
+  }),
   addEventListener() {},
-  body: { insertAdjacentHTML() {} }
+  body: { appendChild: remember, insertAdjacentHTML() {} }
 };
 global.localStorage = {
   getItem: key => store.get(key) ?? null,
@@ -85,4 +101,57 @@ test("new tab opens an in-app tab with a search page", () => {
   assert.equal(workspace.state.activeId, entry.id);
   assert.match(bar.innerHTML, /New tab/);
   assert.match(elements.get("admin-panel-newtab").innerHTML, /Search pages/);
+});
+
+test("split view embeds the two selected tabs side by side", () => {
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/portal/" } };
+  try {
+    workspace.openTab("students");
+    workspace.openTab("games");
+    workspace.openSplitView("students", "left");
+    const shell = elements.get("admin-split-shell");
+    assert.ok(shell);
+    assert.match(shell.innerHTML, /admin-split-grid/);
+    assert.match(shell.innerHTML, /adminTab=students&amp;pane=1/);
+    assert.match(shell.innerHTML, /adminTab=games&amp;pane=1/);
+    workspace.closeSplitView();
+    assert.match(shell.innerHTML, /^$/);
+  } finally {
+    global.window = previousWindow;
+  }
+});
+
+test("a torn-off tab opens a draggable floating window", () => {
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/portal/" }, innerWidth: 1200, innerHeight: 800 };
+  try {
+    const id = workspace.openFloatingWindow("games");
+    assert.ok(id);
+    const win = elements.get(id);
+    assert.ok(win);
+    assert.match(win.innerHTML, /admin-floating-header/);
+    assert.match(win.innerHTML, /adminTab=games&amp;pane=1/);
+    assert.match(win.innerHTML, /Split right/);
+    assert.match(win.innerHTML, /Open in browser tab/);
+  } finally {
+    global.window = previousWindow;
+  }
+});
+
+test("admin tab URLs support pane embeds and direct browser tabs", () => {
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/portal/" } };
+  try {
+    assert.equal(
+      workspace.adminTabUrl("students"),
+      "https://example.test/portal/?adminTab=students#view/admin"
+    );
+    assert.equal(
+      workspace.adminTabUrl("students", { pane: true }),
+      "https://example.test/portal/?adminTab=students&pane=1#view/admin"
+    );
+  } finally {
+    global.window = previousWindow;
+  }
 });

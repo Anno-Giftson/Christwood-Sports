@@ -27,7 +27,12 @@
       if (typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.renderAll) AdvancedFeatures.renderAll();
     }
 
+    function isAdminPaneMode() {
+      return Boolean(document.documentElement?.classList?.contains("admin-pane-embed"));
+    }
+
     function initScrollReveal() {
+      if (isAdminPaneMode()) return;
       if (!("IntersectionObserver" in window)) return;
       if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
       const observer = new IntersectionObserver(entries => {
@@ -83,6 +88,7 @@
     }
 
     function registerPortalServiceWorker() {
+      if (isAdminPaneMode()) return;
       if (!("serviceWorker" in navigator) || !/^https?:$/.test(window.location.protocol)) return;
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(error => {
         console.warn("Service worker registration failed:", error);
@@ -90,7 +96,7 @@
     }
 
     function startPublicScheduleRefresh() {
-      if (publicScheduleRefreshTimer) return;
+      if (isAdminPaneMode() || publicScheduleRefreshTimer) return;
       publicScheduleRefreshTimer = window.setInterval(async () => {
         if (document.hidden || !supabaseClient || !gamesDataLoaded) return;
         const refreshed = await loadGameSchedule(Boolean(currentSession));
@@ -104,6 +110,7 @@
     }
 
     function startSessionIdleTimer() {
+      if (isAdminPaneMode()) return;
       ["pointerdown", "keydown", "touchstart", "scroll"].forEach(eventName => {
         document.addEventListener(eventName, () => {
           lastUserActivityAt = Date.now();
