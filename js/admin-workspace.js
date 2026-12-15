@@ -827,12 +827,9 @@
       return;
     }
     const active = tabs.find(entry => entry.id === activeId)?.tab;
-    const current = active && active !== "newtab" ? active : defaultTab();
-    const other = current === next
-      ? (tabs.find(entry => entry.tab !== next && entry.tab !== "newtab")?.tab || defaultTab())
-      : current;
-    splitLeftTab = side === "left" ? next : other;
-    splitRightTab = side === "left" ? other : next;
+    const current = active || defaultTab();
+    splitLeftTab = side === "left" ? next : current;
+    splitRightTab = side === "left" ? current : next;
     splitActive = true;
     ensureSplitShell();
     $("admin-view")?.classList.add("admin-workspace-split");

@@ -216,6 +216,22 @@ test("a new tab can open directly inside split view", () => {
   }
 });
 
+test("split view can show a new tab in both panes", () => {
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/portal/" } };
+  try {
+    workspace.openNewTab();
+    workspace.openSplitView("newtab", "left");
+    const html = elements.get("admin-split-shell").innerHTML;
+    assert.equal((html.match(/adminTab=newtab&amp;pane=1/g) || []).length, 2);
+    assert.match(bar.innerHTML, /data-split-tab="1"/);
+    assert.match(bar.innerHTML, /New tab \+ New tab/);
+    workspace.closeSplitView();
+  } finally {
+    global.window = previousWindow;
+  }
+});
+
 test("a torn-off tab opens a draggable floating window", () => {
   const previousWindow = global.window;
   global.window = { location: { href: "https://example.test/portal/" }, innerWidth: 1200, innerHeight: 800 };
