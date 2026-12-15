@@ -218,6 +218,43 @@ test("pane iframes do not overwrite the parent workspace state", () => {
   else store.set(key, original);
 });
 
+test("address bar changes the active tab by key or label", () => {
+  workspace.applyViewMode("browser");
+  workspace.openTab("dashboard");
+  assert.match(bar.innerHTML, /admin-address-input/);
+  assert.match(bar.innerHTML, /value="dashboard"/);
+  assert.equal(workspace.navigateActiveTab("games"), true);
+  assert.equal(workspace.state.tabs.find(entry => entry.id === workspace.state.activeId).tab, "games");
+  assert.equal(workspace.navigateActiveTab("Student Directory"), true);
+  assert.equal(workspace.state.tabs.find(entry => entry.id === workspace.state.activeId).tab, "students");
+  assert.equal(workspace.navigateActiveTab("not a real page"), false);
+  assert.equal(workspace.state.tabs.find(entry => entry.id === workspace.state.activeId).tab, "students");
+});
+
+test("split view gives each pane its own address bar", () => {
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/portal/" } };
+  try {
+    workspace.applyViewMode("browser");
+    workspace.openTab("students");
+    workspace.openTab("games");
+    workspace.openSplitView("students", "left");
+    const html = elements.get("admin-split-shell").innerHTML;
+    assert.equal((html.match(/admin-address-input/g) || []).length, 2);
+    assert.match(html, /value="students"/);
+    assert.match(html, /value="games"/);
+    assert.ok(!bar.innerHTML.includes("admin-address-input"));
+    assert.equal(workspace.navigateSplitPane("right", "newtab"), true);
+    assert.equal(workspace.state.splitRightTab, "newtab");
+    assert.match(elements.get("admin-split-shell").innerHTML, /value="newtab"/);
+    assert.equal(workspace.navigateSplitPane("right", "not a real page"), false);
+    assert.equal(workspace.state.splitRightTab, "newtab");
+    workspace.closeSplitView();
+  } finally {
+    global.window = previousWindow;
+  }
+});
+
 test("split view can replace one pane without losing the other", () => {
   const previousWindow = global.window;
   global.window = { location: { href: "https://example.test/portal/" } };

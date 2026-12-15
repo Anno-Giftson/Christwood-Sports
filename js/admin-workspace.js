@@ -179,6 +179,7 @@
     forward: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg>`,
     plus: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>`,
     search: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8.75" cy="8.75" r="4.75"/><path d="m12.25 12.25 4 4"/></svg>`,
+    lock: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="9" width="11" height="7.5" rx="1.8"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>`,
     grid: `<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="1.3"/><circle cx="10" cy="5" r="1.3"/><circle cx="15" cy="5" r="1.3"/><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/><circle cx="5" cy="15" r="1.3"/><circle cx="10" cy="15" r="1.3"/><circle cx="15" cy="15" r="1.3"/></svg>`,
     gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
   };
@@ -320,6 +321,10 @@
     });
     if (splitTab) renderedTabs.splice(splitIndex < 0 ? 0 : splitIndex, 0, splitTab);
     const entries = renderedTabs.join("");
+    const activeEntry = tabs.find(entry => entry.id === activeId);
+    const addressBar = !splitActive && !omniboxOpen && activeEntry
+      ? addressBarMarkup(activeEntry.tab, `Address bar for ${tabLabel(activeEntry.tab)}`)
+      : "";
     target.innerHTML = `
       <div class="admin-browser-shell">
         <div class="admin-browser-history" aria-label="Tab history">
@@ -335,6 +340,7 @@
           <button type="button" onclick="WorkspacePreferences.openSettings()" class="admin-workspace-icon-btn" aria-label="View settings" title="View settings">${browserIcons.gear}</button>
         </div>
       </div>
+      ${addressBar}
       ${omniboxOpen ? renderOmniboxShell() : ""}`;
     bindTabStripEvents(target);
     if (omniboxOpen) {
@@ -492,6 +498,111 @@
     });
     results.sort((a, b) => (b.openId ? 1 : 0) - (a.openId ? 1 : 0) || b.score - a.score || a.label.localeCompare(b.label));
     return results.slice(0, 12);
+  }
+
+  function resolveTabQuery(value) {
+    const raw = String(value || "").trim().toLowerCase();
+    if (!raw) return "";
+    const cleaned = raw
+      .replace(/^[a-z][a-z0-9+.-]*:\/\//, "")
+      .replace(/^#view\/admin\/?/, "")
+      .replace(/^#/, "")
+      .replace(/[?#].*$/, "")
+      .replace(/^\/+|\/+$/g, "")
+      .trim();
+    if (!cleaned) return "";
+    const compact = cleaned.replace(/[^a-z0-9]+/g, "");
+    const { meta } = config();
+    const candidates = Object.keys(meta).filter(tab => isAllowed(tab));
+    const exact = candidates.find(tab => tab.toLowerCase() === cleaned || tab.toLowerCase() === compact);
+    if (exact) return normalizeTab(exact);
+    const byLabel = candidates.find(tab => {
+      const label = String(meta[tab]?.label || "").toLowerCase();
+      return label === cleaned || label.replace(/[^a-z0-9]+/g, "") === compact;
+    });
+    if (byLabel) return normalizeTab(byLabel);
+    const aliases = {
+      home: "dashboard", overview: "dashboard", start: "dashboard",
+      student: "students", students: "students", directory: "students", roster: "rosters",
+      game: "games", games: "games", schedule: "games", contest: "games", contests: "games",
+      team: "teams", teams: "teams", practice: "practices", practices: "practices",
+      page: "pages", pages: "pages", news: "news", media: "media", staff: "staff",
+      new: "newtab", newtab: "newtab", search: "newtab", tab: "newtab"
+    };
+    const alias = aliases[compact];
+    if (alias && isAllowed(alias)) return normalizeTab(alias);
+    const partial = candidates.find(tab => {
+      const key = tab.toLowerCase();
+      const label = String(meta[tab]?.label || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+      return Boolean(compact) && (key.startsWith(compact) || label.startsWith(compact));
+    });
+    return partial ? normalizeTab(partial) : "";
+  }
+
+  function ensureTabEntry(tab) {
+    const next = normalizeTab(tab);
+    let entry = tabs.find(item => item.tab === next);
+    if (!entry) {
+      entry = { id: uid(), tab: next, pinned: false };
+      tabs.push(entry);
+    }
+    return entry;
+  }
+
+  function navigateActiveTab(value) {
+    const next = resolveTabQuery(value);
+    if (!next || !isAllowed(next)) {
+      root.showToast?.(`No page matches “${String(value || "").trim()}”.`, "error");
+      return false;
+    }
+    const entry = tabs.find(item => item.id === activeId);
+    if (!entry) {
+      openTab(next);
+      return true;
+    }
+    if (entry.tab !== next) {
+      entry.tab = next;
+      if (next === "newtab") ensureNewTabPanel();
+      persist();
+      renderBrowserBar();
+    }
+    root.switchAdminTab?.(next, { fromWorkspace: true, scroll: false, persist: true });
+    if (next === "newtab") renderNewTabPage();
+    return true;
+  }
+
+  function navigateSplitPane(side, value) {
+    if (!splitActive) return navigateActiveTab(value);
+    if (side !== "left" && side !== "right") return false;
+    const next = resolveTabQuery(value);
+    if (!next || !isAllowed(next)) {
+      root.showToast?.(`No page matches “${String(value || "").trim()}”.`, "error");
+      return false;
+    }
+    const entry = ensureTabEntry(next);
+    if (side === "left") splitLeftTab = next;
+    else splitRightTab = next;
+    activeId = entry.id;
+    pushHistory(activeId);
+    persist();
+    renderSplitView();
+    renderBrowserBar();
+    return true;
+  }
+
+  function addressBarMarkup(value, label, side = "") {
+    const action = side
+      ? `AdminWorkspace.navigateSplitPane('${side}', this.value)`
+      : "AdminWorkspace.navigateActiveTab(this.value)";
+    return `
+      <div class="admin-address-row ${side ? "admin-split-address" : ""}">
+        <span class="admin-address-lock" aria-hidden="true">${browserIcons.lock}</span>
+        <span class="admin-address-scheme">csw://</span>
+        <input class="admin-address-input" type="text" autocomplete="off" spellcheck="false"
+          value="${esc(value)}" aria-label="${esc(label)}" title="Type a page name and press Enter"
+          onfocus="this.select()" onkeydown="if (event.key === 'Enter') { event.preventDefault(); ${action}; }" />
+        <kbd class="admin-address-hint">Enter</kbd>
+      </div>`;
   }
 
   function omniboxResults() {
@@ -780,10 +891,12 @@
       </div>
       <div id="admin-split-grid" class="admin-split-grid" style="--admin-split-left: 50%;">
         <div class="admin-split-pane">
+          ${addressBarMarkup(splitLeftTab, `Address bar for ${tabLabel(splitLeftTab)}`, "left")}
           <iframe id="admin-split-left" title="${esc(tabLabel(splitLeftTab))}" src="${esc(adminTabUrl(splitLeftTab, { pane: true }))}" loading="eager"></iframe>
         </div>
         <div id="admin-split-divider" class="admin-split-divider" role="separator" aria-orientation="vertical" aria-label="Resize split panes" tabindex="0"></div>
         <div class="admin-split-pane">
+          ${addressBarMarkup(splitRightTab, `Address bar for ${tabLabel(splitRightTab)}`, "right")}
           <iframe id="admin-split-right" title="${esc(tabLabel(splitRightTab))}" src="${esc(adminTabUrl(splitRightTab, { pane: true }))}" loading="eager"></iframe>
         </div>
       </div>`;
@@ -1568,6 +1681,9 @@
     openTabInNewTab,
     chooseNewTabSection,
     filterNewTab,
+    resolveTabQuery,
+    navigateActiveTab,
+    navigateSplitPane,
     openSplitView,
     closeSplitView,
     activateSplit,
