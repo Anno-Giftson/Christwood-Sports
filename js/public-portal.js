@@ -2854,6 +2854,18 @@
         return;
       }
       const recipients = Number(data?.recipients) || 0;
+      if (recipients && typeof sendPushNotification === "function") {
+        void sendPushNotification({
+          type: "announcement",
+          title: announcement.title || "Athletics announcement",
+          body: announcement.body || "",
+          audienceRoles: Array.isArray(announcement.audienceRoles) ? announcement.audienceRoles : [],
+          audienceGrades: Array.isArray(announcement.audienceGrades) ? announcement.audienceGrades : [],
+          urgent: announcement.urgent === true,
+          announcementId: announcement.id,
+          reminder: true
+        });
+      }
       showToast(recipients
         ? `Reminder queued for ${recipients} audience member${recipients === 1 ? "" : "s"} who have not acknowledged.`
         : "Everyone in this audience has already acknowledged.", recipients ? "success" : "info");

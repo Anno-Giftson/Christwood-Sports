@@ -6,7 +6,7 @@
 
 window.cswIsPreviewMode = () => new URLSearchParams(window.location.search).get("preview") === "1";
 
-    const PUSH_PUBLIC_KEY = "BOu56ISIxbyQcZ3rg1wmLWJ9fGBCmhY1CIOhfaPBH3g9K_5XN3UpTherD_CT0Dq6I4WM4X3-n9VWX1y8CxifPxI";
+    const PUSH_PUBLIC_KEY = "BJE9f_Ud2KzsTKLJl_R4jTlKUNSmxx11qTJszx2UxOe2dag83cxuVp9PcHMLZ5ZBlOb5qXGy9mGFTEJtlhbT2DY";
 
     const GAS_DEFAULT = {
       url: "https://script.google.com/macros/s/AKfycbwPjRbE3tdCPa5kdWveIK0itvOnwdp0vDTwggBxedSSOw98-wTfZqu5fLPRrg4iLkSV8g/exec"

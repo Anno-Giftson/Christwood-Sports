@@ -1,4 +1,5 @@
 const PUSH_ENDPOINT_KEY = "csw_push_endpoint_v1";
+const PUSH_OPT_IN_USER_KEY = "csw_push_opt_in_user_v1";
 let pushState = "unknown";
 let pushRefreshAt = 0;
 let pushSyncedForUser = "";
@@ -18,6 +19,26 @@ function urlBase64ToUint8Array(base64String) {
 function sameBytes(left, right) {
   if (!left || !right || left.length !== right.length) return false;
   return left.every((value, index) => value === right[index]);
+}
+
+function subscriptionUsesCurrentKey(subscription) {
+  const key = subscription?.options?.applicationServerKey;
+  return Boolean(key) && sameBytes(new Uint8Array(key), urlBase64ToUint8Array(PUSH_PUBLIC_KEY));
+}
+
+async function ensurePushSubscription(registration) {
+  let subscription = await registration.pushManager.getSubscription();
+  if (subscription && !subscriptionUsesCurrentKey(subscription)) {
+    await subscription.unsubscribe();
+    subscription = null;
+  }
+  if (!subscription) {
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(PUSH_PUBLIC_KEY)
+    });
+  }
+  return subscription;
 }
 
 function updatePushAlertButton() {
@@ -62,7 +83,10 @@ async function syncPushSubscription(subscription) {
     console.warn("Could not register this browser for push alerts:", error.message);
     return false;
   }
-  try { localStorage.setItem(PUSH_ENDPOINT_KEY, json.endpoint); } catch {}
+  try {
+    localStorage.setItem(PUSH_ENDPOINT_KEY, json.endpoint);
+    localStorage.setItem(PUSH_OPT_IN_USER_KEY, currentSession.id);
+  } catch {}
   pushSyncedForUser = currentSession.id;
   pushSyncedSite = siteUrl;
   return true;
@@ -86,12 +110,28 @@ async function refreshPushState() {
   }
   try {
     const registration = await navigator.serviceWorker.getRegistration();
-    const subscription = registration ? await registration.pushManager.getSubscription() : null;
-    if (!subscription || Notification.permission !== "granted") {
+    let subscription = registration ? await registration.pushManager.getSubscription() : null;
+    if (Notification.permission !== "granted" || !registration) {
       pushState = "off";
       updatePushAlertButton();
       return;
     }
+    let storedEndpoint = "";
+    let optedInUser = "";
+    try {
+      storedEndpoint = localStorage.getItem(PUSH_ENDPOINT_KEY) || "";
+      optedInUser = localStorage.getItem(PUSH_OPT_IN_USER_KEY) || "";
+    } catch {}
+    const optedIn = optedInUser ? optedInUser === currentSession.id : Boolean(storedEndpoint);
+    if (!optedIn) {
+      pushState = "off";
+      updatePushAlertButton();
+      return;
+    }
+    if (subscription && !subscriptionUsesCurrentKey(subscription)) {
+      subscription = await ensurePushSubscription(registration);
+    }
+    if (!subscription) subscription = await ensurePushSubscription(registration);
     pushState = "on";
     updatePushAlertButton();
     await syncPushSubscription(subscription);
@@ -136,19 +176,7 @@ async function togglePushNotifications() {
       await navigator.serviceWorker.register("./sw.js");
     }
     const registration = await navigator.serviceWorker.ready;
-    let subscription = await registration.pushManager.getSubscription();
-    const expectedKey = urlBase64ToUint8Array(PUSH_PUBLIC_KEY);
-    if (subscription?.options?.applicationServerKey &&
-        !sameBytes(new Uint8Array(subscription.options.applicationServerKey), expectedKey)) {
-      await subscription.unsubscribe();
-      subscription = null;
-    }
-    if (!subscription) {
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: expectedKey
-      });
-    }
+    const subscription = await ensurePushSubscription(registration);
     if (!(await syncPushSubscription(subscription))) {
       throw new Error("The push subscription could not be saved.");
     }
@@ -175,7 +203,10 @@ async function disablePushNotifications(showMessage = true) {
       }
       await subscription.unsubscribe();
     }
-    try { localStorage.removeItem(PUSH_ENDPOINT_KEY); } catch {}
+    try {
+      localStorage.removeItem(PUSH_ENDPOINT_KEY);
+      localStorage.removeItem(PUSH_OPT_IN_USER_KEY);
+    } catch {}
     pushState = "off";
     updatePushAlertButton();
     if (showMessage) showToast("Background push alerts are off.", "info");
@@ -195,13 +226,17 @@ function clearPushSubscriptionOnLogout() {
     supabaseClient.rpc("csw_delete_push_subscription", { p_endpoint: endpoint }).then(() => {}, () => {});
   }
   try { localStorage.removeItem(PUSH_ENDPOINT_KEY); } catch {}
+  navigator.serviceWorker.getRegistration().then(registration => {
+    registration?.pushManager.getSubscription().then(subscription => {
+      if (subscription?.endpoint && supabaseClient) {
+        supabaseClient.rpc("csw_delete_push_subscription", { p_endpoint: subscription.endpoint }).then(() => {}, () => {});
+      }
+    }).catch(() => {});
+  }).catch(() => {});
   pushSyncedForUser = "";
   pushSyncedSite = "";
   pushState = "off";
   updatePushAlertButton();
-  navigator.serviceWorker.getRegistration().then(registration => {
-    registration?.pushManager.getSubscription().then(subscription => subscription?.unsubscribe()).catch(() => {});
-  }).catch(() => {});
 }
 
 async function sendPushNotification(payload) {
@@ -264,8 +299,38 @@ async function sendSubmissionPush(kind, id) {
   }
 }
 
-function handlePushAction(action) {
-  const staff = currentSession && ["AD", "COACH"].includes(currentSession.role);
+async function markPushNotificationsRead(action, channelId = "") {
+  if (!supabaseClient || !currentSession) return;
+  const kinds = action === "news"
+    ? ["announcement"]
+    : action === "chat"
+      ? ["chat"]
+      : action === "schedule"
+        ? ["schedule", "schedule_change", "game_schedule"]
+        : action === "score"
+          ? ["score", "scores", "game_score"]
+          : [];
+  if (!kinds.length) return;
+  let lookup = supabaseClient.from("csw_user_notifications")
+    .select("id")
+    .is("read_at", null)
+    .in("kind", kinds)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (action === "chat" && channelId) lookup = lookup.like("link", `%chat=${channelId}%`);
+  const { data, error } = await lookup;
+  if (error || !data?.[0]) return;
+  const { error: updateError } = await supabaseClient.from("csw_user_notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("id", data[0].id);
+  if (!updateError && typeof window.AdvancedFeatures?.loadNotifications === "function") {
+    void window.AdvancedFeatures.loadNotifications();
+  }
+}
+
+function handlePushAction(action, channelId = "") {
+  void markPushNotificationsRead(action, channelId);
+  const staff = currentSession && ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(currentSession.role);
   if (action === "news") {
     switchMainView("public");
     setTimeout(() => scrollToSection("announcements-section"), 100);
@@ -305,10 +370,11 @@ function handlePushServiceWorkerMessage(event) {
   const data = event.data;
   if (!data || !["CHRISTWOOD_PUSH_OPEN", "CSW_PUSH_OPEN"].includes(data.type)) return;
   if (data.channelId && typeof openChannelFromNotification === "function") {
+    void markPushNotificationsRead("chat", data.channelId);
     openChannelFromNotification(data.channelId);
     return;
   }
-  handlePushAction(data.action || "");
+  handlePushAction(data.action || "", data.channelId || "");
 }
 
 function handlePushLanding() {
@@ -320,6 +386,7 @@ function handlePushLanding() {
     history.replaceState(null, "", window.location.pathname + window.location.hash);
   } catch {}
   if (push === "chat" && channel && currentSession) {
+    void markPushNotificationsRead("chat", channel);
     openChannelFromNotification(channel);
   } else {
     handlePushAction(push);

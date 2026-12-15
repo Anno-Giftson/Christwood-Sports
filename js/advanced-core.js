@@ -454,6 +454,76 @@
     toast(`${data || 0} notification(s) cleared.`, "success");
   };
 
+  function openStaffNotificationTab(tab) {
+    if (typeof switchMainView === "function") switchMainView("admin");
+    if (typeof switchAdminTab === "function") switchAdminTab(tab);
+  }
+
+  function scrollToNotificationTarget(id) {
+    if (!id) return;
+    if (typeof switchMainView === "function") switchMainView("public");
+    window.setTimeout(() => {
+      if (typeof scrollToSection === "function") scrollToSection(id);
+      else document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+  }
+
+  function navigateNotificationLink(link) {
+    const raw = String(link || "").trim();
+    if (!raw) return;
+    if (/^https?:\/\//i.test(raw)) {
+      window.location.href = raw;
+      return;
+    }
+    let url;
+    try {
+      url = new URL(raw, window.location.href);
+    } catch {
+      return;
+    }
+    if (url.origin !== window.location.origin) {
+      window.location.href = url.href;
+      return;
+    }
+    if (url.hash) {
+      scrollToNotificationTarget(decodeURIComponent(url.hash.slice(1)));
+      return;
+    }
+    const push = url.searchParams.get("push");
+    if (push) {
+      if (typeof handlePushAction === "function") handlePushAction(push, url.searchParams.get("channel") || "");
+      else scrollToNotificationTarget(push === "news" ? "announcements-section" : "schedules-section");
+      return;
+    }
+    const chat = url.searchParams.get("chat") || url.searchParams.get("channel");
+    if (chat) {
+      if (typeof openChannelFromNotification === "function") openChannelFromNotification(chat);
+      else if (typeof switchMainView === "function") switchMainView("chat");
+      return;
+    }
+    const game = url.searchParams.get("game");
+    if (game) {
+      if (isStaff()) {
+        openStaffNotificationTab("games");
+        window.setTimeout(() => {
+          if (typeof openEditGame === "function") openEditGame(game);
+        }, 160);
+      } else {
+        scrollToNotificationTarget("schedules-section");
+      }
+      return;
+    }
+    if (isStaff() && url.searchParams.has("form")) return openStaffNotificationTab("forms");
+    if (isStaff() && url.searchParams.has("volunteer")) return openStaffNotificationTab("volunteers");
+    if (isStaff() && url.searchParams.has("photo")) return openStaffNotificationTab("photos");
+    if (isStaff() && (url.searchParams.has("travel") || url.searchParams.has("bus"))) return openStaffNotificationTab("gameday");
+    if (isStaff() && url.searchParams.has("equipment")) return openStaffNotificationTab("teamops");
+    if (isStaff() && url.searchParams.has("facility")) return openStaffNotificationTab("facilities");
+    if (isStaff() && url.searchParams.has("award")) return openStaffNotificationTab("awards");
+    if (isStaff() && url.searchParams.has("page")) return openStaffNotificationTab("pages");
+  }
+  AF.navigateNotificationLink = navigateNotificationLink;
+
   AF.openNotification = async function (id) {
     const item = afState.notifications.find(notification => notification.id === id);
     if (!item) return;
@@ -462,58 +532,10 @@
         .update({ read_at: new Date().toISOString() })
         .eq("id", id);
       item.read_at = new Date().toISOString();
-      renderNotificationBell();
     }
     afState.notificationsOpen = false;
     renderNotificationBell();
-    if (item.link) {
-      if (/^https?:\/\//i.test(item.link)) window.location.href = item.link;
-      else if (item.link.startsWith("#")) window.location.hash = item.link.slice(1);
-      else if (isStaff() && /form=/.test(item.link)) {
-        if (typeof switchMainView === "function") switchMainView("admin");
-        if (typeof switchAdminTab === "function") switchAdminTab("forms");
-      }
-      else if (isStaff() && /volunteer=/.test(item.link)) {
-        if (typeof switchMainView === "function") switchMainView("admin");
-        if (typeof switchAdminTab === "function") switchAdminTab("volunteers");
-      }
-      else if (isStaff() && /photo=/.test(item.link)) {
-        if (typeof switchMainView === "function") switchMainView("admin");
-        if (typeof switchAdminTab === "function") switchAdminTab("photos");
-      }
-      else if (isStaff() && /(?:travel|bus)=/.test(item.link)) {
-        if (typeof switchMainView === "function") switchMainView("admin");
-        if (typeof switchAdminTab === "function") switchAdminTab("gameday");
-      }
-      else if (isStaff() && /game=/.test(item.link)) {
-        if (typeof switchMainView === "function") switchMainView("admin");
-        if (typeof switchAdminTab === "function") switchAdminTab("games");
-      }
-      else if (isStaff() && /equipment=/.test(item.link)) {
-        if (typeof switchMainView === "function") switchMainView("admin");
-        if (typeof switchAdminTab === "function") switchAdminTab("teamops");
-      }
-      else if (isStaff() && /facility=/.test(item.link)) {
-        if (typeof switchMainView === "function") switchMainView("admin");
-        if (typeof switchAdminTab === "function") switchAdminTab("facilities");
-      }
-      else if (isStaff() && /award=/.test(item.link)) {
-        if (typeof switchMainView === "function") switchMainView("admin");
-        if (typeof switchAdminTab === "function") switchAdminTab("awards");
-      }
-      else if (/chat=/.test(item.link)) {
-        let channelId = "";
-        try {
-          channelId = decodeURIComponent((item.link.split("chat=")[1] || "").split("&")[0]);
-        } catch {}
-        if (channelId && typeof openChannelFromNotification === "function") openChannelFromNotification(channelId);
-        else if (typeof switchMainView === "function") switchMainView("chat");
-      }
-      else if (isStaff() && /page=/.test(item.link)) {
-        if (typeof switchMainView === "function") switchMainView("admin");
-        if (typeof switchAdminTab === "function") switchAdminTab("pages");
-      }
-    }
+    navigateNotificationLink(item.link);
   };
 
   function injectShell() {

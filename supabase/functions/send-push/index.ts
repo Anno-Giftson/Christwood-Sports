@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 import webpush from "npm:web-push@3.6.7";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
@@ -131,10 +131,13 @@ async function subscriptionsFor(emails?: string[], kind = "general") {
 async function sendToSubscriptions(
   subscriptions: Array<{ id: string; endpoint: string; p256dh: string; auth: string; email: string; site_url?: string | null }>,
   payload: Record<string, unknown>,
-  excludeEmail = ""
+  excludeEmail = "",
+  includeSender = false
 ) {
   const sender = excludeEmail.trim().toLowerCase();
-  const recipients = subscriptions.filter(subscription => subscription.email.toLowerCase() !== sender);
+  const recipients = includeSender
+    ? subscriptions
+    : subscriptions.filter(subscription => subscription.email.toLowerCase() !== sender);
   let sent = 0;
   let failed = 0;
   let removed = 0;
@@ -240,7 +243,7 @@ async function announcementRecipientEmails(roles: string[], grades: string[]) {
     const { data, error } = await serviceClient!
       .from("csw_profiles")
       .select("email")
-      .in("role", ["AD", "COACH"])
+      .in("role", ["AD", "COACH", "NURSE", "SUPERVISOR"])
       .limit(5000);
     if (error) throw new Error("Could not load staff recipients.");
     (data || []).forEach((row: { email?: string }) => { if (row.email) emails.add(row.email.toLowerCase()); });
@@ -284,6 +287,27 @@ async function announcementRecipientEmails(roles: string[], grades: string[]) {
   return [...emails];
 }
 
+async function acknowledgedEmails(announcementId: string) {
+  const { data: acks, error } = await serviceClient!
+    .from("csw_announcement_acknowledgements")
+    .select("user_id")
+    .eq("announcement_id", announcementId)
+    .limit(5000);
+  if (error || !acks?.length) return new Set<string>();
+  const acknowledgedIds = [...new Set(acks.map((row: { user_id?: string }) => row.user_id).filter(Boolean))];
+  if (!acknowledgedIds.length) return new Set<string>();
+  const [{ data: profiles }, { data: parents }] = await Promise.all([
+    serviceClient!.from("csw_profiles").select("email").in("id", acknowledgedIds),
+    serviceClient!.from("csw_parent_profiles").select("email").in("id", acknowledgedIds)
+  ]);
+  const emails = new Set<string>();
+  [...(profiles || []), ...(parents || [])].forEach((row: { email?: string }) => {
+    const email = String(row.email || "").trim().toLowerCase();
+    if (email) emails.add(email);
+  });
+  return emails;
+}
+
 async function pushAnnouncement(body: Record<string, unknown>, profile: { role?: string }, user: { email?: string }) {
   if (profile.role !== "AD") return jsonResponse({ error: "Only an Athletic Director can send announcement pushes." }, 403);
   const title = cleanText(body.title, 160);
@@ -297,17 +321,29 @@ async function pushAnnouncement(body: Record<string, unknown>, profile: { role?:
     ? body.audienceGrades.map(value => cleanText(value, 20)).filter(Boolean).slice(0, 20)
     : [];
   const emails = await announcementRecipientEmails(roles, grades);
+  const announcementId = cleanText(body.announcementId, 80);
   if (emails !== null && !emails.length) {
     return jsonResponse({ skipped: true, reason: "No push subscribers match this announcement audience." });
   }
 
-  const subscriptions = await subscriptionsFor(emails ?? undefined, "announcement");
+  let subscriptions = await subscriptionsFor(emails ?? undefined, "announcement");
+  const acknowledged = body.reminder === true && announcementId
+    ? await acknowledgedEmails(announcementId)
+    : new Set<string>();
+  if (acknowledged.size) {
+    subscriptions = subscriptions.filter(subscription => !acknowledged.has(subscription.email.toLowerCase()));
+    if (!subscriptions.length) {
+      return jsonResponse({ skipped: true, reason: "Everyone in this audience has already acknowledged." });
+    }
+  }
   const result = await sendToSubscriptions(subscriptions, {
-    title: body.urgent === true ? "Urgent athletics announcement" : "New athletics announcement",
+    title: body.urgent === true
+      ? "Urgent athletics announcement"
+      : body.reminder === true ? "Athletics announcement reminder" : "New athletics announcement",
     body: `${title}${detail ? ` — ${detail}` : ""}`.slice(0, 180),
     url: "./?push=news",
     action: "news"
-  }, user.email || "");
+  }, user.email || "", true);
 
   return jsonResponse({
     ...result,
