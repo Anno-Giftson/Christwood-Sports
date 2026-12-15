@@ -150,6 +150,36 @@ test("split view embeds the two selected tabs side by side", () => {
   }
 });
 
+test("split view renders as one combined tab in the strip", () => {
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/portal/" } };
+  try {
+    workspace.openTab("students");
+    workspace.openTab("games");
+    workspace.openSplitView("students", "left");
+    const studentId = workspace.state.tabs.find(entry => entry.tab === "students").id;
+    const gamesId = workspace.state.tabs.find(entry => entry.tab === "games").id;
+    const html = bar.innerHTML;
+    assert.match(html, /data-split-tab="1"/);
+    assert.match(html, /Student Directory \+ Games &amp; Contests/);
+    assert.ok(!html.includes(`data-tab-id="${studentId}"`));
+    assert.ok(!html.includes(`data-tab-id="${gamesId}"`));
+    workspace.closeSplitView();
+    assert.ok(!bar.innerHTML.includes('data-split-tab="1"'));
+    assert.ok(bar.innerHTML.includes(`data-tab-id="${studentId}"`));
+    assert.ok(bar.innerHTML.includes(`data-tab-id="${gamesId}"`));
+  } finally {
+    global.window = previousWindow;
+  }
+});
+
+test("new tab page renders when the pane runs in classic mode", () => {
+  workspace.applyViewMode("classic");
+  workspace.onAdminTabChanged("newtab");
+  assert.match(elements.get("admin-panel-newtab").innerHTML, /Search pages/);
+  workspace.applyViewMode("browser");
+});
+
 test("split view can replace one pane without losing the other", () => {
   const previousWindow = global.window;
   global.window = { location: { href: "https://example.test/portal/" } };

@@ -281,7 +281,22 @@
   function renderBrowserBar() {
     const target = $("admin-browser-bar");
     if (!target) return;
-    const entries = orderedTabs().filter(entry => isAllowed(entry.tab)).map(entry => {
+    const splitLabel = splitActive ? `${tabLabel(splitLeftTab)} + ${tabLabel(splitRightTab)}` : "";
+    const splitTab = splitActive ? `
+        <div class="admin-browser-tab is-active is-split" data-split-tab="1" title="${esc(splitLabel)}">
+          <button type="button" role="tab" aria-selected="true" aria-label="${esc(splitLabel)}" class="admin-browser-tab-main" onclick="AdminWorkspace.activateSplit()" title="${esc(splitLabel)}">
+            <span class="admin-browser-tab-split-icons">${faviconFor(splitLeftTab)}${faviconFor(splitRightTab)}</span>
+            <span class="admin-browser-tab-label">${esc(splitLabel)}</span>
+          </button>
+          <button type="button" class="admin-browser-tab-close" onclick="event.stopPropagation(); AdminWorkspace.closeSplitView()" aria-label="Close split tab" title="Exit split view">&times;</button>
+        </div>` : "";
+    let splitIndex = -1;
+    const visibleTabs = orderedTabs().filter(entry => isAllowed(entry.tab)).filter((entry, index) => {
+      if (!splitActive || (entry.tab !== splitLeftTab && entry.tab !== splitRightTab)) return true;
+      if (splitIndex < 0) splitIndex = index;
+      return false;
+    });
+    const renderedTabs = visibleTabs.map(entry => {
       const active = entry.id === activeId;
       const pinned = Boolean(entry.pinned);
       const label = esc(tabLabel(entry.tab));
@@ -293,7 +308,9 @@
           </button>
           ${pinned ? "" : `<button type="button" class="admin-browser-tab-close" onclick="event.stopPropagation(); AdminWorkspace.closeTab('${entry.id}')" aria-label="Close ${label}" title="Close tab">&times;</button>`}
         </div>`;
-    }).join("");
+    });
+    if (splitTab) renderedTabs.splice(splitIndex < 0 ? 0 : splitIndex, 0, splitTab);
+    const entries = renderedTabs.join("");
     target.innerHTML = `
       <div class="admin-browser-shell">
         <div class="admin-browser-history" aria-label="Tab history">
@@ -617,18 +634,20 @@
       mode = "browser";
     }
     ensureNewTabPanel();
-    const entry = { id: uid(), tab: "newtab", pinned: false };
-    tabs.push(entry);
+    const entry = (keepSplit ? tabs.find(item => item.tab === "newtab") : null) ||
+      { id: uid(), tab: "newtab", pinned: false };
+    if (!tabs.includes(entry)) tabs.push(entry);
     activeId = entry.id;
     newTabQuery = "";
     pushHistory(activeId);
     persist();
-    renderBrowserBar();
     if (keepSplit) {
       splitRightTab = "newtab";
       renderSplitView();
+      renderBrowserBar();
       return;
     }
+    renderBrowserBar();
     root.switchAdminTab?.("newtab", { fromWorkspace: true, scroll: false, persist: false });
     renderNewTabPage();
     applyPanelSize();
@@ -804,6 +823,7 @@
       if (side === "left") splitLeftTab = next;
       else splitRightTab = next;
       renderSplitView();
+      renderBrowserBar();
       return;
     }
     const active = tabs.find(entry => entry.id === activeId)?.tab;
@@ -817,6 +837,7 @@
     ensureSplitShell();
     $("admin-view")?.classList.add("admin-workspace-split");
     renderSplitView();
+    renderBrowserBar();
   }
 
   function closeSplitView() {
@@ -830,12 +851,24 @@
       shell.innerHTML = "";
     }
     $("admin-view")?.classList.remove("admin-workspace-split");
+    renderBrowserBar();
+  }
+
+  function activateSplit() {
+    if (!splitActive) return;
+    const shell = $("admin-split-shell");
+    if (shell && !shell.classList.contains("hidden")) return;
+    ensureSplitShell();
+    $("admin-view")?.classList.add("admin-workspace-split");
+    renderSplitView();
+    renderBrowserBar();
   }
 
   function swapSplitPanes() {
     if (!splitActive) return;
     [splitLeftTab, splitRightTab] = [splitRightTab, splitLeftTab];
     renderSplitView();
+    renderBrowserBar();
   }
 
   function floatingLayer() {
@@ -1515,6 +1548,7 @@
     filterNewTab,
     openSplitView,
     closeSplitView,
+    activateSplit,
     swapSplitPanes,
     openFloatingWindow,
     closeAllFloatingWindows,

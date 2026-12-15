@@ -496,7 +496,11 @@
       }
       loadPrivateCoachNotes();
       loadPracticeOperations();
-      if (!restoreLastAdminTab() && !isAd) {
+      const paneParams = new URLSearchParams(window.location.search);
+      const paneTab = paneParams.get("pane") === "1" ? (paneParams.get("adminTab") || "") : "";
+      if (paneTab && ADMIN_TAB_META[paneTab] && isAdminTabAllowed(paneTab, isAd)) {
+        switchAdminTab(paneTab, { scroll: false, persist: false });
+      } else if (!restoreLastAdminTab() && !isAd) {
         switchAdminTab("games", { scroll: false, persist: false });
       }
       window.AdminWorkspace?.refresh?.();

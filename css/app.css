@@ -1099,6 +1099,12 @@ html.admin-pane-embed #admin-view .scroll-mt-24 { scroll-margin-top: 0 !importan
 .admin-browser-tab-close:focus-visible { opacity: 1; }
 .admin-browser-tab-close:hover { background: rgba(15, 23, 42, 0.08); color: #e11d48; }
 
+.admin-browser-tab.is-split { max-width: 20rem; }
+.admin-browser-tab-split-icons { display: inline-flex; flex: none; align-items: center; }
+.admin-browser-tab-split-icons .admin-browser-tab-favicon + .admin-browser-tab-favicon {
+  margin-left: -0.35rem;
+  box-shadow: 0 0 0 2px #fff;
+}
 .admin-browser-tab.is-pinned {
   min-width: 2.2rem;
   max-width: 2.2rem;
@@ -1268,6 +1274,7 @@ html.dark .admin-browser-tab.is-active {
   color: var(--csw-accent-light);
 }
 html.dark .admin-browser-tab-close:hover { background: #334155; color: #fda4af; }
+html.dark .admin-browser-tab-split-icons .admin-browser-tab-favicon + .admin-browser-tab-favicon { box-shadow: 0 0 0 2px #0f172a; }
 html.dark .admin-workspace-icon-btn,
 html.dark .admin-workspace-newtab-btn,
 html.dark .admin-workspace-pill-btn {
