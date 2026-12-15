@@ -759,7 +759,6 @@ html[data-csw-style="bold"] #admin-view .shadow-sm { box-shadow: 0 8px 0 -6px va
 }
 
 /* Split tabs */
-#admin-view.admin-workspace-split #admin-browser-bar,
 #admin-view.admin-workspace-split #admin-focus-bar,
 #admin-view.admin-workspace-split #admin-launchpad,
 #admin-view.admin-workspace-split #admin-layout {
@@ -796,8 +795,8 @@ html[data-csw-style="bold"] #admin-view .shadow-sm { box-shadow: 0 8px 0 -6px va
 .admin-split-grid {
   display: grid;
   grid-template-columns: var(--admin-split-left, 50%) 10px minmax(0, 1fr);
-  height: calc(100vh - 13rem);
-  min-height: 30rem;
+  height: calc(100vh - 18rem);
+  min-height: 24rem;
   max-height: 90vh;
   overflow: hidden;
   border: 1px solid #e2e8f0;

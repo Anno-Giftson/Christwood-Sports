@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const classList = () => ({ add() {}, remove() {}, toggle() {}, contains: () => false });
 const bar = { innerHTML: "", querySelector: () => null, classList: classList() };
@@ -85,6 +87,13 @@ test("browser mode renders a Chrome-style tab strip with actions", () => {
   assert.match(bar.innerHTML, /Games &amp; Contests/);
   assert.match(bar.innerHTML, /admin-browser-tab-favicon" style="background:#0284c7"/);
   assert.match(bar.innerHTML, /admin-browser-tab-favicon" style="background:#059669"/);
+});
+
+test("split view keeps the browser tab strip visible", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "css", "app.css"), "utf8");
+  const splitRule = css.match(/#admin-view\.admin-workspace-split[^{]+\{[^}]*\}/)?.[0] || "";
+  assert.ok(splitRule.includes("#admin-layout"));
+  assert.ok(!splitRule.includes("#admin-browser-bar"));
 });
 
 test("browser panel size is restored after reload", () => {
