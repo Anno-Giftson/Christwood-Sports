@@ -34,6 +34,51 @@
     return `${STORAGE_PREFIX}${sessionId()}`;
   }
 
+  function browserTabUrl(tab = "", { search = false } = {}) {
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.hash = "#view/admin";
+    if (tab) url.searchParams.set("adminTab", normalizeTab(tab));
+    if (search) url.searchParams.set("adminSearch", "1");
+    return url.toString();
+  }
+
+  function openBrowserTab(tab = "", options = {}) {
+    if (typeof window === "undefined") return;
+    window.open(browserTabUrl(tab, { search: options.search !== false }), "_blank", "noopener");
+  }
+
+  function requestedTab() {
+    if (typeof window === "undefined") return "";
+    const value = new URLSearchParams(window.location.search).get("adminTab") || "";
+    const next = normalizeTab(value);
+    return next && isAllowed(next) ? next : "";
+  }
+
+  function requestedSearch() {
+    if (typeof window === "undefined") return false;
+    return new URLSearchParams(window.location.search).get("adminSearch") === "1";
+  }
+
+  function clearUrlRequest() {
+    if (typeof window === "undefined" || !window.history?.replaceState) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("adminTab");
+    url.searchParams.delete("adminSearch");
+    window.history.replaceState(window.history.state, "", url.toString());
+  }
+
+  function applyUrlRequest() {
+    const tab = requestedTab();
+    const search = requestedSearch();
+    if (!tab && !search) return;
+    if (root.WorkspacePreferences?.setViewMode) root.WorkspacePreferences.setViewMode("browser");
+    else applyViewMode("browser");
+    if (tab) openTab(tab, { recordHistory: false });
+    if (search) setTimeout(() => openOmnibox(), 30);
+    clearUrlRequest();
+  }
+
   function config() {
     return root.getAdminNavConfig?.() || { groups: [], meta: {} };
   }
@@ -186,6 +231,7 @@
     volunteers: "heart",
     progress: "chart",
     teams: "trophy",
+    sportpages: "file",
     rosters: "list",
     bigevents: "calendar",
     tryouts: "clipboard",
@@ -269,7 +315,7 @@
         </div>
         <div class="admin-browser-tabs" role="tablist" aria-label="Open command center pages">${entries}</div>
         <div class="admin-browser-actions">
-          <button type="button" onclick="AdminWorkspace.openOmnibox()" class="admin-workspace-newtab-btn admin-omnibox-trigger" title="New tab (Alt+Shift+T)">${browserIcons.plus}<span>New tab</span></button>
+          <button type="button" onclick="AdminWorkspace.openBrowserTab()" class="admin-workspace-newtab-btn" title="New browser tab (Alt+Shift+T)">${browserIcons.plus}<span>New tab</span></button>
           <span class="admin-browser-divider" aria-hidden="true"></span>
           <button type="button" onclick="AdminWorkspace.openOmnibox()" class="admin-workspace-icon-btn admin-omnibox-trigger" aria-label="Search tabs and sections" title="Search tabs and sections">${browserIcons.search}</button>
           <button type="button" onclick="AdminWorkspace.showLaunchpad()" class="admin-workspace-icon-btn" aria-label="Launchpad" title="Launchpad">${browserIcons.grid}</button>
@@ -484,7 +530,8 @@
     tabMenu.setAttribute("role", "menu");
     tabMenu.innerHTML = `
       <button type="button" role="menuitem" onclick="AdminWorkspace.pinTab('${id}', ${entry.pinned ? "false" : "true"})">${entry.pinned ? "Unpin tab" : "Pin tab"}</button>
-      <button type="button" role="menuitem" onclick="AdminWorkspace.duplicateTab('${id}')">Duplicate tab</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.openBrowserTab('${entry.tab}', { search: false })">Open in new browser tab</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.duplicateTab('${id}')">Duplicate inside workspace</button>
       <div class="admin-tab-menu-divider"></div>
       <button type="button" role="menuitem" onclick="AdminWorkspace.closeTab('${id}')">Close tab</button>
       <button type="button" role="menuitem" onclick="AdminWorkspace.closeOtherTabs('${id}')">Close other tabs</button>
@@ -929,6 +976,7 @@
     readState();
     ensurePalette();
     applyViewMode(mode);
+    setTimeout(applyUrlRequest, 0);
   }
 
   if (typeof document !== "undefined") {
@@ -963,7 +1011,7 @@
       const key = String(event.key || "").toLowerCase();
       if (key === "t") {
         event.preventDefault();
-        openOmnibox();
+        openBrowserTab();
       } else if (key === "w") {
         event.preventDefault();
         closeTab(activeId);
@@ -988,6 +1036,8 @@
     refresh,
     applyViewMode,
     onAdminTabChanged,
+    openBrowserTab,
+    browserTabUrl,
     openTab,
     activateTab,
     closeTab,

@@ -83,6 +83,7 @@
           title: "Programs, people, and operations",
           features: [
             { name: "Programs", where: "Programs & Teams → Programs", body: "Create sports, edit public program details, assign coaching staff, build team forms, and archive a sport." },
+            { name: "Sports Pages", where: "Programs & Teams → Sports Pages", body: "Pick one sport and edit only its public page content, then preview the page. Rosters, schedules, forms, and payments stay in their own sections." },
             { name: "Rosters", where: "Programs & Teams → Rosters", body: "Build roster tabs, add student titles, import or export rosters, and email a full roster." },
             { name: "Student Directory", where: "Details → Student Directory", body: "Register or bulk-import student accounts, assign teams, export student information, promote a grade, archive graduates, and delete accounts when required." },
             { name: "Student Progress", where: "Details → Student Progress", body: "Private, non-medical coach notes and progress observations. Keep medical and eligibility records with the school office." },
@@ -150,6 +151,7 @@
           title: "Roster and student progress",
           features: [
             { name: "Programs", where: "Programs & Teams → Programs", body: "Update public program details and coaching staff for your teams." },
+            { name: "Sports Pages", where: "Programs & Teams → Sports Pages", body: "Pick one of your teams and edit only its public page content, then preview the page." },
             { name: "Rosters", where: "Programs & Teams → Rosters", body: "Add or remove athletes, organize roster tabs, and set a student title such as Captain." },
             { name: "Student titles", where: "Programs & Teams → Rosters", body: "Titles appear beside the athlete's name on the public roster and in the student portal." },
             { name: "Student Progress", where: "Details → Student Progress", body: "Record private, non-medical progress notes for athletes on your teams. Do not store medical or eligibility records here." },

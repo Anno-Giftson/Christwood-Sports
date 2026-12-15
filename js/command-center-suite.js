@@ -290,7 +290,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p class="text-[11px] font-extrabold uppercase tracking-widest text-christwood-royal">Command center</p>
-          <h2 class="font-display text-lg font-bold uppercase text-christwood-blue">Your dashboard, your way</h2>
+          <h2 class="font-display text-lg font-bold uppercase text-christwood-blue">Dashboard overview</h2>
           <p id="cc-offline-status" class="mt-0.5 text-[11px] font-semibold text-emerald-700">Online · offline cache ready</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">

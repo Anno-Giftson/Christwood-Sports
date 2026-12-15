@@ -78,6 +78,7 @@
     { id: "dataquality", label: "Data Quality", adOnly: true },
     { id: "rollover", label: "Season Rollover", adOnly: true },
     { id: "forms", label: "Forms", adOnly: false },
+    { id: "sportpages", label: "Sports Pages", adOnly: false, roles: ["AD", "COACH"] },
     { id: "attendance", label: "Attendance", adOnly: false },
     { id: "gameday", label: "Game Day", adOnly: false },
     { id: "tryouts", label: "Tryouts", adOnly: false },
@@ -171,6 +172,7 @@
       dataquality: () => window.AdminProductivity?.renderDataQualityPanel(),
       rollover: () => window.AdminProductivity?.renderRolloverPanel(),
       forms: renderFormsPanel,
+      sportpages: renderSportPagesPanel,
       attendance: renderAttendancePanel,
       gameday: renderGameDayPanel,
       tryouts: renderTryoutsPanel,
@@ -367,6 +369,91 @@
   function allowedForms() {
     return (state.teamForms || []).filter(form => canManage(form.teamId));
   }
+
+  function renderSportPagesPanel() {
+    const target = $("admin-panel-sportpages");
+    if (!target) return;
+    const teams = staffTeams().slice().sort((left, right) => left.name.localeCompare(right.name));
+    if (!teams.length) {
+      target.innerHTML = panel("Sports Pages", "Pick a sport and edit only its public page.", `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">No programs are assigned to your account yet.</div>`);
+      return;
+    }
+    const selected = teams.some(team => team.id === afState.sportPageTeamId) ? afState.sportPageTeamId : teams[0].id;
+    afState.sportPageTeamId = selected;
+    target.innerHTML = panel("Sports Pages", "Pick a sport and edit only its public page. Rosters, schedules, forms, payments, and media stay in their own sections.", `
+      <div class="rounded-2xl border border-sky-200 bg-sky-50 p-4">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <label class="block flex-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">Sport
+            <select id="sport-page-team-selector" onchange="AdvancedFeatures.selectSportPageTeam(this.value)" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-christwood-blue">
+              ${teams.map(team => `<option value="${esc(team.id)}" ${team.id === selected ? "selected" : ""}>${esc(team.name)}</option>`).join("")}
+            </select>
+          </label>
+          <button type="button" onclick="openTeamPagePreview(document.getElementById('sport-page-team-selector').value)" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Preview public page</button>
+        </div>
+      </div>
+
+      <form onsubmit="saveSportPageBasics(event)" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Page basics</h3>
+        <p class="mt-1 text-xs text-slate-500">These values appear in the public program header and overview.</p>
+        <div class="mt-4 grid gap-4 sm:grid-cols-3">
+          <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-600">Head coach
+            <select id="sport-page-coach" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"></select>
+          </label>
+          <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-600">Season record
+            <input id="sport-page-record" required maxlength="40" placeholder="0-0-0" class="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+          </label>
+          <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-600">Contact email
+            <input id="sport-page-email" type="email" required maxlength="320" class="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+          </label>
+          <label class="sm:col-span-3 block text-[11px] font-bold uppercase tracking-wide text-slate-600">Public overview / welcome message
+            <textarea id="sport-page-bio" rows="3" maxlength="4000" class="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"></textarea>
+          </label>
+        </div>
+        <div class="mt-4 flex justify-end">
+          <button type="submit" class="rounded-xl bg-christwood-blue px-5 py-2.5 text-sm font-bold text-white hover:bg-christwood-royal">Save page basics</button>
+        </div>
+      </form>
+
+      <form onsubmit="saveSportPagePublic(event)" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Public page content</h3>
+        <p class="mt-1 text-xs text-slate-500">Only enter information intended for public release. Do not include private selections, family details, medical information, or eligibility decisions.</p>
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-600">Classification
+            <select id="sport-page-classification" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
+              <option value="">Not specified</option>
+              <option value="Boys">Boys</option>
+              <option value="Girls">Girls</option>
+              <option value="Co-ed">Co-ed</option>
+              <option value="Unified">Unified</option>
+              <option value="Open">Open</option>
+              <option value="Other">Other / confirm</option>
+            </select>
+          </label>
+          <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-600">Team level
+            <input id="sport-page-level" maxlength="80" placeholder="e.g., Senior School, Middle School" class="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+          </label>
+          <label class="sm:col-span-2 block text-[11px] font-bold uppercase tracking-wide text-slate-600">Public practice locations
+            <textarea id="sport-page-practice-locations" rows="2" maxlength="2000" class="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"></textarea>
+          </label>
+          <label class="sm:col-span-2 block text-[11px] font-bold uppercase tracking-wide text-slate-600">Public tryout dates, locations, and instructions
+            <textarea id="sport-page-tryout-details" rows="3" maxlength="4000" class="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"></textarea>
+          </label>
+          <label class="sm:col-span-2 block text-[11px] font-bold uppercase tracking-wide text-slate-600">Public resource links (one per line: label | web address)
+            <textarea id="sport-page-resources" rows="3" maxlength="4000" placeholder="Team handbook | https://school-approved.example/handbook" class="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"></textarea>
+          </label>
+        </div>
+        <div class="mt-4 flex justify-end">
+          <button type="submit" class="rounded-xl bg-christwood-blue px-5 py-2.5 text-sm font-bold text-white hover:bg-christwood-royal">Save public content</button>
+        </div>
+      </form>
+    `);
+    if (typeof loadSportPageEditor === "function") loadSportPageEditor();
+  }
+
+  AF.selectSportPageTeam = function (teamId) {
+    afState.sportPageTeamId = teamId;
+    if (typeof selectSportPageTeam === "function") selectSportPageTeam(teamId);
+  };
 
   async function renderFormsPanel() {
     const target = $("admin-panel-forms");

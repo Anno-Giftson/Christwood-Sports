@@ -13,7 +13,7 @@
     const ADMIN_NAV_GROUPS = [
       { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
       { id: "people", label: "People", tabs: ["students", "staff", "staffdirectory", "administration", "parents", "progress", "volunteers", "safety", "nurse", "compliance", "supervisor"] },
-      { id: "programs", label: "Programs & Teams", tabs: ["teams", "rosters", "bigevents", "tryouts", "teamops", "matchprep", "awards"] },
+      { id: "programs", label: "Programs & Teams", tabs: ["teams", "sportpages", "rosters", "bigevents", "tryouts", "teamops", "matchprep", "awards"] },
       { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations", "safetyops", "gatepass"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
       { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "access", "sis", "dataquality", "rollover", "analytics"] }
@@ -31,6 +31,7 @@
       parents: { label: "Parents", adOnly: true },
       volunteers: { label: "Volunteers", adOnly: false },
       teams: { label: "Programs", adOnly: false },
+      sportpages: { label: "Sports Pages", adOnly: false, roles: ["AD", "COACH"] },
       rosters: { label: "Rosters", adOnly: false },
       bigevents: { label: "Events", adOnly: false },
       tryouts: { label: "Tryouts", adOnly: false },
@@ -3759,6 +3760,144 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       renderPublicPortal();
       if (activeSportPageId === teamId) renderSportPageContent(team);
       showToast("Public program details saved.", "success");
+    }
+
+    function sportPageTeams() {
+      return (state.teams || []).filter(team =>
+        currentSession?.role === "AD" ||
+        (currentSession?.role === "COACH" && canStaffManageTeam(currentSession, team.id))
+      );
+    }
+
+    function selectSportPageTeam(teamId) {
+      const select = document.getElementById("sport-page-team-selector");
+      if (select && teamId) select.value = teamId;
+      loadSportPageEditor();
+    }
+
+    function loadSportPageEditor() {
+      const select = document.getElementById("sport-page-team-selector");
+      if (!select) return;
+      const teams = sportPageTeams().slice().sort((left, right) => left.name.localeCompare(right.name));
+      const previous = select.value;
+      select.innerHTML = teams.length
+        ? teams.map(team => `<option value="${escapeHtml(team.id)}">${escapeHtml(team.name)}</option>`).join("")
+        : `<option value="">No programs available</option>`;
+      if (previous && teams.some(team => team.id === previous)) select.value = previous;
+      const team = teams.find(item => item.id === select.value) || teams[0];
+      if (!team) return;
+
+      const settings = getTeamProgramSettings(team.id);
+      const setValue = (id, value) => {
+        const element = document.getElementById(id);
+        if (element) element.value = value ?? "";
+      };
+      setValue("sport-page-record", team.record);
+      setValue("sport-page-email", team.email);
+      setValue("sport-page-bio", team.bio || "");
+      setValue("sport-page-classification", settings.classification || "");
+      setValue("sport-page-level", settings.teamLevel || "");
+      setValue("sport-page-practice-locations", settings.practiceLocations || "");
+      setValue("sport-page-tryout-details", settings.tryoutDetails || "");
+      setValue("sport-page-resources", settings.resourceLinks || "");
+
+      const coachSelect = document.getElementById("sport-page-coach");
+      if (coachSelect) {
+        const registered = findRegisteredCoachForTeam(team);
+        populateRegisteredCoachSelect(coachSelect, {
+          selectedId: registered?.id || "",
+          legacyName: !registered && team.coach && team.coach !== "Coach TBD" ? team.coach : "",
+          blankLabel: team.coach === "Coach TBD" ? "Coach TBD" : ""
+        });
+      }
+
+      const preview = document.getElementById("sport-page-preview");
+      if (preview) preview.dataset.teamId = team.id;
+      const publicLink = document.getElementById("sport-page-public-link");
+      if (publicLink) publicLink.dataset.teamId = team.id;
+    }
+
+    async function saveSportPageBasics(event) {
+      event.preventDefault();
+      const teamId = document.getElementById("sport-page-team-selector")?.value || "";
+      const team = state.teams.find(item => item.id === teamId);
+      if (!team || !(currentSession?.role === "AD" || canStaffManageTeam(currentSession, teamId))) {
+        showToast("You are not authorized to update this sports page.", "error");
+        return;
+      }
+
+      const coachValue = document.getElementById("sport-page-coach")?.value || "";
+      const selectedCoach = findRegisteredCoachById(coachValue);
+      team.coach = selectedCoach?.name || (coachValue === "__legacy__" ? team.coach : "Coach TBD");
+      team.record = document.getElementById("sport-page-record").value.trim();
+      team.email = document.getElementById("sport-page-email").value.trim();
+      team.bio = document.getElementById("sport-page-bio").value.trim();
+      if (selectedCoach) {
+        syncStaffCoachToTeam(team.id, selectedCoach.name, selectedCoach.email, "Head Coach", true);
+        await assignRegisteredCoachToTeam(selectedCoach, team.id);
+      }
+
+      persistState();
+      loadSportPageEditor();
+      renderStaffDirectory();
+      renderPublicPortal();
+      if (activeSportPageId === team.id) renderSportPageContent(team);
+      showToast("Sports page saved!", "success");
+    }
+
+    async function saveSportPagePublic(event) {
+      event.preventDefault();
+      const teamId = document.getElementById("sport-page-team-selector")?.value || "";
+      const team = state.teams.find(item => item.id === teamId);
+      if (!team || !(currentSession?.role === "AD" || canStaffManageTeam(currentSession, teamId))) {
+        showToast("You are not authorized to update this sports page.", "error");
+        return;
+      }
+      if (!supabaseClient) {
+        showToast("Cloud connection is unavailable; public sports page details were not saved.", "error");
+        return;
+      }
+
+      const classification = document.getElementById("sport-page-classification").value;
+      const allowedClassifications = ["", "Boys", "Girls", "Co-ed", "Unified", "Open", "Other"];
+      const teamLevel = document.getElementById("sport-page-level").value.trim();
+      const practiceLocations = document.getElementById("sport-page-practice-locations").value.trim();
+      const tryoutDetails = document.getElementById("sport-page-tryout-details").value.trim();
+      const resourceLinksText = document.getElementById("sport-page-resources").value.trim();
+      const parsedResources = ProgramSettingsTools.parseResourceLinks(resourceLinksText);
+      if (!allowedClassifications.includes(classification) || teamLevel.length > 80 ||
+          practiceLocations.length > 2000 || tryoutDetails.length > 4000 ||
+          resourceLinksText.length > 4000 || !parsedResources.valid) {
+        showToast(parsedResources.error || "Check the page details and keep within the field limits.", "error");
+        return;
+      }
+
+      const settings = {
+        classification,
+        team_level: teamLevel,
+        practice_locations: practiceLocations,
+        tryout_details: tryoutDetails,
+        resource_links: parsedResources.links.map(link => `${link.label} | ${link.url}`).join("\n"),
+        updated_at: new Date().toISOString()
+      };
+      const { error } = await supabaseClient
+        .from("csw_team_program_settings")
+        .upsert({ team_id: teamId, ...settings }, { onConflict: "team_id" });
+      if (error) {
+        showToast("Could not save public sports page details: " + error.message, "error");
+        return;
+      }
+
+      teamProgramSettings.set(teamId, {
+        classification,
+        teamLevel,
+        practiceLocations,
+        tryoutDetails,
+        resourceLinks: settings.resource_links
+      });
+      renderPublicPortal();
+      if (activeSportPageId === teamId) renderSportPageContent(team);
+      showToast("Public sports page details saved.", "success");
     }
 
     function renderAdminSeasons() {
