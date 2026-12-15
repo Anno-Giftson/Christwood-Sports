@@ -231,6 +231,14 @@ test("address bar changes the active tab by key or label", () => {
   assert.equal(workspace.state.tabs.find(entry => entry.id === workspace.state.activeId).tab, "students");
 });
 
+test("address bar suggests matching pages", () => {
+  const students = workspace.addressSuggestions("stud");
+  assert.ok(students.some(result => result.tab === "students"));
+  assert.ok(workspace.addressSuggestions("gam").some(result => result.tab === "games"));
+  assert.ok(workspace.addressSuggestions("new").some(result => result.tab === "newtab"));
+  assert.deepEqual(workspace.addressSuggestions("zzzz"), []);
+});
+
 test("split view gives each pane its own address bar", () => {
   const previousWindow = global.window;
   global.window = { location: { href: "https://example.test/portal/" } };

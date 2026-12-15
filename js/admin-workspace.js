@@ -500,16 +500,18 @@
     return results.slice(0, 12);
   }
 
-  function resolveTabQuery(value) {
-    const raw = String(value || "").trim().toLowerCase();
-    if (!raw) return "";
-    const cleaned = raw
+  function cleanAddressQuery(value) {
+    return String(value || "").trim().toLowerCase()
       .replace(/^[a-z][a-z0-9+.-]*:\/\//, "")
       .replace(/^#view\/admin\/?/, "")
       .replace(/^#/, "")
       .replace(/[?#].*$/, "")
       .replace(/^\/+|\/+$/g, "")
       .trim();
+  }
+
+  function resolveTabQuery(value) {
+    const cleaned = cleanAddressQuery(value);
     if (!cleaned) return "";
     const compact = cleaned.replace(/[^a-z0-9]+/g, "");
     const { meta } = config();
@@ -537,6 +539,116 @@
       return Boolean(compact) && (key.startsWith(compact) || label.startsWith(compact));
     });
     return partial ? normalizeTab(partial) : "";
+  }
+
+  function addressSuggestions(value) {
+    const query = cleanAddressQuery(value);
+    if (!query) return [];
+    const { groups, meta } = config();
+    const groupByTab = new Map();
+    groups.forEach(group => {
+      (group.tabs || []).forEach(tab => groupByTab.set(tab, group.label));
+    });
+    return Object.keys(meta)
+      .filter(tab => isAllowed(tab))
+      .map(tab => {
+        const label = String(meta[tab]?.label || tab);
+        const group = groupByTab.get(tab) || (tab === "newtab" ? "Start" : "Page");
+        const labelLower = label.toLowerCase();
+        const keyLower = tab.toLowerCase();
+        const haystack = `${labelLower} ${keyLower} ${group.toLowerCase()}`;
+        const score = labelLower === query || keyLower === query
+          ? 100
+          : labelLower.startsWith(query)
+            ? 90
+            : keyLower.startsWith(query)
+              ? 80
+              : labelLower.split(/\s+/).some(word => word.startsWith(query))
+                ? 60
+                : haystack.includes(query)
+                  ? 40
+                  : 0;
+        return { tab, label, group, score };
+      })
+      .filter(result => result.score > 0)
+      .sort((a, b) => b.score - a.score || a.label.localeCompare(b.label))
+      .slice(0, 8);
+  }
+
+  function setAddressSuggestionActive(items, index) {
+    items.forEach((item, itemIndex) => {
+      item.classList.toggle("is-active", itemIndex === index);
+      item.setAttribute("aria-selected", String(itemIndex === index));
+    });
+    items[index]?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  function hideAddressSuggestions(input) {
+    const container = input?.closest?.(".admin-address-wrap")?.querySelector?.(".admin-address-suggestions");
+    if (!container) return;
+    container.classList.add("hidden");
+    container.innerHTML = "";
+  }
+
+  function updateAddressSuggestions(input) {
+    const container = input?.closest?.(".admin-address-wrap")?.querySelector?.(".admin-address-suggestions");
+    if (!container) return;
+    const results = addressSuggestions(input.value);
+    if (!results.length) {
+      hideAddressSuggestions(input);
+      return;
+    }
+    const side = input.dataset.addressSide || "";
+    container.innerHTML = results.map((result, index) => `
+      <button type="button" class="admin-address-suggestion ${index === 0 ? "is-active" : ""}"
+        data-address-tab="${esc(result.tab)}" role="option" aria-selected="${index === 0}"
+        onmousedown="event.preventDefault()"
+        onclick="AdminWorkspace.chooseAddressSuggestion('${esc(side)}', '${esc(result.tab)}')">
+        ${faviconFor(result.tab)}
+        <span class="admin-address-suggestion-copy">
+          <span class="admin-address-suggestion-title">${esc(result.label)}</span>
+          <span class="admin-address-suggestion-group">${esc(result.group)}</span>
+        </span>
+        <span class="admin-address-suggestion-open">Open</span>
+      </button>`).join("");
+    container.classList.remove("hidden");
+  }
+
+  function chooseAddressSuggestion(side, tab) {
+    const next = normalizeTab(tab);
+    if (!next || !isAllowed(next)) return false;
+    return side ? navigateSplitPane(side, next) : navigateActiveTab(next);
+  }
+
+  function handleAddressKeydown(event, input) {
+    const container = input?.closest?.(".admin-address-wrap")?.querySelector?.(".admin-address-suggestions");
+    const items = container ? Array.from(container.querySelectorAll?.("[data-address-tab]") || []) : [];
+    const activeIndex = items.findIndex(item => item.classList.contains("is-active"));
+    if (event.key === "ArrowDown" && items.length) {
+      event.preventDefault();
+      setAddressSuggestionActive(items, (activeIndex + 1) % items.length);
+      return;
+    }
+    if (event.key === "ArrowUp" && items.length) {
+      event.preventDefault();
+      setAddressSuggestionActive(items, (activeIndex - 1 + items.length) % items.length);
+      return;
+    }
+    if (event.key === "Escape") {
+      hideAddressSuggestions(input);
+      return;
+    }
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    if (!String(input.value || "").trim()) return;
+    if (items.length) {
+      const chosen = items[activeIndex >= 0 ? activeIndex : 0];
+      chooseAddressSuggestion(input.dataset.addressSide || "", chosen.dataset.addressTab);
+      return;
+    }
+    const side = input.dataset.addressSide || "";
+    if (side) navigateSplitPane(side, input.value);
+    else navigateActiveTab(input.value);
   }
 
   function ensureTabEntry(tab) {
@@ -591,17 +703,20 @@
   }
 
   function addressBarMarkup(value, label, side = "") {
-    const action = side
-      ? `AdminWorkspace.navigateSplitPane('${side}', this.value)`
-      : "AdminWorkspace.navigateActiveTab(this.value)";
     return `
-      <div class="admin-address-row ${side ? "admin-split-address" : ""}">
-        <span class="admin-address-lock" aria-hidden="true">${browserIcons.lock}</span>
-        <span class="admin-address-scheme">csw://</span>
-        <input class="admin-address-input" type="text" autocomplete="off" spellcheck="false"
-          value="${esc(value)}" aria-label="${esc(label)}" title="Type a page name and press Enter"
-          onfocus="this.select()" onkeydown="if (event.key === 'Enter') { event.preventDefault(); ${action}; }" />
-        <kbd class="admin-address-hint">Enter</kbd>
+      <div class="admin-address-wrap ${side ? "admin-split-address-wrap" : ""}">
+        <div class="admin-address-row ${side ? "admin-split-address" : ""}">
+          <span class="admin-address-lock" aria-hidden="true">${browserIcons.lock}</span>
+          <span class="admin-address-scheme">csw://</span>
+          <input class="admin-address-input" type="text" autocomplete="off" spellcheck="false" aria-autocomplete="list"
+            data-address-side="${esc(side)}" value="${esc(value)}" aria-label="${esc(label)}"
+            title="Type a page name and press Enter" onfocus="this.select()"
+            oninput="AdminWorkspace.updateAddressSuggestions(this)"
+            onkeydown="AdminWorkspace.handleAddressKeydown(event, this)"
+            onblur="setTimeout(() => AdminWorkspace.hideAddressSuggestions(this), 120)" />
+          <kbd class="admin-address-hint">Enter</kbd>
+        </div>
+        <div class="admin-address-suggestions hidden" role="listbox" aria-label="Page suggestions"></div>
       </div>`;
   }
 
@@ -1682,6 +1797,11 @@
     chooseNewTabSection,
     filterNewTab,
     resolveTabQuery,
+    addressSuggestions,
+    updateAddressSuggestions,
+    hideAddressSuggestions,
+    handleAddressKeydown,
+    chooseAddressSuggestion,
     navigateActiveTab,
     navigateSplitPane,
     openSplitView,
