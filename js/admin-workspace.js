@@ -1920,6 +1920,53 @@
     else clearPanelSize();
   }
 
+  function handlePaneTabMessage(event) {
+    if (paneMode() || mode !== "browser") return;
+    if (event.origin !== root.location?.origin) return;
+    const data = event.data;
+    if (!data || data.type !== "csw-admin-tab-change") return;
+    const next = normalizeTab(data.tab);
+    if (!next || !isAllowed(next) || !event.source) return;
+
+    const browserEntry = [...browserFrames.entries()].find(([, record]) => record.frame?.contentWindow === event.source);
+    if (browserEntry) {
+      const [id, record] = browserEntry;
+      if (record.tab === next) return;
+      const entry = tabs.find(item => item.id === id);
+      if (!entry) return;
+      entry.tab = next;
+      record.tab = next;
+      if (record.frame.dataset) record.frame.dataset.tab = next;
+      record.frame.title = tabLabel(next);
+      persist();
+      renderBrowserBar();
+      return;
+    }
+
+    const leftFrame = $("admin-split-left");
+    const rightFrame = $("admin-split-right");
+    const side = leftFrame?.contentWindow === event.source ? "left"
+      : rightFrame?.contentWindow === event.source ? "right" : "";
+    if (!side) return;
+    const current = side === "left" ? splitLeftTab : splitRightTab;
+    if (current === next) return;
+    const id = side === "left" ? splitLeftId : splitRightId;
+    const entry = tabs.find(item => item.id === id);
+    if (side === "left") splitLeftTab = next;
+    else splitRightTab = next;
+    if (entry) entry.tab = next;
+    const frame = side === "left" ? leftFrame : rightFrame;
+    if (frame) {
+      if (frame.dataset) frame.dataset.tab = next;
+      frame.title = tabLabel(next);
+    }
+    const addressHost = $("admin-split-shell")?.querySelector?.(`[data-split-address="${side}"]`);
+    if (addressHost) addressHost.innerHTML = addressBarMarkup(next, `Address bar for ${tabLabel(next)}`, side);
+    persist();
+    renderSplitView();
+    renderBrowserBar();
+  }
+
   function init() {
     if (initialized) {
       renderAll();
@@ -1937,6 +1984,8 @@
   }
 
   if (typeof document !== "undefined") {
+    if (!paneMode()) root.addEventListener?.("message", handlePaneTabMessage);
+
     document.addEventListener("keydown", event => {
       if (event.key !== "Escape") return;
       if (omniboxOpen) {

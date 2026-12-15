@@ -53,7 +53,11 @@ global.localStorage = {
   setItem: (key, value) => store.set(key, value)
 };
 global.window = globalThis;
-global.location = { href: "https://example.test/portal/" };
+global.location = { href: "https://example.test/portal/", origin: "https://example.test" };
+const messageListeners = [];
+global.addEventListener = (type, listener) => {
+  if (type === "message") messageListeners.push(listener);
+};
 global.currentSession = { id: "browser-bar-test", role: "AD" };
 global.getAdminNavConfig = () => ({
   groups: [
@@ -64,7 +68,8 @@ global.getAdminNavConfig = () => ({
     newtab: { label: "New tab", hidden: true },
     dashboard: { label: "Dashboard" },
     students: { label: "Student Directory" },
-    games: { label: "Games & Contests" }
+    games: { label: "Games & Contests" },
+    archives: { label: "Archives" }
   }
 });
 global.isAdminTabAllowed = () => true;
@@ -335,6 +340,44 @@ test("address bar suggests matching pages", () => {
   assert.ok(workspace.addressSuggestions("gam").some(result => result.tab === "games"));
   assert.ok(workspace.addressSuggestions("new").some(result => result.tab === "newtab"));
   assert.deepEqual(workspace.addressSuggestions("zzzz"), []);
+});
+
+test("embedded pane navigation updates the parent split tab", () => {
+  try {
+    workspace.applyViewMode("browser");
+    workspace.openTab("students");
+    workspace.openTab("games");
+    workspace.openSplitView("students", "left");
+
+    const leftWindow = {};
+    const rightWindow = {};
+    const addressHost = { innerHTML: "" };
+    const leftFrame = { contentWindow: leftWindow, dataset: { tab: "students" }, title: "" };
+    const rightFrame = { contentWindow: rightWindow, dataset: { tab: "games" }, title: "" };
+    elements.set("admin-split-left", leftFrame);
+    elements.set("admin-split-right", rightFrame);
+    const shell = elements.get("admin-split-shell");
+    shell.querySelector = selector => selector.includes('[data-split-address="left"]') ? addressHost : null;
+
+    assert.equal(messageListeners.length, 1);
+    messageListeners[0]({
+      origin: "https://example.test",
+      source: leftWindow,
+      data: { type: "csw-admin-tab-change", tab: "archives" }
+    });
+
+    assert.equal(workspace.state.splitLeftTab, "archives");
+    assert.equal(workspace.state.tabs.find(entry => entry.id === workspace.state.splitLeftId).tab, "archives");
+    assert.equal(leftFrame.dataset.tab, "archives");
+    assert.match(addressHost.innerHTML, /value="archives"/);
+    assert.match(bar.innerHTML, /Archives \+ Games &amp; Contests/);
+  } finally {
+    workspace.closeSplitView();
+    elements.delete("admin-split-left");
+    elements.delete("admin-split-right");
+    const shell = elements.get("admin-split-shell");
+    if (shell) shell.querySelector = () => null;
+  }
 });
 
 test("split view gives each pane its own address bar", () => {

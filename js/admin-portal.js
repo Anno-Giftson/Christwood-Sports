@@ -568,6 +568,20 @@
         }
       }
       window.AdminWorkspace?.onAdminTabChanged?.(tab, options);
+      notifyParentTabChange(tab);
+    }
+
+    function notifyParentTabChange(tab) {
+      if (window.parent === window) return;
+      if (!document.documentElement.classList.contains("admin-pane-embed")) return;
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("adminTab", tab);
+        window.history.replaceState(null, "", url);
+        window.parent.postMessage({ type: "csw-admin-tab-change", tab }, window.location.origin);
+      } catch (error) {
+        console.info("Could not notify the workspace tab:", error?.message || error);
+      }
     }
 
     function getArchivedTeamSnapshot(team) {
