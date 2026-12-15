@@ -133,12 +133,21 @@
       historyIndex = 0;
     }
     if (historyIndex < 0 || historyIndex >= history.length) historyIndex = history.length - 1;
+    const savedLeft = normalizeTab(saved.splitLeftTab || "");
+    const savedRight = normalizeTab(saved.splitRightTab || "");
+    splitActive = Boolean(saved.splitActive && savedLeft && savedRight &&
+      meta[savedLeft] && isAllowed(savedLeft) && meta[savedRight] && isAllowed(savedRight));
+    splitLeftTab = splitActive ? savedLeft : "";
+    splitRightTab = splitActive ? savedRight : "";
   }
 
   function persist() {
     try {
-      if (typeof localStorage === "undefined") return;
-      localStorage.setItem(storageKey(), JSON.stringify({ tabs, activeId, history, historyIndex }));
+      if (typeof localStorage === "undefined" || paneMode()) return;
+      localStorage.setItem(storageKey(), JSON.stringify({
+        tabs, activeId, history, historyIndex,
+        splitActive, splitLeftTab, splitRightTab
+      }));
     } catch {
       // The workspace still works for this session.
     }
@@ -643,6 +652,7 @@
     persist();
     if (keepSplit) {
       splitRightTab = "newtab";
+      persist();
       renderSplitView();
       renderBrowserBar();
       return;
@@ -822,6 +832,7 @@
     if (splitActive) {
       if (side === "left") splitLeftTab = next;
       else splitRightTab = next;
+      persist();
       renderSplitView();
       renderBrowserBar();
       return;
@@ -831,6 +842,7 @@
     splitLeftTab = side === "left" ? next : current;
     splitRightTab = side === "left" ? current : next;
     splitActive = true;
+    persist();
     ensureSplitShell();
     $("admin-view")?.classList.add("admin-workspace-split");
     renderSplitView();
@@ -842,6 +854,7 @@
     splitActive = false;
     splitLeftTab = "";
     splitRightTab = "";
+    persist();
     const shell = $("admin-split-shell");
     if (shell) {
       shell.classList.add("hidden");
@@ -864,6 +877,7 @@
   function swapSplitPanes() {
     if (!splitActive) return;
     [splitLeftTab, splitRightTab] = [splitRightTab, splitLeftTab];
+    persist();
     renderSplitView();
     renderBrowserBar();
   }
@@ -1194,8 +1208,19 @@
       closeAllFloatingWindows();
     }
     renderAll();
-    if (mode === "browser") applyPanelSize();
-    else clearPanelSize();
+    if (mode === "browser") {
+      if (splitActive) {
+        const shell = $("admin-split-shell");
+        if (!shell || shell.classList.contains("hidden")) {
+          ensureSplitShell();
+          $("admin-view")?.classList.add("admin-workspace-split");
+          renderSplitView();
+        }
+      }
+      applyPanelSize();
+    } else {
+      clearPanelSize();
+    }
   }
 
   function syncActiveTab() {
@@ -1574,7 +1599,18 @@
     showLaunchpad,
     renderLaunchpad,
     get state() {
-      return { mode, tabs: tabs.map(entry => ({ ...entry })), activeId, history: [...history], historyIndex, omniboxOpen, closedTabs: closedTabs.map(entry => ({ ...entry })) };
+      return {
+        mode,
+        tabs: tabs.map(entry => ({ ...entry })),
+        activeId,
+        history: [...history],
+        historyIndex,
+        omniboxOpen,
+        closedTabs: closedTabs.map(entry => ({ ...entry })),
+        splitActive,
+        splitLeftTab,
+        splitRightTab
+      };
     }
   };
 })();

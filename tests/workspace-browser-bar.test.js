@@ -180,6 +180,44 @@ test("new tab page renders when the pane runs in classic mode", () => {
   workspace.applyViewMode("browser");
 });
 
+test("split state is persisted and cleared with the split", () => {
+  const key = "christwood-admin-workspace:browser-bar-test";
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/portal/" } };
+  try {
+    workspace.openTab("students");
+    workspace.openTab("games");
+    workspace.openSplitView("students", "left");
+    const saved = JSON.parse(store.get(key));
+    assert.equal(saved.splitActive, true);
+    assert.equal(saved.splitLeftTab, "students");
+    assert.equal(saved.splitRightTab, "games");
+    workspace.closeSplitView();
+    const closed = JSON.parse(store.get(key));
+    assert.equal(closed.splitActive, false);
+    assert.equal(closed.splitLeftTab, "");
+    assert.equal(closed.splitRightTab, "");
+  } finally {
+    global.window = previousWindow;
+  }
+});
+
+test("pane iframes do not overwrite the parent workspace state", () => {
+  const key = "christwood-admin-workspace:browser-bar-test";
+  const original = store.get(key);
+  store.set(key, JSON.stringify({ marker: "parent" }));
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/?pane=1#view/admin", search: "?pane=1" } };
+  try {
+    workspace.openTab("teams");
+  } finally {
+    global.window = previousWindow;
+  }
+  assert.equal(store.get(key), JSON.stringify({ marker: "parent" }));
+  if (original === undefined) store.delete(key);
+  else store.set(key, original);
+});
+
 test("split view can replace one pane without losing the other", () => {
   const previousWindow = global.window;
   global.window = { location: { href: "https://example.test/portal/" } };
