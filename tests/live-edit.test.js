@@ -14,6 +14,12 @@ test("live edit bridge streams field changes into the public page", () => {
   assert.match(source, /postMessage/);
   assert.match(source, /scrollIntoView/);
   assert.match(source, /csw-live-caret/);
+  assert.match(source, /csw-live-focus-box/);
+  assert.match(source, /csw-live-edit-scroll/);
+  assert.match(source, /csw-live-edit-scroll-user/);
+  assert.match(source, /data-live-edit-follow/);
+  assert.match(source, /#public-big-event-title/);
+  assert.match(source, /targets\.find\(isVisible\)/);
 });
 
 test("big events and sports pages expose live edit controls", () => {
@@ -26,6 +32,7 @@ test("big events and sports pages expose live edit controls", () => {
   assert.match(advancedAdmin, /AF\.toggleSportPageLiveEdit = function/);
   assert.match(index, /<script src="\.\/js\/live-edit\.js"><\/script>/);
   assert.match(index, /data-live-field="record"/);
+  assert.doesNotMatch(index, /id="sport-page-title"[^>]*data-live-field="title"/);
 });
 
 test("the service worker caches the live edit script", () => {

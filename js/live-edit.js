@@ -81,7 +81,7 @@
 
   const fieldMaps = {
     "big-event": {
-      title: { selector: '[data-live-field="title"]', format: formatTitle, documentTitle: true },
+      title: { selector: '#public-big-event-title', format: formatTitle, documentTitle: true },
       summary: { selector: '[data-live-field="summary"]', format: formatSummary },
       meta: { selector: '[data-live-field="meta"]', format: formatText },
       description: { selector: '[data-live-field="event-description"]', format: formatText },
@@ -113,6 +113,13 @@
     return fieldMaps[kind]?.[field] || null;
   }
 
+  function isVisible(target) {
+    if (!target?.getBoundingClientRect) return false;
+    const rect = target.getBoundingClientRect();
+    const style = root.getComputedStyle(target);
+    return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
+  }
+
   function setField(kind, field, value, { focus = false, caret = null, label = "" } = {}) {
     const map = mappingFor(kind, field);
     if (!map) return false;
@@ -125,7 +132,7 @@
       else target.textContent = map.format(value);
     });
     if (map.documentTitle) root.document.title = `${formatTitle(value)} — Christwood Athletics`;
-    if (focus) showCaret(targets[0], map, value, caret, label || field);
+    if (focus) showCaret(targets.find(isVisible) || targets[0], map, value, caret, label || field);
     return true;
   }
 
@@ -150,6 +157,7 @@
     style.textContent = `
       [data-csw-live-focus="true"] { outline: 2px solid rgba(37, 99, 235, .75); outline-offset: 4px; background: rgba(37, 99, 235, .06); border-radius: 6px; transition: background .15s ease, outline-color .15s ease; }
       #${OVERLAY_ID} { position: absolute; inset: 0; pointer-events: none; z-index: 2147483000; }
+      #csw-live-focus-box { position: absolute; border: 2px solid #2563eb; border-radius: 8px; background: rgba(37, 99, 235, .07); box-shadow: 0 0 0 4px rgba(37, 99, 235, .12); pointer-events: none; }
       #csw-live-caret { position: absolute; width: 2px; border-radius: 1px; background: #2563eb; box-shadow: 0 0 0 2px rgba(37, 99, 235, .18); animation: csw-live-blink 1s steps(1) infinite; }
       #csw-live-pointer { position: absolute; display: flex; align-items: center; gap: 5px; color: #1d4ed8; font: 700 10px/1.2 ui-sans-serif, system-ui, sans-serif; white-space: nowrap; filter: drop-shadow(0 4px 8px rgba(15, 23, 42, .22)); }
       #csw-live-pointer svg { width: 15px; height: 15px; flex: none; }
@@ -167,6 +175,7 @@
       overlay = root.document.createElement("div");
       overlay.id = OVERLAY_ID;
       overlay.innerHTML = `
+        <div id="csw-live-focus-box"></div>
         <div id="csw-live-caret"></div>
         <div id="csw-live-pointer">
           <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3 2.5 16.2 9.7l-5.9 1.2-2.4 5.6L3 2.5Z" stroke="white" stroke-width="1.2"/></svg>
@@ -199,6 +208,11 @@
   let lastFocus = null;
   let typingTimer = 0;
   let lastCaret = null;
+  let programmaticScrollUntil = 0;
+
+  function markProgrammaticScroll(ms = 450) {
+    programmaticScrollUntil = Math.max(programmaticScrollUntil, Date.now() + ms);
+  }
 
   function showCaret(target, map, value, caret, label) {
     if (!target) return;
@@ -223,6 +237,7 @@
     const rect = target.getBoundingClientRect();
     const viewportHeight = root.innerHeight || 800;
     if (rect.top < 80 || rect.bottom > viewportHeight - 80) {
+      markProgrammaticScroll(500);
       target.scrollIntoView({ behavior: "smooth", block: "center" });
       root.setTimeout(() => positionCaret(overlay), 350);
     }
@@ -233,9 +248,17 @@
     const rect = caretRect(lastCaret.target, lastCaret.index);
     const caret = root.document.getElementById("csw-live-caret");
     const pointer = root.document.getElementById("csw-live-pointer");
+    const box = root.document.getElementById("csw-live-focus-box");
+    const targetRect = lastCaret.target.getBoundingClientRect();
     const left = rect.left + (root.scrollX || 0);
     const top = rect.top + (root.scrollY || 0);
     const height = Math.max(16, rect.height || 20);
+    if (box) {
+      box.style.left = `${targetRect.left + (root.scrollX || 0) - 5}px`;
+      box.style.top = `${targetRect.top + (root.scrollY || 0) - 5}px`;
+      box.style.width = `${Math.max(24, targetRect.width + 10)}px`;
+      box.style.height = `${Math.max(22, targetRect.height + 10)}px`;
+    }
     if (caret) {
       caret.style.left = `${left}px`;
       caret.style.top = `${top}px`;
@@ -257,6 +280,15 @@
 
   if (liveFrame) {
     let kind = "";
+    let applyingScroll = false;
+    let applyingScrollTimer = 0;
+    let lastUserScroll = 0;
+    const readyAt = Date.now() + 800;
+    const announceUserScroll = () => {
+      if (Date.now() < readyAt || Date.now() < programmaticScrollUntil || Date.now() - lastUserScroll < 250) return;
+      lastUserScroll = Date.now();
+      root.parent.postMessage({ type: "csw-live-edit-scroll-user" }, root.location.origin);
+    };
     root.addEventListener("message", event => {
       if (event.origin !== root.location.origin) return;
       const data = event.data;
@@ -267,11 +299,28 @@
       } else if (data.type === "csw-live-edit-field") {
         if (!kind) kind = data.kind || "";
         setField(kind, data.field, data.value, { focus: data.focus !== false, caret: data.caret, label: data.label });
+      } else if (data.type === "csw-live-edit-scroll") {
+        const doc = root.document.scrollingElement || root.document.documentElement;
+        const max = Math.max(0, (doc?.scrollHeight || 0) - (root.innerHeight || 0));
+        const top = Math.max(0, Math.min(max, Number(data.ratio || 0) * max));
+        applyingScroll = true;
+        markProgrammaticScroll(400);
+        root.clearTimeout(applyingScrollTimer);
+        root.scrollTo({ top, behavior: "auto" });
+        applyingScrollTimer = root.setTimeout(() => { applyingScroll = false; }, 300);
       } else if (data.type === "csw-live-edit-close") {
         clearCaret();
       }
     });
-    root.addEventListener("scroll", () => positionCaret(), { passive: true });
+    root.addEventListener("scroll", () => {
+      positionCaret();
+      if (!applyingScroll) announceUserScroll();
+    }, { passive: true });
+    root.addEventListener("wheel", announceUserScroll, { passive: true });
+    root.addEventListener("touchmove", announceUserScroll, { passive: true });
+    root.addEventListener("keydown", event => {
+      if (["PageDown", "PageUp", "Home", "End", "ArrowDown", "ArrowUp", " "].includes(event.key)) announceUserScroll();
+    }, { passive: true });
     root.addEventListener("resize", () => positionCaret(), { passive: true });
     return;
   }
@@ -285,7 +334,9 @@
     lastField: null,
     statusTimer: 0,
     interacted: false,
-    initTimers: []
+    initTimers: [],
+    followScroll: true,
+    scrollTimer: 0
   };
 
   function fieldsForConfig() {
@@ -321,6 +372,44 @@
     state.initTimers = [700, 1800, 3500].map(delay => root.setTimeout(() => {
       if (state.open && !state.interacted) sendInit();
     }, delay));
+  }
+
+  function scrollRatio(element) {
+    const doc = root.document.scrollingElement || root.document.documentElement;
+    let source = element;
+    if (!source || source === root.document || source === root.document.documentElement || source === doc) source = doc;
+    if (!source?.scrollHeight || source.scrollHeight <= source.clientHeight) source = doc;
+    const top = source === doc ? (root.scrollY || doc?.scrollTop || 0) : source.scrollTop;
+    const max = Math.max(0, (source?.scrollHeight || 0) - (source?.clientHeight || 0));
+    return max > 0 ? Math.max(0, Math.min(1, top / max)) : 0;
+  }
+
+  function sendScroll(element) {
+    if (!state.open || !state.followScroll || !state.ready) return;
+    send({ type: "csw-live-edit-scroll", ratio: scrollRatio(element) });
+  }
+
+  function onParentScroll(event) {
+    if (!state.open || !state.followScroll) return;
+    const ratio = scrollRatio(event.target);
+    root.clearTimeout(state.scrollTimer);
+    state.scrollTimer = root.setTimeout(() => {
+      if (state.open && state.followScroll) send({ type: "csw-live-edit-scroll", ratio });
+    }, 50);
+  }
+
+  function setFollow(enabled) {
+    state.followScroll = Boolean(enabled);
+    const button = state.panel?.querySelector("[data-live-edit-follow]");
+    if (button) {
+      button.setAttribute("aria-pressed", String(state.followScroll));
+      button.classList.toggle("is-on", state.followScroll);
+      button.textContent = state.followScroll ? "Scroll sync: on" : "Scroll sync: off";
+    }
+    const statusEl = state.panel?.querySelector("[data-live-edit-status]");
+    if (statusEl && !state.followScroll) statusEl.textContent = "Live page · scroll paused";
+    else if (statusEl && statusEl.textContent === "Live page · scroll paused") statusEl.textContent = "Live page";
+    if (state.followScroll && state.ready) sendScroll();
   }
 
   function status(label) {
@@ -377,20 +466,29 @@
     if (field) emit(field, event.target, true, false);
   }
 
+  function onChildMessage(event) {
+    if (event.origin !== root.location.origin) return;
+    if (event.data?.type === "csw-live-edit-scroll-user") setFollow(false);
+  }
+
   function bind() {
+    root.addEventListener("message", onChildMessage);
     root.document.addEventListener("input", onInput, true);
     root.document.addEventListener("change", onInput, true);
     root.document.addEventListener("focusin", onFocus, true);
     root.document.addEventListener("keyup", onCaret, true);
     root.document.addEventListener("click", onCaret, true);
+    root.addEventListener("scroll", onParentScroll, { passive: true, capture: true });
   }
 
   function unbind() {
+    root.removeEventListener("message", onChildMessage);
     root.document.removeEventListener("input", onInput, true);
     root.document.removeEventListener("change", onInput, true);
     root.document.removeEventListener("focusin", onFocus, true);
     root.document.removeEventListener("keyup", onCaret, true);
     root.document.removeEventListener("click", onCaret, true);
+    root.removeEventListener("scroll", onParentScroll, { capture: true });
   }
 
   function close() {
@@ -407,6 +505,8 @@
     state.interacted = false;
     state.initTimers.forEach(timer => root.clearTimeout(timer));
     state.initTimers = [];
+    root.clearTimeout(state.scrollTimer);
+    state.followScroll = true;
   }
 
   function open(config) {
@@ -425,6 +525,7 @@
           <p class="csw-live-edit-status" data-live-edit-status>Live page</p>
         </div>
         <div class="csw-live-edit-actions">
+          <button type="button" data-live-edit-follow class="is-on" aria-pressed="true" title="Keep the live preview in sync with this page">Scroll sync: on</button>
           <button type="button" data-live-edit-preview title="Open the public page in a new tab">Open page ↗</button>
           <button type="button" data-live-edit-close aria-label="Close live edit">&times;</button>
         </div>
@@ -436,15 +537,18 @@
     state.frame = panel.querySelector("iframe");
     state.config = config;
     state.ready = false;
+    state.followScroll = true;
     state.frame.addEventListener("load", () => {
       if (!state.open) return;
       sendInit();
       scheduleInitRetries();
+      root.setTimeout(() => sendScroll(), 120);
     });
     panel.querySelector("[data-live-edit-close]")?.addEventListener("click", close);
     panel.querySelector("[data-live-edit-preview]")?.addEventListener("click", () => {
       root.open(config.openUrl || config.url, "_blank", "noopener,noreferrer");
     });
+    panel.querySelector("[data-live-edit-follow]")?.addEventListener("click", () => setFollow(!state.followScroll));
     bind();
     if (state.frame?.contentDocument?.readyState === "complete") {
       sendInit();
@@ -457,6 +561,7 @@
     if (!state.open) return;
     state.interacted = false;
     if (state.ready) sendInit();
+    sendScroll();
   }
 
   root.LiveEditPreview = {
