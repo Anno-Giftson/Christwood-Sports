@@ -150,6 +150,42 @@ test("split view embeds the two selected tabs side by side", () => {
   }
 });
 
+test("split view can replace one pane without losing the other", () => {
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/portal/" } };
+  try {
+    workspace.openTab("students");
+    workspace.openTab("games");
+    workspace.openTab("teams");
+    workspace.openSplitView("students", "left");
+    workspace.openSplitView("games", "right");
+    const html = elements.get("admin-split-shell").innerHTML;
+    assert.ok(html.indexOf("adminTab=students&amp;pane=1") < html.indexOf("adminTab=games&amp;pane=1"));
+    assert.ok(!html.includes("adminTab=teams&amp;pane=1"));
+    workspace.closeSplitView();
+  } finally {
+    global.window = previousWindow;
+  }
+});
+
+test("a new tab can open directly inside split view", () => {
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/portal/" } };
+  try {
+    workspace.openTab("students");
+    workspace.openTab("games");
+    workspace.openSplitView("students", "left");
+    workspace.openNewTab();
+    const html = elements.get("admin-split-shell").innerHTML;
+    assert.match(html, /adminTab=students&amp;pane=1/);
+    assert.match(html, /adminTab=newtab&amp;pane=1/);
+    assert.match(html, /New tab/);
+    workspace.closeSplitView();
+  } finally {
+    global.window = previousWindow;
+  }
+});
+
 test("a torn-off tab opens a draggable floating window", () => {
   const previousWindow = global.window;
   global.window = { location: { href: "https://example.test/portal/" }, innerWidth: 1200, innerHeight: 800 };

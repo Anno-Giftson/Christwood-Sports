@@ -374,7 +374,7 @@
   }
 
   function showDropZones() {
-    if (paneMode() || splitActive) return;
+    if (paneMode()) return;
     ensureDropZones();
     $("admin-tab-dropzones")?.classList.remove("hidden");
   }
@@ -610,7 +610,8 @@
   }
 
   function openNewTab() {
-    closeSplitView();
+    const keepSplit = splitActive;
+    if (!keepSplit) closeSplitView();
     if (mode !== "browser") {
       root.WorkspacePreferences?.setViewMode?.("browser");
       mode = "browser";
@@ -623,6 +624,11 @@
     pushHistory(activeId);
     persist();
     renderBrowserBar();
+    if (keepSplit) {
+      splitRightTab = "newtab";
+      renderSplitView();
+      return;
+    }
     root.switchAdminTab?.("newtab", { fromWorkspace: true, scroll: false, persist: false });
     renderNewTabPage();
     applyPanelSize();
@@ -789,10 +795,16 @@
 
   function openSplitView(tab, side = "right") {
     const next = normalizeTab(tab);
-    if (!isAllowed(next) || next === "newtab") return;
+    if (!isAllowed(next)) return;
     if (mode !== "browser") {
       root.WorkspacePreferences?.setViewMode?.("browser");
       mode = "browser";
+    }
+    if (splitActive) {
+      if (side === "left") splitLeftTab = next;
+      else splitRightTab = next;
+      renderSplitView();
+      return;
     }
     const active = tabs.find(entry => entry.id === activeId)?.tab;
     const current = active && active !== "newtab" ? active : defaultTab();
@@ -1382,10 +1394,10 @@
       } else {
         openTab(next, { switch: false });
       }
-      if (next === "newtab") renderNewTabPage();
     } else if (mode === "focus") {
       renderFocusBar();
     }
+    if (next === "newtab") renderNewTabPage();
   }
 
   function refresh() {
