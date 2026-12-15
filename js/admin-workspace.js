@@ -19,6 +19,7 @@
   let omniboxOpen = false;
   let omniboxQuery = "";
   let omniboxIndex = 0;
+  let newTabQuery = "";
   let dragTabId = "";
   let tabMenu = null;
 
@@ -32,51 +33,6 @@
 
   function storageKey() {
     return `${STORAGE_PREFIX}${sessionId()}`;
-  }
-
-  function browserTabUrl(tab = "", { search = false } = {}) {
-    const url = new URL(window.location.href);
-    url.search = "";
-    url.hash = "#view/admin";
-    if (tab) url.searchParams.set("adminTab", normalizeTab(tab));
-    if (search) url.searchParams.set("adminSearch", "1");
-    return url.toString();
-  }
-
-  function openBrowserTab(tab = "", options = {}) {
-    if (typeof window === "undefined") return;
-    window.open(browserTabUrl(tab, { search: options.search !== false }), "_blank", "noopener");
-  }
-
-  function requestedTab() {
-    if (typeof window === "undefined") return "";
-    const value = new URLSearchParams(window.location.search).get("adminTab") || "";
-    const next = normalizeTab(value);
-    return next && isAllowed(next) ? next : "";
-  }
-
-  function requestedSearch() {
-    if (typeof window === "undefined") return false;
-    return new URLSearchParams(window.location.search).get("adminSearch") === "1";
-  }
-
-  function clearUrlRequest() {
-    if (typeof window === "undefined" || !window.history?.replaceState) return;
-    const url = new URL(window.location.href);
-    url.searchParams.delete("adminTab");
-    url.searchParams.delete("adminSearch");
-    window.history.replaceState(window.history.state, "", url.toString());
-  }
-
-  function applyUrlRequest() {
-    const tab = requestedTab();
-    const search = requestedSearch();
-    if (!tab && !search) return;
-    if (root.WorkspacePreferences?.setViewMode) root.WorkspacePreferences.setViewMode("browser");
-    else applyViewMode("browser");
-    if (tab) openTab(tab, { recordHistory: false });
-    if (search) setTimeout(() => openOmnibox(), 30);
-    clearUrlRequest();
   }
 
   function config() {
@@ -315,7 +271,7 @@
         </div>
         <div class="admin-browser-tabs" role="tablist" aria-label="Open command center pages">${entries}</div>
         <div class="admin-browser-actions">
-          <button type="button" onclick="AdminWorkspace.openBrowserTab()" class="admin-workspace-newtab-btn" title="New browser tab (Alt+Shift+T)">${browserIcons.plus}<span>New tab</span></button>
+          <button type="button" onclick="AdminWorkspace.openNewTab()" class="admin-workspace-newtab-btn" title="New tab (Alt+Shift+T)">${browserIcons.plus}<span>New tab</span></button>
           <span class="admin-browser-divider" aria-hidden="true"></span>
           <button type="button" onclick="AdminWorkspace.openOmnibox()" class="admin-workspace-icon-btn admin-omnibox-trigger" aria-label="Search tabs and sections" title="Search tabs and sections">${browserIcons.search}</button>
           <button type="button" onclick="AdminWorkspace.showLaunchpad()" class="admin-workspace-icon-btn" aria-label="Launchpad" title="Launchpad">${browserIcons.grid}</button>
@@ -398,8 +354,8 @@
     }
   }
 
-  function omniboxResults() {
-    const query = omniboxQuery.trim().toLowerCase();
+  function sectionResults(queryText = "") {
+    const query = String(queryText || "").trim().toLowerCase();
     const { groups, meta } = config();
     const openByTab = new Map(tabs.map(entry => [entry.tab, entry.id]));
     const results = [];
@@ -426,6 +382,10 @@
     });
     results.sort((a, b) => (b.openId ? 1 : 0) - (a.openId ? 1 : 0) || b.score - a.score || a.label.localeCompare(b.label));
     return results.slice(0, 12);
+  }
+
+  function omniboxResults() {
+    return sectionResults(omniboxQuery);
   }
 
   function renderOmniboxResults() {
@@ -497,6 +457,104 @@
     else openTab(result.tab);
   }
 
+  function ensureNewTabPanel() {
+    const host = $("admin-panels") || $("admin-view");
+    if (!host || $("admin-panel-newtab")) return;
+    const section = document.createElement("div");
+    section.id = "admin-panel-newtab";
+    section.className = "hidden";
+    host.appendChild(section);
+  }
+
+  function renderNewTabResults() {
+    const container = $("admin-newtab-results");
+    if (!container) return;
+    const results = sectionResults(newTabQuery);
+    container.innerHTML = results.length
+      ? results.map(result => `
+          <button type="button" onclick="AdminWorkspace.chooseNewTabSection('${result.tab}')" class="flex min-h-[92px] w-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-christwood-royal hover:shadow-md">
+            <span class="mt-0.5 shrink-0">${faviconFor(result.tab)}</span>
+            <span class="min-w-0">
+              <span class="block text-[10px] font-extrabold uppercase tracking-widest text-christwood-royal">${esc(result.group)}</span>
+              <span class="mt-0.5 block font-display text-base font-bold text-christwood-blue">${esc(result.label)}</span>
+              <span class="mt-1 block text-[11px] font-semibold text-slate-500">${result.openId ? "Open tab" : "Open in this tab"} →</span>
+            </span>
+          </button>`).join("")
+      : `<div class="col-span-full rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">No pages match “${esc(newTabQuery)}”.</div>`;
+  }
+
+  function renderNewTabPage() {
+    const target = $("admin-panel-newtab");
+    if (!target) return;
+    target.innerHTML = `
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+        <div class="mx-auto max-w-3xl">
+          <p class="text-[11px] font-extrabold uppercase tracking-widest text-christwood-royal">Command center</p>
+          <h2 class="mt-1 font-display text-3xl font-bold uppercase text-christwood-blue">New tab</h2>
+          <p class="mt-1 text-sm text-slate-500">Search for the page you want to open in this tab.</p>
+          <label class="mt-5 block">
+            <span class="sr-only">Search pages</span>
+            <input id="admin-newtab-search" type="search" autocomplete="off" spellcheck="false" value="${esc(newTabQuery)}" placeholder="Search pages, e.g. sports pages, rosters, game day…" oninput="AdminWorkspace.filterNewTab(this.value)" class="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3.5 text-sm font-semibold outline-none focus:border-christwood-royal focus:bg-white focus:ring-2 focus:ring-christwood-royal/20" />
+          </label>
+          <div id="admin-newtab-results" class="mt-4 grid gap-2 sm:grid-cols-2"></div>
+          <p class="mt-6 text-[11px] text-slate-400">Tip: drag the bottom-right corner of the content area to resize this workspace.</p>
+        </div>
+      </div>`;
+    renderNewTabResults();
+    setTimeout(() => $("admin-newtab-search")?.focus(), 0);
+  }
+
+  function filterNewTab(value) {
+    newTabQuery = value;
+    renderNewTabResults();
+  }
+
+  function chooseNewTabSection(tab) {
+    const next = normalizeTab(tab);
+    if (!isAllowed(next)) return;
+    const entry = tabs.find(item => item.id === activeId && item.tab === "newtab") || tabs.find(item => item.tab === "newtab");
+    newTabQuery = "";
+    if (!entry) {
+      openTab(next);
+      return;
+    }
+    entry.tab = next;
+    activeId = entry.id;
+    persist();
+    renderBrowserBar();
+    root.switchAdminTab?.(next, { fromWorkspace: true, scroll: false, persist: true });
+  }
+
+  function openNewTab() {
+    if (mode !== "browser") {
+      root.WorkspacePreferences?.setViewMode?.("browser");
+      mode = "browser";
+    }
+    ensureNewTabPanel();
+    const entry = { id: uid(), tab: "newtab", pinned: false };
+    tabs.push(entry);
+    activeId = entry.id;
+    newTabQuery = "";
+    pushHistory(activeId);
+    persist();
+    renderBrowserBar();
+    root.switchAdminTab?.("newtab", { fromWorkspace: true, scroll: false, persist: false });
+    renderNewTabPage();
+  }
+
+  function openTabInNewTab(tab) {
+    const next = normalizeTab(tab);
+    if (!isAllowed(next)) return;
+    const entry = { id: uid(), tab: next, pinned: false };
+    tabs.push(entry);
+    activeId = entry.id;
+    pushHistory(activeId);
+    persist();
+    renderBrowserBar();
+    root.switchAdminTab?.(next, { fromWorkspace: true, scroll: false, persist: true });
+    if (next === "newtab") renderNewTabPage();
+  }
+
   function openOmnibox() {
     if (mode !== "browser") {
       root.WorkspacePreferences?.setViewMode?.("browser");
@@ -530,8 +588,8 @@
     tabMenu.setAttribute("role", "menu");
     tabMenu.innerHTML = `
       <button type="button" role="menuitem" onclick="AdminWorkspace.pinTab('${id}', ${entry.pinned ? "false" : "true"})">${entry.pinned ? "Unpin tab" : "Pin tab"}</button>
-      <button type="button" role="menuitem" onclick="AdminWorkspace.openBrowserTab('${entry.tab}', { search: false })">Open in new browser tab</button>
-      <button type="button" role="menuitem" onclick="AdminWorkspace.duplicateTab('${id}')">Duplicate inside workspace</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.openTabInNewTab('${entry.tab}')">Open in new tab</button>
+      <button type="button" role="menuitem" onclick="AdminWorkspace.duplicateTab('${id}')">Duplicate tab</button>
       <div class="admin-tab-menu-divider"></div>
       <button type="button" role="menuitem" onclick="AdminWorkspace.closeTab('${id}')">Close tab</button>
       <button type="button" role="menuitem" onclick="AdminWorkspace.closeOtherTabs('${id}')">Close other tabs</button>
@@ -714,7 +772,10 @@
 
   function renderAll() {
     syncModeVisibility();
-    if (mode === "browser") renderBrowserBar();
+    if (mode === "browser") {
+      renderBrowserBar();
+      if (tabs.find(entry => entry.id === activeId)?.tab === "newtab") renderNewTabPage();
+    }
     if (mode === "focus") renderFocusBar();
     if (mode === "launchpad") renderLaunchpad();
   }
@@ -759,6 +820,7 @@
     renderBrowserBar();
     if (options.switch !== false) {
       root.switchAdminTab?.(next, { fromWorkspace: true, scroll: false, persist: true });
+      if (next === "newtab") renderNewTabPage();
     }
   }
 
@@ -770,6 +832,7 @@
     persist();
     renderBrowserBar();
     root.switchAdminTab?.(entry.tab, { fromWorkspace: true, scroll: false, persist: true });
+    if (entry.tab === "newtab") renderNewTabPage();
   }
 
   function closeTab(id) {
@@ -946,6 +1009,7 @@
       } else {
         openTab(next, { switch: false });
       }
+      if (next === "newtab") renderNewTabPage();
     } else if (mode === "focus") {
       renderFocusBar();
     }
@@ -975,8 +1039,8 @@
     mode = root.WorkspacePreferences?.state?.viewMode || mode;
     readState();
     ensurePalette();
+    ensureNewTabPanel();
     applyViewMode(mode);
-    setTimeout(applyUrlRequest, 0);
   }
 
   if (typeof document !== "undefined") {
@@ -1011,7 +1075,7 @@
       const key = String(event.key || "").toLowerCase();
       if (key === "t") {
         event.preventDefault();
-        openBrowserTab();
+        openNewTab();
       } else if (key === "w") {
         event.preventDefault();
         closeTab(activeId);
@@ -1036,8 +1100,10 @@
     refresh,
     applyViewMode,
     onAdminTabChanged,
-    openBrowserTab,
-    browserTabUrl,
+    openNewTab,
+    openTabInNewTab,
+    chooseNewTabSection,
+    filterNewTab,
     openTab,
     activateTab,
     closeTab,

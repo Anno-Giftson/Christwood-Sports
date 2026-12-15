@@ -3,9 +3,20 @@ const assert = require("node:assert/strict");
 
 const bar = { innerHTML: "", querySelector: () => null };
 const store = new Map();
+const elements = new Map();
+const panels = {
+  appendChild(element) {
+    if (element?.id) elements.set(element.id, element);
+  }
+};
 
 global.document = {
-  getElementById: id => (id === "admin-browser-bar" ? bar : null),
+  getElementById: id => {
+    if (id === "admin-browser-bar") return bar;
+    if (id === "admin-panels") return panels;
+    return elements.get(id) || null;
+  },
+  createElement: () => ({ id: "", className: "", innerHTML: "", appendChild() {} }),
   addEventListener() {},
   body: { insertAdjacentHTML() {} }
 };
@@ -20,6 +31,7 @@ global.getAdminNavConfig = () => ({
     { id: "schedule", label: "Schedule & Game Day", tabs: ["games"] }
   ],
   meta: {
+    newtab: { label: "New tab", hidden: true },
     dashboard: { label: "Dashboard" },
     students: { label: "Student Directory" },
     games: { label: "Games & Contests" }
@@ -45,7 +57,7 @@ test("browser mode renders a Chrome-style tab strip with actions", () => {
   assert.match(bar.innerHTML, /admin-browser-tab-close/);
   assert.match(bar.innerHTML, /admin-workspace-newtab-btn/);
   assert.match(bar.innerHTML, /New tab/);
-  assert.match(bar.innerHTML, /AdminWorkspace\.openBrowserTab\(\)/);
+  assert.match(bar.innerHTML, /AdminWorkspace\.openNewTab\(\)/);
   assert.match(bar.innerHTML, /Student Directory/);
   assert.match(bar.innerHTML, /Games &amp; Contests/);
   assert.match(bar.innerHTML, /admin-browser-tab-favicon" style="background:#0284c7"/);
@@ -66,19 +78,11 @@ test("browser mode opens an inline omnibox and pins tabs", () => {
   assert.equal(workspace.state.tabs.find(entry => entry.tab === "students").pinned, true);
 });
 
-test("new browser tabs carry the requested section and search flag", () => {
-  const previousWindow = global.window;
-  global.window = { location: { href: "https://example.test/portal/" } };
-  try {
-    assert.equal(
-      workspace.browserTabUrl("students", { search: true }),
-      "https://example.test/portal/?adminTab=students&adminSearch=1#view/admin"
-    );
-    assert.equal(
-      workspace.browserTabUrl("games", { search: false }),
-      "https://example.test/portal/?adminTab=games#view/admin"
-    );
-  } finally {
-    global.window = previousWindow;
-  }
+test("new tab opens an in-app tab with a search page", () => {
+  workspace.openNewTab();
+  const entry = workspace.state.tabs.find(item => item.tab === "newtab");
+  assert.ok(entry);
+  assert.equal(workspace.state.activeId, entry.id);
+  assert.match(bar.innerHTML, /New tab/);
+  assert.match(elements.get("admin-panel-newtab").innerHTML, /Search pages/);
 });

@@ -20,6 +20,7 @@
     ];
 
     const ADMIN_TAB_META = {
+      newtab: { label: "New tab", adOnly: false, hidden: true },
       dashboard: { label: "Dashboard", adOnly: true },
       notifications: { label: "Notification Center", adOnly: true },
       dataquality: { label: "Data Quality", adOnly: true },
@@ -245,8 +246,8 @@
         const defaultOpenGroupId = activeGroupId || ADMIN_NAV_GROUPS[0]?.id || "";
         const storedOpenGroup = getStoredAdminNavOpenGroup();
         const openGroupId = storedOpenGroup === null ? defaultOpenGroupId : storedOpenGroup;
-        const pinnedTabs = getPinnedAdminTabs().filter(tab => tab !== "honors" && isAdminTabAllowed(tab, isAd));
-        const recentTabs = getRecentAdminTabs().filter(tab => tab !== "honors" && isAdminTabAllowed(tab, isAd) && !pinnedTabs.includes(tab));
+        const pinnedTabs = getPinnedAdminTabs().filter(tab => tab !== "honors" && tab !== "newtab" && isAdminTabAllowed(tab, isAd));
+        const recentTabs = getRecentAdminTabs().filter(tab => tab !== "honors" && tab !== "newtab" && isAdminTabAllowed(tab, isAd) && !pinnedTabs.includes(tab));
         const pinnedHtml = pinnedTabs.length ? `
           <div class="admin-nav-pinned">
             <p class="admin-nav-pinned-label">Pinned</p>
@@ -516,10 +517,10 @@
         showToast("This section is not available for your role.", "error");
         return;
       }
-      if (options.persist !== false) setStoredAdminTab(tab);
-      recordRecentAdminTab(tab);
+      if (options.persist !== false && tab !== "newtab") setStoredAdminTab(tab);
+      if (tab !== "newtab") recordRecentAdminTab(tab);
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
-      const allTabs = ["dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", "supervisor", "compliance", "safetyops", "gatepass", "sis", ...extraTabs];
+      const allTabs = ["newtab", "dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "sportpages", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", "supervisor", "compliance", "safetyops", "gatepass", "sis", ...extraTabs];
       allTabs.forEach(t => {
         const panel = document.getElementById(`admin-panel-${t}`);
         if (!panel) return;
