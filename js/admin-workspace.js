@@ -22,9 +22,12 @@
   let newTabQuery = "";
   let dragTabId = "";
   let tabMenu = null;
+  let splitOpen = false;
   let splitActive = false;
   let splitLeftTab = "";
   let splitRightTab = "";
+  let splitLeftId = "";
+  let splitRightId = "";
   let floatingSeq = 0;
   let floatingZ = 40;
   let panelResizeArmed = false;
@@ -135,10 +138,25 @@
     if (historyIndex < 0 || historyIndex >= history.length) historyIndex = history.length - 1;
     const savedLeft = normalizeTab(saved.splitLeftTab || "");
     const savedRight = normalizeTab(saved.splitRightTab || "");
-    splitActive = Boolean(saved.splitActive && savedLeft && savedRight &&
+    const validPair = Boolean(savedLeft && savedRight &&
       meta[savedLeft] && isAllowed(savedLeft) && meta[savedRight] && isAllowed(savedRight));
-    splitLeftTab = splitActive ? savedLeft : "";
-    splitRightTab = splitActive ? savedRight : "";
+    const wantsOpen = saved.splitOpen !== undefined ? Boolean(saved.splitOpen) : Boolean(saved.splitActive);
+    splitOpen = Boolean(validPair && wantsOpen);
+    splitActive = Boolean(splitOpen && saved.splitActive);
+    splitLeftTab = splitOpen ? savedLeft : "";
+    splitRightTab = splitOpen ? savedRight : "";
+    splitLeftId = "";
+    splitRightId = "";
+    if (splitOpen) {
+      const findEntry = (id, tab) => tabs.find(entry => entry.id === id && entry.tab === tab) ||
+        tabs.find(entry => entry.tab === tab) || ensureTabEntry(tab);
+      splitLeftId = findEntry(saved.splitLeftId, savedLeft).id;
+      splitRightId = findEntry(saved.splitRightId, savedRight).id;
+      if (!splitActive && (activeId === splitLeftId || activeId === splitRightId)) {
+        const fallback = tabs.find(entry => entry.id !== splitLeftId && entry.id !== splitRightId && isAllowed(entry.tab));
+        if (fallback) activeId = fallback.id;
+      }
+    }
   }
 
   function persist() {
@@ -146,7 +164,7 @@
       if (typeof localStorage === "undefined" || paneMode()) return;
       localStorage.setItem(storageKey(), JSON.stringify({
         tabs, activeId, history, historyIndex,
-        splitActive, splitLeftTab, splitRightTab
+        splitOpen, splitActive, splitLeftTab, splitRightTab, splitLeftId, splitRightId
       }));
     } catch {
       // The workspace still works for this session.
@@ -291,18 +309,19 @@
   function renderBrowserBar() {
     const target = $("admin-browser-bar");
     if (!target) return;
-    const splitLabel = splitActive ? `${tabLabel(splitLeftTab)} + ${tabLabel(splitRightTab)}` : "";
-    const splitTab = splitActive ? `
-        <div class="admin-browser-tab is-active is-split" data-split-tab="1" title="${esc(splitLabel)}">
-          <button type="button" role="tab" aria-selected="true" aria-label="${esc(splitLabel)}" class="admin-browser-tab-main" onclick="AdminWorkspace.activateSplit()" title="${esc(splitLabel)}">
+    const splitLabel = splitOpen ? `${tabLabel(splitLeftTab)} + ${tabLabel(splitRightTab)}` : "";
+    const splitTab = splitOpen ? `
+        <div class="admin-browser-tab ${splitActive ? "is-active" : ""} is-split" data-split-tab="1" title="${esc(splitLabel)}">
+          <button type="button" role="tab" aria-selected="${splitActive}" aria-label="${esc(splitLabel)}" class="admin-browser-tab-main" onclick="AdminWorkspace.activateSplit()" title="${esc(splitLabel)}">
             <span class="admin-browser-tab-split-icons">${faviconFor(splitLeftTab)}${faviconFor(splitRightTab)}</span>
             <span class="admin-browser-tab-label">${esc(splitLabel)}</span>
           </button>
-          <button type="button" class="admin-browser-tab-close" onclick="event.stopPropagation(); AdminWorkspace.closeSplitView()" aria-label="Close split tab" title="Exit split view">&times;</button>
+          <button type="button" class="admin-browser-tab-close" onclick="event.stopPropagation(); AdminWorkspace.closeSplitView()" aria-label="Close split tab" title="Close split tab">&times;</button>
         </div>` : "";
     let splitIndex = -1;
+    const splitIds = new Set([splitLeftId, splitRightId].filter(Boolean));
     const visibleTabs = orderedTabs().filter(entry => isAllowed(entry.tab)).filter((entry, index) => {
-      if (!splitActive || (entry.tab !== splitLeftTab && entry.tab !== splitRightTab)) return true;
+      if (!splitOpen || !splitIds.has(entry.id)) return true;
       if (splitIndex < 0) splitIndex = index;
       return false;
     });
@@ -667,6 +686,10 @@
       root.showToast?.(`No page matches “${String(value || "").trim()}”.`, "error");
       return false;
     }
+    if (splitOpen && (next === splitLeftTab || next === splitRightTab)) {
+      activateSplit();
+      return true;
+    }
     const entry = tabs.find(item => item.id === activeId);
     if (!entry) {
       openTab(next);
@@ -692,8 +715,13 @@
       return false;
     }
     const entry = ensureTabEntry(next);
-    if (side === "left") splitLeftTab = next;
-    else splitRightTab = next;
+    if (side === "left") {
+      splitLeftTab = next;
+      splitLeftId = entry.id;
+    } else {
+      splitRightTab = next;
+      splitRightId = entry.id;
+    }
     activeId = entry.id;
     pushHistory(activeId);
     persist();
@@ -863,7 +891,7 @@
 
   function openNewTab() {
     const keepSplit = splitActive;
-    if (!keepSplit) closeSplitView();
+    if (!keepSplit) deactivateSplitView();
     if (mode !== "browser") {
       root.WorkspacePreferences?.setViewMode?.("browser");
       mode = "browser";
@@ -878,6 +906,7 @@
     persist();
     if (keepSplit) {
       splitRightTab = "newtab";
+      splitRightId = entry.id;
       persist();
       renderSplitView();
       renderBrowserBar();
@@ -1057,18 +1086,30 @@
       root.WorkspacePreferences?.setViewMode?.("browser");
       mode = "browser";
     }
-    if (splitActive) {
-      if (side === "left") splitLeftTab = next;
-      else splitRightTab = next;
+    const targetSide = side === "left" ? "left" : "right";
+    const nextEntry = ensureTabEntry(next);
+    if (splitOpen) {
+      if (targetSide === "left") {
+        splitLeftTab = next;
+        splitLeftId = nextEntry.id;
+      } else {
+        splitRightTab = next;
+        splitRightId = nextEntry.id;
+      }
+      splitActive = true;
       persist();
+      ensureSplitShell();
+      $("admin-view")?.classList.add("admin-workspace-split");
       renderSplitView();
       renderBrowserBar();
       return;
     }
-    const active = tabs.find(entry => entry.id === activeId)?.tab;
-    const current = active || defaultTab();
-    splitLeftTab = side === "left" ? next : current;
-    splitRightTab = side === "left" ? current : next;
+    const activeEntry = tabs.find(entry => entry.id === activeId) || ensureTabEntry(defaultTab());
+    splitLeftTab = targetSide === "left" ? next : activeEntry.tab;
+    splitRightTab = targetSide === "left" ? activeEntry.tab : next;
+    splitLeftId = targetSide === "left" ? nextEntry.id : activeEntry.id;
+    splitRightId = targetSide === "left" ? activeEntry.id : nextEntry.id;
+    splitOpen = true;
     splitActive = true;
     persist();
     ensureSplitShell();
@@ -1077,11 +1118,27 @@
     renderBrowserBar();
   }
 
-  function closeSplitView() {
+  function deactivateSplitView() {
     if (!splitActive) return;
+    splitActive = false;
+    persist();
+    const shell = $("admin-split-shell");
+    if (shell) {
+      shell.classList.add("hidden");
+      shell.innerHTML = "";
+    }
+    $("admin-view")?.classList.remove("admin-workspace-split");
+    renderBrowserBar();
+  }
+
+  function closeSplitView() {
+    if (!splitOpen && !splitActive) return;
+    splitOpen = false;
     splitActive = false;
     splitLeftTab = "";
     splitRightTab = "";
+    splitLeftId = "";
+    splitRightId = "";
     persist();
     const shell = $("admin-split-shell");
     if (shell) {
@@ -1093,9 +1150,11 @@
   }
 
   function activateSplit() {
-    if (!splitActive) return;
+    if (!splitOpen) return;
     const shell = $("admin-split-shell");
-    if (shell && !shell.classList.contains("hidden")) return;
+    if (splitActive && shell && !shell.classList.contains("hidden")) return;
+    splitActive = true;
+    persist();
     ensureSplitShell();
     $("admin-view")?.classList.add("admin-workspace-split");
     renderSplitView();
@@ -1105,6 +1164,7 @@
   function swapSplitPanes() {
     if (!splitActive) return;
     [splitLeftTab, splitRightTab] = [splitRightTab, splitLeftTab];
+    [splitLeftId, splitRightId] = [splitRightId, splitLeftId];
     persist();
     renderSplitView();
     renderBrowserBar();
@@ -1277,6 +1337,7 @@
   function closeOtherTabs(id) {
     const entry = tabs.find(item => item.id === id);
     if (!entry) return;
+    if (splitOpen) closeSplitView();
     tabs = [entry];
     activeId = entry.id;
     history = [activeId];
@@ -1293,6 +1354,7 @@
     if (index < 0) return;
     const remove = new Set(order.slice(index + 1).map(item => item.id));
     if (!remove.size) return;
+    if (splitOpen && (remove.has(splitLeftId) || remove.has(splitRightId))) closeSplitView();
     tabs = tabs.filter(item => !remove.has(item.id));
     if (remove.has(activeId)) activeId = id;
     history = history.filter(tabId => tabs.some(item => item.id === tabId));
@@ -1432,7 +1494,7 @@
     mode = paneMode() ? "classic" : (VIEW_MODES.has(next) ? next : "classic");
     if (!initialized) return;
     if (mode !== "browser") {
-      closeSplitView();
+      deactivateSplitView();
       closeAllFloatingWindows();
     }
     renderAll();
@@ -1464,6 +1526,10 @@
       entry = { id: uid(), tab: current, pinned: false };
       tabs.push(entry);
     }
+    if (splitOpen && (entry.id === splitLeftId || entry.id === splitRightId)) {
+      activateSplit();
+      return;
+    }
     if (entry.id !== activeId) {
       activeId = entry.id;
       pushHistory(activeId);
@@ -1475,7 +1541,11 @@
   function openTab(tab, options = {}) {
     const next = normalizeTab(tab);
     if (!isAllowed(next)) return;
-    closeSplitView();
+    if (splitOpen && (next === splitLeftTab || next === splitRightTab)) {
+      activateSplit();
+      return;
+    }
+    deactivateSplitView();
     let entry = tabs.find(item => item.tab === next);
     if (!entry) {
       entry = { id: uid(), tab: next, pinned: false };
@@ -1494,7 +1564,11 @@
   function activateTab(id, options = {}) {
     const entry = tabs.find(item => item.id === id);
     if (!entry) return;
-    closeSplitView();
+    if (splitOpen && (id === splitLeftId || id === splitRightId)) {
+      activateSplit();
+      return;
+    }
+    deactivateSplitView();
     activeId = id;
     if (options.recordHistory !== false) pushHistory(id);
     persist();
@@ -1507,6 +1581,7 @@
     const index = tabs.findIndex(item => item.id === id);
     if (index < 0) return;
     const closing = tabs[index];
+    if (splitOpen && (closing.id === splitLeftId || closing.id === splitRightId)) closeSplitView();
     closedTabs.push({ tab: closing.tab, pinned: Boolean(closing.pinned) });
     if (closedTabs.length > 12) closedTabs.shift();
     const wasActive = closing.id === activeId;
@@ -1518,7 +1593,9 @@
       history = [activeId];
       historyIndex = 0;
     } else if (wasActive) {
-      const next = tabs[Math.min(index, tabs.length - 1)];
+      const isSplitEntry = entry => splitOpen && (entry.id === splitLeftId || entry.id === splitRightId);
+      const ordered = [...tabs.slice(index), ...tabs.slice(0, index)];
+      const next = ordered.find(entry => !isSplitEntry(entry)) || ordered[0];
       activeId = next.id;
       pushHistory(activeId);
     }
@@ -1526,7 +1603,12 @@
     renderBrowserBar();
     if (wasActive) {
       const entry = tabs.find(item => item.id === activeId);
-      if (entry) root.switchAdminTab?.(entry.tab, { fromWorkspace: true, scroll: false, persist: true });
+      if (!entry) return;
+      if (splitOpen && (entry.id === splitLeftId || entry.id === splitRightId)) {
+        activateSplit();
+        return;
+      }
+      root.switchAdminTab?.(entry.tab, { fromWorkspace: true, scroll: false, persist: true });
     }
   }
 
@@ -1534,12 +1616,18 @@
     let next = historyIndex + delta;
     while (next >= 0 && next < history.length && !tabs.some(entry => entry.id === history[next])) next += delta;
     if (next < 0 || next >= history.length) return;
+    const entry = tabs.find(item => item.id === history[next]);
+    if (!entry) return;
     historyIndex = next;
-    activeId = history[next];
+    if (splitOpen && (entry.id === splitLeftId || entry.id === splitRightId)) {
+      activateSplit();
+      return;
+    }
+    deactivateSplitView();
+    activeId = entry.id;
     persist();
     renderBrowserBar();
-    const entry = tabs.find(item => item.id === activeId);
-    if (entry) root.switchAdminTab?.(entry.tab, { fromWorkspace: true, scroll: false, persist: true });
+    root.switchAdminTab?.(entry.tab, { fromWorkspace: true, scroll: false, persist: true });
   }
 
   function ensurePalette() {
@@ -1691,12 +1779,12 @@
     if (loadedForUser !== sessionId()) {
       loadedForUser = sessionId();
       readState();
-      closeSplitView();
+      deactivateSplitView();
       closeAllFloatingWindows();
     }
     mode = paneMode() ? "classic" : (root.WorkspacePreferences?.state?.viewMode || mode);
     if (mode !== "browser") {
-      closeSplitView();
+      deactivateSplitView();
       closeAllFloatingWindows();
     }
     syncActiveTab();
@@ -1805,6 +1893,7 @@
     navigateActiveTab,
     navigateSplitPane,
     openSplitView,
+    deactivateSplitView,
     closeSplitView,
     activateSplit,
     swapSplitPanes,
@@ -1843,9 +1932,12 @@
         historyIndex,
         omniboxOpen,
         closedTabs: closedTabs.map(entry => ({ ...entry })),
+        splitOpen,
         splitActive,
         splitLeftTab,
-        splitRightTab
+        splitRightTab,
+        splitLeftId,
+        splitRightId
       };
     }
   };

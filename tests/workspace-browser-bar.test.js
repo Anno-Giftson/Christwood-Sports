@@ -189,15 +189,66 @@ test("split state is persisted and cleared with the split", () => {
     workspace.openTab("games");
     workspace.openSplitView("students", "left");
     const saved = JSON.parse(store.get(key));
+    assert.equal(saved.splitOpen, true);
     assert.equal(saved.splitActive, true);
     assert.equal(saved.splitLeftTab, "students");
     assert.equal(saved.splitRightTab, "games");
     workspace.closeSplitView();
     const closed = JSON.parse(store.get(key));
+    assert.equal(closed.splitOpen, false);
     assert.equal(closed.splitActive, false);
     assert.equal(closed.splitLeftTab, "");
     assert.equal(closed.splitRightTab, "");
   } finally {
+    global.window = previousWindow;
+  }
+});
+
+test("switching tabs keeps the split tab grouped", () => {
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/portal/" } };
+  try {
+    workspace.openTab("students");
+    workspace.openTab("games");
+    workspace.openSplitView("students", "left");
+    assert.equal(workspace.state.splitOpen, true);
+    assert.equal(workspace.state.splitActive, true);
+    assert.match(bar.innerHTML, /Student Directory \+ Games/);
+    workspace.openTab("dashboard");
+    assert.equal(workspace.state.splitOpen, true);
+    assert.equal(workspace.state.splitActive, false);
+    assert.equal(workspace.state.splitLeftTab, "students");
+    assert.equal(workspace.state.splitRightTab, "games");
+    assert.match(bar.innerHTML, /class="admin-browser-tab\s+is-split"/);
+    assert.equal(elements.get("admin-split-shell").innerHTML, "");
+    workspace.activateSplit();
+    assert.equal(workspace.state.splitActive, true);
+    assert.ok(bar.innerHTML.includes("is-active is-split"));
+    workspace.closeSplitView();
+    assert.equal(workspace.state.splitOpen, false);
+    assert.ok(!bar.innerHTML.includes("data-split-tab"));
+  } finally {
+    workspace.closeSplitView();
+    global.window = previousWindow;
+  }
+});
+
+test("closing the active tab falls back to the split tab", () => {
+  const previousWindow = global.window;
+  global.window = { location: { href: "https://example.test/portal/" } };
+  try {
+    workspace.openTab("students");
+    workspace.openTab("games");
+    workspace.openSplitView("students", "left");
+    workspace.openTab("dashboard");
+    assert.equal(workspace.state.splitActive, false);
+    workspace.closeTab(workspace.state.activeId);
+    assert.equal(workspace.state.splitOpen, true);
+    const activeEntry = workspace.state.tabs.find(entry => entry.id === workspace.state.activeId);
+    assert.ok(activeEntry);
+    assert.ok(activeEntry.id !== workspace.state.splitLeftId && activeEntry.id !== workspace.state.splitRightId);
+  } finally {
+    workspace.closeSplitView();
     global.window = previousWindow;
   }
 });
@@ -209,7 +260,7 @@ test("pane iframes do not overwrite the parent workspace state", () => {
   const previousWindow = global.window;
   global.window = { location: { href: "https://example.test/?pane=1#view/admin", search: "?pane=1" } };
   try {
-    workspace.openTab("teams");
+    workspace.openTab("dashboard");
   } finally {
     global.window = previousWindow;
   }
@@ -269,7 +320,7 @@ test("split view can replace one pane without losing the other", () => {
   try {
     workspace.openTab("students");
     workspace.openTab("games");
-    workspace.openTab("teams");
+    workspace.openTab("dashboard");
     workspace.openSplitView("students", "left");
     workspace.openSplitView("games", "right");
     const html = elements.get("admin-split-shell").innerHTML;

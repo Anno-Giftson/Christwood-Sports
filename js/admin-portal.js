@@ -522,7 +522,7 @@
         showToast("This section is not available for your role.", "error");
         return;
       }
-      window.AdminWorkspace?.closeSplitView?.();
+      window.AdminWorkspace?.deactivateSplitView?.();
       if (options.persist !== false && tab !== "newtab") setStoredAdminTab(tab);
       if (tab !== "newtab") recordRecentAdminTab(tab);
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
