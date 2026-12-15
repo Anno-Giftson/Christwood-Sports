@@ -186,8 +186,11 @@
         </div>
       </div>`;
     document.body.appendChild(wrapper);
-    wrapper.addEventListener("mousedown", event => {
-      if (event.target === wrapper) closeCommandPalette();
+    wrapper.addEventListener("click", event => {
+      if (event.target !== wrapper) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeCommandPalette();
     });
     const input = wrapper.querySelector("#admin-command-input");
     input.addEventListener("input", () => {
@@ -204,6 +207,7 @@
       toast("Sign in as a coach or Athletic Director to use the command palette.", "error");
       return;
     }
+    if (typeof closeGlobalSearch === "function") closeGlobalSearch();
     const modal = ensurePalette();
     if (!modal) return;
     modal.classList.remove("hidden");
@@ -851,14 +855,4 @@
     runRollover
   };
   root.AdminProductivity = API;
-
-  if (typeof document !== "undefined") {
-    document.addEventListener("keydown", event => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        if (paletteModal && !paletteModal.classList.contains("hidden")) closeCommandPalette();
-        else openCommandPalette();
-      }
-    });
-  }
 })();

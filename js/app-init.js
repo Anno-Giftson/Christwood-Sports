@@ -184,10 +184,21 @@
       window.addEventListener("keydown", event => {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
           event.preventDefault();
-          openGlobalSearch();
+          const staffRole = ["AD", "COACH"].includes(currentSession?.role);
+          if (staffRole && window.AdminProductivity?.openCommandPalette) {
+            const palette = document.getElementById("admin-command-palette");
+            if (palette && !palette.classList.contains("hidden")) {
+              window.AdminProductivity.closeCommandPalette();
+            } else {
+              window.AdminProductivity.openCommandPalette();
+            }
+          } else {
+            openGlobalSearch();
+          }
         }
         if (event.key === "Escape") {
           closeGlobalSearch();
+          window.AdminProductivity?.closeCommandPalette?.();
           if (typeof closeChatSearchModal === "function") closeChatSearchModal();
           const sportFilter = document.getElementById("filter-team-dropdown");
           if (sportFilter?.open) sportFilter.open = false;
