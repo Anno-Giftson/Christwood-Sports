@@ -57,12 +57,4 @@ test("coach tab permissions still hide AD-only sections", () => {
   assert.equal(context.isAdminTabAllowed("games"), true);
 });
 
-test("role preview filters tabs without changing the signed-in role", () => {
-  const context = loadAdminPortal("AD");
-  context.__cswPreviewRole = "COACH";
-  assert.equal(context.isAdminTabAllowed("dashboard"), false);
-  assert.equal(context.isAdminTabAllowed("games"), true);
-  assert.equal(context.isAdminTabAllowed("staff"), false);
-  context.__cswPreviewRole = "";
-  assert.equal(context.isAdminTabAllowed("dashboard"), true);
-});
+

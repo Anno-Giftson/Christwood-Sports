@@ -176,12 +176,6 @@
     function isAdminTabAllowed(tab, isAd) {
       const meta = ADMIN_TAB_META[tab];
       if (!meta) return false;
-      const previewRole = window.__cswPreviewRole;
-      if (previewRole) {
-        if (previewRole === "AD") return !Array.isArray(meta.roles) || meta.roles.includes("AD");
-        if (previewRole === "COACH") return !meta.adOnly && (!Array.isArray(meta.roles) || meta.roles.includes("COACH"));
-        return false;
-      }
       const supervisorFeatures = window.SupervisorOps?.featuresForTab?.(tab) || [];
       const hasSupervisorFeature = supervisorFeatures.some(feature => currentSession?.supervisorFeatures?.includes(feature));
       if (currentSession?.role === "SUPERVISOR") {

@@ -1,6 +1,6 @@
-// Command center extensions: role preview, dashboard widgets, action queue,
-// game-day runbooks, scheduling conflicts, season planning, announcement
-// templates, unified inbox, athlete portfolios, sharing, and undo.
+// Command center extensions: dashboard widgets, action queue, game-day
+// runbooks, scheduling conflicts, season planning, announcement templates,
+// unified inbox, athlete portfolios, sharing, and undo.
 (function () {
   "use strict";
 
@@ -117,60 +117,6 @@
       area.remove();
       ok ? resolve() : reject(new Error("Clipboard is unavailable."));
     });
-  }
-
-  // ---------- Role preview ----------
-  const PREVIEW_ROLES = {
-    AD: "Athletic Director",
-    COACH: "Coach",
-    PARENT: "Parent",
-    STUDENT: "Student"
-  };
-
-  function renderPreviewBanner() {
-    const banner = $("admin-role-preview-banner");
-    if (!banner) return;
-    const role = root.__cswPreviewRole || "";
-    if (!role) {
-      banner.classList.add("hidden");
-      banner.innerHTML = "";
-      return;
-    }
-    banner.classList.remove("hidden");
-    banner.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-3">
-      <div><span class="font-extrabold uppercase tracking-wider">Previewing as ${esc(PREVIEW_ROLES[role] || role)}</span>
-      <span class="ml-2 font-medium text-amber-800">Actions are disabled. Tab visibility reflects this role.</span></div>
-      <button type="button" onclick="CommandCenter.setPreviewRole('')" class="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100">Exit preview</button>
-    </div>`;
-  }
-
-  function setPreviewRole(role) {
-    const next = PREVIEW_ROLES[role] ? role : "";
-    root.__cswPreviewRole = next;
-    const view = $("admin-view");
-    view?.classList.toggle("csw-role-preview", Boolean(next));
-    const panels = $("admin-panels");
-    if (panels) panels.inert = Boolean(next);
-    const select = $("admin-role-preview");
-    if (select) select.value = next;
-    renderPreviewBanner();
-    if (typeof root.renderAdminNav === "function") root.renderAdminNav();
-    root.AdminWorkspace?.refresh?.();
-    const layout = $("admin-layout");
-    if (next === "PARENT" || next === "STUDENT") {
-      layout?.classList.add("hidden");
-      $("admin-browser-bar")?.classList.add("hidden");
-      $("admin-focus-bar")?.classList.add("hidden");
-      $("admin-launchpad")?.classList.add("hidden");
-      return;
-    }
-    layout?.classList.remove("hidden");
-    if (next) {
-      const current = visibleTab();
-      if (!current || !root.isAdminTabAllowed?.(current)) {
-        root.switchAdminTab?.(next === "COACH" ? "games" : "dashboard", { scroll: false });
-      }
-    }
   }
 
   // ---------- Dashboard widgets ----------
@@ -1213,8 +1159,6 @@
 
   function init() {
     hookGlobals();
-    const role = $("admin-role-preview")?.value || "";
-    if (role) setPreviewRole(role);
     if (adminVisible()) {
       const tab = visibleTab();
       if (tab) onAdminTabChanged(tab);
@@ -1232,7 +1176,6 @@
 
   root.CommandCenter = {
     init,
-    setPreviewRole,
     renderDashboardEnhancements,
     onAdminTabChanged,
     toggleWidgetPanel,

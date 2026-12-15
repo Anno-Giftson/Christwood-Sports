@@ -1046,32 +1046,6 @@ html[data-csw-style="bold"] #admin-view .shadow-sm { box-shadow: 0 8px 0 -6px va
 .admin-tab-menu button:hover { background: #f1f5f9; color: var(--csw-accent-strong); }
 .admin-tab-menu-divider { height: 1px; margin: 0.25rem 0.3rem; background: #e2e8f0; }
 
-#admin-view.csw-role-preview #admin-panels {
-  pointer-events: none;
-  user-select: none;
-}
-#admin-view.csw-role-preview #admin-panels::after {
-  content: "Preview only";
-  position: sticky;
-  bottom: 0;
-  display: block;
-  padding: 0.35rem 0.75rem;
-  border-top: 1px solid #fde68a;
-  background: #fffbeb;
-  color: #92400e;
-  font-size: 0.65rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-align: center;
-  text-transform: uppercase;
-}
-html.dark #admin-view.csw-role-preview #admin-panels::after {
-  border-color: #78350f;
-  background: #451a03;
-  color: #fcd34d;
-}
-
-
 .admin-browser-tab-main:focus-visible,
 .admin-browser-tab-close:focus-visible,
 .admin-workspace-icon-btn:focus-visible,
