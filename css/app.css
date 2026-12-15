@@ -757,6 +757,24 @@ html[data-csw-style="bold"] #admin-view .shadow-sm { box-shadow: 0 8px 0 -6px va
     max-height: 85vh;
   }
 }
+#admin-view.admin-workspace-browser.admin-workspace-fullscreen {
+  padding: 0.5rem !important;
+}
+#admin-view.admin-workspace-browser.admin-workspace-fullscreen > div:first-child {
+  display: none !important;
+}
+#admin-view.admin-workspace-browser.admin-workspace-fullscreen #admin-browser-bar {
+  margin-bottom: 0.5rem !important;
+}
+#admin-view.admin-workspace-browser.admin-workspace-fullscreen .admin-split-grid {
+  height: calc(100vh - 10rem);
+  max-height: calc(100vh - 10rem);
+}
+@media (min-width: 1024px) {
+  #admin-view.admin-workspace-browser.admin-workspace-fullscreen #admin-panels {
+    max-height: calc(100vh - 8rem);
+  }
+}
 
 /* Split tabs */
 #admin-view.admin-workspace-split #admin-focus-bar,
@@ -1077,6 +1095,7 @@ html.admin-pane-embed #admin-view .scroll-mt-24 { scroll-margin-top: 0 !importan
 }
 .admin-workspace-icon-btn svg { width: 1rem; height: 1rem; }
 .admin-workspace-icon-btn:hover:not(:disabled) { background: #f8fafc; color: var(--csw-accent); border-color: #cbd5e1; }
+.admin-workspace-icon-btn.is-active { background: var(--csw-accent-soft); color: var(--csw-accent-strong); border-color: var(--csw-accent); }
 .admin-workspace-icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .admin-browser-history .admin-workspace-icon-btn { background: #f8fafc; border-color: transparent; }
 
@@ -1381,6 +1400,11 @@ html.dark .admin-workspace-pill-btn {
   color: #cbd5e1;
 }
 html.dark .admin-browser-history .admin-workspace-icon-btn { background: #172033; border-color: transparent; }
+html.dark .admin-workspace-icon-btn.is-active {
+  background: #172554;
+  border-color: #1d4ed8;
+  color: #bfdbfe;
+}
 html.dark .admin-workspace-icon-btn:hover:not(:disabled),
 html.dark .admin-workspace-newtab-btn:hover,
 html.dark .admin-workspace-pill-btn:hover {

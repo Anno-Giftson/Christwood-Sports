@@ -28,6 +28,7 @@
   let splitRightTab = "";
   let splitLeftId = "";
   let splitRightId = "";
+  let browserFullscreen = false;
   let floatingSeq = 0;
   let floatingZ = 40;
   let panelResizeArmed = false;
@@ -141,6 +142,7 @@
     const validPair = Boolean(savedLeft && savedRight &&
       meta[savedLeft] && isAllowed(savedLeft) && meta[savedRight] && isAllowed(savedRight));
     const wantsOpen = saved.splitOpen !== undefined ? Boolean(saved.splitOpen) : Boolean(saved.splitActive);
+    browserFullscreen = Boolean(saved.browserFullscreen);
     splitOpen = Boolean(validPair && wantsOpen);
     splitActive = Boolean(splitOpen && saved.splitActive);
     splitLeftTab = splitOpen ? savedLeft : "";
@@ -164,7 +166,8 @@
       if (typeof localStorage === "undefined" || paneMode()) return;
       localStorage.setItem(storageKey(), JSON.stringify({
         tabs, activeId, history, historyIndex,
-        splitOpen, splitActive, splitLeftTab, splitRightTab, splitLeftId, splitRightId
+        splitOpen, splitActive, splitLeftTab, splitRightTab, splitLeftId, splitRightId,
+        browserFullscreen
       }));
     } catch {
       // The workspace still works for this session.
@@ -186,6 +189,7 @@
     admin.classList.toggle("admin-workspace-browser", mode === "browser");
     admin.classList.toggle("admin-workspace-focus", mode === "focus");
     admin.classList.toggle("admin-workspace-launchpad", mode === "launchpad");
+    admin.classList.toggle("admin-workspace-fullscreen", browserFullscreen);
     $("admin-browser-bar")?.classList.toggle("hidden", mode !== "browser");
     $("admin-focus-bar")?.classList.toggle("hidden", mode !== "focus");
     $("admin-launchpad")?.classList.toggle("hidden", mode !== "launchpad");
@@ -199,6 +203,8 @@
     search: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8.75" cy="8.75" r="4.75"/><path d="m12.25 12.25 4 4"/></svg>`,
     lock: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="9" width="11" height="7.5" rx="1.8"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>`,
     grid: `<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="1.3"/><circle cx="10" cy="5" r="1.3"/><circle cx="15" cy="5" r="1.3"/><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/><circle cx="5" cy="15" r="1.3"/><circle cx="10" cy="15" r="1.3"/><circle cx="15" cy="15" r="1.3"/></svg>`,
+    expand: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5H3.5V7M13 3.5h3.5V7M7 16.5H3.5V13M13 16.5h3.5V13"/></svg>`,
+    compress: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7H7V3.5M16.5 7H13V3.5M3.5 13H7v3.5M16.5 13H13v3.5"/></svg>`,
     gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
   };
 
@@ -356,6 +362,7 @@
           <span class="admin-browser-divider" aria-hidden="true"></span>
           <button type="button" onclick="AdminWorkspace.openOmnibox()" class="admin-workspace-icon-btn admin-omnibox-trigger" aria-label="Search tabs and sections" title="Search tabs and sections">${browserIcons.search}</button>
           <button type="button" onclick="AdminWorkspace.showLaunchpad()" class="admin-workspace-icon-btn" aria-label="Launchpad" title="Launchpad">${browserIcons.grid}</button>
+          <button type="button" onclick="AdminWorkspace.toggleBrowserFullscreen()" class="admin-workspace-icon-btn ${browserFullscreen ? "is-active" : ""}" aria-pressed="${browserFullscreen}" aria-label="${browserFullscreen ? "Exit full screen" : "Full screen"}" title="${browserFullscreen ? "Exit full screen" : "Full screen (hide page header)"}">${browserFullscreen ? browserIcons.compress : browserIcons.expand}</button>
           <button type="button" onclick="WorkspacePreferences.openSettings()" class="admin-workspace-icon-btn" aria-label="View settings" title="View settings">${browserIcons.gear}</button>
         </div>
       </div>
@@ -1513,6 +1520,14 @@
     }
   }
 
+  function toggleBrowserFullscreen() {
+    if (paneMode()) return;
+    browserFullscreen = !browserFullscreen;
+    persist();
+    syncModeVisibility();
+    renderBrowserBar();
+  }
+
   function syncActiveTab() {
     if (paneMode()) return;
     if (mode !== "browser") {
@@ -1923,6 +1938,7 @@
     openSection,
     showLaunchpad,
     renderLaunchpad,
+    toggleBrowserFullscreen,
     get state() {
       return {
         mode,
@@ -1937,7 +1953,8 @@
         splitLeftTab,
         splitRightTab,
         splitLeftId,
-        splitRightId
+        splitRightId,
+        browserFullscreen
       };
     }
   };

@@ -96,6 +96,20 @@ test("split view keeps the browser tab strip visible", () => {
   assert.ok(!splitRule.includes("#admin-browser-bar"));
 });
 
+test("browser full screen toggles and persists", () => {
+  const key = "christwood-admin-workspace:browser-bar-test";
+  workspace.applyViewMode("browser");
+  if (workspace.state.browserFullscreen) workspace.toggleBrowserFullscreen();
+  workspace.toggleBrowserFullscreen();
+  assert.equal(workspace.state.browserFullscreen, true);
+  assert.match(bar.innerHTML, /aria-label="Exit full screen"/);
+  assert.equal(JSON.parse(store.get(key)).browserFullscreen, true);
+  workspace.toggleBrowserFullscreen();
+  assert.equal(workspace.state.browserFullscreen, false);
+  assert.match(bar.innerHTML, /aria-label="Full screen"/);
+  assert.equal(JSON.parse(store.get(key)).browserFullscreen, false);
+});
+
 test("browser panel size is restored after reload", () => {
   const key = "christwood_admin_panel_size_v1:browser-bar-test";
   store.set(key, JSON.stringify({ width: 777, height: 555 }));
