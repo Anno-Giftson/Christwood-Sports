@@ -1283,8 +1283,11 @@
                   if (remoteUpdated > localUpdated) {
                     applyLoadedPayload(change.new.payload, true);
                     saveLocalCache();
-                    renderAll();
-                    setTimeout(() => maybeAutoArchiveEndedSports(), 0);
+                    // Embedded panes are independent tabs; only refresh them on demand.
+                    if (!document.documentElement.classList.contains("admin-pane-embed")) {
+                      renderAll();
+                      setTimeout(() => maybeAutoArchiveEndedSports(), 0);
+                    }
                   }
                 }
               })

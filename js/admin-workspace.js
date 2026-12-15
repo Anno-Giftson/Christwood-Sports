@@ -29,6 +29,8 @@
   let splitLeftId = "";
   let splitRightId = "";
   let browserFullscreen = false;
+  // Each tab keeps its own iframe so switching tabs never rerenders its page.
+  const browserFrames = new Map();
   let floatingSeq = 0;
   let floatingZ = 40;
   let panelResizeArmed = false;
@@ -190,7 +192,10 @@
     admin.classList.toggle("admin-workspace-focus", mode === "focus");
     admin.classList.toggle("admin-workspace-launchpad", mode === "launchpad");
     admin.classList.toggle("admin-workspace-fullscreen", browserFullscreen);
+    const immersive = mode === "browser" && browserFullscreen;
+    document.documentElement?.classList.toggle("admin-browser-immersive", immersive);
     $("admin-browser-bar")?.classList.toggle("hidden", mode !== "browser");
+    $("admin-browser-view")?.classList.toggle("hidden", mode !== "browser" || splitActive);
     $("admin-focus-bar")?.classList.toggle("hidden", mode !== "focus");
     $("admin-launchpad")?.classList.toggle("hidden", mode !== "launchpad");
     $("admin-layout")?.classList.toggle("hidden", mode === "launchpad");
@@ -205,6 +210,7 @@
     grid: `<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="1.3"/><circle cx="10" cy="5" r="1.3"/><circle cx="15" cy="5" r="1.3"/><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/><circle cx="5" cy="15" r="1.3"/><circle cx="10" cy="15" r="1.3"/><circle cx="15" cy="15" r="1.3"/></svg>`,
     expand: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5H3.5V7M13 3.5h3.5V7M7 16.5H3.5V13M13 16.5h3.5V13"/></svg>`,
     compress: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7H7V3.5M16.5 7H13V3.5M3.5 13H7v3.5M16.5 13H13v3.5"/></svg>`,
+    refresh: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 8a6 6 0 1 0 .5 4"/><path d="M16 3.5V8h-4.5"/></svg>`,
     gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
   };
 
@@ -312,6 +318,90 @@
     return [...tabs.filter(entry => entry.pinned), ...tabs.filter(entry => !entry.pinned)];
   }
 
+  function ensureBrowserFrame(entry) {
+    const host = $("admin-browser-view");
+    if (!host || !entry) return null;
+    let record = browserFrames.get(entry.id);
+    if (!record) {
+      const page = document.createElement("div");
+      page.className = "admin-browser-page";
+      page.dataset.browserPage = entry.id;
+      const frame = document.createElement("iframe");
+      frame.className = "admin-browser-frame";
+      frame.title = tabLabel(entry.tab);
+      frame.dataset.tab = entry.tab;
+      frame.loading = "eager";
+      frame.src = adminTabUrl(entry.tab, { pane: true });
+      page.appendChild(frame);
+      host.appendChild(page);
+      record = { page, frame, tab: entry.tab };
+      browserFrames.set(entry.id, record);
+    } else if (record.tab !== entry.tab) {
+      record.tab = entry.tab;
+      record.frame.title = tabLabel(entry.tab);
+      record.frame.dataset.tab = entry.tab;
+      record.frame.src = adminTabUrl(entry.tab, { pane: true });
+    }
+    return record;
+  }
+
+  function renderBrowserView() {
+    const host = $("admin-browser-view");
+    if (!host) return;
+    const visible = mode === "browser" && !splitActive;
+    host.classList.toggle("hidden", !visible);
+    if (mode !== "browser") return;
+    browserFrames.forEach((record, id) => {
+      if (tabs.some(entry => entry.id === id)) return;
+      record.page.remove();
+      browserFrames.delete(id);
+    });
+    if (!splitActive) {
+      const active = tabs.find(entry => entry.id === activeId);
+      if (active) ensureBrowserFrame(active);
+    }
+    browserFrames.forEach((record, id) => {
+      record.page.classList.toggle("is-active", !splitActive && id === activeId);
+    });
+  }
+
+  function reloadBrowserFrame(frame) {
+    if (!frame) return false;
+    try {
+      frame.contentWindow?.location?.reload();
+    } catch {
+      frame.src = frame.src;
+    }
+    return true;
+  }
+
+  function refreshTab(id = activeId) {
+    const entry = tabs.find(item => item.id === id);
+    if (!entry) return false;
+    if (splitOpen && (entry.id === splitLeftId || entry.id === splitRightId)) {
+      return refreshSplitPane(entry.id === splitLeftId ? "left" : "right");
+    }
+    const existing = browserFrames.get(entry.id);
+    const record = ensureBrowserFrame(entry);
+    if (!record) return false;
+    return existing ? reloadBrowserFrame(record.frame) : true;
+  }
+
+  function refreshSplitPane(side) {
+    const frame = $(`admin-split-${side === "left" ? "left" : "right"}`);
+    return reloadBrowserFrame(frame);
+  }
+
+  function refreshSplitPanes() {
+    refreshSplitPane("left");
+    refreshSplitPane("right");
+  }
+
+  function refreshAddressTarget(side = "") {
+    if (side === "left" || side === "right") return refreshSplitPane(side);
+    return refreshTab(activeId);
+  }
+
   function renderBrowserBar() {
     const target = $("admin-browser-bar");
     if (!target) return;
@@ -322,6 +412,7 @@
             <span class="admin-browser-tab-split-icons">${faviconFor(splitLeftTab)}${faviconFor(splitRightTab)}</span>
             <span class="admin-browser-tab-label">${esc(splitLabel)}</span>
           </button>
+          <button type="button" class="admin-browser-tab-refresh" onclick="event.stopPropagation(); AdminWorkspace.refreshSplitPanes()" aria-label="Refresh both split panes" title="Refresh both panes">${browserIcons.refresh}</button>
           <button type="button" class="admin-browser-tab-close" onclick="event.stopPropagation(); AdminWorkspace.closeSplitView()" aria-label="Close split tab" title="Close split tab">&times;</button>
         </div>` : "";
     let splitIndex = -1;
@@ -341,6 +432,7 @@
             ${faviconFor(entry.tab)}
             ${pinned ? "" : `<span class="admin-browser-tab-label">${label}</span>`}
           </button>
+          ${pinned ? "" : `<button type="button" class="admin-browser-tab-refresh" onclick="event.stopPropagation(); AdminWorkspace.refreshTab('${entry.id}')" aria-label="Refresh ${label}" title="Refresh tab">${browserIcons.refresh}</button>`}
           ${pinned ? "" : `<button type="button" class="admin-browser-tab-close" onclick="event.stopPropagation(); AdminWorkspace.closeTab('${entry.id}')" aria-label="Close ${label}" title="Close tab">&times;</button>`}
         </div>`;
     });
@@ -362,7 +454,7 @@
           <span class="admin-browser-divider" aria-hidden="true"></span>
           <button type="button" onclick="AdminWorkspace.openOmnibox()" class="admin-workspace-icon-btn admin-omnibox-trigger" aria-label="Search tabs and sections" title="Search tabs and sections">${browserIcons.search}</button>
           <button type="button" onclick="AdminWorkspace.showLaunchpad()" class="admin-workspace-icon-btn" aria-label="Launchpad" title="Launchpad">${browserIcons.grid}</button>
-          <button type="button" onclick="AdminWorkspace.toggleBrowserFullscreen()" class="admin-workspace-icon-btn ${browserFullscreen ? "is-active" : ""}" aria-pressed="${browserFullscreen}" aria-label="${browserFullscreen ? "Exit full screen" : "Full screen"}" title="${browserFullscreen ? "Exit full screen" : "Full screen (hide page header)"}">${browserFullscreen ? browserIcons.compress : browserIcons.expand}</button>
+          <button type="button" onclick="AdminWorkspace.toggleBrowserFullscreen()" class="admin-workspace-icon-btn ${browserFullscreen ? "is-active" : ""}" aria-pressed="${browserFullscreen}" aria-label="${browserFullscreen ? "Exit full screen" : "Full screen"}" title="${browserFullscreen ? "Exit full screen" : "Full screen (hide app header)"}">${browserFullscreen ? browserIcons.compress : browserIcons.expand}</button>
           <button type="button" onclick="WorkspacePreferences.openSettings()" class="admin-workspace-icon-btn" aria-label="View settings" title="View settings">${browserIcons.gear}</button>
         </div>
       </div>
@@ -384,6 +476,7 @@
         });
       }
     }
+    renderBrowserView();
   }
 
   function renderOmniboxShell() {
@@ -455,8 +548,10 @@
         element.classList.add("is-dragging");
         if (event.dataTransfer) {
           event.dataTransfer.effectAllowed = "copyMove";
-          event.dataTransfer.setData("text/plain", dragTabId);
           const entry = tabs.find(item => item.id === dragTabId);
+          const tabUrl = entry ? adminTabUrl(entry.tab) : "";
+          event.dataTransfer.setData("text/plain", tabUrl || dragTabId);
+          if (tabUrl) event.dataTransfer.setData("text/uri-list", tabUrl);
           const ghost = document.createElement("div");
           ghost.className = "admin-tab-drag-ghost";
           ghost.textContent = entry ? tabLabel(entry.tab) : "Tab";
@@ -738,6 +833,7 @@
   }
 
   function addressBarMarkup(value, label, side = "") {
+    const refreshLabel = side === "left" ? "Refresh left pane" : side === "right" ? "Refresh right pane" : "Refresh tab";
     return `
       <div class="admin-address-wrap ${side ? "admin-split-address-wrap" : ""}">
         <div class="admin-address-row ${side ? "admin-split-address" : ""}">
@@ -749,6 +845,7 @@
             oninput="AdminWorkspace.updateAddressSuggestions(this)"
             onkeydown="AdminWorkspace.handleAddressKeydown(event, this)"
             onblur="setTimeout(() => AdminWorkspace.hideAddressSuggestions(this), 120)" />
+          <button type="button" class="admin-address-refresh" onclick="AdminWorkspace.refreshAddressTarget('${esc(side)}')" aria-label="${refreshLabel}" title="${refreshLabel}">${browserIcons.refresh}</button>
           <kbd class="admin-address-hint">Enter</kbd>
         </div>
         <div class="admin-address-suggestions hidden" role="listbox" aria-label="Page suggestions"></div>
@@ -1026,33 +1123,51 @@
 
   function renderSplitView() {
     const shell = $("admin-split-shell");
-    if (!shell) return;
-    shell.innerHTML = `
-      <div class="admin-split-toolbar">
-        <div class="admin-split-title">
-          <span class="admin-split-kicker">Split view</span>
-          <strong>${esc(tabLabel(splitLeftTab))}</strong>
-          <span class="admin-split-plus">+</span>
-          <strong>${esc(tabLabel(splitRightTab))}</strong>
+    if (!shell || !splitLeftTab || !splitRightTab) return;
+    if (!$("admin-split-grid")) {
+      shell.innerHTML = `
+        <div class="admin-split-toolbar">
+          <div class="admin-split-title">
+            <span class="admin-split-kicker">Split view</span>
+            <strong data-split-label="left">${esc(tabLabel(splitLeftTab))}</strong>
+            <span class="admin-split-plus">+</span>
+            <strong data-split-label="right">${esc(tabLabel(splitRightTab))}</strong>
+          </div>
+          <div class="admin-split-actions">
+            <button type="button" onclick="AdminWorkspace.swapSplitPanes()">Swap</button>
+            <button type="button" onclick="AdminWorkspace.closeSplitView()">Exit split</button>
+          </div>
         </div>
-        <div class="admin-split-actions">
-          <button type="button" onclick="AdminWorkspace.swapSplitPanes()">Swap</button>
-          <button type="button" onclick="AdminWorkspace.closeSplitView()">Exit split</button>
-        </div>
-      </div>
-      <div id="admin-split-grid" class="admin-split-grid" style="--admin-split-left: 50%;">
-        <div class="admin-split-pane">
-          ${addressBarMarkup(splitLeftTab, `Address bar for ${tabLabel(splitLeftTab)}`, "left")}
-          <iframe id="admin-split-left" title="${esc(tabLabel(splitLeftTab))}" src="${esc(adminTabUrl(splitLeftTab, { pane: true }))}" loading="eager"></iframe>
-        </div>
-        <div id="admin-split-divider" class="admin-split-divider" role="separator" aria-orientation="vertical" aria-label="Resize split panes" tabindex="0"></div>
-        <div class="admin-split-pane">
-          ${addressBarMarkup(splitRightTab, `Address bar for ${tabLabel(splitRightTab)}`, "right")}
-          <iframe id="admin-split-right" title="${esc(tabLabel(splitRightTab))}" src="${esc(adminTabUrl(splitRightTab, { pane: true }))}" loading="eager"></iframe>
-        </div>
-      </div>`;
+        <div id="admin-split-grid" class="admin-split-grid" style="--admin-split-left: 50%;">
+          <div class="admin-split-pane">
+            <div data-split-address="left">${addressBarMarkup(splitLeftTab, `Address bar for ${tabLabel(splitLeftTab)}`, "left")}</div>
+            <iframe id="admin-split-left" data-split-frame="left" data-tab="${esc(splitLeftTab)}" title="${esc(tabLabel(splitLeftTab))}" src="${esc(adminTabUrl(splitLeftTab, { pane: true }))}" loading="eager"></iframe>
+          </div>
+          <div id="admin-split-divider" class="admin-split-divider" role="separator" aria-orientation="vertical" aria-label="Resize split panes" tabindex="0"></div>
+          <div class="admin-split-pane">
+            <div data-split-address="right">${addressBarMarkup(splitRightTab, `Address bar for ${tabLabel(splitRightTab)}`, "right")}</div>
+            <iframe id="admin-split-right" data-split-frame="right" data-tab="${esc(splitRightTab)}" title="${esc(tabLabel(splitRightTab))}" src="${esc(adminTabUrl(splitRightTab, { pane: true }))}" loading="eager"></iframe>
+          </div>
+        </div>`;
+      bindSplitDivider();
+    }
+    const leftLabel = shell.querySelector('[data-split-label="left"]');
+    const rightLabel = shell.querySelector('[data-split-label="right"]');
+    if (leftLabel) leftLabel.textContent = tabLabel(splitLeftTab);
+    if (rightLabel) rightLabel.textContent = tabLabel(splitRightTab);
+    [["left", splitLeftTab], ["right", splitRightTab]].forEach(([side, tab]) => {
+      const frame = $(`admin-split-${side}`);
+      if (!frame) return;
+      const tabChanged = frame.dataset?.tab !== tab;
+      if (tabChanged) {
+        if (frame.dataset) frame.dataset.tab = tab;
+        frame.title = tabLabel(tab);
+        frame.src = adminTabUrl(tab, { pane: true });
+        const addressHost = shell.querySelector(`[data-split-address="${side}"]`);
+        if (addressHost) addressHost.innerHTML = addressBarMarkup(tab, `Address bar for ${tabLabel(tab)}`, side);
+      }
+    });
     shell.classList.remove("hidden");
-    bindSplitDivider();
   }
 
   function bindSplitDivider() {
@@ -1130,10 +1245,7 @@
     splitActive = false;
     persist();
     const shell = $("admin-split-shell");
-    if (shell) {
-      shell.classList.add("hidden");
-      shell.innerHTML = "";
-    }
+    if (shell) shell.classList.add("hidden");
     $("admin-view")?.classList.remove("admin-workspace-split");
     renderBrowserBar();
   }
@@ -1918,6 +2030,7 @@
     openTab,
     activateTab,
     closeTab,
+    moveTab,
     back: () => navigateHistory(-1),
     forward: () => navigateHistory(1),
     openOmnibox,
@@ -1939,6 +2052,10 @@
     showLaunchpad,
     renderLaunchpad,
     toggleBrowserFullscreen,
+    refreshTab,
+    refreshSplitPane,
+    refreshSplitPanes,
+    refreshAddressTarget,
     get state() {
       return {
         mode,

@@ -9,6 +9,7 @@ const store = new Map();
 const elements = new Map();
 const adminView = { classList: classList(), insertBefore: element => remember(element) };
 const adminLayout = { classList: classList() };
+const browserView = { classList: classList(), appendChild: element => remember(element) };
 const remember = element => {
   if (element?.id) elements.set(element.id, element);
 };
@@ -27,6 +28,7 @@ global.document = {
     if (id === "admin-panels") return panels;
     if (id === "admin-view") return adminView;
     if (id === "admin-layout") return adminLayout;
+    if (id === "admin-browser-view") return browserView;
     return elements.get(id) || null;
   },
   createElement: () => ({
@@ -34,7 +36,8 @@ global.document = {
     className: "",
     innerHTML: "",
     style: {},
-    classList: { add() {}, remove() {}, contains: () => false },
+    dataset: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     appendChild: remember,
     insertBefore: remember,
     addEventListener() {},
@@ -49,6 +52,8 @@ global.localStorage = {
   getItem: key => store.get(key) ?? null,
   setItem: (key, value) => store.set(key, value)
 };
+global.window = globalThis;
+global.location = { href: "https://example.test/portal/" };
 global.currentSession = { id: "browser-bar-test", role: "AD" };
 global.getAdminNavConfig = () => ({
   groups: [
@@ -66,7 +71,7 @@ global.isAdminTabAllowed = () => true;
 global.switchAdminTab = () => {};
 
 require("../js/admin-workspace.js");
-const workspace = globalThis.AdminWorkspace;
+const workspace = global.window.AdminWorkspace;
 
 test("browser mode renders a Chrome-style tab strip with actions", () => {
   workspace.init();
@@ -89,11 +94,39 @@ test("browser mode renders a Chrome-style tab strip with actions", () => {
   assert.match(bar.innerHTML, /admin-browser-tab-favicon" style="background:#059669"/);
 });
 
+test("browser tabs expose per-tab and per-pane refresh controls", () => {
+  try {
+    workspace.applyViewMode("browser");
+    workspace.openTab("dashboard");
+    workspace.openTab("students");
+    assert.match(bar.innerHTML, /admin-browser-tab-refresh/);
+    assert.match(bar.innerHTML, /aria-label="Refresh tab"/);
+    workspace.openSplitView("students", "left");
+    const shell = elements.get("admin-split-shell");
+    assert.match(shell.innerHTML, /aria-label="Refresh left pane"/);
+    assert.match(shell.innerHTML, /aria-label="Refresh right pane"/);
+  } finally {
+    workspace.closeSplitView();
+  }
+});
+
+test("tabs can be reordered", () => {
+  workspace.applyViewMode("browser");
+  workspace.openTab("dashboard");
+  workspace.openTab("students");
+  workspace.openTab("games");
+  const games = workspace.state.tabs.find(entry => entry.tab === "games");
+  const dashboard = workspace.state.tabs.find(entry => entry.tab === "dashboard");
+  workspace.moveTab(games.id, dashboard.id);
+  const order = workspace.state.tabs.map(entry => entry.tab);
+  assert.ok(order.indexOf("games") < order.indexOf("dashboard"));
+});
+
 test("split view keeps the browser tab strip visible", () => {
   const css = fs.readFileSync(path.join(__dirname, "..", "css", "app.css"), "utf8");
-  const splitRule = css.match(/#admin-view\.admin-workspace-split[^{]+\{[^}]*\}/)?.[0] || "";
-  assert.ok(splitRule.includes("#admin-layout"));
-  assert.ok(!splitRule.includes("#admin-browser-bar"));
+  const splitRules = [...css.matchAll(/#admin-view\.admin-workspace-split[^{]+\{[^}]*\}/g)].map(match => match[0]);
+  assert.ok(splitRules.some(rule => rule.includes("#admin-layout")));
+  assert.ok(splitRules.every(rule => !rule.includes("#admin-browser-bar")));
 });
 
 test("browser full screen toggles and persists", () => {
@@ -234,7 +267,7 @@ test("switching tabs keeps the split tab grouped", () => {
     assert.equal(workspace.state.splitLeftTab, "students");
     assert.equal(workspace.state.splitRightTab, "games");
     assert.match(bar.innerHTML, /class="admin-browser-tab\s+is-split"/);
-    assert.equal(elements.get("admin-split-shell").innerHTML, "");
+    assert.match(elements.get("admin-split-shell").innerHTML, /admin-split-left/);
     workspace.activateSplit();
     assert.equal(workspace.state.splitActive, true);
     assert.ok(bar.innerHTML.includes("is-active is-split"));
