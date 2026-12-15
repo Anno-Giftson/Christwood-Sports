@@ -10,7 +10,14 @@ const adminLayout = { classList: classList() };
 const remember = element => {
   if (element?.id) elements.set(element.id, element);
 };
-const panels = { appendChild: remember };
+const panels = {
+  appendChild: remember,
+  style: {},
+  dataset: {},
+  offsetParent: {},
+  addEventListener() {},
+  getBoundingClientRect: () => ({ width: 800, height: 600, right: 1000, bottom: 700 })
+};
 
 global.document = {
   getElementById: id => {
@@ -78,6 +85,18 @@ test("browser mode renders a Chrome-style tab strip with actions", () => {
   assert.match(bar.innerHTML, /Games &amp; Contests/);
   assert.match(bar.innerHTML, /admin-browser-tab-favicon" style="background:#0284c7"/);
   assert.match(bar.innerHTML, /admin-browser-tab-favicon" style="background:#059669"/);
+});
+
+test("browser panel size is restored after reload", () => {
+  const key = "christwood_admin_panel_size_v1:browser-bar-test";
+  store.set(key, JSON.stringify({ width: 777, height: 555 }));
+  workspace.applyViewMode("browser");
+  assert.equal(panels.style.width, "777px");
+  assert.equal(panels.style.height, "555px");
+  workspace.applyViewMode("classic");
+  assert.equal(panels.style.width, "");
+  assert.equal(panels.style.height, "");
+  store.delete(key);
 });
 
 test("browser mode opens an inline omnibox and pins tabs", () => {

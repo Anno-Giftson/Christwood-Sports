@@ -27,6 +27,10 @@
   let splitRightTab = "";
   let floatingSeq = 0;
   let floatingZ = 40;
+  let panelResizeArmed = false;
+  let panelSizeSaveTimer = 0;
+  let panelResizeObserver = null;
+  const PANEL_SIZE_KEY = "christwood_admin_panel_size_v1";
 
   function sessionId() {
     try {
@@ -344,15 +348,15 @@
     zones.id = "admin-tab-dropzones";
     zones.className = "admin-tab-dropzones hidden";
     zones.innerHTML = `
-      <div class="admin-tab-dropzone admin-tab-dropzone-top" data-drop-zone="top"><span>Open in browser tab</span></div>
-      <div class="admin-tab-dropzone admin-tab-dropzone-left" data-drop-zone="left"><span>Split left</span></div>
-      <div class="admin-tab-dropzone admin-tab-dropzone-right" data-drop-zone="right"><span>Split right</span></div>`;
+      <div class="admin-tab-dropzone admin-tab-dropzone-top" data-drop-zone="top"><span>&#8593; Open in a browser tab</span></div>
+      <div class="admin-tab-dropzone admin-tab-dropzone-left" data-drop-zone="left"><span>&#8592; Split left</span></div>
+      <div class="admin-tab-dropzone admin-tab-dropzone-right" data-drop-zone="right"><span>Split right &#8594;</span></div>`;
     document.body.appendChild(zones);
     zones.querySelectorAll("[data-drop-zone]").forEach(zone => {
       zone.addEventListener("dragover", event => {
         if (!dragTabId) return;
         event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
         zone.classList.add("is-over");
       });
       zone.addEventListener("dragleave", () => zone.classList.remove("is-over"));
@@ -392,7 +396,7 @@
         dragTabId = element.dataset.tabId || "";
         element.classList.add("is-dragging");
         if (event.dataTransfer) {
-          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.effectAllowed = "copyMove";
           event.dataTransfer.setData("text/plain", dragTabId);
           const entry = tabs.find(item => item.id === dragTabId);
           const ghost = document.createElement("div");
@@ -621,6 +625,7 @@
     renderBrowserBar();
     root.switchAdminTab?.("newtab", { fromWorkspace: true, scroll: false, persist: false });
     renderNewTabPage();
+    applyPanelSize();
   }
 
   function openTabInNewTab(tab) {
@@ -634,6 +639,81 @@
     renderBrowserBar();
     root.switchAdminTab?.(next, { fromWorkspace: true, scroll: false, persist: true });
     if (next === "newtab") renderNewTabPage();
+  }
+
+  function panelSizeKey() {
+    return `${PANEL_SIZE_KEY}:${sessionId()}`;
+  }
+
+  function readPanelSize() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(panelSizeKey()) || "null");
+      const width = Number(parsed?.width);
+      const height = Number(parsed?.height);
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width < 200 || height < 160) return null;
+      return { width, height };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function applyPanelSize() {
+    if (panelResizeArmed) return;
+    const panel = $("admin-panels");
+    const saved = readPanelSize();
+    if (!panel?.style || !saved) return;
+    const maxWidth = Math.max(320, (root.innerWidth || 1200) - 32);
+    const maxHeight = Math.max(240, (root.innerHeight || 800) * 0.85);
+    panel.style.width = `${Math.min(saved.width, maxWidth)}px`;
+    panel.style.height = `${Math.min(saved.height, maxHeight)}px`;
+  }
+
+  function clearPanelSize() {
+    const panel = $("admin-panels");
+    if (!panel?.style) return;
+    panel.style.width = "";
+    panel.style.height = "";
+  }
+
+  function persistPanelSize() {
+    const panel = $("admin-panels");
+    if (!panel || typeof panel.getBoundingClientRect !== "function" || panel.offsetParent === null) return;
+    const rect = panel.getBoundingClientRect();
+    const width = Math.round(rect.width);
+    const height = Math.round(rect.height);
+    if (width < 200 || height < 160) return;
+    try {
+      localStorage.setItem(panelSizeKey(), JSON.stringify({ width, height }));
+    } catch (error) {}
+  }
+
+  function schedulePanelSizeSave() {
+    root.clearTimeout(panelSizeSaveTimer);
+    panelSizeSaveTimer = root.setTimeout(persistPanelSize, 150);
+  }
+
+  function observePanelResize() {
+    const panel = $("admin-panels");
+    if (!panel || typeof panel.addEventListener !== "function" || panel.dataset?.panelResizeObserved) return;
+    if (panel.dataset) panel.dataset.panelResizeObserved = "1";
+    panel.addEventListener("pointerdown", event => {
+      const rect = panel.getBoundingClientRect();
+      const nearResizeCorner = event.clientX >= rect.right - 28 && event.clientY >= rect.bottom - 28;
+      if (!nearResizeCorner) return;
+      panelResizeArmed = true;
+      const stop = () => {
+        panelResizeArmed = false;
+        document.removeEventListener("pointerup", stop, true);
+        persistPanelSize();
+      };
+      document.addEventListener("pointerup", stop, true);
+    });
+    if (typeof ResizeObserver === "undefined") return;
+    panelResizeObserver?.disconnect?.();
+    panelResizeObserver = new ResizeObserver(() => {
+      if (panelResizeArmed) schedulePanelSizeSave();
+    });
+    panelResizeObserver.observe(panel);
   }
 
   function ensureSplitShell() {
@@ -1072,6 +1152,8 @@
       closeAllFloatingWindows();
     }
     renderAll();
+    if (mode === "browser") applyPanelSize();
+    else clearPanelSize();
   }
 
   function syncActiveTab() {
@@ -1324,6 +1406,8 @@
     }
     syncActiveTab();
     renderAll();
+    if (mode === "browser") applyPanelSize();
+    else clearPanelSize();
   }
 
   function init() {
@@ -1337,6 +1421,7 @@
     readState();
     ensurePalette();
     ensureNewTabPanel();
+    observePanelResize();
     applyViewMode(mode);
     applyAdminTabRequest();
   }
@@ -1369,7 +1454,7 @@
     document.addEventListener("dragover", event => {
       if (!dragTabId || !event.dataTransfer || isTabDropTarget(event.target)) return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
+      event.dataTransfer.dropEffect = "move";
     });
     document.addEventListener("drop", event => {
       if (!dragTabId || isTabDropTarget(event.target)) return;
