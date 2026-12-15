@@ -192,7 +192,7 @@ function renderSponsorSpotlight() {
   const grid = document.getElementById("sponsors-grid");
   if (!section || !grid) return;
   const sponsors = (getPublicSeasonData().announcements || [])
-    .filter(item => item && /sponsor|booster|supporter/i.test(String(item.tag || "")) && !isAnnouncementExpired(item))
+    .filter(item => item && /sponsor|booster|supporter/i.test(String(item.tag || "")) && isAnnouncementVisibleToSession(item))
     .slice(0, 6);
   if (sponsors.length === 0) {
     section.classList.add("hidden");
@@ -250,7 +250,9 @@ function renderGlobalSearchResults(value) {
     const team = teams.find(item => item.id === game.teamId);
     return `${team?.name || ""} ${game.opponent || ""} ${game.location || ""} ${game.date || ""} ${game.status || ""}`.toLowerCase().includes(query);
   }).slice(0, 5);
-  const announcementMatches = announcements.filter(item => `${item.title || ""} ${item.tag || ""} ${item.body || ""}`.toLowerCase().includes(query)).slice(0, 5);
+  const announcementMatches = announcements
+    .filter(item => isAnnouncementVisibleToSession(item) && `${item.title || ""} ${item.tag || ""} ${item.body || ""}`.toLowerCase().includes(query))
+    .slice(0, 5);
   const pageMatches = typeof getPublishedCustomPages === "function"
     ? getPublishedCustomPages().filter(page => `${page.title} ${page.summary || ""} ${page.navLabel || ""}`.toLowerCase().includes(query)).slice(0, 5)
     : [];
