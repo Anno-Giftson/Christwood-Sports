@@ -131,7 +131,10 @@
     if (plannerState.mode !== "big" || !plannerState.bigEvent || plannerState.bigEvent.canManage === false || !supabaseClient) return;
     if (!plannerState.bigEvent.id && !document.getElementById("big-event-title")?.value.trim()) return;
     window.clearTimeout(bigEventServerTimer);
-    bigEventServerTimer = window.setTimeout(() => { saveBigEvent({ auto: true }); }, 1400);
+    bigEventServerTimer = window.setTimeout(() => {
+      bigEventServerTimer = null;
+      saveBigEvent({ auto: true });
+    }, 1400);
   }
 
   function markBigEventDraftDirty() {
@@ -1086,7 +1089,7 @@
 
   function programTeamFieldHtml(item, index) {
     return `<label class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Sport / programme
-      <select onchange="EventPlanner.updateTimelineTeam(${index}, this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">${teamOptions(item.teamId, item.teamName)}</select>
+      <select id="big-event-program-team" onchange="EventPlanner.updateTimelineTeam(${index}, this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">${teamOptions(item.teamId, item.teamName)}</select>
       ${plannerState.customTeamEditorIndex === index ? `<div class="mt-2 flex flex-wrap gap-2">
         <input id="big-event-custom-team-${index}" maxlength="160" placeholder="Name the sport group" onkeydown="if(event.key==='Enter'){event.preventDefault();EventPlanner.saveCustomTimelineTeam(${index})}" class="min-w-0 flex-1 px-3 py-2 rounded-lg border border-sky-300 bg-white text-xs font-normal normal-case" />
         <button type="button" onclick="EventPlanner.saveCustomTimelineTeam(${index})" class="px-3 py-2 rounded-lg bg-christwood-blue text-white text-xs font-bold">Add group</button>
@@ -1114,20 +1117,20 @@
         </div>
         <div class="grid sm:grid-cols-2 gap-3">
           <label class="block text-xs font-bold uppercase text-slate-600">Program name
-            <input value="${esc(item.title)}" oninput="EventPlanner.updateProgramField('title', this.value)" placeholder="Program name" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            <input id="big-event-program-title" value="${esc(item.title)}" oninput="EventPlanner.updateProgramField('title', this.value)" placeholder="Program name" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
           </label>
           ${programTeamFieldHtml(item, index)}
           <label class="block text-xs font-bold uppercase text-slate-600">Start time
-            <input type="time" value="${esc(item.startTime)}" onchange="EventPlanner.updateProgramField('startTime', this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            <input id="big-event-program-start" type="time" value="${esc(item.startTime)}" onchange="EventPlanner.updateProgramField('startTime', this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
           </label>
           <label class="block text-xs font-bold uppercase text-slate-600">Duration (minutes)
-            <input type="number" min="1" max="1440" value="${Number(item.durationMinutes) || 30}" onchange="EventPlanner.updateProgramField('durationMinutes', this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            <input id="big-event-program-duration" type="number" min="1" max="1440" value="${Number(item.durationMinutes) || 30}" onchange="EventPlanner.updateProgramField('durationMinutes', this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
           </label>
           <label class="block text-xs font-bold uppercase text-slate-600">Lead / owner
-            <input value="${esc(item.owner)}" oninput="EventPlanner.updateProgramField('owner', this.value)" placeholder="Optional" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
+            <input id="big-event-program-owner" value="${esc(item.owner)}" oninput="EventPlanner.updateProgramField('owner', this.value)" placeholder="Optional" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
           </label>
           <label class="block text-xs font-bold uppercase text-slate-600">Category
-            <select onchange="EventPlanner.updateProgramField('category', this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case bg-white">${categoryOptions(plannerState.bigEventTags.timeline, item.category || "General")}</select>
+            <select id="big-event-program-category" onchange="EventPlanner.updateProgramField('category', this.value)" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case bg-white">${categoryOptions(plannerState.bigEventTags.timeline, item.category || "General")}</select>
           </label>
         </div>
       </section>
@@ -1138,23 +1141,23 @@
         </div>
         ${timelineParticipantsHtml(item, index)}
       </section>
-      <section class="rounded-xl border border-slate-200 p-4 space-y-3">
+      <section class="rounded-xl border border-slate-200 p-4 space-y-3" data-live-anchor="program-${esc(item.id)}-notes">
         <div>
           <h4 class="font-display text-lg font-bold uppercase text-christwood-blue">Notes</h4>
           <p class="text-[11px] text-slate-500">Public notes are shown on the public event page and in program shares. Private notes stay with staff.</p>
         </div>
         <label class="block text-xs font-bold uppercase text-slate-600">Public notes
-          <textarea rows="3" maxlength="4000" oninput="EventPlanner.updateProgramField('publicNotes', this.value)" placeholder="What students, parents, and shared viewers should know about this program." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(item.publicNotes || "")}</textarea>
+          <textarea id="big-event-program-public-notes" rows="3" maxlength="4000" oninput="EventPlanner.updateProgramField('publicNotes', this.value)" placeholder="What students, parents, and shared viewers should know about this program." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(item.publicNotes || "")}</textarea>
         </label>
         <label class="block text-xs font-bold uppercase text-slate-600">Private notes (staff only)
-          <textarea rows="3" maxlength="4000" oninput="EventPlanner.updateProgramField('notes', this.value)" placeholder="Pickup details, equipment, instructions, or anything the team needs to know." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(item.notes || "")}</textarea>
+          <textarea id="big-event-program-notes" rows="3" maxlength="4000" oninput="EventPlanner.updateProgramField('notes', this.value)" placeholder="Pickup details, equipment, instructions, or anything the team needs to know." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(item.notes || "")}</textarea>
         </label>
         <div class="grid sm:grid-cols-2 gap-3">
           <label class="block text-xs font-bold uppercase text-slate-600">Details and instructions
-            <textarea rows="3" oninput="EventPlanner.updateProgramField('details', this.value)" placeholder="Format, rules, equipment, meeting point" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(item.details || "")}</textarea>
+            <textarea id="big-event-program-details" rows="3" oninput="EventPlanner.updateProgramField('details', this.value)" placeholder="Format, rules, equipment, meeting point" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case">${esc(item.details || "")}</textarea>
           </label>
           <label class="block text-xs font-bold uppercase text-slate-600">What to look out for
-            <textarea rows="3" oninput="EventPlanner.updateProgramField('watchOut', this.value)" placeholder="Safety, timing, or logistics risks" class="mt-1 w-full px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-sm font-normal normal-case">${esc(item.watchOut || "")}</textarea>
+            <textarea id="big-event-program-watch-out" rows="3" oninput="EventPlanner.updateProgramField('watchOut', this.value)" placeholder="Safety, timing, or logistics risks" class="mt-1 w-full px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-sm font-normal normal-case">${esc(item.watchOut || "")}</textarea>
           </label>
         </div>
       </section>
@@ -3796,7 +3799,31 @@
     return liveEditValue("big-event-public-summary") || liveEditValue("big-event-summary");
   }
 
+  function liveEditSelectedText(id) {
+    const select = document.getElementById(id);
+    if (!select) return "";
+    return select.selectedOptions?.[0]?.textContent?.trim() || select.options?.[select.selectedIndex]?.textContent?.trim() || "";
+  }
+
+  function liveEditProgramTime() {
+    const start = liveEditValue("big-event-program-start");
+    const duration = Number(liveEditValue("big-event-program-duration")) || 30;
+    return timeRange(start, duration) || "Time TBD";
+  }
+
   function liveEditFields() {
+    if (activeProgram()) {
+      return [
+        { key: "programTitle", selector: "#big-event-program-title", label: "Program name", value: liveEditValue("big-event-program-title") },
+        { key: "programTeam", selector: "#big-event-program-team", label: "Program sport", value: liveEditSelectedText("big-event-program-team") },
+        { key: "programTime", selector: "#big-event-program-start, #big-event-program-duration", label: "Program time", value: liveEditProgramTime() },
+        { key: "programOwner", selector: "#big-event-program-owner", label: "Program lead", value: liveEditValue("big-event-program-owner") },
+        { key: "programCategory", selector: "#big-event-program-category", label: "Program category", value: liveEditSelectedText("big-event-program-category") },
+        { key: "programPublicNotes", selector: "#big-event-program-public-notes", label: "Public notes", value: liveEditValue("big-event-program-public-notes") },
+        { key: "programDetails", selector: "#big-event-program-details", label: "Program details", value: liveEditValue("big-event-program-details") },
+        { key: "programWatchOut", selector: "#big-event-program-watch-out", label: "What to look out for", value: liveEditValue("big-event-program-watch-out") }
+      ];
+    }
     return [
       { key: "title", selector: "#big-event-title", label: "Event heading", value: liveEditValue("big-event-title") },
       { key: "summary", selector: "#big-event-public-summary, #big-event-summary", label: "Public summary", value: liveEditSummary() },
@@ -3833,6 +3860,18 @@
         return direct(key);
       case "summary":
         return [{ field: "summary", value: liveEditSummary(), caret, focus: true }];
+      case "programTitle":
+      case "programOwner":
+      case "programPublicNotes":
+      case "programDetails":
+      case "programWatchOut":
+        return direct(key);
+      case "programTeam":
+        return [{ field: "programTeam", value: liveEditSelectedText("big-event-program-team"), focus: true }];
+      case "programCategory":
+        return [{ field: "programCategory", value: liveEditSelectedText("big-event-program-category"), focus: true }];
+      case "programTime":
+        return [{ field: "programTime", value: liveEditProgramTime(), focus: true }];
       case "date":
         return [{ field: "date", value: target.value, focus: false }, { field: "meta", value: liveEditMeta(), focus: true }];
       case "timeStart":
@@ -4045,15 +4084,17 @@
       <div class="rounded-xl border border-slate-200 bg-white p-4" data-live-anchor="program-${esc(item.id)}">
         <div class="flex flex-wrap items-center gap-2">
           <span class="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-christwood-blue text-white text-xs font-bold">${index + 1}</span>
-          <span class="text-sm font-bold text-christwood-blue">${esc(item.startTime ? timeRange(item.startTime, item.durationMinutes) : "Time TBD")}</span>
-          ${item.teamName ? `<span class="px-2 py-0.5 rounded-full bg-sky-50 text-[10px] font-bold uppercase text-sky-700">${esc(item.teamName)}</span>` : ""}
-          ${item.category ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold uppercase text-slate-600">${esc(item.category)}</span>` : ""}
-          ${item.owner ? `<span class="text-[11px] text-slate-500">Lead: ${esc(item.owner)}</span>` : ""}
+          <span class="text-sm font-bold text-christwood-blue" data-live-field="programTime">${esc(item.startTime ? timeRange(item.startTime, item.durationMinutes) : "Time TBD")}</span>
+          <span class="px-2 py-0.5 rounded-full bg-sky-50 text-[10px] font-bold uppercase text-sky-700" data-live-field="programTeam" data-live-reveal ${item.teamName ? "" : "hidden"}>${esc(item.teamName)}</span>
+          <span class="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold uppercase text-slate-600" data-live-field="programCategory" data-live-reveal ${item.category ? "" : "hidden"}>${esc(item.category)}</span>
+          <span class="text-[11px] text-slate-500" data-live-field="programOwner" data-live-reveal ${item.owner ? "" : "hidden"}>${item.owner ? `Lead: ${esc(item.owner)}` : ""}</span>
         </div>
-        <h3 class="font-display text-lg font-bold text-slate-900 mt-2">${esc(item.title || "Planner point")}</h3>
-        ${item.details ? `<p class="text-sm text-slate-600 mt-1 whitespace-pre-line">${esc(item.details)}</p>` : ""}
-        ${item.publicNotes ? `<div class="mt-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-slate-700 whitespace-pre-line">${esc(item.publicNotes)}</div>` : ""}
-        ${item.watchOut ? `<p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2 mt-2 whitespace-pre-line"><strong>Look out for:</strong> ${esc(item.watchOut)}</p>` : ""}
+        <h3 class="font-display text-lg font-bold text-slate-900 mt-2" data-live-field="programTitle">${esc(item.title || "Planner point")}</h3>
+        <div class="mt-2 space-y-2" data-live-anchor="program-${esc(item.id)}-notes">
+          <p class="text-sm text-slate-600 mt-1 whitespace-pre-line" data-live-field="programDetails" data-live-reveal ${item.details ? "" : "hidden"}>${esc(item.details || "")}</p>
+          <div class="mt-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-slate-700 whitespace-pre-line" data-live-field="programPublicNotes" data-live-reveal ${item.publicNotes ? "" : "hidden"}>${esc(item.publicNotes || "")}</div>
+          <p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2 mt-2 whitespace-pre-line" data-live-reveal ${item.watchOut ? "" : "hidden"}><strong>Look out for:</strong> <span data-live-field="programWatchOut">${esc(item.watchOut || "")}</span></p>
+        </div>
       </div>`).join("")}</div>`;
   }
 

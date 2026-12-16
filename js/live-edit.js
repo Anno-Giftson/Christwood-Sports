@@ -79,6 +79,11 @@
     return String(value || "");
   }
 
+  function formatProgramOwner(value) {
+    const owner = String(value || "").trim();
+    return owner ? `Lead: ${owner}` : "";
+  }
+
   const fieldMaps = {
     "big-event": {
       title: { selector: '#public-big-event-title', format: formatTitle, documentTitle: true },
@@ -95,7 +100,15 @@
       location: { selector: '[data-live-field="location"]', format: formatDetail },
       meetingPoint: { selector: '[data-live-field="meetingPoint"]', format: formatDetail },
       eventLead: { selector: '[data-live-field="eventLead"]', format: formatDetail },
-      contactEmail: { selector: '[data-live-field="contactEmail"]', format: formatDetail }
+      contactEmail: { selector: '[data-live-field="contactEmail"]', format: formatDetail },
+      programTitle: { selector: '#public-big-event-content [data-live-field="programTitle"]', format: formatText },
+      programTime: { selector: '#public-big-event-content [data-live-field="programTime"]', format: formatText },
+      programTeam: { selector: '#public-big-event-content [data-live-field="programTeam"]', format: formatText },
+      programCategory: { selector: '#public-big-event-content [data-live-field="programCategory"]', format: formatText },
+      programOwner: { selector: '#public-big-event-content [data-live-field="programOwner"]', format: formatProgramOwner },
+      programDetails: { selector: '#public-big-event-content [data-live-field="programDetails"]', format: formatText },
+      programPublicNotes: { selector: '#public-big-event-content [data-live-field="programPublicNotes"]', format: formatText },
+      programWatchOut: { selector: '#public-big-event-content [data-live-field="programWatchOut"]', format: formatText }
     },
     "sport-page": {
       record: { selector: '[data-live-field="record"]', format: formatRecord, caretPrefix: "Record: " },
@@ -127,9 +140,12 @@
     const targets = Array.from(root.document.querySelectorAll(map.selector));
     if (!targets.length) return false;
     targets.forEach(target => {
-      if (map.attr) target.setAttribute(map.attr, map.format(value));
+      const formatted = map.format(value);
+      if (map.attr) target.setAttribute(map.attr, formatted);
       else if (map.html) target.innerHTML = map.html(value);
-      else target.textContent = map.format(value);
+      else target.textContent = formatted;
+      const reveal = target.closest("[data-live-reveal]");
+      if (reveal) reveal.hidden = !String(formatted || "").trim();
     });
     if (map.documentTitle) root.document.title = `${formatTitle(value)} — Christwood Athletics`;
     if (focus) showCaret(targets.find(isVisible) || targets[0], map, value, caret, label || field);
@@ -445,7 +461,22 @@
     return max > 0 ? Math.max(0, Math.min(1, top / max)) : 0;
   }
 
-  function editorAnchorPoints() {
+  function scrollContext(element) {
+    const doc = root.document.scrollingElement || root.document.documentElement;
+    let source = element;
+    if (!source || source === root.document || source === root.document.documentElement || source === doc) source = doc;
+    if (!source?.scrollHeight || source.scrollHeight <= source.clientHeight) source = doc;
+    const isDocument = source === doc;
+    return {
+      source,
+      isDocument,
+      scrollTop: isDocument ? (root.scrollY || doc?.scrollTop || 0) : source.scrollTop,
+      viewportTop: isDocument ? 0 : source.getBoundingClientRect().top,
+      viewportHeight: isDocument ? (root.innerHeight || 800) : source.clientHeight
+    };
+  }
+
+  function editorAnchorPoints(context = scrollContext()) {
     const seen = new Set();
     return Array.from(root.document.querySelectorAll("[data-live-anchor]"))
       .filter(element => !element.closest(".csw-live-edit-panel"))
@@ -454,7 +485,7 @@
         const style = root.getComputedStyle(element);
         return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
       })
-      .map(element => ({ key: element.dataset.liveAnchor, top: element.getBoundingClientRect().top + (root.scrollY || 0) }))
+      .map(element => ({ key: element.dataset.liveAnchor, top: element.getBoundingClientRect().top - context.viewportTop + context.scrollTop }))
       .filter(point => point.key)
       .sort((a, b) => a.top - b.top)
       .filter(point => {
@@ -465,10 +496,11 @@
   }
 
   function currentEditorView(element) {
-    const points = editorAnchorPoints();
+    const context = scrollContext(element);
+    const points = editorAnchorPoints(context);
     const ratio = scrollRatio(element);
     if (!points.length) return { from: "", to: "", fraction: 0, ratio };
-    const probe = (root.scrollY || 0) + (root.innerHeight || 800) * 0.4;
+    const probe = context.scrollTop + context.viewportHeight * 0.4;
     let from = points[0];
     let to = points[points.length - 1];
     for (let index = 0; index < points.length - 1; index += 1) {
@@ -490,10 +522,10 @@
     send({ type: "csw-live-edit-view", ...currentEditorView(element) });
   }
 
-  function onParentScroll() {
+  function onParentScroll(event) {
     if (!state.open || !state.followScroll) return;
     root.clearTimeout(state.scrollTimer);
-    state.scrollTimer = root.setTimeout(() => sendScroll(), 50);
+    state.scrollTimer = root.setTimeout(() => sendScroll(event.target), 50);
   }
 
   function focusAnchor(anchor, { highlight = true } = {}) {

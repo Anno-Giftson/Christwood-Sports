@@ -26,6 +26,9 @@ test("live edit bridge streams field changes into the public page", () => {
   assert.match(source, /data-live-anchor/);
   assert.match(source, /focusAnchor/);
   assert.match(source, /showProgram/);
+  assert.match(source, /scrollContext/);
+  assert.match(source, /programTitle:/);
+  assert.match(source, /data-live-reveal/);
 });
 
 test("big events and sports pages expose live edit controls", () => {
@@ -44,6 +47,9 @@ test("big events and sports pages expose live edit controls", () => {
   assert.match(eventPlanner, /data-live-anchor="checklist"/);
   assert.match(eventPlanner, /data-live-anchor="team"/);
   assert.match(eventPlanner, /Lead: /);
+  assert.match(eventPlanner, /id="big-event-program-title"/);
+  assert.match(eventPlanner, /data-live-field="programTitle"/);
+  assert.match(eventPlanner, /bigEventServerTimer = null/);
   assert.match(eventPlanner, /data-live-anchor="program-\$\{esc\(item\.id\)\}"/);
   assert.match(eventPlanner, /LiveEditPreview\?\.showProgram/);
   assert.match(eventPlanner, /LiveEditPreview\?\.clearProgram/);
