@@ -584,6 +584,22 @@
       }
     }
 
+    function notifyParentShortcut(shortcut) {
+      if (window.parent === window) return;
+      if (!document.documentElement.classList.contains("admin-pane-embed")) return;
+      window.parent.postMessage({ type: "csw-admin-shortcut", shortcut }, window.location.origin);
+    }
+
+    document.addEventListener("keydown", event => {
+      if (window.parent === window) return;
+      if (!document.documentElement.classList.contains("admin-pane-embed")) return;
+      if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+      if (event.key?.toLowerCase?.() !== "t" && event.code !== "KeyT") return;
+      if (event.target?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+      event.preventDefault();
+      notifyParentShortcut("new-tab");
+    }, true);
+
     function getArchivedTeamSnapshot(team) {
       return {
         id: team.id,

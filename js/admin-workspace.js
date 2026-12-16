@@ -994,28 +994,18 @@
   }
 
   function openNewTab() {
-    const keepSplit = splitActive;
-    if (!keepSplit) deactivateSplitView();
+    deactivateSplitView();
     if (mode !== "browser") {
       root.WorkspacePreferences?.setViewMode?.("browser");
       mode = "browser";
     }
     ensureNewTabPanel();
-    const entry = (keepSplit ? tabs.find(item => item.tab === "newtab") : null) ||
-      { id: uid(), tab: "newtab", pinned: false };
-    if (!tabs.includes(entry)) tabs.push(entry);
+    const entry = { id: uid(), tab: "newtab", pinned: false };
+    tabs.push(entry);
     activeId = entry.id;
     newTabQuery = "";
     pushHistory(activeId);
     persist();
-    if (keepSplit) {
-      splitRightTab = "newtab";
-      splitRightId = entry.id;
-      persist();
-      renderSplitView();
-      renderBrowserBar();
-      return;
-    }
     renderBrowserBar();
     root.switchAdminTab?.("newtab", { fromWorkspace: true, scroll: false, persist: false });
     renderNewTabPage();
@@ -1920,10 +1910,20 @@
     else clearPanelSize();
   }
 
+  function workspaceFrameSource(source) {
+    if (!source) return false;
+    if ([...browserFrames.values()].some(record => record.frame?.contentWindow === source)) return true;
+    return ["admin-split-left", "admin-split-right"].some(id => $(id)?.contentWindow === source);
+  }
+
   function handlePaneTabMessage(event) {
     if (paneMode() || mode !== "browser") return;
     if (event.origin !== root.location?.origin) return;
     const data = event.data;
+    if (data?.type === "csw-admin-shortcut") {
+      if (data.shortcut === "new-tab" && workspaceFrameSource(event.source)) openNewTab();
+      return;
+    }
     if (!data || data.type !== "csw-admin-tab-change") return;
     const next = normalizeTab(data.tab);
     if (!next || !isAllowed(next) || !event.source) return;
@@ -2024,6 +2024,7 @@
     });
 
     document.addEventListener("keydown", event => {
+      if (paneMode()) return;
       if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
       const admin = $("admin-view");
       if (!admin || admin.classList.contains("hidden")) return;

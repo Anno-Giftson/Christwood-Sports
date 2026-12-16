@@ -380,6 +380,40 @@ test("embedded pane navigation updates the parent split tab", () => {
   }
 });
 
+test("embedded pane shortcut opens a standalone new tab", () => {
+  try {
+    workspace.applyViewMode("browser");
+    workspace.openTab("students");
+    workspace.openTab("games");
+    workspace.openSplitView("students", "left");
+
+    const leftWindow = {};
+    const rightWindow = {};
+    const leftFrame = { contentWindow: leftWindow, dataset: { tab: "students" }, title: "" };
+    const rightFrame = { contentWindow: rightWindow, dataset: { tab: "games" }, title: "" };
+    elements.set("admin-split-left", leftFrame);
+    elements.set("admin-split-right", rightFrame);
+    const tabsBefore = workspace.state.tabs.length;
+
+    messageListeners[0]({
+      origin: "https://example.test",
+      source: rightWindow,
+      data: { type: "csw-admin-shortcut", shortcut: "new-tab" }
+    });
+
+    const state = workspace.state;
+    assert.equal(state.splitActive, false);
+    assert.equal(state.splitOpen, true);
+    assert.equal(state.tabs.length, tabsBefore + 1);
+    assert.equal(state.tabs.find(entry => entry.id === state.activeId)?.tab, "newtab");
+    assert.match(bar.innerHTML, /New tab/);
+  } finally {
+    workspace.closeSplitView();
+    elements.delete("admin-split-left");
+    elements.delete("admin-split-right");
+  }
+});
+
 test("split view gives each pane its own address bar", () => {
   const previousWindow = global.window;
   global.window = { location: { href: "https://example.test/portal/" } };
@@ -422,7 +456,7 @@ test("split view can replace one pane without losing the other", () => {
   }
 });
 
-test("a new tab can open directly inside split view", () => {
+test("a new tab opens outside split view", () => {
   const previousWindow = global.window;
   global.window = { location: { href: "https://example.test/portal/" } };
   try {
@@ -430,10 +464,14 @@ test("a new tab can open directly inside split view", () => {
     workspace.openTab("games");
     workspace.openSplitView("students", "left");
     workspace.openNewTab();
-    const html = elements.get("admin-split-shell").innerHTML;
-    assert.match(html, /adminTab=students&amp;pane=1/);
-    assert.match(html, /adminTab=newtab&amp;pane=1/);
-    assert.match(html, /New tab/);
+    const state = workspace.state;
+    assert.equal(state.splitActive, false);
+    assert.equal(state.splitOpen, true);
+    assert.equal(state.splitLeftTab, "students");
+    assert.equal(state.splitRightTab, "games");
+    assert.equal(state.tabs.find(entry => entry.id === state.activeId)?.tab, "newtab");
+    assert.match(bar.innerHTML, /New tab/);
+    assert.match(bar.innerHTML, /data-split-tab="1"/);
     workspace.closeSplitView();
   } finally {
     global.window = previousWindow;
