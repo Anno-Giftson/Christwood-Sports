@@ -298,12 +298,13 @@
       root.scrollTo({ top, behavior: "auto" });
       applyingScrollTimer = root.setTimeout(() => { applyingScroll = false; }, 300);
     };
+    const documentTop = element => element.getBoundingClientRect().top + (root.scrollY || 0);
     const scrollToAnchor = (key, { smooth = true, highlight = false } = {}) => {
       const target = findAnchor(key);
       if (!target) return false;
       applyingScroll = true;
       markProgrammaticScroll(smooth ? 800 : 450);
-      const top = Math.max(0, target.getBoundingClientRect().top + (root.scrollY || 0) - 16);
+      const top = Math.max(0, documentTop(target) - 16);
       root.clearTimeout(applyingScrollTimer);
       root.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
       applyingScrollTimer = root.setTimeout(() => { applyingScroll = false; }, smooth ? 800 : 450);
@@ -314,6 +315,23 @@
         anchorHighlightTimer = root.setTimeout(() => target.removeAttribute("data-csw-live-anchor-focus"), 1800);
       }
       return true;
+    };
+    const scrollToView = ({ from, to, fraction, ratio } = {}) => {
+      const start = findAnchor(from);
+      const end = findAnchor(to);
+      if (!start && !end) {
+        scrollToRatio(ratio);
+        return;
+      }
+      const startTop = start ? documentTop(start) : documentTop(end);
+      const endTop = end ? documentTop(end) : startTop;
+      const progress = Math.max(0, Math.min(1, Number(fraction) || 0));
+      const target = Math.max(0, startTop + progress * (endTop - startTop) - (root.innerHeight || 800) * 0.4);
+      applyingScroll = true;
+      markProgrammaticScroll(200);
+      root.clearTimeout(applyingScrollTimer);
+      root.scrollTo({ top: target, behavior: "auto" });
+      applyingScrollTimer = root.setTimeout(() => { applyingScroll = false; }, 200);
     };
     const announceUserScroll = () => {
       if (Date.now() < readyAt || Date.now() < programmaticScrollUntil || Date.now() - lastUserScroll < 250) return;
@@ -332,6 +350,8 @@
         setField(kind, data.field, data.value, { focus: data.focus !== false, caret: data.caret, label: data.label });
       } else if (data.type === "csw-live-edit-scroll") {
         scrollToRatio(data.ratio);
+      } else if (data.type === "csw-live-edit-view") {
+        scrollToView(data);
       } else if (data.type === "csw-live-edit-anchor") {
         if (!scrollToAnchor(data.anchor, { smooth: data.smooth !== false, highlight: data.highlight === true }) && data.ratio != null) {
           scrollToRatio(data.ratio);
@@ -425,32 +445,49 @@
     return max > 0 ? Math.max(0, Math.min(1, top / max)) : 0;
   }
 
-  function currentEditorAnchor() {
-    const elements = Array.from(root.document.querySelectorAll("[data-live-anchor]"))
+  function editorAnchorPoints() {
+    const seen = new Set();
+    return Array.from(root.document.querySelectorAll("[data-live-anchor]"))
       .filter(element => !element.closest(".csw-live-edit-panel"))
       .filter(element => {
         const rect = element.getBoundingClientRect();
         const style = root.getComputedStyle(element);
         return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
+      })
+      .map(element => ({ key: element.dataset.liveAnchor, top: element.getBoundingClientRect().top + (root.scrollY || 0) }))
+      .filter(point => point.key)
+      .sort((a, b) => a.top - b.top)
+      .filter(point => {
+        if (seen.has(point.key)) return false;
+        seen.add(point.key);
+        return true;
       });
-    const viewportHeight = root.innerHeight || 800;
-    const viewportTarget = viewportHeight * 0.4;
-    let best = null;
-    elements.forEach(element => {
-      const rect = element.getBoundingClientRect();
-      if (rect.bottom <= 0 || rect.top >= viewportHeight) return;
-      const center = Math.max(0, Math.min(viewportHeight, rect.top + rect.height / 2));
-      const score = Math.abs(center - viewportTarget);
-      if (!best || score < best.score - 1 || (Math.abs(score - best.score) <= 1 && rect.height < best.rect.height)) {
-        best = { element, score, rect };
+  }
+
+  function currentEditorView(element) {
+    const points = editorAnchorPoints();
+    const ratio = scrollRatio(element);
+    if (!points.length) return { from: "", to: "", fraction: 0, ratio };
+    const probe = (root.scrollY || 0) + (root.innerHeight || 800) * 0.4;
+    let from = points[0];
+    let to = points[points.length - 1];
+    for (let index = 0; index < points.length - 1; index += 1) {
+      if (probe >= points[index].top && probe < points[index + 1].top) {
+        from = points[index];
+        to = points[index + 1];
+        break;
       }
-    });
-    return best?.element.dataset.liveAnchor || "";
+    }
+    if (probe < points[0].top) to = points[0];
+    if (probe >= points[points.length - 1].top) from = points[points.length - 1];
+    const span = Math.max(1, to.top - from.top);
+    const fraction = from === to ? 0 : Math.max(0, Math.min(1, (probe - from.top) / span));
+    return { from: from.key, to: to.key, fraction, ratio };
   }
 
   function sendScroll(element) {
     if (!state.open || !state.followScroll || !state.ready) return;
-    send({ type: "csw-live-edit-anchor", anchor: currentEditorAnchor(), ratio: scrollRatio(element), smooth: false });
+    send({ type: "csw-live-edit-view", ...currentEditorView(element) });
   }
 
   function onParentScroll() {

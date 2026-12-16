@@ -24,6 +24,7 @@
     ["programs", "Programs / run sheet", "Program cards and the detailed run sheet."],
     ["checklist", "Checklist", "The public checklist section."],
     ["links", "Links & documents", "Public links added to the event."],
+    ["team", "Event team", "Staff roles and responsibilities."],
     ["eventInfo", "Event information", "Date, time, venue, meeting point, event lead, and contact."],
     ["tickets", "Ticket link", "The external ticket or RSVP link."],
     ["rsvp", "RSVP form", "Name, email, role, attendance response, and notes."],
@@ -649,7 +650,7 @@
       "big-event-section-participants": "programs",
       "big-event-section-run-sheet": "programs",
       "big-event-section-checklist": "checklist",
-      "big-event-section-team": "eventInfo",
+      "big-event-section-team": "team",
       "big-event-section-responses": "rsvp"
     };
     window.LiveEditPreview?.focusAnchor?.(anchors[id]);
@@ -3145,27 +3146,27 @@
               <input id="big-event-slug" value="${esc(event.slug)}" maxlength="120" placeholder="christwood-sports-day" ${isAd() ? "" : "disabled title=\"Only an Athletic Director can change the public page address.\""} class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case disabled:bg-slate-100 disabled:text-slate-500" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Date
-              <input id="big-event-date" type="date" value="${esc(event.eventDate)}" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
+              <input id="big-event-date" type="date" value="${esc(event.eventDate)}" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
             </label>
             <div class="grid grid-cols-2 gap-2">
               <label class="block text-xs font-bold uppercase text-slate-600">Start
-                <input id="big-event-start" value="${esc(event.startTime)}" placeholder="8:30 AM" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
+                <input id="big-event-start" value="${esc(event.startTime)}" placeholder="8:30 AM" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
               </label>
               <label class="block text-xs font-bold uppercase text-slate-600">End
-                <input id="big-event-end" value="${esc(event.endTime)}" placeholder="3:00 PM" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
+                <input id="big-event-end" value="${esc(event.endTime)}" placeholder="3:00 PM" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
               </label>
             </div>
             <label class="block text-xs font-bold uppercase text-slate-600">Venue / location
-              <input id="big-event-location" value="${esc(event.location)}" maxlength="500" placeholder="Christwood Sports Ground" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
+              <input id="big-event-location" value="${esc(event.location)}" maxlength="500" placeholder="Christwood Sports Ground" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Meeting point
-              <input id="big-event-meeting" value="${esc(event.meetingPoint)}" maxlength="500" placeholder="Main gate / assembly hall" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
+              <input id="big-event-meeting" value="${esc(event.meetingPoint)}" maxlength="500" placeholder="Main gate / assembly hall" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Event lead
-              <input id="big-event-lead" value="${esc(event.eventLead)}" maxlength="160" placeholder="Name or role" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
+              <input id="big-event-lead" value="${esc(event.eventLead)}" maxlength="160" placeholder="Name or role" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Contact email
-              <input id="big-event-contact" type="email" value="${esc(event.contactEmail)}" maxlength="320" placeholder="askus@christwood.edu.in" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" data-live-anchor="eventInfo" />
+              <input id="big-event-contact" type="email" value="${esc(event.contactEmail)}" maxlength="320" placeholder="askus@christwood.edu.in" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
             </label>
             <label class="block text-xs font-bold uppercase text-slate-600">Ticket / RSVP link
               <input id="big-event-ticket-url" type="url" value="${esc(event.ticketUrl || "")}" maxlength="1000" placeholder="https://..." class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-normal normal-case" />
@@ -3191,7 +3192,7 @@
               <span class="mt-1 block text-[11px] font-normal normal-case text-slate-500">Internal notes for staff and assigned event people. Not shown on the public page.</span>
             </label>
           </div>
-          <div class="space-y-2" data-live-anchor="links">
+          <div class="space-y-2">
             <div class="flex items-center justify-between gap-2"><h4 class="text-xs font-bold uppercase text-slate-600">Links and documents</h4><button type="button" onclick="EventPlanner.addLink()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">+ Add link</button></div>
             <div class="space-y-2">${linksHtml()}</div>
           </div>
@@ -3238,7 +3239,7 @@
         ${saved ? `
         ${teamAccessSectionHtml()}
 
-        <section id="big-event-section-team" data-live-anchor="eventInfo" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
+        <section id="big-event-section-team" data-live-anchor="team" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-4">
           <div><h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Event team &amp; responsibilities</h3><p class="text-[11px] text-slate-500">The Athletic Director assigns registered coaches and students, appoints leads, and controls who can view or edit this plan.</p></div>
           <div class="space-y-2">${collaboratorsHtml()}</div>
           ${isAd() ? `<div class="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
@@ -4030,6 +4031,7 @@
         </div>
         <h3 class="mt-3 truncate font-display text-lg font-bold leading-tight text-christwood-blue" title="${esc(item.title || "Program")}">${esc(item.title || "Program")}</h3>
         <p class="mt-1 text-xs font-semibold text-slate-500">${esc(item.startTime ? timeRange(item.startTime, item.durationMinutes) : "Time TBD")}${item.teamName ? ` · ${esc(item.teamName)}` : ""}${item.category ? ` · ${esc(item.category)}` : ""}</p>
+        ${item.owner ? `<p class="mt-1 text-[11px] font-semibold text-slate-500">Lead: ${esc(item.owner)}</p>` : ""}
         ${item.publicNotes ? `<p class="mt-2 max-h-10 overflow-hidden text-xs text-slate-600">${esc(item.publicNotes.slice(0, 180))}${item.publicNotes.length > 180 ? "…" : ""}</p>` : `<p class="mt-2 text-xs text-slate-400">Open this program for its full plan.</p>`}
         <span class="mt-auto pt-3 text-xs font-bold text-christwood-blue">View program →</span>
       </a>`).join("")}</div></div>`;
@@ -4110,6 +4112,7 @@
     const activeProgramId = plannerState.activeProgramPublicId;
     const activeProgram = pageSettings.programs && activeProgramId ? visibleTimeline.find(item => String(item.id) === String(activeProgramId)) : null;
     const timeline = activeProgram ? [activeProgram] : visibleTimeline;
+    const team = (Array.isArray(event.collaborators) ? event.collaborators : []).filter(member => member?.name);
     const volunteerSlots = Array.isArray(event.volunteerSlots) ? event.volunteerSlots : [];
     const slotCounts = event.volunteerSlotCounts && typeof event.volunteerSlotCounts === "object" ? event.volunteerSlotCounts : {};
     const volunteerSlotOptions = volunteerSlots.map(slot => {
@@ -4161,6 +4164,7 @@
           ${pageSettings.checklist && !activeProgram && event.checklist?.length ? `<section class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="checklist"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Checklist</h2><div class="mt-4">${publicChecklistHtml(event.checklist)}</div></section>` : ""}
           ${!activeProgram && !isPublicPage && event.logisticsNotes && viewerScope !== "overview" ? `<section class="rounded-2xl border border-slate-200 bg-white p-5"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Logistics</h2><p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${esc(event.logisticsNotes)}</p></section>` : ""}
           ${pageSettings.links && !activeProgram && publicLinksHtml(event.links) ? `<section class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="links"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Links and documents</h2><div class="mt-3">${publicLinksHtml(event.links)}</div></section>` : ""}
+          ${pageSettings.team && !activeProgram && team.length ? `<section class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="team"><h2 class="font-display text-2xl font-bold uppercase text-christwood-blue">Event team</h2><p class="text-xs text-slate-500 mt-1">Who is leading each part of the event.</p><div class="mt-3 space-y-2">${team.map(member => `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3"><div class="flex flex-wrap items-center gap-2"><span class="text-sm font-bold text-slate-800">${esc(member.name)}</span>${member.isLead || member.eventRole === "Lead" ? `<span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-900">Lead</span>` : ""}</div><div class="text-[11px] text-slate-500">${esc(member.eventRole || "Team")}${member.responsibility ? ` · ${esc(member.responsibility)}` : ""}</div></div>`).join("")}</div></section>` : ""}
         </div>
         ${showAside ? `<aside class="space-y-4">
           ${showEventInfo ? `<section class="rounded-2xl border border-slate-200 bg-white p-5" data-live-anchor="eventInfo">
