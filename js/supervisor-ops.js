@@ -1849,10 +1849,12 @@
     document.body.appendChild(modal);
     modal.querySelector("[data-close-qr]").onclick = () => modal.remove();
     modal.addEventListener("click", event => { if (event.target === modal) modal.remove(); });
-    if (global.QRCode?.toDataURL) {
-      const url = await global.QRCode.toDataURL(JSON.stringify({ code: item.pass_code, event: item.event_id }), { width: 240, margin: 1 });
-      const target = modal.querySelector("#gate-pass-qr-image");
-      if (target) target.innerHTML = `<img src="${url}" alt="Gate pass QR code" class="w-60 h-60" />`;
+    const target = modal.querySelector("#gate-pass-qr-image");
+    if (target) {
+      const rendered = global.CswQr?.render(target, JSON.stringify({ code: item.pass_code, event: item.event_id }), { width: 240 });
+      if (!rendered) {
+        target.innerHTML = `<div class="text-center"><p class="text-xs text-slate-500">QR rendering is unavailable on this device.</p><p class="mt-2 font-mono text-sm font-bold text-slate-900 break-all">${esc(item.pass_code)}</p></div>`;
+      }
     }
   }
 

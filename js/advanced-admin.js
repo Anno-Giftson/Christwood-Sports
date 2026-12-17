@@ -109,6 +109,8 @@
   ];
   AF.adminTabIds = () => adminTabs.map(tab => tab.id);
 
+  let settingsSection = "personal";
+
   function panel(title, subtitle, body) {
     return `<div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
       <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
@@ -3540,113 +3542,159 @@
           </form>
         </div>
       </div>`;
-    target.innerHTML = panel("Notification & Device Settings", "Control alerts, attendance lock behavior, and data retention.", `
-      ${passwordCard}
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+    const section = settingsSection === "school" && isAd() ? "school" : "personal";
+    const profileCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">My Profile</h3>
+        <p class="text-xs text-slate-500 mt-1">Update the photo shown in the staff directory and across the portal.</p>
+        <div id="settings-profile-photo-card" class="mt-4"></div>
+      </div>`;
+    const commandCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Command Center View</h2>
+            <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Command Center View</h3>
             <p class="text-xs text-slate-500 mt-1">Choose your layout, accent color, density, and style. This only changes your own workspace.</p>
           </div>
           <span class="px-2.5 py-0.5 rounded-md bg-sky-50 text-christwood-royal border border-sky-200 text-[10px] font-extrabold uppercase tracking-wider">Personal</span>
         </div>
         <div id="workspace-settings-summary" data-workspace-summary class="mt-4"></div>
-      </div>
-      ${schoolCard}
-      <div class="grid md:grid-cols-2 gap-4">
-        <div class="rounded-xl border border-slate-200 p-4">
-          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Notifications</h3>
-          <div class="space-y-2 text-xs text-slate-700">
-            ${[["announcements", "Announcements"], ["schedule", "Schedule changes"], ["scores", "Final scores"], ["forms", "New form responses"], ["photos", "Photo submissions"], ["chat", "Team chat"], ["volunteer", "Volunteer needs"], ["travel", "Bus and travel updates"], ["equipment", "Equipment reminders"], ["awards", "Awards"]].map(([key, label]) => `<label class="flex items-center gap-2"><input type="checkbox" data-pref="${key}" ${prefs[key] !== false ? "checked" : ""} class="rounded" /> ${label}</label>`).join("")}
-            <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-2 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Notification Settings</button>
-            <label class="block pt-2 font-bold uppercase text-slate-600">Digest
-              <select id="af-digest-frequency" class="block mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
-                <option value="instant" ${prefs.digest === "instant" ? "selected" : ""}>Instant</option>
-                <option value="weekly" ${prefs.digest === "weekly" || !prefs.digest ? "selected" : ""}>Weekly</option>
-                <option value="off" ${prefs.digest === "off" ? "selected" : ""}>Off</option>
-              </select>
-            </label>
-            <div class="grid grid-cols-2 gap-2 pt-2">
-              <label class="font-bold uppercase text-slate-600">Quiet from<input id="af-quiet-start" type="time" value="${esc(prefs.quietStart || "21:00")}" class="block mt-1 w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs" /></label>
-              <label class="font-bold uppercase text-slate-600">Quiet until<input id="af-quiet-end" type="time" value="${esc(prefs.quietEnd || "07:00")}" class="block mt-1 w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs" /></label>
-            </div>
-          </div>
+      </div>`;
+    const notificationsCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue mb-3">Notifications</h3>
+        <div class="grid sm:grid-cols-2 gap-x-6 gap-y-3 text-xs text-slate-700">
+          ${[["announcements", "Announcements"], ["schedule", "Schedule changes"], ["scores", "Final scores"], ["forms", "New form responses"], ["photos", "Photo submissions"], ["chat", "Team chat"], ["volunteer", "Volunteer needs"], ["travel", "Bus and travel updates"], ["equipment", "Equipment reminders"], ["awards", "Awards"]].map(([key, label]) => `<label class="flex items-center gap-2.5"><input type="checkbox" data-pref="${key}" ${prefs[key] !== false ? "checked" : ""} class="rounded" /> ${label}</label>`).join("")}
         </div>
-        <div class="rounded-xl border border-slate-200 p-4">
-          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Attendance Lock</h3>
-          <label class="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" id="af-attendance-lock-setting" ${AF.state.preferences.attendance_lock !== false ? "checked" : ""} class="rounded mt-0.5" /> Lock portal navigation, browser back, and page unload while attendance mode is open. A coach/AD password is required to exit.</label>
-          <p class="text-[11px] text-slate-500 mt-2">The operating system's app switcher cannot be blocked by a web page. Switching away is detected and the device stays locked when you return.</p>
-          <label class="block mt-4 text-[11px] font-bold uppercase tracking-wider text-slate-600">When an athlete is not marked
-            <select id="af-attendance-unmarked-setting" ${isAd() ? "" : "disabled"} class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white disabled:bg-slate-100">
-              ${["Absent", "Tardy", "Excused", "Present"].map(status => `<option value="${status}" ${unmarkedStatus === status ? "selected" : ""}>Mark ${status.toLowerCase()}</option>`).join("")}
-            </select>
-          </label>
-          <p class="text-[11px] text-slate-500 mt-1">${isAd() ? "Applies when a coach or attendance leader applies a session." : "Only an Athletic Director can change this school-wide default."}</p>
-          <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Settings</button>
+        <label class="block mt-4 font-bold uppercase text-slate-600 text-xs">Digest
+          <select id="af-digest-frequency" class="block mt-1.5 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+            <option value="instant" ${prefs.digest === "instant" ? "selected" : ""}>Instant</option>
+            <option value="weekly" ${prefs.digest === "weekly" || !prefs.digest ? "selected" : ""}>Weekly</option>
+            <option value="off" ${prefs.digest === "off" ? "selected" : ""}>Off</option>
+          </select>
+        </label>
+        <div class="grid grid-cols-2 gap-3 mt-4">
+          <label class="font-bold uppercase text-slate-600 text-xs">Quiet from<input id="af-quiet-start" type="time" value="${esc(prefs.quietStart || "21:00")}" class="block mt-1.5 w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs" /></label>
+          <label class="font-bold uppercase text-slate-600 text-xs">Quiet until<input id="af-quiet-end" type="time" value="${esc(prefs.quietEnd || "07:00")}" class="block mt-1.5 w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs" /></label>
         </div>
-      </div>
-
-      ${isAd() ? `<div class="rounded-xl border border-slate-200 p-4 mt-4">
-        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Profile Photo Permissions</h3>
-        <p class="text-xs text-slate-600">Control whether students and coaches can change their own profile picture. Athletic Directors can always update staff photos from the Staff Directory.</p>
-        <div class="mt-3 space-y-2 text-xs text-slate-700">
-          <label class="flex items-start gap-2"><input type="checkbox" id="af-student-avatar-updates" ${studentAvatarUpdates ? "checked" : ""} class="rounded mt-0.5" /> Students can update their own profile photo.</label>
-          <label class="flex items-start gap-2"><input type="checkbox" id="af-coach-avatar-updates" ${coachAvatarUpdates ? "checked" : ""} class="rounded mt-0.5" /> Coaches can update their own profile photo.</label>
-        </div>
-        <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-3 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Photo Permissions</button>
-      </div>` : ""}
-
-      <div class="rounded-xl border border-slate-200 p-4 mt-4">
-        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">This Week's Digest</h3>
-        <div class="text-xs text-slate-700 space-y-1">
+        <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Notification Settings</button>
+      </div>`;
+    const attendancePersonalCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue mb-3">Attendance Lock</h3>
+        <label class="flex items-start gap-2.5 text-xs text-slate-700"><input type="checkbox" id="af-attendance-lock-setting" ${AF.state.preferences.attendance_lock !== false ? "checked" : ""} class="rounded mt-0.5" /> Lock portal navigation, browser back, and page unload while attendance mode is open. A coach/AD password is required to exit.</label>
+        <p class="text-[11px] text-slate-500 mt-2">The operating system's app switcher cannot be blocked by a web page. Switching away is detected and the device stays locked when you return.</p>
+        <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Attendance Lock</button>
+      </div>`;
+    const digestCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue mb-2">This Week's Digest</h3>
+        <div class="text-xs text-slate-700 space-y-2">
           <div><span class="font-bold">${digest?.games?.length || 0}</span> contest(s), <span class="font-bold">${digest?.practices?.length || 0}</span> practice(s), <span class="font-bold">${digest?.forms?.length || 0}</span> open form(s).</div>
           ${(digest?.games || []).slice(0, 5).map(game => `<div>• ${esc(teamName(game.teamId))} ${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent || "Opponent")} · ${esc(formatDate(game.date))}</div>`).join("")}
         </div>
-      </div>
-
-      ${isAd() ? `<div class="rounded-xl border border-slate-200 p-4 mt-4">
-        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-2">Retention &amp; Audit</h3>
-        <div class="grid sm:grid-cols-3 gap-2 text-xs text-slate-700">
-          <div class="rounded-lg bg-slate-50 p-2"><div class="font-bold">${retention?.formSubmissionsOlderThanYear ?? "-"}</div><div>form responses older than 1 year</div></div>
-          <div class="rounded-lg bg-slate-50 p-2"><div class="font-bold">${retention?.chatMessagesOlderThanYear ?? "-"}</div><div>chat messages older than 1 year</div></div>
-          <div class="rounded-lg bg-slate-50 p-2"><div class="font-bold">${retention?.auditRowsOlderThanYear ?? "-"}</div><div>audit rows older than 1 year</div></div>
+      </div>`;
+    const attendanceDefaultCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue mb-2">Attendance Default</h3>
+        <label class="block text-xs font-bold uppercase text-slate-600">When an athlete is not marked
+          <select id="af-attendance-unmarked-setting" class="mt-1.5 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+            ${["Absent", "Tardy", "Excused", "Present"].map(status => `<option value="${status}" ${unmarkedStatus === status ? "selected" : ""}>Mark ${status.toLowerCase()}</option>`).join("")}
+          </select>
+        </label>
+        <p class="text-[11px] text-slate-500 mt-2">Applies when a coach or attendance leader applies a session.</p>
+        <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Attendance Default</button>
+      </div>`;
+    const photoPermissionsCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue mb-2">Profile Photo Permissions</h3>
+        <p class="text-xs text-slate-600">Control whether students and coaches can change their own profile picture. Athletic Directors can always update staff photos from the Staff Directory.</p>
+        <div class="mt-4 space-y-3 text-xs text-slate-700">
+          <label class="flex items-start gap-2.5"><input type="checkbox" id="af-student-avatar-updates" ${studentAvatarUpdates ? "checked" : ""} class="rounded mt-0.5" /> Students can update their own profile photo.</label>
+          <label class="flex items-start gap-2.5"><input type="checkbox" id="af-coach-avatar-updates" ${coachAvatarUpdates ? "checked" : ""} class="rounded mt-0.5" /> Coaches can update their own profile photo.</label>
         </div>
-        <div class="flex flex-wrap gap-2 mt-3">
+        <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Photo Permissions</button>
+      </div>`;
+    const retentionCard = isAd() ? `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue mb-2">Retention &amp; Audit</h3>
+        <div class="grid sm:grid-cols-3 gap-3 text-xs text-slate-700">
+          <div class="rounded-lg bg-slate-50 p-3"><div class="font-bold text-lg">${retention?.formSubmissionsOlderThanYear ?? "-"}</div><div>form responses older than 1 year</div></div>
+          <div class="rounded-lg bg-slate-50 p-3"><div class="font-bold text-lg">${retention?.chatMessagesOlderThanYear ?? "-"}</div><div>chat messages older than 1 year</div></div>
+          <div class="rounded-lg bg-slate-50 p-3"><div class="font-bold text-lg">${retention?.auditRowsOlderThanYear ?? "-"}</div><div>audit rows older than 1 year</div></div>
+        </div>
+        <div class="flex flex-wrap gap-2 mt-4">
           <button type="button" onclick="AdvancedFeatures.purgeOldForms()" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Purge Form Responses Older Than 1 Year</button>
           <button type="button" onclick="AdvancedFeatures.purgeReadNotifications()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Clear Read Notifications</button>
           <button type="button" onclick="AdvancedFeatures.exportAuditCsv()" class="px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Export Audit CSV</button>
         </div>
-        <div class="flex flex-wrap gap-2 mt-3">
+        <div class="flex flex-wrap gap-2 mt-4">
           <input id="af-audit-filter" placeholder="Filter audit by action, entity, or record" class="flex-1 min-w-[12rem] px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <button type="button" onclick="AdvancedFeatures.filterAudit()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Filter</button>
         </div>
         <div id="af-audit-results" class="mt-3"></div>
-      </div>` : ""}
+      </div>` : "";
+    const personalSection = `
+      <div class="space-y-5">
+        ${profileCard}
+        ${passwordCard}
+        ${commandCard}
+        <div class="grid lg:grid-cols-2 gap-5">
+          ${notificationsCard}
+          ${attendancePersonalCard}
+        </div>
+        ${digestCard}
+      </div>`;
+    const schoolSection = isAd() ? `
+      <div class="space-y-5">
+        ${schoolCard}
+        <div class="grid lg:grid-cols-2 gap-5">
+          ${attendanceDefaultCard}
+          ${photoPermissionsCard}
+        </div>
+        ${retentionCard}
+      </div>` : "";
+    const tabButton = (id, label) => `<button type="button" onclick="AdvancedFeatures.setSettingsSection('${id}')" class="px-4 py-2 rounded-xl text-xs font-bold border ${section === id ? "bg-christwood-blue text-white border-christwood-blue" : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50"}">${label}</button>`;
+    target.innerHTML = panel("Settings", "Manage your personal account and, for Athletic Directors, school-wide defaults.", `
+      <div class="flex flex-wrap items-center gap-2 pb-4 border-b border-slate-200">
+        ${tabButton("personal", "Personal Settings")}
+        ${isAd() ? tabButton("school", "School Settings") : ""}
+      </div>
+      <div class="mt-5">${section === "school" ? schoolSection : personalSection}</div>
     `);
     window.WorkspacePreferences?.renderSettingsSummary?.("workspace-settings-summary");
-    renderSchoolIdentity();
+    if (section === "personal") window.ProfilePhoto?.renderSettingsCard?.();
+    else renderSchoolIdentity();
   }
+  AF.setSettingsSection = function (section) {
+    if (section === "school" && !isAd()) return;
+    settingsSection = section === "school" ? "school" : "personal";
+    renderSettingsPanel();
+  };
   AF.renderSettingsPanel = renderSettingsPanel;
 
   AF.saveSettings = async function () {
     const prefs = { ...(AF.state.preferences.notification_preferences || {}) };
     document.querySelectorAll("[data-pref]").forEach(input => { prefs[input.getAttribute("data-pref")] = input.checked; });
-    prefs.digest = $("af-digest-frequency")?.value || "weekly";
-    prefs.quietStart = $("af-quiet-start")?.value || "21:00";
-    prefs.quietEnd = $("af-quiet-end")?.value || "07:00";
-    const attendanceLock = $("af-attendance-lock-setting")?.checked !== false;
-    const unmarkedStatus = $("af-attendance-unmarked-setting")?.value || "Absent";
-    const studentAvatarUpdates = $("af-student-avatar-updates")?.checked !== false;
-    const coachAvatarUpdates = $("af-coach-avatar-updates")?.checked !== false;
-    const ok = await AF.savePreferences({ notification_preferences: prefs, attendance_lock: attendanceLock });
-    if (ok && isAd()) {
-      const { error } = await supabaseClient.from("csw_school_settings").upsert({
-        id: "primary",
-        attendance_unmarked_status: ["Present", "Tardy", "Excused", "Absent"].includes(unmarkedStatus) ? unmarkedStatus : "Absent",
-        student_avatar_updates_enabled: studentAvatarUpdates,
-        coach_avatar_updates_enabled: coachAvatarUpdates,
-        updated_at: new Date().toISOString()
-      }, { onConflict: "id" });
+    const digestEl = $("af-digest-frequency");
+    const quietStartEl = $("af-quiet-start");
+    const quietEndEl = $("af-quiet-end");
+    if (digestEl) prefs.digest = digestEl.value || "weekly";
+    if (quietStartEl) prefs.quietStart = quietStartEl.value || "21:00";
+    if (quietEndEl) prefs.quietEnd = quietEndEl.value || "07:00";
+    const lockEl = $("af-attendance-lock-setting");
+    const preferencePatch = { notification_preferences: prefs };
+    if (lockEl) preferencePatch.attendance_lock = lockEl.checked;
+    const ok = await AF.savePreferences(preferencePatch);
+    const unmarkedEl = $("af-attendance-unmarked-setting");
+    const studentAvatarEl = $("af-student-avatar-updates");
+    const coachAvatarEl = $("af-coach-avatar-updates");
+    if (ok && isAd() && (unmarkedEl || studentAvatarEl || coachAvatarEl)) {
+      const schoolPatch = { id: "primary", updated_at: new Date().toISOString() };
+      if (unmarkedEl) schoolPatch.attendance_unmarked_status = ["Present", "Tardy", "Excused", "Absent"].includes(unmarkedEl.value) ? unmarkedEl.value : "Absent";
+      if (studentAvatarEl) schoolPatch.student_avatar_updates_enabled = studentAvatarEl.checked;
+      if (coachAvatarEl) schoolPatch.coach_avatar_updates_enabled = coachAvatarEl.checked;
+      const { error } = await supabaseClient.from("csw_school_settings").upsert(schoolPatch, { onConflict: "id" });
       if (error) return toast("Settings saved, but the school-wide options were not: " + error.message, "error");
       void window.ProfilePhoto?.loadPermissions?.(true);
     }

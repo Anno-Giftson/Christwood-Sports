@@ -1361,18 +1361,10 @@
       <button type="button" onclick="HealthGameday.copyVolunteerQrLink()" class="mt-2 w-full px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Copy check-in link</button>
     </div>`;
     document.body.appendChild(wrap);
-    if (window.QRCode?.toDataURL) {
-      try {
-        const dataUrl = await window.QRCode.toDataURL(checkinUrl, { width: 240, margin: 1, color: { dark: "#0f172a", light: "#ffffff" } });
-        const host = $("volunteer-qr-image");
-        if (host) host.innerHTML = `<img src="${dataUrl}" alt="Volunteer check-in QR code" class="w-56 h-56" />`;
-      } catch {
-        const host = $("volunteer-qr-image");
-        if (host) host.innerHTML = `<a href="${esc(checkinUrl)}" class="text-xs font-bold text-christwood-blue break-all">${esc(checkinUrl)}</a>`;
-      }
-    } else {
-      const host = $("volunteer-qr-image");
-      if (host) host.innerHTML = `<a href="${esc(checkinUrl)}" class="text-xs font-bold text-christwood-blue break-all">${esc(checkinUrl)}</a>`;
+    const host = $("volunteer-qr-image");
+    if (host) {
+      const rendered = window.CswQr?.render(host, checkinUrl, { width: 224 });
+      if (!rendered) host.innerHTML = `<a href="${esc(checkinUrl)}" class="text-xs font-bold text-christwood-blue break-all">${esc(checkinUrl)}</a>`;
     }
   };
 

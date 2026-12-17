@@ -59,7 +59,7 @@
   function canUpdate(role = currentRole()) {
     if (role === "STUDENT") return permissions.student !== false;
     if (role === "COACH") return permissions.coach !== false;
-    return false;
+    return ["AD", "SUPERVISOR", "NURSE"].includes(role);
   }
 
   function updateLocalAvatar(url) {
@@ -107,6 +107,7 @@
         const url = await uploadFile(file);
         updateLocalAvatar(url);
         await renderForRole();
+        await renderSettingsCard();
         toast("Profile photo updated.", "success");
       } catch (error) {
         toast("Could not update the profile photo: " + (error?.message || "Upload failed."), "error");
@@ -129,6 +130,7 @@
       if (error) throw new Error(error.message);
       updateLocalAvatar("");
       await renderForRole();
+      await renderSettingsCard();
       toast("Profile photo removed.", "success");
     } catch (error) {
       toast("Could not remove the profile photo: " + (error?.message || "Request failed."), "error");
@@ -175,10 +177,38 @@
     if (currentRole() === "COACH") return renderStaffCard();
   }
 
+  async function renderSettingsCard() {
+    const host = $("settings-profile-photo-card");
+    if (!host) return;
+    if (!currentSession) {
+      host.innerHTML = "";
+      return;
+    }
+    await loadPermissions();
+    const role = currentRole();
+    const allowed = canUpdate(role);
+    host.innerHTML = `
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-center gap-4">
+          <div id="settings-profile-avatar">${avatarMarkup(currentSession.name, currentSession.avatarUrl)}</div>
+          <div>
+            <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">${esc(currentSession.name || "My profile")}</h3>
+            <p class="text-xs text-slate-500 mt-0.5">${esc(currentSession.email || "")} · ${esc(role.toLowerCase())}</p>
+            <p id="settings-profile-photo-note" class="text-[11px] text-slate-500 mt-1">${allowed ? "JPEG, PNG, WebP, or GIF up to 5 MB." : "Profile photo updates are turned off by the Athletic Director."}</p>
+          </div>
+        </div>
+        <div id="settings-profile-photo-actions" class="${allowed ? "flex" : "hidden"} flex-wrap gap-2">
+          <button type="button" onclick="ProfilePhoto.pick('${esc(role)}')" class="px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Change photo</button>
+          <button type="button" onclick="ProfilePhoto.remove('${esc(role)}')" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Remove</button>
+        </div>
+      </div>`;
+  }
+
   PP.loadPermissions = loadPermissions;
   PP.canUpdate = canUpdate;
   PP.pick = pick;
   PP.remove = remove;
   PP.renderStudentCard = renderStudentCard;
   PP.renderStaffCard = renderStaffCard;
+  PP.renderSettingsCard = renderSettingsCard;
 })();
