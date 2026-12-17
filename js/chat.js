@@ -373,7 +373,14 @@
     // ---------------------------------------------------------
     // CHAT: preferences, notifications, realtime, reactions
     // ---------------------------------------------------------
-    const REACTION_EMOJIS = ["👍", "❤️", "😂", "🔥", "👏", "😮"];
+    const REACTION_EMOJIS = [
+      "👍", "❤️", "😂", "🔥", "👏", "😮",
+      "😀", "😁", "😊", "😍", "😘", "😎", "🤩", "🥳",
+      "😢", "😭", "😡", "😤", "😱", "🤔", "🤯", "😴", "🤒",
+      "🙌", "👊", "🤝", "🙏", "💪", "✌️", "🤞", "👌",
+      "💯", "✅", "❌", "⚠️", "🎉", "🏆", "🥇", "🥈", "🥉",
+      "⚽", "🏀", "🏈", "⚾", "🎾", "🏐", "🏃", "👀", "💬", "💡"
+    ];
     let chatChannelRealtime = null;
     let reactionChannelRealtime = null;
     let chatRealtimeConnected = false;
@@ -1424,7 +1431,7 @@
         const messageId = container.dataset.chatReactionPicker;
         if (openReactionPickerId !== messageId) return;
         const picker = document.createElement("div");
-        picker.className = "flex items-center gap-0.5 mt-1 px-1.5 py-1 rounded-xl bg-white border border-slate-200 shadow-sm";
+        picker.className = "grid grid-cols-10 gap-0.5 mt-1 p-1.5 rounded-xl bg-white border border-slate-200 shadow-sm w-[min(100%,22rem)]";
         REACTION_EMOJIS.forEach(emoji => {
           const button = document.createElement("button");
           button.type = "button";
@@ -1432,7 +1439,7 @@
           button.dataset.chatMessageId = messageId;
           button.dataset.chatEmoji = emoji;
           button.setAttribute("aria-label", `React with ${emoji}`);
-          button.className = "px-1.5 py-0.5 rounded-lg hover:bg-slate-100 text-base leading-none";
+          button.className = "flex h-7 w-7 items-center justify-center rounded-lg hover:bg-slate-100 text-lg leading-none";
           button.textContent = emoji;
           picker.append(button);
         });
