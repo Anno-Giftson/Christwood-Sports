@@ -206,7 +206,11 @@
     state.tab = "overview";
     ensureOverlay();
     state.overlay.innerHTML = `<div class="mx-auto max-w-3xl p-8"><p class="text-sm text-slate-500">Loading your team page...</p></div>`;
-    const { data, error } = await supabaseClient.rpc("get_csw_student_team_page", { p_team_id: state.teamId });
+    const rpcArgs = { p_team_id: state.teamId };
+    if (window.cswPreviewState?.active && currentSession?.email) {
+      rpcArgs.p_student_email = currentSession.email;
+    }
+    const { data, error } = await supabaseClient.rpc("get_csw_student_team_page", rpcArgs);
     if (error) {
       state.overlay.innerHTML = `<div class="mx-auto max-w-3xl p-8"><div class="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">Could not open this team page: ${esc(error.message)}</div><button type="button" onclick="StudentTeamPage.close()" class="mt-4 rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-700 border border-slate-300">← Back to My Sports</button></div>`;
       return;

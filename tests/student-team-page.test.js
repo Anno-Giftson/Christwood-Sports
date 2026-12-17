@@ -106,3 +106,19 @@ test("student team page closes the overlay", async () => {
   sandbox.StudentTeamPage.close();
   assert.equal(body.children.length, 0);
 });
+
+test("preview passes the previewed student email to the team page RPC", async () => {
+  sandbox.StudentTeamPage.close();
+  sandbox.currentSession = { role: "STUDENT", name: "Jacob", email: "jacob@example.com" };
+  sandbox.cswPreviewState = { active: true };
+  let received = null;
+  sandbox.supabaseClient.rpc = async (name, payload) => {
+    received = { name, payload };
+    return { data: page, error: null };
+  };
+  await sandbox.StudentTeamPage.open("fall-fb-b");
+  assert.equal(received.name, "get_csw_student_team_page");
+  assert.equal(received.payload.p_team_id, "fall-fb-b");
+  assert.equal(received.payload.p_student_email, "jacob@example.com");
+  sandbox.cswPreviewState = { active: false };
+});

@@ -494,7 +494,7 @@
               <span class="font-bold text-slate-700">#${escapeHtml(me?.number || "-")} • ${escapeHtml(me?.position || "Athlete")}</span>
               <div class="flex items-center gap-3">
                 <span class="font-bold text-christwood-royal">Open team page →</span>
-                <button type="button" data-ui-action="openTeamChatDirect" data-team-id="${escapeHtml(t.id)}" onclick="event.stopPropagation()" class="font-bold text-christwood-royal hover:underline">Team Chat →</button>
+                <button type="button" onclick="event.stopPropagation(); openTeamChatDirect('${escapeHtml(t.id)}')" class="font-bold text-christwood-royal hover:underline">Team Chat →</button>
               </div>
             </div>
           </article>
