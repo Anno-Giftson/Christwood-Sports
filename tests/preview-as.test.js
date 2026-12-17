@@ -260,3 +260,27 @@ test("parent preview uses a sample family instead of a real student", () => {
   assert.equal(sandbox.currentSession.role, "AD");
   assert.equal(sandbox.cswPreviewFamilyChat, null);
 });
+
+test("preview prefers the current team or the first team with a roster", () => {
+  const teams = [
+    { id: "win-arch-b", name: "Boys Archery", roster: [] },
+    { id: "fall-fb-b", name: "Boys Football", roster: [{ name: "Jacob", email: "jacob@example.com" }] }
+  ];
+  const preview = loadPreview().AdminPreview._test;
+  assert.equal(preview.preferredPreviewTeamId(teams), "fall-fb-b");
+
+  const currentTeam = loadPreview({ activeSportPageId: "win-arch-b" }).AdminPreview._test;
+  assert.equal(currentTeam.preferredPreviewTeamId(teams), "win-arch-b");
+
+  const emptyTeams = [
+    { id: "win-arch-b", name: "Boys Archery", roster: [] },
+    { id: "win-bball-b", name: "Boys Basketball", roster: [] }
+  ];
+  const elements = new Map([
+    ["admin-roster-team-selector", { value: "win-bball-b" }]
+  ]);
+  const rosterSelected = loadPreview({
+    document: { getElementById: id => elements.get(id) || null, body: { insertAdjacentHTML() {} } }
+  }).AdminPreview._test;
+  assert.equal(rosterSelected.preferredPreviewTeamId(emptyTeams), "win-bball-b");
+});

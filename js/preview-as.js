@@ -357,6 +357,18 @@
     }
   }
 
+  function preferredPreviewTeamId(teams) {
+    const valid = new Set((teams || []).map(team => String(team.id)));
+    if (typeof activeSportPageId !== "undefined" && activeSportPageId && valid.has(String(activeSportPageId))) {
+      return String(activeSportPageId);
+    }
+    const withRoster = (teams || []).find(team => (team.roster || []).length > 0);
+    if (withRoster) return String(withRoster.id);
+    const rosterSelect = $("admin-roster-team-selector");
+    if (rosterSelect?.value && valid.has(String(rosterSelect.value))) return String(rosterSelect.value);
+    return teams?.[0] ? String(teams[0].id) : "";
+  }
+
   function syncForm() {
     const role = $("admin-preview-role")?.value || "COACH";
     const needsStudent = role === "STUDENT";
@@ -389,6 +401,10 @@
       syncForm();
       if (student && preview.studentEmail) student.value = preview.studentEmail;
     } else {
+      const sport = $("admin-preview-sport");
+      const teams = [...(getState().teams || [])];
+      const preferred = preferredPreviewTeamId(teams);
+      if (sport && preferred) sport.value = preferred;
       syncForm();
     }
     $("admin-preview-as-modal")?.classList.remove("hidden");
@@ -619,6 +635,6 @@
     syncForm,
     isActive,
     canWrite,
-    _test: { isBlockedRequest, isReadOnlyRpc, studentsForTeam, installFetchGuard, removeFetchGuard, installClientGuard, removeClientGuard }
+    _test: { isBlockedRequest, isReadOnlyRpc, studentsForTeam, preferredPreviewTeamId, installFetchGuard, removeFetchGuard, installClientGuard, removeClientGuard }
   };
 })();
