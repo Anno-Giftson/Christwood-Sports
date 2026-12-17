@@ -263,8 +263,8 @@
     target.innerHTML = renderAdminSection();
   }
 
-  async function renderStudentCard(targetId = "student-athlete-profile-card") {
-    const card = $(targetId) || $("student-settings-athlete-profile");
+  async function renderStudentCard(targetId = "student-settings-athlete-profile") {
+    const card = $(targetId);
     if (!card || !sb()) return;
     card.innerHTML = `<p class="text-xs text-slate-500">Loading your athlete profile...</p>`;
     await loadSettings();

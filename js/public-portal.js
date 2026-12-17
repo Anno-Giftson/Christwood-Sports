@@ -464,6 +464,10 @@
     function renderStudentPortal() {
       if (!currentSession || currentSession.role !== "STUDENT") return;
 
+      ["student-profile-photo-card", "student-athlete-profile-card"].forEach(id => document.getElementById(id)?.remove());
+      document.querySelectorAll('#student-portal-view form[onsubmit*="handleStudentSelfPasswordReset"]')
+        .forEach(form => form.closest(".bg-white")?.remove());
+
       document.getElementById("student-portal-heading").textContent = `${currentSession.name}'s Christwood Portal`;
       document.getElementById("student-portal-email").textContent = `${currentSession.email} • Grade ${currentSession.grade || ""}`;
 

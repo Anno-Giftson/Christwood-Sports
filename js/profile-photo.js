@@ -307,13 +307,10 @@
   }
 
   async function renderStudentCard() {
-    const card = $("student-profile-photo-card");
-    if (!card || !currentSession || currentRole() !== "STUDENT") return;
-    await loadPermissions();
-    const avatar = $("student-profile-avatar");
-    if (avatar) avatar.innerHTML = avatarMarkup(currentSession.name, currentSession.avatarUrl);
-    setActions("student-profile-photo-actions", "student-profile-photo-note", canUpdate("STUDENT"));
-    window.AthleteProfile?.renderStudentCard?.();
+    $("student-profile-photo-card")?.remove();
+    $("student-athlete-profile-card")?.remove();
+    if (!currentSession || currentRole() !== "STUDENT") return;
+    if ($("settings-profile-photo-card")) await renderSettingsCard();
   }
 
   async function renderStaffCard() {

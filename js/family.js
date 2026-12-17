@@ -21,6 +21,11 @@
 
   async function load() {
     if (window.cswPreviewState?.active) {
+      if (currentSession?.role === "STUDENT" && currentSession.email && typeof supabaseClient !== "undefined" && supabaseClient) {
+        const { data, error } = await supabaseClient.rpc("get_csw_family_chat", { p_student_email: currentSession.email });
+        if (error) throw error;
+        return data || null;
+      }
       return window.cswPreviewFamilyChat || null;
     }
     if (typeof supabaseClient === "undefined" || !supabaseClient || !currentSession) return null;
