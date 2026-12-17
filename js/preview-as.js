@@ -49,7 +49,7 @@
   }
 
   function canWrite() {
-    return !isActive() || previewState().allowWrites === true;
+    return !isActive();
   }
 
   root.cswPreviewActive = isActive;
@@ -63,7 +63,7 @@
     const now = Date.now();
     if (now - lastBlockedToastAt < 2500) return;
     lastBlockedToastAt = now;
-    toast("Preview mode: changes are not saved. Turn on Allow saving to save them.", "info");
+    toast("Preview mode is read-only. Changes are not saved.", "info");
   }
 
   function isReadOnlyRpc(name) {
@@ -99,15 +99,11 @@
       if (!isActive()) return originalFetch(input, init);
       const url = typeof input === "string" ? input : (input?.url || "");
       const method = init?.method || input?.method || "GET";
-      if (canWrite()) {
-        if (isBlockedRequest(url, method)) previewState().hasSaved = true;
-        return originalFetch(input, init);
-      }
       if (!isBlockedRequest(url, method)) return originalFetch(input, init);
       showBlockedToast();
       const body = JSON.stringify({
         code: "42501",
-        message: "Preview mode is read-only. Turn on Allow saving to save changes."
+        message: "Preview mode is read-only. Changes are not saved."
       });
       if (typeof Response === "function") {
         return new Response(body, {
@@ -129,7 +125,7 @@
   function blockedError() {
     return {
       code: "42501",
-      message: "Preview mode is read-only. Turn on Allow saving to save changes.",
+      message: "Preview mode is read-only. Changes are not saved.",
       details: null,
       hint: null
     };
@@ -149,10 +145,6 @@
     return query;
   }
 
-  function markSaved() {
-    if (isActive() && canWrite()) previewState().hasSaved = true;
-  }
-
   function guardBuilder(builder) {
     if (!builder || (typeof builder !== "object" && typeof builder !== "function")) return builder;
     return new Proxy(builder, {
@@ -163,7 +155,6 @@
               showBlockedToast();
               return blockedQuery();
             }
-            markSaved();
             return guardBuilder(target[prop](...args));
           };
         }
@@ -189,7 +180,6 @@
               showBlockedToast();
               return Promise.resolve({ data: null, error: blockedError() });
             }
-            markSaved();
             return target[prop](...args);
           };
         }
@@ -218,7 +208,6 @@
               showBlockedToast();
               return Promise.resolve({ data: null, error: blockedError() });
             }
-            markSaved();
             return target.invoke(...args);
           };
         }
@@ -238,7 +227,6 @@
               showBlockedToast();
               return blockedQuery();
             }
-            if (canWrite() && !isReadOnlyRpc(name)) markSaved();
             return guardBuilder(target.rpc(name, params, options));
           };
         }
@@ -308,7 +296,7 @@
             <div>
               <span class="text-[11px] font-extrabold uppercase tracking-widest text-violet-700">AD Preview</span>
               <h2 class="font-display text-2xl font-bold text-christwood-blue uppercase mt-1">Preview a portal</h2>
-              <p class="text-xs text-slate-500 mt-1">Choose a sport and portal. Changes are not saved unless you turn on Allow saving.</p>
+              <p class="text-xs text-slate-500 mt-1">Choose a sport and portal. Preview mode is read-only.</p>
             </div>
             <button type="button" onclick="AdminPreview.close()" aria-label="Close preview settings" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 text-xl leading-none">&times;</button>
           </div>
@@ -327,11 +315,7 @@
               <select id="admin-preview-student" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800"></select>
               <span id="admin-preview-student-note" class="mt-1 block text-[10px] font-normal normal-case tracking-normal text-slate-500"></span>
             </label>
-            <label class="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              <input id="admin-preview-allow-writes" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-amber-300" />
-              <span><strong class="block text-[11px] uppercase tracking-wide">Allow changes to be saved</strong>Leave this off to explore safely. When on, edits made in the preview are written to the live portal.</span>
-            </label>
-            <p class="text-[11px] text-slate-500">Preview mode swaps your session temporarily. Your AD session is restored when you exit.</p>
+            <p class="text-[11px] text-slate-500">Preview mode swaps your session temporarily and blocks every save. Your AD session is restored when you exit.</p>
             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4">
               <button type="button" onclick="AdminPreview.exit()" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50">Exit preview</button>
               <button type="button" onclick="AdminPreview.start()" class="px-5 py-2.5 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-sm font-bold">Start preview</button>
@@ -393,15 +377,11 @@
       const sport = $("admin-preview-sport");
       const role = $("admin-preview-role");
       const student = $("admin-preview-student");
-      const allow = $("admin-preview-allow-writes");
       if (sport && preview.teamId) sport.value = preview.teamId;
       if (role && preview.role) role.value = preview.role;
-      if (allow) allow.checked = preview.allowWrites === true;
       syncForm();
       if (student && preview.studentEmail) student.value = preview.studentEmail;
     } else {
-      const allow = $("admin-preview-allow-writes");
-      if (allow) allow.checked = false;
       syncForm();
     }
     $("admin-preview-as-modal")?.classList.remove("hidden");
@@ -425,6 +405,7 @@
         email: student.email,
         grade: student.grade || "",
         assignedTeamIds: [team.id],
+        teamId: team.id,
         mustChangePassword: false,
         preview: true
       };
@@ -436,6 +417,7 @@
         name: `Parent of ${student.name}`,
         email: `preview-parent+${String(student.email).replace(/[^a-z0-9]/gi, ".")}@christwood.local`,
         assignedTeamIds: [team.id],
+        teamId: team.id,
         mustChangePassword: false,
         preview: true
       };
@@ -446,6 +428,7 @@
       name: team.coach && team.coach !== "Coach TBD" ? team.coach : "Coach Preview",
       email: team.email || "coach.preview@christwood.local",
       assignedTeamIds: [team.id],
+      teamId: team.id,
       mustChangePassword: false,
       preview: true
     };
@@ -480,12 +463,6 @@
     current.parentTeamIds = clone(originalParentTeamIds || []);
   }
 
-  function restoreScopedTeamIds() {
-    if (!originalState) return;
-    getState().studentTeamIds = clone(originalStudentTeamIds || []);
-    getState().parentTeamIds = clone(originalParentTeamIds || []);
-  }
-
   function start() {
     const session = getSession();
     if (!isActive() && session?.role !== "AD") {
@@ -504,12 +481,8 @@
       toast("Choose an athlete on this roster to preview this portal.", "error");
       return;
     }
-    const allowWrites = $("admin-preview-allow-writes")?.checked === true;
-
     if (isActive()) {
-      const currentPreview = previewState();
-      if (currentPreview.hasSaved === true || currentPreview.allowWrites === true) originalState = clone(getState());
-      else restoreState();
+      restoreState();
     } else {
       originalSession = getSession();
       originalState = clone(getState());
@@ -520,7 +493,7 @@
 
     root.cswPreviewState = {
       active: true,
-      allowWrites,
+      allowWrites: false,
       role,
       teamId: team.id,
       studentEmail: student?.email || "",
@@ -550,9 +523,7 @@
       close();
       return;
     }
-    const preview = previewState();
-    if (preview.allowWrites !== true && preview.hasSaved !== true) restoreState();
-    else restoreScopedTeamIds();
+    restoreState();
     if (originalSession) setSession(originalSession);
     root.cswPreviewParentDashboard = null;
     if (root.AdvancedFeatures?.state) {
@@ -560,7 +531,6 @@
       root.AdvancedFeatures.state.parentDashboardUserId = "";
     }
     root.cswPreviewState = { active: false, allowWrites: false };
-    if ((preview.allowWrites === true || preview.hasSaved === true) && typeof saveLocalCache === "function") saveLocalCache();
     removeClientGuard();
     removeFetchGuard();
     updateBanner();
@@ -568,15 +538,6 @@
     if (typeof switchMainView === "function") switchMainView("admin", true);
     if (typeof renderAll === "function") renderAll();
     if (!silent) toast("Preview ended. You are back in the AD portal.", "success");
-  }
-
-  function setAllowWrites(value) {
-    if (!isActive()) return;
-    root.cswPreviewState = { ...previewState(), allowWrites: value === true };
-    updateBanner();
-    toast(value === true
-      ? "Saving is on. Changes made in this preview will affect the live portal."
-      : "Saving is off. Changes made in this preview will not be saved.", value === true ? "error" : "info");
   }
 
   function updateBanner() {
@@ -596,13 +557,9 @@
       <div class="min-w-0">
         <div class="text-[10px] font-extrabold uppercase tracking-widest text-violet-700">Preview mode</div>
         <div class="text-xs font-bold text-slate-800">${escapeHtml(ROLE_LABELS[preview.role] || "Portal")} view · ${escapeHtml(team?.name || "Sport")}${preview.studentName ? ` · ${escapeHtml(who)}` : ""}</div>
-        <div class="text-[10px] text-slate-500">${preview.allowWrites ? "Saving is ON. Changes affect live data." : "Saving is off. Changes will be discarded when you exit."}</div>
+        <div class="text-[10px] text-slate-500">Read-only preview. Changes are discarded when you exit.</div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <label class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-900">
-          <input type="checkbox" class="h-3.5 w-3.5 rounded border-amber-300" ${preview.allowWrites ? "checked" : ""} onchange="AdminPreview.setAllowWrites(this.checked)" />
-          Allow saving
-        </label>
         <button type="button" onclick="AdminPreview.open()" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-50">Change</button>
         <button type="button" onclick="AdminPreview.exit()" class="rounded-lg bg-violet-700 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-violet-800">Exit preview</button>
       </div>
@@ -625,7 +582,6 @@
     start,
     exit,
     syncForm,
-    setAllowWrites,
     isActive,
     canWrite,
     _test: { isBlockedRequest, isReadOnlyRpc, studentsForTeam, installFetchGuard, removeFetchGuard, installClientGuard, removeClientGuard }

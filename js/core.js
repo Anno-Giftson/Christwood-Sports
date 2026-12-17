@@ -597,19 +597,20 @@
     function getCoachTeamIds(user) {
       if (!user) return [];
       if (user.role === "AD") return state.teams.map(t => t.id);
-      if (Array.isArray(user.assignedTeamIds) && user.assignedTeamIds.length > 0) {
-        return user.assignedTeamIds;
-      }
-      if (user.assignedTeamId) {
-        return [user.assignedTeamId];
-      }
-      return [];
+      const ids = new Set();
+      if (Array.isArray(user.assignedTeamIds)) user.assignedTeamIds.filter(Boolean).forEach(id => ids.add(id));
+      if (user.assignedTeamId) ids.add(user.assignedTeamId);
+      if (user.teamId) ids.add(user.teamId);
+      return [...ids];
     }
 
     function canStaffManageTeam(user, teamId) {
       if (!user) return false;
       if (user.role === "AD") return true;
-      return getCoachTeamIds(user).includes(teamId);
+      if (user.preview === true && window.cswPreviewState?.active && String(window.cswPreviewState.teamId) === String(teamId)) {
+        return true;
+      }
+      return getCoachTeamIds(user).map(String).includes(String(teamId));
     }
 
     function getStudentTeamIds(email) {
@@ -1324,7 +1325,7 @@
     async function pushStateToSupabase() {
       if (!supabaseClient) return false;
       if (previewWritesBlocked()) {
-        showToast("Preview mode: changes are not saved. Turn on Allow saving to save them.", "info");
+        showToast("Preview mode is read-only. Changes are not saved.", "info");
         return false;
       }
       if (activeCloudSaves === 0) cloudSaveHealthy = true;

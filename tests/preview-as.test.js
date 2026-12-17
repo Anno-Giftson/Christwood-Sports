@@ -39,7 +39,7 @@ test("preview guard blocks writes but allows reads", () => {
   assert.equal(preview.isBlockedRequest("https://christwood.test/auth/v1/token", "POST"), false);
 });
 
-test("preview fetch guard rejects a save RPC and passes a read RPC through", async () => {
+test("preview fetch guard rejects save RPCs and passes read RPCs through", async () => {
   let calls = 0;
   const sandbox = loadPreview({
     fetch: async () => {
@@ -58,9 +58,9 @@ test("preview fetch guard rejects a save RPC and passes a read RPC through", asy
   assert.equal(calls, 1);
 
   sandbox.cswPreviewState = { active: true, allowWrites: true };
-  const allowed = await sandbox.fetch("https://christwood.test/rest/v1/rpc/save_csw_team_roster", { method: "POST" });
-  assert.equal(allowed.status, 200);
-  assert.equal(calls, 2);
+  const stillBlocked = await sandbox.fetch("https://christwood.test/rest/v1/rpc/save_csw_team_roster", { method: "POST" });
+  assert.equal(stillBlocked.status, 403);
+  assert.equal(calls, 1);
   sandbox.AdminPreview._test.removeFetchGuard();
 });
 
@@ -109,10 +109,9 @@ test("preview client guard blocks table, RPC, storage, and function writes", asy
   assert.deepEqual(calls.map(call => call[0]), ["select", "rpc"]);
 
   sandbox.cswPreviewState = { active: true, allowWrites: true };
-  const allowed = await sandbox.supabaseClient.from("teams").insert({ name: "Allowed" });
-  assert.deepEqual([...allowed.data], [{ id: 1 }]);
-  assert.equal(calls.at(-1)[0], "insert");
-  assert.equal(sandbox.cswPreviewState.hasSaved, true);
+  const stillBlocked = await sandbox.supabaseClient.from("teams").insert({ name: "Blocked" });
+  assert.equal(stillBlocked.error.code, "42501");
+  assert.deepEqual(calls.map(call => call[0]), ["select", "rpc"]);
   sandbox.AdminPreview._test.removeClientGuard();
 });
 
@@ -126,7 +125,7 @@ test("preview swaps the session and restores it on exit", () => {
     checked: false,
     classList: { add() {}, remove() {}, toggle() {} }
   });
-  ["admin-preview-sport", "admin-preview-role", "admin-preview-student", "admin-preview-allow-writes", "admin-preview-banner", "admin-preview-as-modal"].forEach(id => elements.set(id, element(id)));
+  ["admin-preview-sport", "admin-preview-role", "admin-preview-student", "admin-preview-banner", "admin-preview-as-modal"].forEach(id => elements.set(id, element(id)));
   elements.get("admin-preview-sport").value = "fall-fb-b";
   elements.get("admin-preview-role").value = "STUDENT";
   elements.get("admin-preview-student").value = "jacob@example.com";
@@ -159,6 +158,39 @@ test("preview swaps the session and restores it on exit", () => {
   assert.equal(sandbox.currentSession.role, "AD");
   assert.deepEqual([...sandbox.state.studentTeamIds], []);
   assert.equal(sandbox.cswPreviewState.active, false);
+  assert.equal(view, "admin");
+});
+
+test("coach preview scopes the session to the selected team", () => {
+  const elements = new Map();
+  const element = (id, value = "") => ({
+    id,
+    value,
+    innerHTML: "",
+    textContent: "",
+    checked: false,
+    classList: { add() {}, remove() {}, toggle() {} }
+  });
+  ["admin-preview-sport", "admin-preview-role", "admin-preview-student", "admin-preview-banner", "admin-preview-as-modal"].forEach(id => elements.set(id, element(id)));
+  elements.get("admin-preview-sport").value = "fall-fb-b";
+  elements.get("admin-preview-role").value = "COACH";
+
+  let view = "";
+  const sandbox = loadPreview({
+    document: { getElementById: id => elements.get(id) || null, body: { insertAdjacentHTML() {} } },
+    state: {
+      teams: [{ id: "fall-fb-b", name: "Boys Football", coach: "Coach Rivera", roster: [] }],
+      studentDirectory: []
+    },
+    switchMainView: next => { view = next; },
+    renderAll() {}
+  });
+
+  sandbox.AdminPreview.start();
+  assert.equal(sandbox.currentSession.role, "COACH");
+  assert.equal(sandbox.currentSession.preview, true);
+  assert.deepEqual([...sandbox.currentSession.assignedTeamIds], ["fall-fb-b"]);
+  assert.equal(sandbox.currentSession.teamId, "fall-fb-b");
   assert.equal(view, "admin");
 });
 
