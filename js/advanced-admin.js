@@ -91,7 +91,8 @@
     { id: "photos", label: "Photos", adOnly: false },
     { id: "awards", label: "Awards & Honors", adOnly: true },
     { id: "honors", label: "Honors", adOnly: true },
-    { id: "settings", label: "Settings", adOnly: false },
+    { id: "settings", label: "Personal Settings", adOnly: false },
+    { id: "schoolsettings", label: "School Settings", adOnly: true, roles: ["AD"] },
     { id: "access", label: "Access & Permissions", adOnly: true },
     { id: "sis", label: "SIS Sync", adOnly: true, roles: ["AD"] },
     { id: "staffdirectory", label: "Staff Directory", adOnly: false, roles: ["AD", "COACH"] },
@@ -108,8 +109,6 @@
     { id: "gatepass", label: "Gate Passes", adOnly: false, roles: ["AD", "COACH", "SUPERVISOR"] }
   ];
   AF.adminTabIds = () => adminTabs.map(tab => tab.id);
-
-  let settingsSection = "personal";
 
   function panel(title, subtitle, body) {
     return `<div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
@@ -189,6 +188,7 @@
       awards: renderAwardsPanel,
       honors: renderHonorsPanel,
       settings: renderSettingsPanel,
+      schoolsettings: () => renderSettingsPanel("school"),
       access: renderAccessPanel,
       staffdirectory: () => window.StaffDirectory?.renderStaffDirectoryPanel?.({}),
       administration: () => window.StaffDirectory?.renderAdministrationPanel?.({}),
@@ -349,6 +349,7 @@
           awards: renderAwardsPanel,
           honors: renderHonorsPanel,
           settings: renderSettingsPanel,
+          schoolsettings: () => renderSettingsPanel("school"),
           access: renderAccessPanel,
           staffdirectory: () => window.StaffDirectory?.renderStaffDirectoryPanel?.({}),
           administration: () => window.StaffDirectory?.renderAdministrationPanel?.({}),
@@ -3472,8 +3473,9 @@
   };
 
   // ---------- Settings, retention, audit ----------
-  async function renderSettingsPanel() {
-    const target = $("admin-panel-settings");
+  async function renderSettingsPanel(sectionOverride = "personal") {
+    const section = sectionOverride === "school" && isAd() ? "school" : "personal";
+    const target = $(section === "school" ? "admin-panel-schoolsettings" : "admin-panel-settings");
     if (!target) return;
     await AF.loadPreferences();
     const prefs = AF.state.preferences.notification_preferences || {};
@@ -3542,7 +3544,6 @@
           </form>
         </div>
       </div>`;
-    const section = settingsSection === "school" && isAd() ? "school" : "personal";
     const profileCard = `
       <div class="rounded-xl border border-slate-200 p-5">
         <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">My Profile</h3>
@@ -3654,23 +3655,15 @@
         </div>
         ${retentionCard}
       </div>` : "";
-    const tabButton = (id, label) => `<button type="button" onclick="AdvancedFeatures.setSettingsSection('${id}')" class="px-4 py-2 rounded-xl text-xs font-bold border ${section === id ? "bg-christwood-blue text-white border-christwood-blue" : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50"}">${label}</button>`;
-    target.innerHTML = panel("Settings", "Manage your personal account and, for Athletic Directors, school-wide defaults.", `
-      <div class="flex flex-wrap items-center gap-2 pb-4 border-b border-slate-200">
-        ${tabButton("personal", "Personal Settings")}
-        ${isAd() ? tabButton("school", "School Settings") : ""}
-      </div>
-      <div class="mt-5">${section === "school" ? schoolSection : personalSection}</div>
-    `);
+    target.innerHTML = panel(
+      section === "school" ? "School Settings" : "Personal Settings",
+      section === "school" ? "School-wide defaults for the athletics portal." : "Your account, profile, notifications, and workspace preferences.",
+      section === "school" ? schoolSection : personalSection
+    );
     window.WorkspacePreferences?.renderSettingsSummary?.("workspace-settings-summary");
     if (section === "personal") window.ProfilePhoto?.renderSettingsCard?.();
     else renderSchoolIdentity();
   }
-  AF.setSettingsSection = function (section) {
-    if (section === "school" && !isAd()) return;
-    settingsSection = section === "school" ? "school" : "personal";
-    renderSettingsPanel();
-  };
   AF.renderSettingsPanel = renderSettingsPanel;
 
   AF.saveSettings = async function () {
