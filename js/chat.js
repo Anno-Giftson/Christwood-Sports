@@ -216,9 +216,9 @@
     function renderTeamChatHub() {
       if (!currentSession) return;
       const roleText = currentSession.role === "AD"
-        ? "Athletic Director (Full Department Oversight)"
+        ? "Athletic Director"
         : currentSession.role === "COACH"
-          ? "Head Coach (Group & Permission Controls)"
+          ? "Head Coach"
           : "Student-Athlete";
       document.getElementById("chat-role-badge").textContent = `${currentSession.name} • ${roleText}`;
 
