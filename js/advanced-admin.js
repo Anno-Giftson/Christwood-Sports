@@ -3737,8 +3737,25 @@
     const profileCard = `
       <div class="rounded-xl border border-slate-200 p-5">
         <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">My Profile</h3>
-        <p class="text-xs text-slate-500 mt-1">Update the photo shown in the staff directory and across the portal.</p>
+        <p class="text-xs text-slate-500 mt-1">${role === "STUDENT" ? "Update the photo shown across your athlete portal." : "Update the photo shown in the staff directory and across the portal."}</p>
         <div id="settings-profile-photo-card" class="mt-4"></div>
+      </div>`;
+    const studentProfileCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Athlete Portfolio</h3>
+        <p class="text-xs text-slate-500 mt-1">Your Athletic Director controls which profile and portfolio fields you can change.</p>
+        <div id="student-settings-athlete-profile" class="mt-4"><p class="text-xs text-slate-500">Loading your athlete profile...</p></div>
+      </div>`;
+    const studentPasswordCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <span class="text-[11px] font-extrabold uppercase tracking-widest text-christwood-royal">Account Security</span>
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Reset Portal Password</h3>
+        <p class="text-xs text-slate-500 mt-1">Use at least 8 characters with lowercase, uppercase, number, and symbol. The Athletic Director is notified of the change.</p>
+        <form onsubmit="handleStudentSelfPasswordReset(event)" class="mt-3 flex flex-wrap items-center gap-2.5">
+          <input type="password" id="stu-current-self-pass" required autocomplete="current-password" placeholder="Current password" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input type="password" id="stu-new-self-pass" required minlength="8" placeholder="New password" title="At least 8 characters with lowercase, uppercase, number, and symbol." class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition shrink-0">Update Password</button>
+        </form>
       </div>`;
     const profileDetailsCard = `
       <div class="rounded-xl border border-slate-200 p-5">
@@ -3853,7 +3870,13 @@
         </div>
         <div id="af-audit-results" class="mt-3"></div>
       </div>` : "";
-    const personalSection = `
+    const isStudent = role === "STUDENT";
+    const personalSection = isStudent ? `
+      <div class="space-y-5">
+        ${profileCard}
+        ${studentProfileCard}
+        ${studentPasswordCard}
+      </div>` : `
       <div class="space-y-5">
         ${profileCard}
         ${profileDetailsCard}
@@ -3877,12 +3900,14 @@
       </div>` : "";
     target.innerHTML = panel(
       section === "school" ? "School Settings" : "Personal Settings",
-      section === "school" ? "School-wide defaults for the athletics portal." : "Your account, profile, notifications, and workspace preferences.",
+      section === "school" ? "School-wide defaults for the athletics portal." : isStudent ? "Your profile, portfolio, and sign-in." : "Your account, profile, notifications, and workspace preferences.",
       section === "school" ? schoolSection : personalSection
     );
     window.WorkspacePreferences?.renderSettingsSummary?.("workspace-settings-summary");
-    if (section === "personal") window.ProfilePhoto?.renderSettingsCard?.();
-    else renderSchoolIdentity();
+    if (section === "personal") {
+      window.ProfilePhoto?.renderSettingsCard?.();
+      if (isStudent) window.AthleteProfile?.renderStudentCard?.("student-settings-athlete-profile");
+    } else renderSchoolIdentity();
   }
   AF.renderSettingsPanel = renderSettingsPanel;
 

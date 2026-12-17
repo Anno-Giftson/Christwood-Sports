@@ -263,22 +263,8 @@
     target.innerHTML = renderAdminSection();
   }
 
-  function ensureStudentCard() {
-    if (!session() || session().role !== "STUDENT") return null;
-    const photoCard = $("student-profile-photo-card");
-    if (!photoCard) return null;
-    let card = $("student-athlete-profile-card");
-    if (!card) {
-      card = document.createElement("div");
-      card.id = "student-athlete-profile-card";
-      card.className = "bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm mb-8";
-      photoCard.insertAdjacentElement("afterend", card);
-    }
-    return card;
-  }
-
-  async function renderStudentCard() {
-    const card = ensureStudentCard();
+  async function renderStudentCard(targetId = "student-athlete-profile-card") {
+    const card = $(targetId) || $("student-settings-athlete-profile");
     if (!card || !sb()) return;
     card.innerHTML = `<p class="text-xs text-slate-500">Loading your athlete profile...</p>`;
     await loadSettings();

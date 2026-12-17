@@ -201,8 +201,8 @@
             { name: "My teams", where: "My Sports", body: "See every program you are rostered on, your jersey number, position, and any team title such as Captain or Leader." },
             { name: "Program pages", where: "Teams & Rosters → Open Team Page", body: "View your team's public overview, roster, schedule, results, photos, and team forms." },
             { name: "Team pages", where: "My Sports → Open team page", body: "See your team's roster, schedule, points, and coach announcements. Click a teammate's card to see their headline, bio, and links." },
-            { name: "My profile photo", where: "My Sports → Profile Photo", body: "Upload, change, or remove your own profile photo when the Athletic Director has enabled student photo updates." },
-            { name: "About me", where: "Top bar gear icon", body: "Add a headline, bio, and links that appear when a teammate opens your roster card." }
+            { name: "My profile photo", where: "My Sports → Settings", body: "Upload, change, or remove your own profile photo when the Athletic Director has enabled student photo updates." },
+            { name: "Athlete profile and portfolio", where: "My Sports → Settings", body: "Add your sports, headline, bio, achievements, stats, links, and highlight video when the Athletic Director allows student profile updates." }
           ]
         },
         {

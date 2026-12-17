@@ -1151,6 +1151,10 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
           Open Team Chat
         </button>
+        <button onclick="openPersonalSettings()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-bold shadow-sm transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          Settings
+        </button>
         <button id="student-guide-btn" onclick="openFeatureGuide('STUDENT')" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 text-sm font-bold shadow-sm transition">
           Student Guide
         </button>
@@ -1160,39 +1164,6 @@
       </div>
     </div>
 
-    <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">Account Security</span>
-        <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Reset Portal Password</h2>
-        <p class="text-xs text-slate-500 mt-0.5">Update your student login password. Use at least 8 characters with lowercase, uppercase, number, and symbol. The Athletic Director will be notified of the change.</p>
-      </div>
-      <form onsubmit="handleStudentSelfPasswordReset(event)" class="flex flex-wrap items-center gap-2.5">
-        <input type="password" id="stu-current-self-pass" required autocomplete="current-password" placeholder="Current password" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input type="password" id="stu-new-self-pass" required minlength="8" placeholder="New password" title="At least 8 characters with lowercase, uppercase, number, and symbol." class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
-        <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition shrink-0">
-          Update Password
-        </button>
-      </form>
-    </div>
-    
-    <div id="student-profile-photo-card" class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm mb-8">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div class="flex items-center gap-4">
-          <div id="student-profile-avatar"></div>
-          <div>
-            <span class="text-xs font-bold uppercase tracking-wider text-christwood-royal">My Profile</span>
-            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Profile Photo</h2>
-            <p id="student-profile-photo-note" class="text-xs text-slate-500 mt-0.5">JPEG, PNG, WebP, or GIF up to 5 MB.</p>
-          </div>
-        </div>
-        <div id="student-profile-photo-actions" class="flex flex-wrap gap-2">
-          <button type="button" onclick="ProfilePhoto.pick('STUDENT')" class="px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">Change photo</button>
-          <button type="button" onclick="ProfilePhoto.remove('STUDENT')" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold transition">Remove</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="student-athlete-profile-card" class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm mb-8"></div>
 
     <div id="student-no-teams-box" class="hidden bg-white rounded-2xl border border-slate-200 p-8 text-center max-w-xl mx-auto shadow-sm mb-8">
       <div class="w-12 h-12 rounded-2xl bg-sky-100 text-christwood-blue flex items-center justify-center mx-auto mb-3 font-bold text-xl">!</div>
