@@ -3,9 +3,12 @@
 
   const root = typeof window !== "undefined" ? window : globalThis;
   const READ_ONLY_RPC_PREFIXES = ["get_", "list_", "admin_get_"];
+  const TABLE_WRITE_METHODS = new Set(["insert", "update", "upsert", "delete"]);
+  const STORAGE_WRITE_METHODS = new Set(["upload", "remove", "update", "move", "copy"]);
   const ROLE_LABELS = { COACH: "Coach", STUDENT: "Student", PARENT: "Parent" };
 
   let originalSession = null;
+  let originalClient = null;
   let originalState = null;
   let originalStudentTeamIds = null;
   let originalParentTeamIds = null;
@@ -63,6 +66,11 @@
     toast("Preview mode: changes are not saved. Turn on Allow saving to save them.", "info");
   }
 
+  function isReadOnlyRpc(name) {
+    const normalized = String(name || "").toLowerCase();
+    return READ_ONLY_RPC_PREFIXES.some(prefix => normalized.startsWith(prefix));
+  }
+
   function isBlockedRequest(url, method = "GET") {
     const verb = String(method || "GET").toUpperCase();
     if (verb === "GET" || verb === "HEAD") return false;
@@ -75,7 +83,7 @@
     const rpcMatch = path.match(/\/rest\/v1\/rpc\/([^/?#]+)/);
     if (rpcMatch) {
       const name = decodeURIComponent(rpcMatch[1]).toLowerCase();
-      return !READ_ONLY_RPC_PREFIXES.some(prefix => name.startsWith(prefix));
+      return !isReadOnlyRpc(name);
     }
     if (/\/auth\/v1\//.test(path)) return false;
     if (/\/storage\/v1\/object\/(list|sign|public|authenticated)\//.test(path)) return false;
@@ -116,6 +124,142 @@
     if (!originalFetch) return;
     root.fetch = originalFetch;
     originalFetch = null;
+  }
+
+  function blockedError() {
+    return {
+      code: "42501",
+      message: "Preview mode is read-only. Turn on Allow saving to save changes.",
+      details: null,
+      hint: null
+    };
+  }
+
+  function blockedQuery() {
+    const result = { data: null, error: blockedError(), status: 403, count: null };
+    const query = new Proxy({}, {
+      get(_target, prop) {
+        if (prop === "then") return (onFulfilled, onRejected) => Promise.resolve(result).then(onFulfilled, onRejected);
+        if (prop === "catch") return onRejected => Promise.resolve(result).catch(onRejected);
+        if (prop === "finally") return onFinally => Promise.resolve(result).finally(onFinally);
+        if (prop === "toString") return () => "[preview blocked query]";
+        return () => query;
+      }
+    });
+    return query;
+  }
+
+  function markSaved() {
+    if (isActive() && canWrite()) previewState().hasSaved = true;
+  }
+
+  function guardBuilder(builder) {
+    if (!builder || (typeof builder !== "object" && typeof builder !== "function")) return builder;
+    return new Proxy(builder, {
+      get(target, prop) {
+        if (TABLE_WRITE_METHODS.has(prop)) {
+          return (...args) => {
+            if (!canWrite()) {
+              showBlockedToast();
+              return blockedQuery();
+            }
+            markSaved();
+            return guardBuilder(target[prop](...args));
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        if (typeof value !== "function") return value;
+        if (prop === "then" || prop === "catch" || prop === "finally") return value.bind(target);
+        return (...args) => {
+          const result = value.apply(target, args);
+          return result && (typeof result === "object" || typeof result === "function")
+            ? guardBuilder(result)
+            : result;
+        };
+      }
+    });
+  }
+
+  function guardBucket(bucket) {
+    return new Proxy(bucket, {
+      get(target, prop) {
+        if (STORAGE_WRITE_METHODS.has(prop)) {
+          return (...args) => {
+            if (!canWrite()) {
+              showBlockedToast();
+              return Promise.resolve({ data: null, error: blockedError() });
+            }
+            markSaved();
+            return target[prop](...args);
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+    });
+  }
+
+  function guardStorage(storage) {
+    return new Proxy(storage, {
+      get(target, prop) {
+        if (prop === "from") return bucket => guardBucket(target.from(bucket));
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+    });
+  }
+
+  function guardFunctions(functions) {
+    return new Proxy(functions, {
+      get(target, prop) {
+        if (prop === "invoke") {
+          return (...args) => {
+            if (!canWrite()) {
+              showBlockedToast();
+              return Promise.resolve({ data: null, error: blockedError() });
+            }
+            markSaved();
+            return target.invoke(...args);
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+    });
+  }
+
+  function guardClient(client) {
+    return new Proxy(client, {
+      get(target, prop) {
+        if (prop === "from") return (...args) => guardBuilder(target.from(...args));
+        if (prop === "rpc") {
+          return (name, params, options) => {
+            if (!canWrite() && !isReadOnlyRpc(name)) {
+              showBlockedToast();
+              return blockedQuery();
+            }
+            if (canWrite() && !isReadOnlyRpc(name)) markSaved();
+            return guardBuilder(target.rpc(name, params, options));
+          };
+        }
+        if (prop === "storage") return guardStorage(target.storage);
+        if (prop === "functions") return guardFunctions(target.functions);
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+    });
+  }
+
+  function installClientGuard() {
+    if (originalClient || typeof supabaseClient === "undefined" || !supabaseClient) return;
+    originalClient = supabaseClient;
+    supabaseClient = guardClient(originalClient);
+  }
+
+  function removeClientGuard() {
+    if (!originalClient) return;
+    supabaseClient = originalClient;
+    originalClient = null;
   }
 
   function teamFor(teamId) {
@@ -384,6 +528,7 @@
       startedAt: Date.now()
     };
     installFetchGuard();
+    installClientGuard();
 
     const stateRef = getState();
     stateRef.studentTeamIds = role === "STUDENT" ? [team.id] : [];
@@ -416,6 +561,7 @@
     }
     root.cswPreviewState = { active: false, allowWrites: false };
     if ((preview.allowWrites === true || preview.hasSaved === true) && typeof saveLocalCache === "function") saveLocalCache();
+    removeClientGuard();
     removeFetchGuard();
     updateBanner();
     close();
@@ -482,6 +628,6 @@
     setAllowWrites,
     isActive,
     canWrite,
-    _test: { isBlockedRequest, studentsForTeam, installFetchGuard, removeFetchGuard }
+    _test: { isBlockedRequest, isReadOnlyRpc, studentsForTeam, installFetchGuard, removeFetchGuard, installClientGuard, removeClientGuard }
   };
 })();

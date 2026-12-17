@@ -64,6 +64,58 @@ test("preview fetch guard rejects a save RPC and passes a read RPC through", asy
   sandbox.AdminPreview._test.removeFetchGuard();
 });
 
+test("preview client guard blocks table, RPC, storage, and function writes", async () => {
+  const calls = [];
+  const result = { data: [{ id: 1 }], error: null };
+  const builder = {
+    select() { return this; },
+    single() { return this; },
+    then(resolve, reject) { return Promise.resolve(result).then(resolve, reject); }
+  };
+  const client = {
+    from(table) {
+      return {
+        insert(payload) { calls.push(["insert", table, payload]); return builder; },
+        select() { calls.push(["select", table]); return builder; }
+      };
+    },
+    rpc(name) { calls.push(["rpc", name]); return builder; },
+    storage: {
+      from(bucket) {
+        return {
+          upload() { calls.push(["upload", bucket]); return Promise.resolve({ data: { path: "x" }, error: null }); }
+        };
+      }
+    },
+    functions: {
+      invoke(name) { calls.push(["invoke", name]); return Promise.resolve({ data: { ok: true }, error: null }); }
+    }
+  };
+  const sandbox = loadPreview({ supabaseClient: client, cswPreviewState: { active: true, allowWrites: false } });
+  sandbox.AdminPreview._test.installClientGuard();
+
+  const blockedInsert = await sandbox.supabaseClient.from("teams").insert({ name: "Blocked" });
+  assert.equal(blockedInsert.error.code, "42501");
+  const read = await sandbox.supabaseClient.from("teams").select().single();
+  assert.deepEqual([...read.data], [{ id: 1 }]);
+  const blockedRpc = await sandbox.supabaseClient.rpc("save_csw_team_roster", {});
+  assert.equal(blockedRpc.error.code, "42501");
+  const readRpc = await sandbox.supabaseClient.rpc("get_csw_forces_state");
+  assert.deepEqual([...readRpc.data], [{ id: 1 }]);
+  const blockedUpload = await sandbox.supabaseClient.storage.from("team-photos").upload("x.jpg", new Blob());
+  assert.equal(blockedUpload.error.code, "42501");
+  const blockedInvoke = await sandbox.supabaseClient.functions.invoke("send-push", {});
+  assert.equal(blockedInvoke.error.code, "42501");
+  assert.deepEqual(calls.map(call => call[0]), ["select", "rpc"]);
+
+  sandbox.cswPreviewState = { active: true, allowWrites: true };
+  const allowed = await sandbox.supabaseClient.from("teams").insert({ name: "Allowed" });
+  assert.deepEqual([...allowed.data], [{ id: 1 }]);
+  assert.equal(calls.at(-1)[0], "insert");
+  assert.equal(sandbox.cswPreviewState.hasSaved, true);
+  sandbox.AdminPreview._test.removeClientGuard();
+});
+
 test("preview swaps the session and restores it on exit", () => {
   const elements = new Map();
   const element = (id, value = "") => ({
