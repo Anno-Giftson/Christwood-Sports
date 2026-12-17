@@ -1,7 +1,8 @@
-const CACHE_NAME = "christwood-shell-v207";
+const CACHE_NAME = "christwood-shell-v210";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
+  "./css/tailwind.css",
   "./css/app.css",
   "./christwood-logo.png",
   "./christwood-logo-192.png",
@@ -9,7 +10,6 @@ const SHELL_ASSETS = [
   "./christwood-favicon.png",
   "./manifest.webmanifest",
   "./js/websocket-fallback.js",
-  "./js/tailwind-config.js",
   "./js/app-state.js",
   "./js/media-storage.js",
   "./js/recovery-link.js",
@@ -84,13 +84,22 @@ self.addEventListener("fetch", event => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request, { cache: "no-store" })
-        .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
-          return response;
-        })
-        .catch(() => caches.match("./index.html"))
+      caches.match("./index.html").then(cached => {
+        const network = fetch(request, { cache: "no-store" })
+          .then(response => {
+            if (response.ok) {
+              const copy = response.clone();
+              const indexCopy = response.clone();
+              caches.open(CACHE_NAME).then(cache => Promise.all([
+                cache.put(request, copy),
+                cache.put("./index.html", indexCopy)
+              ])).catch(() => {});
+            }
+            return response;
+          })
+          .catch(() => cached);
+        return cached || network;
+      })
     );
     return;
   }
@@ -100,15 +109,18 @@ self.addEventListener("fetch", event => {
     request.destination === "worker";
   if (isCode) {
     event.respondWith(
-      fetch(request, { cache: "no-store" })
-        .then(response => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => caches.match(request, { ignoreSearch: true }))
+      caches.match(request, { ignoreSearch: true }).then(cached => {
+        const network = fetch(request)
+          .then(response => {
+            if (response.ok) {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
+            }
+            return response;
+          })
+          .catch(() => cached);
+        return cached || network;
+      })
     );
     return;
   }
