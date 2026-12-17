@@ -19,7 +19,7 @@ global.document = {
   getElementById: id => elements.get(id) || null,
   querySelectorAll: () => [],
   addEventListener() {},
-  documentElement: { dataset: {}, style: { setProperty() {} } },
+  documentElement: { dataset: {}, style: { setProperty() {} }, classList: { contains: () => false } },
   body: { insertAdjacentHTML() {} }
 };
 const store = new Map();
@@ -57,4 +57,24 @@ test("preview changes again for spacious minimal", async () => {
   assert.match(html, /padding:1\.5rem/);
   assert.match(html, /border-radius:0\.5rem/);
   assert.match(html, /box-shadow:none/);
+});
+
+test("preview uses a dark surface and readable text in dark mode", async () => {
+  const root = global.document.documentElement;
+  const original = root.classList;
+  root.classList = { contains: name => name === "dark" };
+  try {
+    await prefs.save({ accent: "blue", density: "comfortable", style: "professional" });
+    prefs.openSettings();
+    const html = body.innerHTML;
+
+    assert.match(html, /background:#0f172a/);
+    assert.match(html, /background:#111827/);
+    assert.match(html, /background:#0b1220/);
+    assert.match(html, /color:#e2e8f0/);
+    assert.match(html, /color:#93c5fd/);
+    assert.doesNotMatch(html, /background:#ffffff/);
+  } finally {
+    root.classList = original;
+  }
 });
