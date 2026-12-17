@@ -72,6 +72,21 @@ test("action queue surfaces missing rosters and schedules", () => {
   assert.ok(items.some(item => item.id === "missing-schedules"));
 });
 
+test("empty My tasks view keeps the All and My tasks controls visible", () => {
+  const target = { innerHTML: "" };
+  const context = loadSuite();
+  context.document.getElementById = id => id === "admin-dashboard-attention" ? target : null;
+
+  context.CommandCenter.toggleMyTasks(true);
+  assert.match(target.innerHTML, /No tasks are assigned to you yet/);
+  assert.match(target.innerHTML, /CommandCenter\.toggleMyTasks\(false\)/);
+  assert.match(target.innerHTML, /View all tasks/);
+
+  context.CommandCenter.toggleMyTasks(false);
+  assert.match(target.innerHTML, /Everything looks complete/);
+  assert.match(target.innerHTML, /CommandCenter\.toggleMyTasks\(true\)/);
+});
+
 test("unified inbox aggregates notifications, photos, volunteers, forms, and scheduled announcements", () => {
   const context = loadSuite();
   context.state = {

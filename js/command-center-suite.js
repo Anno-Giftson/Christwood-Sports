@@ -386,24 +386,27 @@
     if (!target || !isAd()) return;
     const allItems = actionQueueItems();
     const items = myTasksOnly ? allItems.filter(item => item.assignedTo === session()?.id) : allItems;
-    if (!items.length) {
-      target.innerHTML = `<div class="rounded-xl border ${myTasksOnly ? "border-sky-200 bg-sky-50 text-sky-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"} p-4 text-xs font-semibold">${myTasksOnly ? "No tasks are assigned to you yet. Use Assign to me on an action." : "Everything looks complete. New issues will appear here."}</div>`;
-      return;
-    }
     const tones = {
       rose: "border-rose-200 bg-rose-50 text-rose-800",
       amber: "border-amber-200 bg-amber-50 text-amber-900",
       slate: "border-slate-200 bg-slate-50 text-slate-700"
     };
     const me = session();
-    target.innerHTML = `<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+    const header = `<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
       <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Action queue</span>
       <div class="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-[10px] font-bold">
         <button type="button" onclick="CommandCenter.toggleMyTasks(false)" class="rounded-md px-2 py-1 ${myTasksOnly ? "text-slate-500 hover:bg-slate-50" : "bg-christwood-blue text-white"}">All</button>
         <button type="button" onclick="CommandCenter.toggleMyTasks(true)" class="rounded-md px-2 py-1 ${myTasksOnly ? "bg-christwood-blue text-white" : "text-slate-500 hover:bg-slate-50"}">My tasks${me?.id ? ` (${allItems.filter(item => item.assignedTo === me.id).length})` : ""}</button>
       </div>
-    </div>
-    <div class="space-y-2">${items.map(item => `<div class="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3 ${tones[item.tone] || tones.slate}">
+    </div>`;
+    if (!items.length) {
+      target.innerHTML = `${header}<div class="rounded-xl border ${myTasksOnly ? "border-sky-200 bg-sky-50 text-sky-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"} p-4 text-xs font-semibold">
+        <p>${myTasksOnly ? "No tasks are assigned to you yet. Switch to All to claim an action." : "Everything looks complete. New issues will appear here."}</p>
+        ${myTasksOnly ? `<button type="button" onclick="CommandCenter.toggleMyTasks(false)" class="mt-2 rounded-lg bg-white/80 px-2.5 py-1.5 text-[10px] font-bold hover:bg-white">View all tasks</button>` : ""}
+      </div>`;
+      return;
+    }
+    target.innerHTML = `${header}<div class="space-y-2">${items.map(item => `<div class="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3 ${tones[item.tone] || tones.slate}">
       <div class="min-w-0">
         <div class="text-xs font-extrabold">${esc(item.title)}</div>
         <div class="mt-0.5 text-[11px] opacity-80">${esc(item.detail || "")}</div>
