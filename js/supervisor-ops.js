@@ -1652,11 +1652,14 @@
       <div class="grid lg:grid-cols-2 gap-4">
         <div class="rounded-xl border border-slate-200 p-4">
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Issue a gate pass</h3>
-          <p class="text-[11px] text-slate-500 mb-3">Create a unique pass for a worker, volunteer, or guest. The QR code can be scanned at the gate.</p>
+          <p class="text-[11px] text-slate-500 mb-3">Gate passes are QR check-in passes for big events such as tournaments, banquets, and showcases — not regular season games. Create a unique pass for a worker, volunteer, or guest.</p>
           <form onsubmit="SupervisorOps.createGatePass(event)" class="grid sm:grid-cols-2 gap-2">
             <label class="sm:col-span-2 text-[10px] font-bold uppercase text-slate-600">Event
               <select name="eventId" id="gate-pass-event" onchange="SupervisorOps.selectGateEvent(this.value)" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
-                ${opsState.gateEvents.length ? opsState.gateEvents.map(event => `<option value="${esc(event.id)}" ${opsState.gateEventId === event.id ? "selected" : ""}>${esc(event.title)}${event.event_date ? ` · ${esc(formatDate(event.event_date))}` : ""}</option>`).join("") : `<option value="">No big events available</option>`}
+                ${opsState.gateEvents.length ? opsState.gateEvents.map(event => {
+                  const eventDate = event.eventDate || event.event_date;
+                  return `<option value="${esc(event.id)}" ${opsState.gateEventId === event.id ? "selected" : ""}>${esc(event.title)}${eventDate ? ` · ${esc(formatDate(eventDate))}` : ""}</option>`;
+                }).join("") : `<option value="">No big events available</option>`}
               </select>
             </label>
             <input name="holderName" required maxlength="160" placeholder="Pass holder name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -1714,7 +1717,13 @@
     }
     opsState.gateEvents = Array.isArray(data) ? data : [];
     if (!opsState.gateEvents.length) {
-      target.innerHTML = panel("Gate Passes", "Issue QR gate passes and check guests in at the gate.", `<p class="text-sm text-slate-500">Create a big event first, then issue gate passes here.</p>`);
+      const emptyMessage = isAd()
+        ? "No big events yet. Create one in Events first, then issue gate passes here."
+        : "No big events are available to your account. Gate passes attach to a big event; ask an AD to create one or add your sport to the event.";
+      target.innerHTML = panel("Gate Passes", "Issue QR gate passes and check guests in at the gate.", `
+        <p class="text-sm text-slate-500">${esc(emptyMessage)}</p>
+        <button type="button" onclick="switchAdminTab('bigevents')" class="mt-3 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Open Events</button>
+      `);
       return;
     }
     if (!opsState.gateEventId || !opsState.gateEvents.some(event => event.id === opsState.gateEventId)) {
@@ -1728,7 +1737,7 @@
   async function selectGateEvent(eventId) {
     opsState.gateEventId = eventId;
     const passes = await supabaseClient.from("csw_gate_passes").select("*").eq("event_id", eventId).order("issued_at", { ascending: false }).limit(200);
-    opsState.gatePasses = passes.error ? [] : (passes.data || []);
+    opsState.gatePasses = passes.error ? [] : (passes.data || []).filter(item => teamAllowed(item.team_id));
     await renderGatePassPanel();
   }
 
@@ -1737,9 +1746,11 @@
     const form = event.target;
     const eventId = form.elements.eventId.value;
     if (!eventId) return toast("Choose a big event first.", "error");
+    const teamId = form.elements.teamId.value || null;
+    if (!isAd() && !teamId) return toast("Choose a sport scope for this gate pass.", "error");
     const payload = {
       event_id: eventId,
-      team_id: form.elements.teamId.value || null,
+      team_id: teamId,
       holder_name: form.elements.holderName.value.trim(),
       holder_email: form.elements.holderEmail.value.trim().toLowerCase(),
       pass_code: makePassCode(),
@@ -1747,7 +1758,12 @@
       notes: form.elements.notes.value.trim()
     };
     const { error } = await supabaseClient.from("csw_gate_passes").insert(payload);
-    if (error) return toast("Could not issue the gate pass: " + error.message, "error");
+    if (error) {
+      const message = /row-level security/i.test(error.message)
+        ? "You do not have permission to issue a pass for this event and sport. Ask an AD to add your sport to the event."
+        : error.message;
+      return toast("Could not issue the gate pass: " + message, "error");
+    }
     form.elements.holderName.value = "";
     form.elements.holderEmail.value = "";
     toast("Gate pass issued.", "success");
