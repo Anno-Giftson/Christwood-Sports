@@ -381,6 +381,7 @@
 
     function renderAdminPortal() {
       if (!currentSession) return;
+      document.getElementById("admin-preview-as-btn")?.classList.toggle("hidden", currentSession.role !== "AD");
       window.AdvancedFeatures?.injectAdminTabs?.();
       window.WorkspacePreferences?.refresh?.();
       window.AdminWorkspace?.init?.();

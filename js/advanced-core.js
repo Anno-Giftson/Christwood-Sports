@@ -1244,6 +1244,7 @@
 
   async function loadParentDashboard(force = false) {
     if (!supabaseClient || role() !== "PARENT") return null;
+    if (window.cswPreviewParentDashboard) return window.cswPreviewParentDashboard;
     if (!force && afState.parentDashboard && afState.parentDashboardUserId === currentSession?.id) {
       return afState.parentDashboard;
     }

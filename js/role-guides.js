@@ -73,6 +73,7 @@
           title: "Command center and oversight",
           features: [
             { name: "Dashboard", where: "Admin Center → Dashboard", body: "Key counts, the next seven days, items needing attention, and quick actions for common tasks." },
+            { name: "Preview as a portal user", where: "Admin Center → Preview as", body: "Choose a sport, then preview the coach, student, or parent portal. Saving is off by default; turn on Allow saving only when you want preview edits to change live data." },
             { name: "Quick Actions and Command Palette", where: "Dashboard or Ctrl/Cmd + K", body: "Jump directly to adding a contest, registering a student, publishing news, importing a roster, or reviewing forms and photos." },
             { name: "Notification delivery log", where: "Dashboard → Notification Delivery Log", body: "Recent roster blasts, class excusals, schedule alerts, and push requests. Delivery is not guaranteed." },
             { name: "Audit log", where: "Dashboard → Audit Log", body: "Filter and export recent inserts, updates, and deletes. Use it to investigate changes and account activity." },

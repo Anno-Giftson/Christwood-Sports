@@ -1,0 +1,487 @@
+(function () {
+  "use strict";
+
+  const root = typeof window !== "undefined" ? window : globalThis;
+  const READ_ONLY_RPC_PREFIXES = ["get_", "list_", "admin_get_"];
+  const ROLE_LABELS = { COACH: "Coach", STUDENT: "Student", PARENT: "Parent" };
+
+  let originalSession = null;
+  let originalState = null;
+  let originalStudentTeamIds = null;
+  let originalParentTeamIds = null;
+  let originalParentDashboard = null;
+  let originalFetch = null;
+  let lastBlockedToastAt = 0;
+
+  function $(id) {
+    return typeof document !== "undefined" ? document.getElementById(id) : null;
+  }
+
+  function getState() {
+    return typeof state !== "undefined" ? state : (root.state || {});
+  }
+
+  function getSession() {
+    return typeof currentSession !== "undefined" ? currentSession : (root.currentSession || null);
+  }
+
+  function setSession(session) {
+    currentSession = session;
+  }
+
+  function clone(value) {
+    try {
+      return typeof structuredClone === "function" ? structuredClone(value) : JSON.parse(JSON.stringify(value));
+    } catch {
+      return JSON.parse(JSON.stringify(value));
+    }
+  }
+
+  function previewState() {
+    return root.cswPreviewState || { active: false, allowWrites: false };
+  }
+
+  function isActive() {
+    return Boolean(previewState().active);
+  }
+
+  function canWrite() {
+    return !isActive() || previewState().allowWrites === true;
+  }
+
+  root.cswPreviewActive = isActive;
+  root.cswPreviewCanWrite = canWrite;
+
+  function toast(message, tone = "info") {
+    if (typeof root.showToast === "function") root.showToast(message, tone);
+  }
+
+  function showBlockedToast() {
+    const now = Date.now();
+    if (now - lastBlockedToastAt < 2500) return;
+    lastBlockedToastAt = now;
+    toast("Preview mode: changes are not saved. Turn on Allow saving to save them.", "info");
+  }
+
+  function isBlockedRequest(url, method = "GET") {
+    const verb = String(method || "GET").toUpperCase();
+    if (verb === "GET" || verb === "HEAD") return false;
+    let path = "";
+    try {
+      path = new URL(String(url || ""), root.location?.href || "https://example.invalid").pathname;
+    } catch {
+      return false;
+    }
+    const rpcMatch = path.match(/\/rest\/v1\/rpc\/([^/?#]+)/);
+    if (rpcMatch) {
+      const name = decodeURIComponent(rpcMatch[1]).toLowerCase();
+      return !READ_ONLY_RPC_PREFIXES.some(prefix => name.startsWith(prefix));
+    }
+    if (/\/auth\/v1\//.test(path)) return false;
+    if (/\/storage\/v1\/object\/(list|sign|public|authenticated)\//.test(path)) return false;
+    if (/\/storage\/v1\/object\//.test(path)) return true;
+    if (/\/functions\/v1\//.test(path)) return true;
+    return /\/rest\/v1\//.test(path);
+  }
+
+  function installFetchGuard() {
+    if (originalFetch || typeof root.fetch !== "function") return;
+    originalFetch = root.fetch.bind(root);
+    root.fetch = async function (input, init = {}) {
+      if (!isActive()) return originalFetch(input, init);
+      const url = typeof input === "string" ? input : (input?.url || "");
+      const method = init?.method || input?.method || "GET";
+      if (canWrite()) {
+        if (isBlockedRequest(url, method)) previewState().hasSaved = true;
+        return originalFetch(input, init);
+      }
+      if (!isBlockedRequest(url, method)) return originalFetch(input, init);
+      showBlockedToast();
+      const body = JSON.stringify({
+        code: "42501",
+        message: "Preview mode is read-only. Turn on Allow saving to save changes."
+      });
+      if (typeof Response === "function") {
+        return new Response(body, {
+          status: 403,
+          statusText: "Forbidden",
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      return Promise.resolve({ ok: false, status: 403, json: async () => JSON.parse(body) });
+    };
+  }
+
+  function removeFetchGuard() {
+    if (!originalFetch) return;
+    root.fetch = originalFetch;
+    originalFetch = null;
+  }
+
+  function teamFor(teamId) {
+    return (getState().teams || []).find(team => String(team.id) === String(teamId)) || null;
+  }
+
+  function studentsForTeam(teamId) {
+    const team = teamFor(teamId);
+    if (!team) return [];
+    const byEmail = new Map();
+    const directory = (getState().studentDirectory || []);
+    (team.roster || []).forEach(player => {
+      const email = String(player?.email || "").trim().toLowerCase();
+      if (!email) return;
+      const match = directory.find(student => String(student.email || "").trim().toLowerCase() === email);
+      byEmail.set(email, {
+        id: match?.id || `preview-student:${email}`,
+        name: player.name || match?.name || email,
+        email: player.email || match?.email || email,
+        grade: player.grade || match?.grade || "",
+        teamId: team.id
+      });
+    });
+    directory
+      .filter(student => (Array.isArray(student.teamIds) && student.teamIds.includes(team.id)) || student.teamId === team.id)
+      .forEach(student => {
+        const email = String(student.email || "").trim().toLowerCase();
+        if (!email || byEmail.has(email)) return;
+        byEmail.set(email, {
+          id: student.id || `preview-student:${email}`,
+          name: student.name || email,
+          email: student.email || email,
+          grade: student.grade || "",
+          teamId: team.id
+        });
+      });
+    return [...byEmail.values()].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  }
+
+  function ensureModal() {
+    if ($("admin-preview-as-modal")) return;
+    document.body.insertAdjacentHTML("beforeend", `
+      <div id="admin-preview-as-modal" class="hidden fixed inset-0 z-[140] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl">
+          <div class="flex items-start justify-between gap-3 pb-4 border-b border-slate-200">
+            <div>
+              <span class="text-[11px] font-extrabold uppercase tracking-widest text-violet-700">AD Preview</span>
+              <h2 class="font-display text-2xl font-bold text-christwood-blue uppercase mt-1">Preview a portal</h2>
+              <p class="text-xs text-slate-500 mt-1">Choose a sport and portal. Changes are not saved unless you turn on Allow saving.</p>
+            </div>
+            <button type="button" onclick="AdminPreview.close()" aria-label="Close preview settings" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 text-xl leading-none">&times;</button>
+          </div>
+          <div class="space-y-4 pt-4">
+            <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-600">Sport
+              <select id="admin-preview-sport" onchange="AdminPreview.syncForm()" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800"></select>
+            </label>
+            <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-600">View as
+              <select id="admin-preview-role" onchange="AdminPreview.syncForm()" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800">
+                <option value="COACH">Coach</option>
+                <option value="STUDENT">Student-Athlete</option>
+                <option value="PARENT">Parent / Guardian</option>
+              </select>
+            </label>
+            <label id="admin-preview-student-wrap" class="block text-[11px] font-bold uppercase tracking-wide text-slate-600">Student
+              <select id="admin-preview-student" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800"></select>
+              <span id="admin-preview-student-note" class="mt-1 block text-[10px] font-normal normal-case tracking-normal text-slate-500"></span>
+            </label>
+            <label class="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <input id="admin-preview-allow-writes" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-amber-300" />
+              <span><strong class="block text-[11px] uppercase tracking-wide">Allow changes to be saved</strong>Leave this off to explore safely. When on, edits made in the preview are written to the live portal.</span>
+            </label>
+            <p class="text-[11px] text-slate-500">Preview mode swaps your session temporarily. Your AD session is restored when you exit.</p>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4">
+              <button type="button" onclick="AdminPreview.exit()" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50">Exit preview</button>
+              <button type="button" onclick="AdminPreview.start()" class="px-5 py-2.5 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-sm font-bold">Start preview</button>
+            </div>
+          </div>
+        </div>
+      </div>`);
+    $("admin-preview-as-modal")?.addEventListener("click", event => {
+      if (event.target.id === "admin-preview-as-modal") close();
+    });
+  }
+
+  function fillSportOptions() {
+    const select = $("admin-preview-sport");
+    if (!select) return;
+    const current = select.value;
+    const teams = [...(getState().teams || [])].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+    select.innerHTML = teams.length
+      ? teams.map(team => `<option value="${escapeAttr(team.id)}">${escapeHtml(team.name || "Program")}${team.season ? ` · ${escapeHtml(team.season)}` : ""}</option>`).join("")
+      : `<option value="">No sports available</option>`;
+    if (current && teams.some(team => String(team.id) === current)) select.value = current;
+  }
+
+  function fillStudentOptions() {
+    const select = $("admin-preview-student");
+    const note = $("admin-preview-student-note");
+    const teamId = $("admin-preview-sport")?.value || "";
+    if (!select) return;
+    const current = select.value;
+    const students = studentsForTeam(teamId);
+    select.innerHTML = students.length
+      ? students.map(student => `<option value="${escapeAttr(student.email)}">${escapeHtml(student.name || student.email)}${student.grade ? ` · Grade ${escapeHtml(student.grade)}` : ""}</option>`).join("")
+      : `<option value="">No athletes on this roster</option>`;
+    if (current && students.some(student => student.email === current)) select.value = current;
+    if (note) {
+      note.textContent = students.length
+        ? `${students.length} athlete${students.length === 1 ? "" : "s"} available for this sport.`
+        : "Add athletes in Roster & Player Info before previewing a student or parent.";
+    }
+  }
+
+  function syncForm() {
+    const role = $("admin-preview-role")?.value || "COACH";
+    const needsStudent = role === "STUDENT" || role === "PARENT";
+    $("admin-preview-student-wrap")?.classList.toggle("hidden", !needsStudent);
+    if (needsStudent) fillStudentOptions();
+  }
+
+  function open() {
+    const session = getSession();
+    if (!isActive() && session?.role !== "AD") {
+      toast("Only the Athletic Director can preview another portal.", "error");
+      return;
+    }
+    ensureModal();
+    fillSportOptions();
+    if (isActive()) {
+      const preview = previewState();
+      const sport = $("admin-preview-sport");
+      const role = $("admin-preview-role");
+      const student = $("admin-preview-student");
+      const allow = $("admin-preview-allow-writes");
+      if (sport && preview.teamId) sport.value = preview.teamId;
+      if (role && preview.role) role.value = preview.role;
+      if (allow) allow.checked = preview.allowWrites === true;
+      syncForm();
+      if (student && preview.studentEmail) student.value = preview.studentEmail;
+    } else {
+      const allow = $("admin-preview-allow-writes");
+      if (allow) allow.checked = false;
+      syncForm();
+    }
+    $("admin-preview-as-modal")?.classList.remove("hidden");
+  }
+
+  function close() {
+    $("admin-preview-as-modal")?.classList.add("hidden");
+  }
+
+  function selectedStudent(teamId) {
+    const email = $("admin-preview-student")?.value || "";
+    return studentsForTeam(teamId).find(student => student.email === email) || null;
+  }
+
+  function buildSession(role, team, student) {
+    if (role === "STUDENT") {
+      return {
+        id: student.id,
+        role: "STUDENT",
+        name: student.name,
+        email: student.email,
+        grade: student.grade || "",
+        assignedTeamIds: [team.id],
+        mustChangePassword: false,
+        preview: true
+      };
+    }
+    if (role === "PARENT") {
+      return {
+        id: `preview-parent:${student.email}`,
+        role: "PARENT",
+        name: `Parent of ${student.name}`,
+        email: `preview-parent+${String(student.email).replace(/[^a-z0-9]/gi, ".")}@christwood.local`,
+        assignedTeamIds: [team.id],
+        mustChangePassword: false,
+        preview: true
+      };
+    }
+    return {
+      id: `preview-coach:${team.id}`,
+      role: "COACH",
+      name: team.coach && team.coach !== "Coach TBD" ? team.coach : "Coach Preview",
+      email: team.email || "coach.preview@christwood.local",
+      assignedTeamIds: [team.id],
+      mustChangePassword: false,
+      preview: true
+    };
+  }
+
+  function buildParentDashboard(team, student) {
+    const games = (getState().games || []).filter(game => String(game.teamId) === String(team.id));
+    const practices = (getState().practices || []).filter(practice => String(practice.teamId) === String(team.id));
+    const forms = (getState().teamForms || []).filter(form => String(form.teamId) === String(team.id));
+    return {
+      teams: [team],
+      teamIds: [team.id],
+      games,
+      practices,
+      forms,
+      attendance: [],
+      students: [{
+        id: student.id,
+        name: student.name,
+        email: student.email,
+        grade: student.grade || ""
+      }]
+    };
+  }
+
+  function restoreState() {
+    if (!originalState) return;
+    const current = getState();
+    Object.keys(current).forEach(key => delete current[key]);
+    Object.assign(current, clone(originalState));
+    current.studentTeamIds = clone(originalStudentTeamIds || []);
+    current.parentTeamIds = clone(originalParentTeamIds || []);
+  }
+
+  function restoreScopedTeamIds() {
+    if (!originalState) return;
+    getState().studentTeamIds = clone(originalStudentTeamIds || []);
+    getState().parentTeamIds = clone(originalParentTeamIds || []);
+  }
+
+  function start() {
+    const session = getSession();
+    if (!isActive() && session?.role !== "AD") {
+      toast("Only the Athletic Director can preview another portal.", "error");
+      return;
+    }
+    const teamId = $("admin-preview-sport")?.value || "";
+    const role = $("admin-preview-role")?.value || "COACH";
+    const team = teamFor(teamId);
+    if (!team) {
+      toast("Choose a sport to preview.", "error");
+      return;
+    }
+    const student = role === "COACH" ? null : selectedStudent(teamId);
+    if (role !== "COACH" && !student) {
+      toast("Choose an athlete on this roster to preview this portal.", "error");
+      return;
+    }
+    const allowWrites = $("admin-preview-allow-writes")?.checked === true;
+
+    if (isActive()) {
+      const currentPreview = previewState();
+      if (currentPreview.hasSaved === true || currentPreview.allowWrites === true) originalState = clone(getState());
+      else restoreState();
+    } else {
+      originalSession = getSession();
+      originalState = clone(getState());
+      originalStudentTeamIds = clone(originalState.studentTeamIds || []);
+      originalParentTeamIds = clone(originalState.parentTeamIds || []);
+      originalParentDashboard = root.AdvancedFeatures?.state?.parentDashboard || null;
+    }
+
+    root.cswPreviewState = {
+      active: true,
+      allowWrites,
+      role,
+      teamId: team.id,
+      studentEmail: student?.email || "",
+      studentName: student?.name || "",
+      startedAt: Date.now()
+    };
+    installFetchGuard();
+
+    const stateRef = getState();
+    stateRef.studentTeamIds = role === "STUDENT" ? [team.id] : [];
+    stateRef.parentTeamIds = role === "PARENT" ? [team.id] : [];
+    root.cswPreviewParentDashboard = role === "PARENT" ? buildParentDashboard(team, student) : null;
+    setSession(buildSession(role, team, student));
+
+    close();
+    updateBanner();
+    if (typeof switchMainView === "function") {
+      switchMainView(role === "COACH" ? "admin" : role === "STUDENT" ? "student" : "parent", true);
+    }
+    if (typeof renderAll === "function") renderAll();
+    toast(`Previewing ${ROLE_LABELS[role]} view${student ? ` as ${student.name}` : ""}.`, "success");
+  }
+
+  function exit({ silent = false } = {}) {
+    if (!isActive()) {
+      close();
+      return;
+    }
+    const preview = previewState();
+    if (preview.allowWrites !== true && preview.hasSaved !== true) restoreState();
+    else restoreScopedTeamIds();
+    if (originalSession) setSession(originalSession);
+    root.cswPreviewParentDashboard = null;
+    if (root.AdvancedFeatures?.state) {
+      root.AdvancedFeatures.state.parentDashboard = originalParentDashboard;
+      root.AdvancedFeatures.state.parentDashboardUserId = "";
+    }
+    root.cswPreviewState = { active: false, allowWrites: false };
+    if ((preview.allowWrites === true || preview.hasSaved === true) && typeof saveLocalCache === "function") saveLocalCache();
+    removeFetchGuard();
+    updateBanner();
+    close();
+    if (typeof switchMainView === "function") switchMainView("admin", true);
+    if (typeof renderAll === "function") renderAll();
+    if (!silent) toast("Preview ended. You are back in the AD portal.", "success");
+  }
+
+  function setAllowWrites(value) {
+    if (!isActive()) return;
+    root.cswPreviewState = { ...previewState(), allowWrites: value === true };
+    updateBanner();
+    toast(value === true
+      ? "Saving is on. Changes made in this preview will affect the live portal."
+      : "Saving is off. Changes made in this preview will not be saved.", value === true ? "error" : "info");
+  }
+
+  function updateBanner() {
+    if (!isActive()) {
+      $("admin-preview-banner")?.classList.add("hidden");
+      return;
+    }
+    let banner = $("admin-preview-banner");
+    if (!banner) {
+      document.body.insertAdjacentHTML("beforeend", `<div id="admin-preview-banner" class="fixed bottom-4 left-1/2 z-[130] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 rounded-2xl border border-violet-300 bg-white p-3 shadow-2xl"></div>`);
+      banner = $("admin-preview-banner");
+    }
+    const preview = previewState();
+    const team = teamFor(preview.teamId);
+    const who = preview.studentName || team?.name || "this program";
+    banner.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="text-[10px] font-extrabold uppercase tracking-widest text-violet-700">Preview mode</div>
+        <div class="text-xs font-bold text-slate-800">${escapeHtml(ROLE_LABELS[preview.role] || "Portal")} view · ${escapeHtml(team?.name || "Sport")}${preview.studentName ? ` · ${escapeHtml(who)}` : ""}</div>
+        <div class="text-[10px] text-slate-500">${preview.allowWrites ? "Saving is ON. Changes affect live data." : "Saving is off. Changes will be discarded when you exit."}</div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-900">
+          <input type="checkbox" class="h-3.5 w-3.5 rounded border-amber-300" ${preview.allowWrites ? "checked" : ""} onchange="AdminPreview.setAllowWrites(this.checked)" />
+          Allow saving
+        </label>
+        <button type="button" onclick="AdminPreview.open()" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-50">Change</button>
+        <button type="button" onclick="AdminPreview.exit()" class="rounded-lg bg-violet-700 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-violet-800">Exit preview</button>
+      </div>
+    </div>`;
+    banner.classList.remove("hidden");
+  }
+
+  function escapeHtml(value) {
+    if (typeof root.escapeHtml === "function") return root.escapeHtml(value);
+    return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+
+  function escapeAttr(value) {
+    return escapeHtml(value);
+  }
+
+  root.AdminPreview = {
+    open,
+    close,
+    start,
+    exit,
+    syncForm,
+    setAllowWrites,
+    isActive,
+    canWrite,
+    _test: { isBlockedRequest, studentsForTeam, installFetchGuard, removeFetchGuard }
+  };
+})();

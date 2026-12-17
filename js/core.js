@@ -1152,7 +1152,12 @@
       });
     }
 
+    function previewWritesBlocked() {
+      return typeof window.cswPreviewCanWrite === "function" && !window.cswPreviewCanWrite();
+    }
+
     function saveLocalCache() {
+      if (previewWritesBlocked()) return false;
       try {
         localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({
           ...ScopedDataTools.sanitizeLocalCachePayload(state),
@@ -1192,6 +1197,7 @@
 
     function persistState() {
       state.lastUpdated = Date.now();
+      if (previewWritesBlocked()) return;
       saveLocalCache();
       clearTimeout(pushSyncTimer);
       pushSyncTimer = setTimeout(() => {
@@ -1317,6 +1323,10 @@
 
     async function pushStateToSupabase() {
       if (!supabaseClient) return false;
+      if (previewWritesBlocked()) {
+        showToast("Preview mode: changes are not saved. Turn on Allow saving to save them.", "info");
+        return false;
+      }
       if (activeCloudSaves === 0) cloudSaveHealthy = true;
       activeCloudSaves += 1;
       setCloudStatus("Saving...", true);

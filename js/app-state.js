@@ -6,6 +6,13 @@
 
 window.cswIsPreviewMode = () => new URLSearchParams(window.location.search).get("preview") === "1";
 
+// AD "view as" sessions are temporary and read-only unless the AD explicitly
+// enables saving. Keep the guard in one place so persistence helpers and the
+// Supabase request guard agree.
+window.cswPreviewState = window.cswPreviewState || { active: false, allowWrites: false };
+window.cswPreviewActive = () => Boolean(window.cswPreviewState?.active);
+window.cswPreviewCanWrite = () => !window.cswPreviewActive() || window.cswPreviewState?.allowWrites === true;
+
     const PUSH_PUBLIC_KEY = "BJE9f_Ud2KzsTKLJl_R4jTlKUNSmxx11qTJszx2UxOe2dag83cxuVp9PcHMLZ5ZBlOb5qXGy9mGFTEJtlhbT2DY";
 
     const GAS_DEFAULT = {

@@ -1,0 +1,132 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+function loadPreview(overrides = {}) {
+  const sandbox = {
+    console,
+    URL,
+    Response,
+    structuredClone,
+    location: { href: "https://christwood.test/" },
+    document: {
+      getElementById: () => null,
+      body: { insertAdjacentHTML() {} }
+    },
+    state: { teams: [], studentDirectory: [] },
+    currentSession: { id: "ad-1", role: "AD", name: "AD" },
+    cswPreviewState: { active: false, allowWrites: false },
+    showToast() {},
+    escapeHtml: value => String(value ?? ""),
+    fetch: async () => ({ ok: true, status: 200 }),
+    ...overrides
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync("js/preview-as.js", "utf8"), sandbox, { filename: "js/preview-as.js" });
+  return sandbox;
+}
+
+test("preview guard blocks writes but allows reads", () => {
+  const preview = loadPreview().AdminPreview._test;
+  assert.equal(preview.isBlockedRequest("https://christwood.test/rest/v1/rpc/save_csw_team_roster", "POST"), true);
+  assert.equal(preview.isBlockedRequest("https://christwood.test/rest/v1/rpc/get_csw_forces_state", "POST"), false);
+  assert.equal(preview.isBlockedRequest("https://christwood.test/rest/v1/csw_forces_state", "GET"), false);
+  assert.equal(preview.isBlockedRequest("https://christwood.test/rest/v1/csw_forces_state", "PATCH"), true);
+  assert.equal(preview.isBlockedRequest("https://christwood.test/storage/v1/object/team-media/photo.jpg", "POST"), true);
+  assert.equal(preview.isBlockedRequest("https://christwood.test/storage/v1/object/sign/team-media/photo.jpg", "POST"), false);
+  assert.equal(preview.isBlockedRequest("https://christwood.test/auth/v1/token", "POST"), false);
+});
+
+test("preview fetch guard rejects a save RPC and passes a read RPC through", async () => {
+  let calls = 0;
+  const sandbox = loadPreview({
+    fetch: async () => {
+      calls += 1;
+      return { ok: true, status: 200 };
+    }
+  });
+  sandbox.cswPreviewState = { active: true, allowWrites: false };
+  sandbox.AdminPreview._test.installFetchGuard();
+
+  const blocked = await sandbox.fetch("https://christwood.test/rest/v1/rpc/save_csw_team_roster", { method: "POST" });
+  assert.equal(blocked.status, 403);
+  assert.equal(calls, 0);
+
+  await sandbox.fetch("https://christwood.test/rest/v1/rpc/get_csw_forces_state", { method: "POST" });
+  assert.equal(calls, 1);
+
+  sandbox.cswPreviewState = { active: true, allowWrites: true };
+  const allowed = await sandbox.fetch("https://christwood.test/rest/v1/rpc/save_csw_team_roster", { method: "POST" });
+  assert.equal(allowed.status, 200);
+  assert.equal(calls, 2);
+  sandbox.AdminPreview._test.removeFetchGuard();
+});
+
+test("preview swaps the session and restores it on exit", () => {
+  const elements = new Map();
+  const element = (id, value = "") => ({
+    id,
+    value,
+    innerHTML: "",
+    textContent: "",
+    checked: false,
+    classList: { add() {}, remove() {}, toggle() {} }
+  });
+  ["admin-preview-sport", "admin-preview-role", "admin-preview-student", "admin-preview-allow-writes", "admin-preview-banner", "admin-preview-as-modal"].forEach(id => elements.set(id, element(id)));
+  elements.get("admin-preview-sport").value = "fall-fb-b";
+  elements.get("admin-preview-role").value = "STUDENT";
+  elements.get("admin-preview-student").value = "jacob@example.com";
+
+  let view = "";
+  const sandbox = loadPreview({
+    document: { getElementById: id => elements.get(id) || null, body: { insertAdjacentHTML() {} } },
+    state: {
+      teams: [{ id: "fall-fb-b", name: "Boys Football", coach: "Coach Rivera", roster: [{ name: "Jacob", email: "jacob@example.com", grade: "12" }] }],
+      studentDirectory: [{ id: "student-1", name: "Jacob", email: "jacob@example.com", grade: "12", teamIds: ["fall-fb-b"] }],
+      studentTeamIds: [],
+      parentTeamIds: [],
+      games: [],
+      practices: [],
+      teamForms: []
+    },
+    switchMainView: next => { view = next; },
+    renderAll() {}
+  });
+
+  sandbox.AdminPreview.start();
+  assert.equal(sandbox.currentSession.role, "STUDENT");
+  assert.equal(sandbox.currentSession.email, "jacob@example.com");
+  assert.deepEqual([...sandbox.state.studentTeamIds], ["fall-fb-b"]);
+  assert.equal(sandbox.cswPreviewState.active, true);
+  assert.equal(sandbox.cswPreviewState.allowWrites, false);
+  assert.equal(view, "student");
+
+  sandbox.AdminPreview.exit({ silent: true });
+  assert.equal(sandbox.currentSession.role, "AD");
+  assert.deepEqual([...sandbox.state.studentTeamIds], []);
+  assert.equal(sandbox.cswPreviewState.active, false);
+  assert.equal(view, "admin");
+});
+
+test("preview student choices come from the selected sport roster", () => {
+  const sandbox = loadPreview({
+    state: {
+      teams: [{
+        id: "fall-fb-b",
+        name: "Boys Football",
+        roster: [
+          { name: "Jacob", email: "jacob@example.com", grade: "12" },
+          { name: "No Email" }
+        ]
+      }],
+      studentDirectory: [{ id: "student-1", name: "Jacob", email: "jacob@example.com", grade: "12", teamIds: ["fall-fb-b"] }]
+    }
+  });
+  const students = sandbox.AdminPreview._test.studentsForTeam("fall-fb-b");
+  assert.equal(students.length, 1);
+  assert.equal(students[0].id, "student-1");
+  assert.equal(students[0].name, "Jacob");
+  assert.equal(students[0].email, "jacob@example.com");
+});
