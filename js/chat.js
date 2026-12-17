@@ -1840,7 +1840,13 @@
       }
       const autoModNote = document.getElementById("manage-group-auto-moderation-note");
       if (autoModNote && moderationData) {
-        autoModNote.textContent = `School default: ${moderationData.global ? "enabled" : "disabled"}. This chat: ${moderationData.effective ? "enabled" : "disabled"}.${canSetAutoModeration ? "" : " Only ADs can change this."}`;
+        const refreshAutoModNote = () => {
+          const selection = autoModEl?.value || "inherit";
+          const effective = selection === "on" ? true : selection === "off" ? false : Boolean(moderationData.global);
+          autoModNote.textContent = `School default: ${moderationData.global ? "enabled" : "disabled"}. This chat: ${effective ? "enabled" : "disabled"}.${canSetAutoModeration ? "" : " Only ADs can change this."}`;
+        };
+        if (autoModEl) autoModEl.onchange = refreshAutoModNote;
+        refreshAutoModNote();
       }
 
       if (active.type === "GROUP") {
