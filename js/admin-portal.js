@@ -16,7 +16,7 @@
       { id: "programs", label: "Programs & Teams", tabs: ["teams", "sportpages", "rosters", "bigevents", "tryouts", "teamops", "matchprep", "awards"] },
       { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations", "safetyops", "gatepass"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
-      { id: "administration", label: "Administration", tabs: ["facilities", "archives", "settings", "access", "sis", "dataquality", "rollover", "analytics"] }
+      { id: "administration", label: "Administration", tabs: ["opsdesk", "facilities", "archives", "settings", "access", "sis", "dataquality", "rollover", "analytics"] }
     ];
 
     const ADMIN_TAB_META = {
@@ -61,6 +61,7 @@
       matchprep: { label: "Match Prep", adOnly: false, roles: ["AD", "COACH"] },
       gamedaylive: { label: "Game Day Live", adOnly: false, roles: ["AD", "COACH"] },
       analytics: { label: "Engagement", adOnly: true, roles: ["AD"] },
+      opsdesk: { label: "Operations Desk", adOnly: true, roles: ["AD"] },
       supervisor: { label: "Supervision", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR", "PARENT", "STUDENT"] },
       compliance: { label: "Compliance Center", adOnly: false, roles: ["AD", "COACH", "NURSE"] },
       safetyops: { label: "Safety & Weather", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR"] },

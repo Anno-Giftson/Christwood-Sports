@@ -101,6 +101,7 @@
     { id: "matchprep", label: "Match Prep", adOnly: false, roles: ["AD", "COACH"] },
     { id: "gamedaylive", label: "Game Day Live", adOnly: false, roles: ["AD", "COACH"] },
     { id: "analytics", label: "Engagement", adOnly: true, roles: ["AD"] },
+    { id: "opsdesk", label: "Operations Desk", adOnly: true, roles: ["AD"] },
     { id: "supervisor", label: "Supervision", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR", "PARENT", "STUDENT"] },
     { id: "compliance", label: "Compliance Center", adOnly: false, roles: ["AD", "COACH", "NURSE"] },
     { id: "safetyops", label: "Safety & Weather", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR"] },
@@ -194,6 +195,7 @@
       matchprep: () => window.HealthGameday?.renderMatchPrepPanel?.(),
       gamedaylive: () => window.HealthGameday?.renderGameDayLivePanel?.(),
       analytics: () => window.HealthGameday?.renderEngagementPanel?.(),
+      opsdesk: () => window.AthleticsOps?.renderPanel?.(),
       supervisor: () => window.SupervisorOps?.renderAdminSupervisorPanel?.(),
       compliance: () => window.SupervisorOps?.renderCompliancePanel?.(),
       safetyops: () => window.SupervisorOps?.renderSafetyOpsPanel?.(),
@@ -353,6 +355,7 @@
           matchprep: () => window.HealthGameday?.renderMatchPrepPanel?.(),
           gamedaylive: () => window.HealthGameday?.renderGameDayLivePanel?.(),
           analytics: () => window.HealthGameday?.renderEngagementPanel?.(),
+      opsdesk: () => window.AthleticsOps?.renderPanel?.(),
           supervisor: () => window.SupervisorOps?.renderAdminSupervisorPanel?.(),
           compliance: () => window.SupervisorOps?.renderCompliancePanel?.(),
           safetyops: () => window.SupervisorOps?.renderSafetyOpsPanel?.(),
@@ -833,6 +836,7 @@
         </div>
       </div>
     `);
+    target.insertAdjacentHTML("beforeend", window.OfflineCoach?.cardHtml?.() || "");
   }
 
   AF.syncOfflineAttendance = async function () {
@@ -936,6 +940,8 @@
       </div>
     `);
     setTimeout(() => AF.loadTravelForGame(), 0);
+    target.insertAdjacentHTML("beforeend", window.OfflineCoach?.cardHtml?.() || "");
+    target.insertAdjacentHTML("beforeend", window.GameDayLive?.adminTools?.() || "");
   }
 
   AF.loadLiveGameForm = function () {
@@ -1086,9 +1092,9 @@
             <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">${pending} pending</span>
             <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">${consents.length} travel consent${consents.length === 1 ? "" : "s"}</span>
           </div>
-          ${rows.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Status</th><th>Travel consent</th><th>Pickup</th><th>Notes</th></tr></thead><tbody class="divide-y divide-slate-200">${rows.map(row => {
+          ${rows.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Status</th><th>Travel consent</th><th>Pickup</th><th>Check-in</th><th>Notes</th></tr></thead><tbody class="divide-y divide-slate-200">${rows.map(row => {
             const consent = consents.find(item => String(item.student_email).toLowerCase() === String(row.student_email).toLowerCase());
-            return `<tr><td class="py-1 font-bold">${esc(row.student_name || row.student_email)}</td><td>${esc(row.status)}</td><td>${consent ? `<span class="font-bold text-emerald-700">Signed</span> · ${esc(consent.guardian_name || "")}` : `<span class="font-bold text-amber-700">Awaiting</span>`}</td><td>${esc(row.pickup_point || "")}</td><td>${esc(row.notes || "")}</td></tr>`;
+            return `<tr><td class="py-1 font-bold">${esc(row.student_name || row.student_email)}</td><td>${esc(row.status)}</td><td>${consent ? `<span class="font-bold text-emerald-700">Signed</span> · ${esc(consent.guardian_name || "")}` : `<span class="font-bold text-amber-700">Awaiting</span>`}</td><td>${esc(row.pickup_point || "")}</td><td>${row.checked_in_at ? `<span class="font-bold text-emerald-700">In ${esc(formatDate(row.checked_in_at))}</span>${row.checked_out_at ? `<span class="block text-slate-500">Out ${esc(formatDate(row.checked_out_at))}</span>` : `<button type="button" onclick="AdvancedFeatures.setTripCheckin('${esc(travelGameId)}','${esc(row.student_email)}','out')" class="ml-1 text-[10px] font-bold text-sky-700">Check out</button>`}` : `<button type="button" onclick="AdvancedFeatures.setTripCheckin('${esc(travelGameId)}','${esc(row.student_email)}','in')" class="text-[10px] font-bold text-emerald-700">Check in</button>`}</td><td>${esc(row.notes || "")}</td></tr>`;
           }).join("")}</tbody></table></div>` : `<p class="text-[11px] text-slate-500">No bus RSVPs yet.</p>`}
           ${consents.length ? `<div class="mt-3 overflow-x-auto"><div class="text-[10px] font-bold uppercase text-slate-500 mb-1">Signed travel consents</div><table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Guardian</th><th>Transport</th><th>Authorized pickups</th><th>Signed</th></tr></thead><tbody class="divide-y divide-slate-200">${consents.map(consent => `<tr><td class="py-1 font-bold">${esc(consent.student_name || consent.student_email)}</td><td>${esc(consent.guardian_name || "")}</td><td>${esc(String(consent.transport_mode || "").replace(/_/g, " "))}</td><td>${esc((consent.authorized_pickups || []).map(person => `${person.name || ""}${person.phone ? ` (${person.phone})` : ""}`).join(", ") || "—")}</td><td>${esc(formatDate(consent.signed_at))}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
       }

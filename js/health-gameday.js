@@ -1025,6 +1025,7 @@
           </div>
         </div>
       </div>
+      ${window.GameDayLive?.adminTools?.() || ""}
     `);
   }
   HG.renderGameDayLivePanel = renderGameDayLivePanel;
@@ -1321,6 +1322,7 @@
           }
           return row.stream_url ? `<a href="${esc(row.stream_url)}" target="_blank" rel="noopener noreferrer" onclick="HealthGameday.trackEvent('match_day_view', location.pathname)" class="inline-flex items-center gap-2 mt-3 px-3 py-2 rounded-xl bg-sky-400 text-slate-950 text-xs font-bold">Watch stream</a>` : "";
         })()}
+        <button type="button" onclick="GameDayLive.open('${esc(row.game_id)}')" class="mt-3 ml-2 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white/15 text-white text-xs font-bold">Open game-day page</button>
       </article>`;
     }).join("");
   }

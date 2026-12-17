@@ -153,6 +153,7 @@
     const avatar = $("student-profile-avatar");
     if (avatar) avatar.innerHTML = avatarMarkup(currentSession.name, currentSession.avatarUrl);
     setActions("student-profile-photo-actions", "student-profile-photo-note", canUpdate("STUDENT"));
+    window.AthleteProfile?.renderStudentCard?.();
   }
 
   async function renderStaffCard() {

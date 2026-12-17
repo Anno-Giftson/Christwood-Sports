@@ -1542,6 +1542,7 @@
       </div>
     `;
     renderDashboardNotifications();
+    void window.AthleteProfile?.renderParentCards?.(students);
     void loadParentBusRsvps(games, students);
   }
 
