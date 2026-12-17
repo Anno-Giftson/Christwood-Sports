@@ -214,3 +214,49 @@ test("preview student choices come from the selected sport roster", () => {
   assert.equal(students[0].name, "Jacob");
   assert.equal(students[0].email, "jacob@example.com");
 });
+
+test("parent preview uses a sample family instead of a real student", () => {
+  const elements = new Map();
+  const element = (id, value = "") => ({
+    id,
+    value,
+    innerHTML: "",
+    textContent: "",
+    checked: false,
+    classList: { add() {}, remove() {}, toggle() {} }
+  });
+  ["admin-preview-sport", "admin-preview-role", "admin-preview-student", "admin-preview-student-note", "admin-preview-banner", "admin-preview-as-modal"].forEach(id => elements.set(id, element(id)));
+  elements.get("admin-preview-sport").value = "fall-fb-b";
+  elements.get("admin-preview-role").value = "PARENT";
+  elements.get("admin-preview-student").value = "jacob@example.com";
+
+  let view = "";
+  const sandbox = loadPreview({
+    document: { getElementById: id => elements.get(id) || null, body: { insertAdjacentHTML() {} } },
+    state: {
+      teams: [{ id: "fall-fb-b", name: "Boys Football", coach: "Coach Rivera", roster: [{ name: "Jacob", email: "jacob@example.com", grade: "12" }] }],
+      studentDirectory: [{ id: "student-1", name: "Jacob", email: "jacob@example.com", grade: "12", teamIds: ["fall-fb-b"] }],
+      studentTeamIds: [],
+      parentTeamIds: [],
+      games: [],
+      practices: [],
+      teamForms: []
+    },
+    switchMainView: next => { view = next; },
+    renderAll() {}
+  });
+
+  sandbox.AdminPreview.start();
+  assert.equal(sandbox.currentSession.role, "PARENT");
+  assert.equal(sandbox.currentSession.name, "Preview Parent");
+  assert.equal(sandbox.currentSession.email, "preview.parent@christwood.local");
+  assert.equal(sandbox.cswPreviewParentDashboard.students[0].name, "Sample Athlete");
+  assert.equal(sandbox.cswPreviewParentDashboard.students[0].email, "sample.athlete@preview.christwood.local");
+  assert.equal(sandbox.cswPreviewFamilyChat.familyId, "preview-family");
+  assert.equal(JSON.stringify(sandbox.cswPreviewParentDashboard).includes("jacob@example.com"), false);
+  assert.equal(view, "parent");
+
+  sandbox.AdminPreview.exit({ silent: true });
+  assert.equal(sandbox.currentSession.role, "AD");
+  assert.equal(sandbox.cswPreviewFamilyChat, null);
+});

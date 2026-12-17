@@ -2812,53 +2812,141 @@
   };
 
   // ---------- Parent accounts ----------
-  async function renderParentsPanel() {
-    const target = $("admin-panel-parents");
-    if (!target || !isAd()) return;
-    const [profilesResult, linksResult] = await Promise.all([
-      supabaseClient.from("csw_parent_profiles").select("id,email,full_name,phone,created_at").order("created_at", { ascending: false }).limit(200),
-      supabaseClient.from("csw_parent_links").select("id,parent_id,student_email,relationship,created_at").order("created_at", { ascending: false }).limit(500)
-    ]);
-    const profiles = profilesResult.data || [];
-    const links = linksResult.data || [];
-    target.innerHTML = panel("Parent & Guardian Accounts", "Create a parent login and link it to one or more student emails. Parents see schedules, forms, and attendance only.", `
-      <form onsubmit="AdvancedFeatures.inviteParent(event)" class="grid sm:grid-cols-5 gap-2">
-        <input name="fullName" required maxlength="200" placeholder="Parent name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="email" type="email" required maxlength="320" placeholder="Parent email" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="phone" maxlength="100" placeholder="Phone" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="studentEmails" required maxlength="1000" placeholder="Student email(s), comma separated" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <button type="submit" class="sm:col-span-5 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Create Parent Account</button>
-      </form>
-      <p class="text-[11px] text-slate-500 mt-2">A temporary password is shown once after creation. Give it to the parent privately; they must change it at first sign-in. No email is sent.</p>
-      <div class="flex flex-wrap items-center gap-2 mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3">
-        <label class="flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" onchange="AdvancedFeatures.toggleAllParentSelection(this.checked)" class="rounded" /> Select all</label>
-        <span id="parent-selection-count" class="text-xs font-bold text-slate-500">0 selected</span>
-        <button type="button" onclick="AdvancedFeatures.bulkParentAction('password')" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">Set Temporary Passwords</button>
-        <button type="button" onclick="AdvancedFeatures.bulkParentAction('unlink')" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold">Remove Links</button>
-        <button type="button" onclick="AdvancedFeatures.bulkParentAction('delete')" class="px-3 py-1.5 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold">Delete Accounts</button>
-      </div>
-      <div class="space-y-3 mt-3">
-        ${profiles.length ? profiles.map(profile => {
-          const parentLinks = links.filter(link => link.parent_id === profile.id);
-          return `<div class="rounded-xl border border-slate-200 p-4">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="flex items-start gap-3">
-                <input type="checkbox" class="parent-select-checkbox mt-1 rounded" value="${esc(profile.id)}" onchange="AdvancedFeatures.updateParentSelectionCount()" aria-label="Select ${esc(profile.full_name)}" />
-                <div><div class="font-bold text-slate-900">${esc(profile.full_name)}</div><div class="text-[11px] text-slate-500">${esc(profile.email)}${profile.phone ? ` · ${esc(profile.phone)}` : ""}</div></div>
+    async function renderParentsPanel() {
+      const target = $("admin-panel-parents");
+      if (!target || !isAd()) return;
+      const [profilesResult, linksResult] = await Promise.all([
+        supabaseClient.from("csw_parent_profiles").select("id,email,full_name,phone,created_at").order("created_at", { ascending: false }).limit(200),
+        supabaseClient.from("csw_parent_links").select("id,parent_id,student_email,relationship,created_at").order("created_at", { ascending: false }).limit(500)
+      ]);
+      const profiles = profilesResult.data || [];
+      const links = linksResult.data || [];
+      target.innerHTML = panel("Parent & Guardian Accounts", "Create a parent login and link it to one or more student emails. Parents see schedules, forms, attendance, and a private family chat. Linking the same parent to more than one student marks those students as siblings.", `
+        <form onsubmit="AdvancedFeatures.inviteParent(event)" class="grid sm:grid-cols-5 gap-2">
+          <input name="fullName" required maxlength="200" placeholder="Parent name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="email" type="email" required maxlength="320" placeholder="Parent email" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="phone" maxlength="100" placeholder="Phone" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="studentEmails" required maxlength="1000" placeholder="Student email(s), comma separated" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <button type="submit" class="sm:col-span-5 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Create Parent Account</button>
+        </form>
+        <p class="text-[11px] text-slate-500 mt-2">A temporary password is shown once after creation. Give it to the parent privately; they must change it at first sign-in. No email is sent.</p>
+        <div class="flex flex-wrap items-center gap-2 mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <label class="flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" onchange="AdvancedFeatures.toggleAllParentSelection(this.checked)" class="rounded" /> Select all</label>
+          <span id="parent-selection-count" class="text-xs font-bold text-slate-500">0 selected</span>
+          <button type="button" onclick="AdvancedFeatures.bulkParentAction('password')" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">Set Temporary Passwords</button>
+          <button type="button" onclick="AdvancedFeatures.bulkParentAction('unlink')" class="px-3 py-1.5 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold">Remove Links</button>
+          <button type="button" onclick="AdvancedFeatures.bulkParentAction('delete')" class="px-3 py-1.5 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold">Delete Accounts</button>
+        </div>
+        <div class="space-y-3 mt-3">
+          ${profiles.length ? profiles.map(profile => {
+            const parentLinks = links.filter(link => link.parent_id === profile.id);
+            const siblingLabel = parentLinks.length > 1
+              ? `${parentLinks.length} students · siblings linked`
+              : `${parentLinks.length} student linked`;
+            return `<div class="rounded-xl border border-slate-200 p-4">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="flex items-start gap-3">
+                  <input type="checkbox" class="parent-select-checkbox mt-1 rounded" value="${esc(profile.id)}" onchange="AdvancedFeatures.updateParentSelectionCount()" aria-label="Select ${esc(profile.full_name)}" />
+                  <div><div class="font-bold text-slate-900">${esc(profile.full_name)}</div><div class="text-[11px] text-slate-500">${esc(profile.email)}${profile.phone ? ` · ${esc(profile.phone)}` : ""}</div></div>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                  <span class="rounded-full bg-sky-50 border border-sky-200 px-2.5 py-1 text-[10px] font-bold uppercase text-christwood-blue">${esc(siblingLabel)}</span>
+                  <button type="button" onclick="AdvancedFeatures.setParentTemporaryPassword('${esc(profile.id)}','${esc(profile.full_name || profile.email)}','${esc(profile.email)}')" class="text-xs font-bold text-sky-700 hover:underline">Set Temp Password</button>
+                  <button type="button" onclick="AdvancedFeatures.removeParentLink('${esc(profile.id)}')" class="text-xs text-rose-600">Remove all links</button>
+                </div>
               </div>
-              <div class="flex flex-wrap items-center gap-3">
-                <button type="button" onclick="AdvancedFeatures.setParentTemporaryPassword('${esc(profile.id)}','${esc(profile.full_name || profile.email)}','${esc(profile.email)}')" class="text-xs font-bold text-sky-700 hover:underline">Set Temp Password</button>
-                <button type="button" onclick="AdvancedFeatures.removeParentLink('${esc(profile.id)}')" class="text-xs text-rose-600">Remove all links</button>
-              </div>
-            </div>
-            <div class="flex flex-wrap gap-2 mt-2">${parentLinks.map(link => `<span class="px-2 py-1 rounded-full bg-sky-100 text-christwood-blue text-[11px] font-bold">${esc(link.student_email)}</span>`).join("") || `<span class="text-[11px] text-slate-500">No students linked.</span>`}</div>
-          </div>`;
-        }).join("") : `<p class="text-sm text-slate-500">No parent accounts yet.</p>`}
-      </div>
-    `);
-    AF.updateParentSelectionCount();
-  }
-  AF.renderParentsPanel = renderParentsPanel;
+              <div class="flex flex-wrap gap-2 mt-2">${parentLinks.map(link => `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-sky-100 text-christwood-blue text-[11px] font-bold">${esc(link.student_email)}<button type="button" onclick="AdvancedFeatures.unlinkParentStudent('${esc(profile.id)}','${esc(link.student_email)}')" title="Unlink ${esc(link.student_email)}" aria-label="Unlink ${esc(link.student_email)}" class="text-rose-700 hover:text-rose-900">×</button></span>`).join("") || `<span class="text-[11px] text-slate-500">No students linked.</span>`}</div>
+              <form onsubmit="AdvancedFeatures.linkParentStudent(event, '${esc(profile.id)}')" class="flex flex-wrap gap-2 mt-2">
+                <input name="studentEmail" type="email" required maxlength="320" placeholder="Link another student email" class="flex-1 min-w-[220px] px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                <button type="submit" class="px-3 py-2 rounded-xl bg-sky-50 text-christwood-blue border border-sky-200 text-xs font-bold">Link Student</button>
+              </form>
+              <details class="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <summary class="cursor-pointer text-xs font-bold text-slate-700">Edit parent contact info</summary>
+                <form onsubmit="AdvancedFeatures.saveParentContact(event, '${esc(profile.id)}')" class="grid sm:grid-cols-4 gap-2 mt-3">
+                  <input name="fullName" required maxlength="200" value="${esc(profile.full_name || "")}" placeholder="Parent name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                  <input name="email" type="email" required maxlength="320" value="${esc(profile.email || "")}" placeholder="Parent email" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                  <input name="phone" maxlength="100" value="${esc(profile.phone || "")}" placeholder="Phone" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                  <button type="submit" class="px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Contact</button>
+                </form>
+              </details>
+            </div>`;
+          }).join("") : `<p class="text-sm text-slate-500">No parent accounts yet.</p>`}
+        </div>
+      `);
+      AF.updateParentSelectionCount();
+    }
+    AF.renderParentsPanel = renderParentsPanel;
+
+    AF.saveParentContact = async function (event, parentId) {
+      event.preventDefault();
+      if (!isAd()) return toast("Only an Athletic Director can edit parent contact info.", "error");
+      const form = event.target;
+      const fullName = form.elements.fullName.value.trim();
+      const email = form.elements.email.value.trim().toLowerCase();
+      const phone = form.elements.phone.value.trim();
+      if (!fullName || !email) return toast("Enter the parent name and email.", "error");
+      const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
+        body: { action: "update-parent", userId: parentId, fullName, email, phone }
+      });
+      if (error) return toast("Could not save parent contact info: " + (data?.error || error.message), "error");
+      if (data?.error) return toast(data.error, "error");
+      toast("Parent contact info updated.", "success");
+      await renderParentsPanel();
+    };
+
+    AF.linkParentStudent = async function (event, parentId) {
+      event.preventDefault();
+      if (!isAd()) return toast("Only an Athletic Director can edit parent links.", "error");
+      const form = event.target;
+      const email = form.elements.studentEmail.value.trim().toLowerCase();
+      if (!email) return toast("Enter a student email.", "error");
+      const { data: student, error: studentError } = await supabaseClient
+        .from("csw_profiles")
+        .select("id,email,role")
+        .eq("role", "STUDENT")
+        .ilike("email", email)
+        .maybeSingle();
+      if (studentError) return toast("Could not check the student email: " + studentError.message, "error");
+      if (!student) return toast("No student account uses that email.", "error");
+      const { error } = await supabaseClient.from("csw_parent_links").upsert({
+        parent_id: parentId,
+        student_email: email,
+        relationship: "Guardian"
+      }, { onConflict: "parent_id,student_email" });
+      if (error) return toast("Could not link the student: " + error.message, "error");
+      const { data: parentProfile } = await supabaseClient.from("csw_parent_profiles")
+        .select("email")
+        .eq("id", parentId)
+        .maybeSingle();
+      if (parentProfile?.email) {
+        await supabaseClient.from("csw_student_contacts")
+          .update({ parent_id: parentId })
+          .eq("student_email", email)
+          .eq("email", parentProfile.email.toLowerCase());
+      }
+      toast("Student linked. Siblings are grouped automatically.", "success");
+      await renderParentsPanel();
+    };
+
+    AF.unlinkParentStudent = async function (parentId, studentEmail) {
+      if (!isAd()) return toast("Only an Athletic Director can edit parent links.", "error");
+      if (!(await appConfirm({
+        title: "Unlink this student?",
+        message: `Remove ${studentEmail} from this parent account? The parent login and other student links stay active.`,
+        confirmLabel: "Unlink Student"
+      }))) return;
+      const { error } = await supabaseClient.from("csw_parent_links")
+        .delete()
+        .eq("parent_id", parentId)
+        .eq("student_email", studentEmail);
+      if (error) return toast("Could not unlink the student: " + error.message, "error");
+      await supabaseClient.from("csw_student_contacts")
+        .update({ parent_id: null })
+        .eq("parent_id", parentId)
+        .eq("student_email", studentEmail);
+      toast("Student unlinked.", "success");
+      await renderParentsPanel();
+    };
 
   AF.inviteParent = async function (event) {
     event.preventDefault();
@@ -2915,6 +3003,7 @@
     if (!(await appConfirm({ title: "Remove parent links?", message: "Remove all student links from this parent account? The login remains active.", confirmLabel: "Remove Links" }))) return;
     const { error } = await supabaseClient.from("csw_parent_links").delete().eq("parent_id", parentId);
     if (error) return toast("Could not remove links: " + error.message, "error");
+    await supabaseClient.from("csw_student_contacts").update({ parent_id: null }).eq("parent_id", parentId);
     renderParentsPanel();
   };
 

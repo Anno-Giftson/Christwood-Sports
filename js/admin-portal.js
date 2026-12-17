@@ -4547,6 +4547,56 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
     }
 
+    function readNewStudentContacts() {
+      const value = id => (document.getElementById(id)?.value || "").trim();
+      const validEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+      const contacts = [{
+        priority: 1,
+        fullName: value("new-stu-parent-name"),
+        email: value("new-stu-parent-email").toLowerCase(),
+        phone: value("new-stu-parent-phone"),
+        relationship: value("new-stu-parent-relationship") || "Parent/Guardian",
+        canPickup: true
+      }, {
+        priority: 2,
+        fullName: value("new-stu-contact2-name"),
+        email: value("new-stu-contact2-email").toLowerCase(),
+        phone: value("new-stu-contact2-phone"),
+        relationship: value("new-stu-contact2-relationship") || "Emergency contact",
+        canPickup: true
+      }];
+      const third = {
+        priority: 3,
+        fullName: value("new-stu-contact3-name"),
+        email: value("new-stu-contact3-email").toLowerCase(),
+        phone: value("new-stu-contact3-phone"),
+        relationship: value("new-stu-contact3-relationship") || "Emergency contact",
+        canPickup: true
+      };
+      if (third.fullName || third.email || third.phone) contacts.push(third);
+
+      if (!contacts[0].fullName || !contacts[0].email || !contacts[0].phone) {
+        return { error: "Enter the parent/guardian name, email, and phone. This contact receives the parent login." };
+      }
+      if (!validEmail(contacts[0].email)) return { error: "Enter a valid parent email address." };
+      if (!contacts[1].fullName || !contacts[1].phone) {
+        return { error: "Emergency contact 2 needs a name and phone number." };
+      }
+      if (contacts[2] && (!contacts[2].fullName || !contacts[2].phone)) {
+        return { error: "Emergency contact 3 needs a name and phone number, or leave it empty." };
+      }
+      for (const contact of contacts) {
+        if (contact.email && !validEmail(contact.email)) {
+          return { error: `Enter a valid email for ${contact.fullName}, or leave it empty.` };
+        }
+      }
+      const emails = contacts.map(contact => contact.email).filter(Boolean);
+      if (new Set(emails).size !== emails.length) {
+        return { error: "Each contact must use a different email address." };
+      }
+      return { contacts };
+    }
+
     async function addStudentToDirectory(e) {
       e.preventDefault();
       if (!currentSession || currentSession.role !== "AD") {
@@ -4560,6 +4610,11 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const name = document.getElementById("new-stu-name").value.trim();
       const email = document.getElementById("new-stu-email").value.trim().toLowerCase();
       const grade = document.getElementById("new-stu-grade").value;
+      const contactResult = readNewStudentContacts();
+      if (contactResult.error) {
+        showToast(contactResult.error, "error");
+        return;
+      }
 
       if (state.studentDirectory.some(s => s.email.toLowerCase() === email)) {
         showToast("A student with this email is already in the directory.", "error");
@@ -4580,7 +4635,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       );
       try {
         const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
-          body: { role: "STUDENT", email, fullName: name, grade }
+          body: { role: "STUDENT", email, fullName: name, grade, contacts: contactResult.contacts }
         });
         if (error) {
           showToast("Could not create the student account: " +
@@ -4597,18 +4652,37 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         renderStudentDirectoryTable();
         loadAdminRosterEditor();
         e.target.reset();
+        const credentials = [];
         if (data.temporaryPassword) {
+          credentials.push({ name, email, password: data.temporaryPassword });
+        }
+        (data.parentAccounts || []).forEach(parent => {
+          if (parent.temporaryPassword) {
+            credentials.push({
+              name: `${parent.fullName} (parent)`,
+              email: parent.email,
+              password: parent.temporaryPassword
+            });
+          }
+        });
+        if (credentials.length) {
           showStudentCredentialsModal({
-            title: "Student account created",
-            credentials: [{ name, email, password: data.temporaryPassword }],
+            title: "Student and parent accounts created",
+            credentials,
             note: data.passwordSetupRequested
-              ? "A password setup email was also requested. If it does not arrive, give the student this temporary password. They must change it at first sign-in."
-              : "Email setup is not available right now. Give the student this temporary password. They must change it at first sign-in."
+              ? "A password setup email was also requested for the student. Give each temporary password privately; everyone must change it at first sign-in."
+              : "Email setup is not available right now. Give each temporary password privately; everyone must change it at first sign-in."
           });
         } else {
-          showToast("Existing account linked. Use Set Temp Password in the directory to issue a new password.", "info");
+          showToast("Student created. Existing parent accounts were linked; use Set Temp Password if a parent needs a new password.", "info");
+        }
+        if (data.contactError) {
+          showToast("Student created, but some contacts could not be saved: " + data.contactError, "error");
+        } else if (data.parentErrors?.length) {
+          showToast("Student created. Parent account issues: " + data.parentErrors.join("; "), "error");
         }
         refreshAccountHealth();
+        window.AdvancedFeatures?.renderParentsPanel?.();
       } catch (error) {
         console.error("Student account provisioning failed:", error);
         showToast("Could not create the student account: " + (error?.message || "Request failed."), "error");
@@ -4709,6 +4783,27 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
     }
 
+    function renderStudentContactRows(contacts = []) {
+      const byPriority = new Map((contacts || []).map(contact => [Number(contact.priority), contact]));
+      return [1, 2, 3].map(priority => {
+        const contact = byPriority.get(priority) || {};
+        const required = priority <= 2;
+        const label = priority === 1 ? "Contact 1 · Parent/Guardian" : `Contact ${priority}${required ? " · Required" : " · Optional"}`;
+        return `<div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2" data-contact-priority="${priority}">
+          <div class="flex flex-wrap items-center justify-between gap-1">
+            <span class="text-[11px] font-bold uppercase text-slate-700">${label}</span>
+            ${contact.parent_id ? `<span class="rounded-full bg-sky-100 px-2 py-0.5 text-[9px] font-bold uppercase text-christwood-blue">Parent login linked</span>` : ""}
+          </div>
+          <div class="grid sm:grid-cols-2 gap-2">
+            <input data-contact-field="fullName" maxlength="200" value="${escapeHtml(contact.full_name || "")}" placeholder="Name${required ? " (required)" : ""}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input data-contact-field="phone" type="tel" maxlength="40" value="${escapeHtml(contact.phone || "")}" placeholder="Phone${required ? " (required)" : ""}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input data-contact-field="relationship" maxlength="80" value="${escapeHtml(contact.relationship || (priority === 1 ? "Parent/Guardian" : "Emergency contact"))}" placeholder="Relationship" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input data-contact-field="email" type="email" maxlength="320" value="${escapeHtml(contact.email || "")}" placeholder="Email (parent login if matched)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          </div>
+        </div>`;
+      }).join("");
+    }
+
     async function openEditStudentModal(studentId) {
       if (!currentSession || currentSession.role !== "AD") {
         showToast("Only an Athletic Director can edit student accounts.", "error");
@@ -4720,18 +4815,59 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       document.getElementById("edit-student-name").value = student.name || "";
       document.getElementById("edit-student-email").value = student.email || "";
       document.getElementById("edit-student-grade").value = String(student.grade || "9");
-      document.getElementById("edit-student-emergency-name").value = "";
-      document.getElementById("edit-student-emergency-phone").value = "";
+      const contactsHost = document.getElementById("edit-student-contacts");
+      const siblingsHost = document.getElementById("edit-student-siblings");
+      if (contactsHost) contactsHost.innerHTML = renderStudentContactRows();
+      if (siblingsHost) siblingsHost.innerHTML = `<span class="text-emerald-800">Loading family links...</span>`;
       document.getElementById("edit-student-modal").classList.remove("hidden");
       if (!supabaseClient || !student.email) return;
-      const { data } = await supabaseClient.from("csw_athlete_eligibility")
-        .select("emergency_contact_name, emergency_contact_phone")
-        .eq("student_email", String(student.email).toLowerCase())
-        .maybeSingle();
-      if (data) {
-        document.getElementById("edit-student-emergency-name").value = data.emergency_contact_name || "";
-        document.getElementById("edit-student-emergency-phone").value = data.emergency_contact_phone || "";
+
+      const email = String(student.email).toLowerCase();
+      let contacts = [];
+      const { data, error } = await supabaseClient.from("csw_student_contacts")
+        .select("id,student_email,full_name,relationship,phone,email,priority,can_pickup,parent_id")
+        .eq("student_email", email)
+        .order("priority", { ascending: true });
+      if (!error && data) contacts = data;
+      if (!contacts.length) {
+        const { data: eligibility } = await supabaseClient.from("csw_athlete_eligibility")
+          .select("emergency_contact_name, emergency_contact_phone")
+          .eq("student_email", email)
+          .maybeSingle();
+        if (eligibility?.emergency_contact_name || eligibility?.emergency_contact_phone) {
+          contacts = [{
+            priority: 1,
+            full_name: eligibility.emergency_contact_name || "",
+            phone: eligibility.emergency_contact_phone || "",
+            relationship: "Parent/Guardian",
+            email: ""
+          }];
+        }
       }
+      if (contactsHost) contactsHost.innerHTML = renderStudentContactRows(contacts);
+
+      if (!siblingsHost) return;
+      const parentIds = [...new Set(contacts.map(contact => contact.parent_id).filter(Boolean))];
+      if (!parentIds.length) {
+        siblingsHost.innerHTML = `<span class="text-emerald-800">No siblings linked yet. Use the same parent email on another student to link them.</span>`;
+        return;
+      }
+      const { data: siblingContacts, error: siblingError } = await supabaseClient.from("csw_student_contacts")
+        .select("student_email,full_name")
+        .in("parent_id", parentIds)
+        .neq("student_email", email);
+      if (siblingError) {
+        siblingsHost.innerHTML = `<span class="text-rose-700">Could not load sibling links: ${escapeHtml(siblingError.message)}</span>`;
+        return;
+      }
+      const siblings = new Map();
+      (siblingContacts || []).forEach(contact => {
+        const siblingEmail = String(contact.student_email || "").toLowerCase();
+        if (siblingEmail && !siblings.has(siblingEmail)) siblings.set(siblingEmail, contact.full_name || siblingEmail);
+      });
+      siblingsHost.innerHTML = siblings.size
+        ? `<div class="font-bold uppercase tracking-wide text-emerald-900">Siblings linked through the same parent</div><div class="flex flex-wrap gap-1.5 mt-1">${[...siblings.entries()].map(([siblingEmail, name]) => `<span class="rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 font-bold text-emerald-900">${escapeHtml(name)} · ${escapeHtml(siblingEmail)}</span>`).join("")}</div>`
+        : `<span class="text-emerald-800">No siblings linked yet. Use the same parent email on another student to link them.</span>`;
     }
 
     async function saveEditedStudent(e) {
@@ -4747,8 +4883,6 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const name = document.getElementById("edit-student-name").value.trim();
       const email = document.getElementById("edit-student-email").value.trim().toLowerCase();
       const grade = document.getElementById("edit-student-grade").value;
-      const emergencyName = document.getElementById("edit-student-emergency-name").value.trim();
-      const emergencyPhone = document.getElementById("edit-student-emergency-phone").value.trim();
       if (!name || name.length > 200) {
         showToast("Enter a student name of 200 characters or fewer.", "error");
         return;
@@ -4759,6 +4893,36 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
       if (!["9", "10", "11", "12", "Graduated", "Archived"].includes(grade)) {
         showToast("Choose a valid grade.", "error");
+        return;
+      }
+
+      const contacts = [...document.querySelectorAll("#edit-student-contacts [data-contact-priority]")]
+        .map(row => {
+          const field = name => row.querySelector(`[data-contact-field="${name}"]`)?.value.trim() || "";
+          return {
+            priority: Number(row.dataset.contactPriority),
+            fullName: field("fullName"),
+            phone: field("phone"),
+            relationship: field("relationship") || (Number(row.dataset.contactPriority) === 1 ? "Parent/Guardian" : "Emergency contact"),
+            email: field("email").toLowerCase(),
+            canPickup: true
+          };
+        })
+        .filter(contact => contact.priority <= 2 || contact.fullName || contact.phone || contact.email);
+      const first = contacts.find(contact => contact.priority === 1);
+      const second = contacts.find(contact => contact.priority === 2);
+      if (!first?.fullName || !first?.phone || !second?.fullName || !second?.phone) {
+        showToast("Contacts 1 and 2 need a name and phone number.", "error");
+        return;
+      }
+      const invalidEmail = contacts.find(contact => contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email));
+      if (invalidEmail) {
+        showToast(`Enter a valid email for ${invalidEmail.fullName}, or leave it empty.`, "error");
+        return;
+      }
+      const contactEmails = contacts.map(contact => contact.email).filter(Boolean);
+      if (new Set(contactEmails).size !== contactEmails.length) {
+        showToast("Each contact must use a different email address.", "error");
         return;
       }
       if (!supabaseClient) {
@@ -4793,30 +4957,29 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           }
         });
       });
-      const { error: emergencyError } = await supabaseClient.from("csw_athlete_eligibility").upsert({
-        student_email: savedEmail,
-        student_name: name,
-        grade,
-        emergency_contact_name: emergencyName.slice(0, 160),
-        emergency_contact_phone: emergencyPhone.slice(0, 40)
-      }, { onConflict: "student_email" });
+      const { error: contactError } = await supabaseClient.rpc("admin_save_student_contacts", {
+        p_student_email: savedEmail,
+        p_old_student_email: oldEmail,
+        p_contacts: contacts
+      });
       persistState();
       clearTimeout(pushSyncTimer);
       const stateSynced = await pushStateToSupabase();
       if (silent) {
-        if (emergencyError) showToast("Student info saved, but the emergency contact could not be saved: " + emergencyError.message, "error");
+        if (contactError) showToast("Student info saved, but contacts could not be saved: " + contactError.message, "error");
         return;
       }
       closeModal("edit-student-modal");
       renderStudentDirectoryTable();
       loadAdminRosterEditor();
       renderPublicPortal();
-      if (emergencyError) {
-        showToast("Student info updated, but the emergency contact could not be saved: " + emergencyError.message, "error");
+      window.AdvancedFeatures?.renderParentsPanel?.();
+      if (contactError) {
+        showToast("Student info updated, but contacts could not be saved: " + contactError.message, "error");
         return;
       }
       showToast(stateSynced
-        ? "Student info and emergency contact updated."
+        ? "Student info, emergency contacts, and family links updated."
         : "Student profile updated, but the roster data could not be saved online.", stateSynced ? "success" : "error");
     }
 

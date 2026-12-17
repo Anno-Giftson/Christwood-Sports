@@ -50,6 +50,100 @@ function isUuid(value: unknown): value is string {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
+type ContactInput = {
+  priority: number;
+  fullName: string;
+  email: string;
+  phone: string;
+  relationship: string;
+  canPickup: boolean;
+};
+
+function normalizeContacts(value: unknown): ContactInput[] | null {
+  if (!Array.isArray(value) || value.length < 2 || value.length > 3) return null;
+  const contacts: ContactInput[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") return null;
+    const source = raw as Record<string, unknown>;
+    const priority = Number(source.priority);
+    const fullName = requiredText(source.fullName, 200);
+    const phone = typeof source.phone === "string" ? source.phone.trim().slice(0, 40) : "";
+    const email = typeof source.email === "string" ? source.email.trim().toLowerCase() : "";
+    const relationship = requiredText(source.relationship, 80) || (priority === 1 ? "Parent/Guardian" : "Emergency contact");
+    if (!Number.isInteger(priority) || priority < 1 || priority > 3) return null;
+    if (!fullName || !phone) return null;
+    if (email && !validEmail(email)) return null;
+    if (priority === 1 && !email) return null;
+    if (contacts.some(contact => contact.priority === priority)) return null;
+    contacts.push({ priority, fullName, email, phone, relationship, canPickup: source.canPickup !== false });
+  }
+  if (!contacts.some(contact => contact.priority === 1) || !contacts.some(contact => contact.priority === 2)) return null;
+  const emails = contacts.map(contact => contact.email).filter(Boolean);
+  if (new Set(emails).size !== emails.length) return null;
+  return contacts.sort((a, b) => a.priority - b.priority);
+}
+
+async function ensureParentAccount(
+  email: string,
+  fullName: string,
+  phone: string,
+  studentEmails: string[]
+) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const { data: existing, error: existingError } = await serviceClient!
+    .from("csw_parent_profiles")
+    .select("id,email,full_name")
+    .ilike("email", normalizedEmail)
+    .maybeSingle();
+  if (existingError) throw new Error("Could not look up the parent account: " + existingError.message);
+
+  let accountId = existing?.id as string | undefined;
+  let temporaryPassword: string | null = null;
+  if (!accountId) {
+    const password = randomPassword();
+    const { data: created, error: createError } = await serviceClient!.auth.admin.createUser({
+      email: normalizedEmail,
+      password,
+      email_confirm: true,
+      user_metadata: { role: "PARENT", full_name: fullName, must_change_password: true }
+    });
+    if (createError || !created?.user?.id) {
+      throw new Error("Could not create the parent Auth account: " + (createError?.message || "no account returned."));
+    }
+    accountId = created.user.id;
+    temporaryPassword = password;
+  }
+
+  const { error: profileError } = await serviceClient!.from("csw_parent_profiles").upsert({
+    id: accountId,
+    email: normalizedEmail,
+    full_name: fullName,
+    phone: phone || null
+  }, { onConflict: "id" });
+  if (profileError) throw new Error("Could not save the parent profile: " + profileError.message);
+
+  const links = [...new Set(studentEmails.map(item => item.trim().toLowerCase()).filter(Boolean))]
+    .map(studentEmail => ({
+      parent_id: accountId,
+      student_email: studentEmail,
+      relationship: "Guardian"
+    }));
+  if (links.length) {
+    const { error: linkError } = await serviceClient!.from("csw_parent_links").upsert(links, {
+      onConflict: "parent_id,student_email"
+    });
+    if (linkError) throw new Error("Could not link the parent to the student: " + linkError.message);
+  }
+
+  return {
+    accountId,
+    email: normalizedEmail,
+    fullName,
+    temporaryPassword,
+    created: !existing
+  };
+}
+
 async function provisionAccount(request: Request, body: Record<string, unknown>) {
   const authorization = request.headers.get("authorization") || "";
   const accessToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
@@ -230,6 +324,86 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     });
   }
 
+  if (body.action === "update-parent") {
+    const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const fullName = requiredText(body.fullName, 200);
+    const phone = typeof body.phone === "string" ? body.phone.trim().slice(0, 100) : "";
+    if (!isUuid(userId) || !validEmail(email) || !fullName) {
+      return jsonResponse({ error: "Enter a valid parent name and email address." }, 400);
+    }
+
+    const { data: parentRow, error: parentError } = await serviceClient!
+      .from("csw_parent_profiles")
+      .select("id,email,full_name,phone")
+      .eq("id", userId)
+      .maybeSingle();
+    if (parentError || !parentRow) return jsonResponse({ error: "Parent account not found." }, 404);
+
+    const { data: duplicate } = await serviceClient!
+      .from("csw_parent_profiles")
+      .select("id")
+      .ilike("email", email)
+      .neq("id", userId)
+      .maybeSingle();
+    if (duplicate) return jsonResponse({ error: "Another parent account already uses that email address." }, 409);
+
+    const { data: authRecord, error: authRecordError } = await serviceClient!.auth.admin.getUserById(userId);
+    if (authRecordError || !authRecord?.user) {
+      return jsonResponse({ error: "Could not load the parent sign-in account." }, 400);
+    }
+    const authEmail = (authRecord.user.email || "").toLowerCase();
+    if (email !== authEmail) {
+      const { error: authUpdateError } = await serviceClient!.auth.admin.updateUserById(userId, {
+        email,
+        email_confirm: true,
+        user_metadata: { ...(authRecord.user.user_metadata || {}), full_name: fullName }
+      });
+      if (authUpdateError) {
+        return jsonResponse({ error: "Could not update the parent sign-in email: " + authUpdateError.message }, 400);
+      }
+    } else {
+      const { error: metadataError } = await serviceClient!.auth.admin.updateUserById(userId, {
+        user_metadata: { ...(authRecord.user.user_metadata || {}), full_name: fullName }
+      });
+      if (metadataError) {
+        return jsonResponse({ error: "Could not update the parent account name: " + metadataError.message }, 400);
+      }
+    }
+
+    const { data: updatedProfile, error: profileUpdateError } = await serviceClient!
+      .from("csw_parent_profiles")
+      .update({ email, full_name: fullName, phone: phone || null })
+      .eq("id", userId)
+      .select("id,email,full_name,phone")
+      .maybeSingle();
+    if (profileUpdateError) {
+      if (email !== authEmail) {
+        await serviceClient!.auth.admin.updateUserById(userId, {
+          email: authEmail,
+          email_confirm: true
+        }).catch(() => {});
+      }
+      return jsonResponse({ error: "Could not update the parent contact info: " + profileUpdateError.message }, 400);
+    }
+
+    await serviceClient!.from("csw_audit_log").insert({
+      actor_id: userData.user.id,
+      action: "UPDATE",
+      entity: "csw_parent_profiles",
+      record_id: userId,
+      team_id: null
+    });
+    return jsonResponse({
+      userId,
+      email,
+      fullName,
+      phone,
+      profile: updatedProfile,
+      message: "Parent contact info updated."
+    });
+  }
+
   const role = body.role;
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const fullName = requiredText(body.fullName, 200);
@@ -288,48 +462,24 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     return jsonResponse({ error: "Only parent accounts can link students." }, 400);
   }
 
+  const contacts = role === "STUDENT" && body.contacts !== undefined
+    ? normalizeContacts(body.contacts)
+    : null;
+  if (role === "STUDENT" && body.contacts !== undefined && !contacts) {
+    return jsonResponse({
+      error: "Add a parent/guardian and at least one more emergency contact. Contacts 1 and 2 need a name and phone."
+    }, 400);
+  }
+
   let accountId: string | undefined;
   let issuedPassword: string | null = null;
   if (role === "PARENT") {
-    const { data: existingParent } = await serviceClient!
-      .from("csw_parent_profiles")
-      .select("id,email")
-      .eq("email", email)
-      .maybeSingle();
-    accountId = existingParent?.id;
-    if (!accountId) {
-      const temporaryPassword = randomPassword();
-      const { data: created, error: createError } = await serviceClient!.auth.admin.createUser({
-        email,
-        password: temporaryPassword,
-        email_confirm: true,
-        user_metadata: { role: "PARENT", full_name: fullName, must_change_password: true }
-      });
-      if (createError || !created?.user?.id) {
-        return jsonResponse({ error: "Could not create the parent Auth account: " + (createError?.message || "no account returned.") }, 400);
-      }
-      accountId = created.user.id;
-      issuedPassword = temporaryPassword;
-    }
-    const { error: profileError } = await serviceClient!.from("csw_parent_profiles").upsert({
-      id: accountId,
-      email,
-      full_name: fullName,
-      phone: phone || null
-    }, { onConflict: "id" });
-    if (profileError) {
-      return jsonResponse({ error: "Could not create the parent profile: " + profileError.message }, 400);
-    }
-    const links = studentEmails.map(studentEmail => ({
-      parent_id: accountId,
-      student_email: studentEmail,
-      relationship: "Guardian"
-    }));
-    const { error: linkError } = await serviceClient!.from("csw_parent_links").upsert(links, {
-      onConflict: "parent_id,student_email"
-    });
-    if (linkError) {
-      return jsonResponse({ error: "Parent profile created, but student links failed: " + linkError.message }, 400);
+    try {
+      const parent = await ensureParentAccount(email, fullName, phone, studentEmails);
+      accountId = parent.accountId;
+      issuedPassword = parent.temporaryPassword;
+    } catch (error) {
+      return jsonResponse({ error: (error as Error).message }, 400);
     }
   } else {
     const temporaryPassword = randomPassword();
@@ -409,6 +559,71 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     }
   }
 
+  const parentAccounts: Array<{
+    accountId: string;
+    email: string;
+    fullName: string;
+    temporaryPassword: string | null;
+    created: boolean;
+  }> = [];
+  const parentErrors: string[] = [];
+  let contactError: string | null = null;
+  if (role === "STUDENT" && contacts && accountId) {
+    const rows: Array<Record<string, unknown>> = [];
+    for (const contact of contacts) {
+      let parentId: string | null = null;
+      const wantsParentAccount = contact.priority === 1 || /parent|guardian/i.test(contact.relationship);
+      if (wantsParentAccount && contact.email) {
+        try {
+          const parent = await ensureParentAccount(contact.email, contact.fullName, contact.phone, [email]);
+          parentId = parent.accountId;
+          parentAccounts.push(parent);
+        } catch (error) {
+          parentErrors.push(`${contact.fullName}: ${(error as Error).message}`);
+        }
+      }
+      rows.push({
+        student_email: email,
+        full_name: contact.fullName,
+        relationship: contact.relationship,
+        phone: contact.phone,
+        email: contact.email || null,
+        priority: contact.priority,
+        can_pickup: contact.canPickup,
+        parent_id: parentId
+      });
+    }
+
+    const { error: deleteContactError } = await serviceClient!
+      .from("csw_student_contacts")
+      .delete()
+      .eq("student_email", email);
+    if (deleteContactError) {
+      contactError = deleteContactError.message;
+    } else {
+      const { error: insertContactError } = await serviceClient!
+        .from("csw_student_contacts")
+        .insert(rows);
+      if (insertContactError) contactError = insertContactError.message;
+    }
+
+    const primary = rows.find(row => row.priority === 1);
+    if (primary) {
+      const { error: eligibilityError } = await serviceClient!
+        .from("csw_athlete_eligibility")
+        .upsert({
+          student_email: email,
+          student_name: fullName,
+          grade,
+          emergency_contact_name: primary.full_name,
+          emergency_contact_phone: primary.phone,
+          updated_by: userData.user.id,
+          updated_at: new Date().toISOString()
+        }, { onConflict: "student_email" });
+      if (eligibilityError && !contactError) contactError = eligibilityError.message;
+    }
+  }
+
   let passwordSetupRequested = false;
   let resetError: unknown = null;
   if (role !== "PARENT") {
@@ -437,6 +652,9 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     profileCreated: true,
     passwordSetupRequested,
     temporaryPassword: issuedPassword,
+    parentAccounts,
+    parentErrors,
+    contactError,
     message
   });
 }

@@ -359,9 +359,16 @@
 
   function syncForm() {
     const role = $("admin-preview-role")?.value || "COACH";
-    const needsStudent = role === "STUDENT" || role === "PARENT";
+    const needsStudent = role === "STUDENT";
     $("admin-preview-student-wrap")?.classList.toggle("hidden", !needsStudent);
-    if (needsStudent) fillStudentOptions();
+    if (needsStudent) {
+      fillStudentOptions();
+    } else {
+      const note = $("admin-preview-student-note");
+      if (note) note.textContent = role === "PARENT"
+        ? "Parent preview uses a sample family so no real student name or contact is shown."
+        : "";
+    }
   }
 
   function open() {
@@ -412,10 +419,10 @@
     }
     if (role === "PARENT") {
       return {
-        id: `preview-parent:${student.email}`,
+        id: "preview-parent:sample",
         role: "PARENT",
-        name: `Parent of ${student.name}`,
-        email: `preview-parent+${String(student.email).replace(/[^a-z0-9]/gi, ".")}@christwood.local`,
+        name: "Preview Parent",
+        email: "preview.parent@christwood.local",
         assignedTeamIds: [team.id],
         teamId: team.id,
         mustChangePassword: false,
@@ -439,7 +446,7 @@
     const practices = (getState().practices || []).filter(practice => String(practice.teamId) === String(team.id));
     const forms = (getState().teamForms || []).filter(form => String(form.teamId) === String(team.id));
     return {
-      teams: [team],
+      teams: [{ ...team, roster: [] }],
       teamIds: [team.id],
       games,
       practices,
@@ -476,10 +483,20 @@
       toast("Choose a sport to preview.", "error");
       return;
     }
-    const student = role === "COACH" ? null : selectedStudent(teamId);
-    if (role !== "COACH" && !student) {
-      toast("Choose an athlete on this roster to preview this portal.", "error");
-      return;
+    let student = null;
+    if (role === "STUDENT") {
+      student = selectedStudent(teamId);
+      if (!student) {
+        toast("Choose an athlete on this roster to preview the student portal.", "error");
+        return;
+      }
+    } else if (role === "PARENT") {
+      student = {
+        id: "preview-student:sample",
+        name: "Sample Athlete",
+        email: "sample.athlete@preview.christwood.local",
+        grade: "10"
+      };
     }
     if (isActive()) {
       restoreState();
@@ -507,6 +524,21 @@
     stateRef.studentTeamIds = role === "STUDENT" ? [team.id] : [];
     stateRef.parentTeamIds = role === "PARENT" ? [team.id] : [];
     root.cswPreviewParentDashboard = role === "PARENT" ? buildParentDashboard(team, student) : null;
+    root.cswPreviewFamilyChat = role === "PARENT" ? {
+      familyId: "preview-family",
+      familyName: "Preview Family",
+      members: [
+        { name: "Preview Parent", email: "preview.parent@christwood.local", role: "PARENT" },
+        { name: student.name, email: student.email, role: "STUDENT" }
+      ],
+      messages: [{
+        id: "preview-family-message",
+        senderName: "Preview Parent",
+        senderEmail: "preview.parent@christwood.local",
+        message: "This is a sample family chat. No real student name or contact is shown.",
+        createdAt: new Date().toISOString()
+      }]
+    } : null;
     setSession(buildSession(role, team, student));
 
     close();
@@ -515,7 +547,9 @@
       switchMainView(role === "COACH" ? "admin" : role === "STUDENT" ? "student" : "parent", true);
     }
     if (typeof renderAll === "function") renderAll();
-    toast(`Previewing ${ROLE_LABELS[role]} view${student ? ` as ${student.name}` : ""}.`, "success");
+    toast(role === "PARENT"
+      ? "Previewing Parent view with a sample family."
+      : `Previewing ${ROLE_LABELS[role]} view${student ? ` as ${student.name}` : ""}.`, "success");
   }
 
   function exit({ silent = false } = {}) {
@@ -526,6 +560,7 @@
     restoreState();
     if (originalSession) setSession(originalSession);
     root.cswPreviewParentDashboard = null;
+    root.cswPreviewFamilyChat = null;
     if (root.AdvancedFeatures?.state) {
       root.AdvancedFeatures.state.parentDashboard = originalParentDashboard;
       root.AdvancedFeatures.state.parentDashboardUserId = "";

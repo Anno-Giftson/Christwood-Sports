@@ -563,6 +563,7 @@
               </div>
             `;
           }).join("");
+      void window.FamilyChat?.render?.("student");
       void loadStudentBusRsvps(myGames);
       void loadStudentAttendanceSessions(myPractices, myGames);
       renderStudentDirectoryForStudents();

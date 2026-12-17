@@ -1401,6 +1401,8 @@
         }).join("") || `<div class="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800 md:col-span-3">No students are linked to this parent account yet. Contact the Athletics office.</div>`}
       </div>
 
+      <div id="parent-family-chat"></div>
+
       <div class="grid lg:grid-cols-2 gap-6">
         <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Upcoming Games</h3>
@@ -1543,6 +1545,7 @@
       </div>
     `;
     renderDashboardNotifications();
+    void window.FamilyChat?.render?.("parent");
     void window.AthleteProfile?.renderParentCards?.(students);
     void loadParentBusRsvps(games, students);
   }
