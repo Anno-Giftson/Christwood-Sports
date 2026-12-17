@@ -16,7 +16,7 @@
       { id: "programs", label: "Programs & Teams", tabs: ["teams", "sportpages", "rosters", "bigevents", "tryouts", "teamops", "matchprep", "awards"] },
       { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations", "safetyops", "gatepass"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
-      { id: "administration", label: "Administration", tabs: ["opsdesk", "facilities", "archives", "settings", "schoolsettings", "access", "sis", "dataquality", "rollover", "analytics"] }
+      { id: "administration", label: "Administration", tabs: ["opsdesk", "facilities", "archives", "schoolsettings", "access", "sis", "dataquality", "rollover", "analytics"] }
     ];
 
     const ADMIN_TAB_META = {
@@ -53,7 +53,6 @@
       forms: { label: "Forms", adOnly: false },
       facilities: { label: "Facilities", adOnly: false },
       archives: { label: "Archives", adOnly: true },
-      settings: { label: "Personal Settings", adOnly: false },
       schoolsettings: { label: "School Settings", adOnly: true, roles: ["AD"] },
       access: { label: "Access & Permissions", adOnly: true },
       sis: { label: "SIS Sync", adOnly: true, roles: ["AD"] },

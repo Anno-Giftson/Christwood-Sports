@@ -78,19 +78,176 @@
     try { window.renderPublicPortal?.(); } catch {}
   }
 
-  async function uploadFile(file) {
-    if (!file) return "";
-    if (!/^image\/(jpeg|png|webp|gif)$/i.test(file.type)) throw new Error("Choose a JPEG, PNG, WebP, or GIF image.");
-    if (file.size > 5 * 1024 * 1024) throw new Error("Choose an image smaller than 5 MB.");
-    const extension = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-    const path = `${currentSession.id}/avatar-${Date.now()}.${extension}`;
-    const upload = await supabaseClient.storage.from("staff-avatars").upload(path, file, { contentType: file.type, upsert: true });
+  function openCropEditor(file) {
+    return new Promise(resolve => {
+      const objectUrl = URL.createObjectURL(file);
+      const image = new Image();
+      image.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(null);
+      };
+      image.onload = () => {
+        const viewport = 320;
+        let zoom = 1;
+        let offsetX = 0;
+        let offsetY = 0;
+        let drag = null;
+
+        const overlay = document.createElement("div");
+        overlay.className = "fixed inset-0 z-[400] flex items-center justify-center bg-slate-900/70 p-3 sm:p-6";
+        overlay.innerHTML = `
+          <div class="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div class="border-b border-slate-200 px-4 py-3">
+              <h2 class="font-display text-lg font-bold uppercase text-christwood-blue">Crop Profile Photo</h2>
+              <p class="text-[11px] text-slate-500">Drag the photo to reposition it, then zoom in or out.</p>
+            </div>
+            <div class="p-4">
+              <div id="pp-crop-stage" class="relative mx-auto overflow-hidden rounded-2xl border border-slate-300 bg-slate-900" style="width:${viewport}px;height:${viewport}px;touch-action:none;cursor:grab">
+                <img id="pp-crop-image" alt="Profile photo preview" draggable="false" class="absolute left-1/2 top-1/2 max-w-none select-none" />
+                <div class="pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-inset ring-white/40"></div>
+              </div>
+              <div class="mt-4 flex items-center gap-3">
+                <button type="button" data-crop-zoom="-0.1" class="h-9 w-9 rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700">−</button>
+                <input id="pp-crop-zoom" type="range" min="1" max="3" step="0.01" value="1" class="min-w-0 flex-1 accent-christwood-blue" aria-label="Zoom" />
+                <button type="button" data-crop-zoom="0.1" class="h-9 w-9 rounded-xl border border-slate-300 bg-white text-lg font-bold text-slate-700">+</button>
+                <button type="button" data-crop-reset class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">Reset</button>
+              </div>
+              <div class="mt-4 flex items-center justify-end gap-2">
+                <button type="button" data-crop-cancel class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700">Cancel</button>
+                <button type="button" data-crop-save class="rounded-xl bg-christwood-blue px-4 py-2 text-xs font-bold text-white">Save photo</button>
+              </div>
+            </div>
+          </div>`;
+        document.body.appendChild(overlay);
+
+        const stage = overlay.querySelector("#pp-crop-stage");
+        const preview = overlay.querySelector("#pp-crop-image");
+        const slider = overlay.querySelector("#pp-crop-zoom");
+        const baseScale = () => Math.max(viewport / image.naturalWidth, viewport / image.naturalHeight);
+        const displayWidth = () => image.naturalWidth * baseScale() * zoom;
+        const displayHeight = () => image.naturalHeight * baseScale() * zoom;
+
+        const clampOffsets = () => {
+          const maxX = Math.max(0, (displayWidth() - viewport) / 2);
+          const maxY = Math.max(0, (displayHeight() - viewport) / 2);
+          offsetX = Math.min(maxX, Math.max(-maxX, offsetX));
+          offsetY = Math.min(maxY, Math.max(-maxY, offsetY));
+        };
+
+        const apply = () => {
+          clampOffsets();
+          preview.style.width = `${displayWidth()}px`;
+          preview.style.height = `${displayHeight()}px`;
+          preview.style.transform = `translate(-50%, -50%) translate(${offsetX}px, ${offsetY}px)`;
+          slider.value = String(zoom);
+        };
+
+        const cleanup = () => {
+          document.removeEventListener("keydown", onKey);
+          URL.revokeObjectURL(objectUrl);
+          overlay.remove();
+        };
+
+        const onKey = event => {
+          if (event.key === "Escape") {
+            cleanup();
+            resolve(null);
+          }
+        };
+        document.addEventListener("keydown", onKey);
+
+        preview.src = objectUrl;
+        apply();
+
+        stage.addEventListener("pointerdown", event => {
+          drag = { x: event.clientX, y: event.clientY, offsetX, offsetY };
+          stage.setPointerCapture?.(event.pointerId);
+          stage.style.cursor = "grabbing";
+        });
+        stage.addEventListener("pointermove", event => {
+          if (!drag) return;
+          offsetX = drag.offsetX + (event.clientX - drag.x);
+          offsetY = drag.offsetY + (event.clientY - drag.y);
+          apply();
+        });
+        const endDrag = () => {
+          drag = null;
+          stage.style.cursor = "grab";
+        };
+        stage.addEventListener("pointerup", endDrag);
+        stage.addEventListener("pointercancel", endDrag);
+        stage.addEventListener("pointerleave", endDrag);
+
+        slider.addEventListener("input", () => {
+          zoom = Number(slider.value) || 1;
+          apply();
+        });
+        overlay.querySelectorAll("[data-crop-zoom]").forEach(button => {
+          button.addEventListener("click", () => {
+            zoom = Math.min(3, Math.max(1, zoom + Number(button.dataset.cropZoom)));
+            apply();
+          });
+        });
+        overlay.querySelector("[data-crop-reset]").addEventListener("click", () => {
+          zoom = 1;
+          offsetX = 0;
+          offsetY = 0;
+          apply();
+        });
+        overlay.querySelector("[data-crop-cancel]").addEventListener("click", () => {
+          cleanup();
+          resolve(null);
+        });
+        overlay.querySelector("[data-crop-save]").addEventListener("click", () => {
+          const output = 512;
+          const scale = baseScale() * zoom;
+          const left = viewport / 2 + offsetX - displayWidth() / 2;
+          const top = viewport / 2 + offsetY - displayHeight() / 2;
+          const canvas = document.createElement("canvas");
+          canvas.width = output;
+          canvas.height = output;
+          const context = canvas.getContext("2d");
+          context.fillStyle = "#ffffff";
+          context.fillRect(0, 0, output, output);
+          context.drawImage(
+            image,
+            Math.max(0, -left / scale),
+            Math.max(0, -top / scale),
+            Math.min(image.naturalWidth, viewport / scale),
+            Math.min(image.naturalHeight, viewport / scale),
+            0,
+            0,
+            output,
+            output
+          );
+          canvas.toBlob(blob => {
+            cleanup();
+            resolve(blob);
+          }, "image/jpeg", 0.9);
+        });
+      };
+      image.src = objectUrl;
+    });
+  }
+
+  async function uploadBlob(blob) {
+    const path = `${currentSession.id}/avatar-${Date.now()}.jpg`;
+    const upload = await supabaseClient.storage.from("staff-avatars").upload(path, blob, { contentType: "image/jpeg", upsert: true });
     if (upload.error) throw new Error(upload.error.message);
     const { data } = supabaseClient.storage.from("staff-avatars").getPublicUrl(path);
     const publicUrl = data?.publicUrl || "";
     const { data: savedUrl, error } = await supabaseClient.rpc("update_my_avatar", { p_avatar_url: publicUrl });
     if (error) throw new Error(error.message);
     return savedUrl || publicUrl;
+  }
+
+  async function uploadFile(file) {
+    if (!file) return "";
+    if (!/^image\/(jpeg|png|webp|gif)$/i.test(file.type)) throw new Error("Choose a JPEG, PNG, WebP, or GIF image.");
+    if (file.size > 5 * 1024 * 1024) throw new Error("Choose an image smaller than 5 MB.");
+    const cropped = await openCropEditor(file);
+    if (!cropped) return "";
+    return uploadBlob(cropped);
   }
 
   function pick(role) {
@@ -103,8 +260,9 @@
       const file = input.files?.[0];
       if (!file) return;
       try {
-        toast("Uploading profile photo...", "info");
         const url = await uploadFile(file);
+        if (!url) return;
+        toast("Uploading profile photo...", "info");
         updateLocalAvatar(url);
         await renderForRole();
         await renderSettingsCard();

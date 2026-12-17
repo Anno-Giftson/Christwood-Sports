@@ -91,7 +91,6 @@
     { id: "photos", label: "Photos", adOnly: false },
     { id: "awards", label: "Awards & Honors", adOnly: true },
     { id: "honors", label: "Honors", adOnly: true },
-    { id: "settings", label: "Personal Settings", adOnly: false },
     { id: "schoolsettings", label: "School Settings", adOnly: true, roles: ["AD"] },
     { id: "access", label: "Access & Permissions", adOnly: true },
     { id: "sis", label: "SIS Sync", adOnly: true, roles: ["AD"] },
@@ -187,7 +186,6 @@
       photos: renderPhotosPanel,
       awards: renderAwardsPanel,
       honors: renderHonorsPanel,
-      settings: renderSettingsPanel,
       schoolsettings: () => renderSettingsPanel("school"),
       access: renderAccessPanel,
       staffdirectory: () => window.StaffDirectory?.renderStaffDirectoryPanel?.({}),
@@ -348,7 +346,6 @@
           photos: renderPhotosPanel,
           awards: renderAwardsPanel,
           honors: renderHonorsPanel,
-          settings: renderSettingsPanel,
           schoolsettings: () => renderSettingsPanel("school"),
           access: renderAccessPanel,
           staffdirectory: () => window.StaffDirectory?.renderStaffDirectoryPanel?.({}),
@@ -1483,13 +1480,15 @@
     const statsTemplate = statTemplateFor(teamId);
     const team = teams().find(item => item.id === teamId);
     const roster = team?.roster || [];
-    const [statsResult, plansResult, equipmentResult, checkoutsResult, damageResult, purchaseResult] = await Promise.all([
+    const [statsResult, plansResult, equipmentResult, checkoutsResult, damageResult, purchaseResult, teamPageResult, announcementsResult] = await Promise.all([
       supabaseClient.from("csw_player_stats").select("*").eq("team_id", teamId),
       supabaseClient.from("csw_practice_plans").select("*").eq("team_id", teamId).order("plan_date", { ascending: false }).limit(30),
       supabaseClient.from("csw_equipment").select("*").eq("team_id", teamId).order("updated_at", { ascending: false }).limit(100),
       supabaseClient.from("csw_equipment_checkouts").select("*").eq("team_id", teamId).is("returned_at", null).order("checked_out_at", { ascending: false }).limit(100),
       supabaseClient.from("csw_equipment_damage_reports").select("*").eq("team_id", teamId).order("created_at", { ascending: false }).limit(100),
-      supabaseClient.from("csw_equipment_purchase_requests").select("*").eq("team_id", teamId).order("created_at", { ascending: false }).limit(100)
+      supabaseClient.from("csw_equipment_purchase_requests").select("*").eq("team_id", teamId).order("created_at", { ascending: false }).limit(100),
+      supabaseClient.from("csw_team_pages").select("*").eq("team_id", teamId).maybeSingle(),
+      supabaseClient.from("csw_team_announcements").select("*").eq("team_id", teamId).order("pinned", { ascending: false }).order("published_at", { ascending: false }).limit(50)
     ]);
     const stats = statsResult.data || [];
     const plans = plansResult.data || [];
@@ -1497,6 +1496,8 @@
     const checkouts = checkoutsResult.data || [];
     const damageReports = damageResult.data || [];
     const purchases = purchaseResult.data || [];
+    const teamPage = teamPageResult.data || {};
+    const announcements = announcementsResult.data || [];
     const openCheckoutFor = equipmentId => checkouts.find(row => row.equipment_id === equipmentId);
     const statFor = (email, key) => stats.find(row => String(row.student_email).toLowerCase() === String(email).toLowerCase())?.stats?.[key] ?? "";
     const labelFor = key => (Array.isArray(team?.statLabels) ? team.statLabels.find(item => item?.key === key)?.label : "") || statsTemplate.find(item => item.key === key)?.label || key;
@@ -1601,6 +1602,44 @@
         </div>
       </div>
 
+      <div class="mt-6 rounded-xl border border-slate-200 p-4">
+        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Student Team Page</h3>
+        <p class="text-xs text-slate-600 mt-1">Choose what athletes see when they open this sport from My Sports, and post announcements that stay separate from team chat.</p>
+        <form onsubmit="AdvancedFeatures.saveTeamPageSettings(event, '${esc(teamId)}')" class="mt-3 space-y-3">
+          <label class="block text-[10px] font-bold uppercase text-slate-600">Page intro
+            <textarea name="intro" rows="2" maxlength="1000" placeholder="A short welcome for athletes and families" class="mt-1 block w-full px-3 py-2 rounded-lg border border-slate-300 text-xs">${esc(teamPage.intro || "")}</textarea>
+          </label>
+          <div class="grid sm:grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+            <label class="flex items-start gap-2"><input type="checkbox" name="show_roster" ${teamPage.show_roster !== false ? "checked" : ""} class="rounded mt-0.5" /> Roster tab</label>
+            <label class="flex items-start gap-2"><input type="checkbox" name="show_announcements" ${teamPage.show_announcements !== false ? "checked" : ""} class="rounded mt-0.5" /> Announcements tab</label>
+            <label class="flex items-start gap-2"><input type="checkbox" name="show_schedule" ${teamPage.show_schedule !== false ? "checked" : ""} class="rounded mt-0.5" /> Schedule tab</label>
+            <label class="flex items-start gap-2"><input type="checkbox" name="show_stats" ${teamPage.show_stats !== false ? "checked" : ""} class="rounded mt-0.5" /> Points &amp; stats tab</label>
+          </div>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Team Page</button>
+        </form>
+        <div class="mt-5 border-t border-slate-200 pt-4">
+          <h4 class="font-display text-base font-bold uppercase text-christwood-blue">Team announcements</h4>
+          <form onsubmit="AdvancedFeatures.postTeamAnnouncement(event, '${esc(teamId)}')" class="mt-2 space-y-2">
+            <input name="title" required maxlength="160" placeholder="Announcement title" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <textarea name="body" required rows="3" maxlength="4000" placeholder="What should athletes know?" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" name="pinned" class="rounded" /> Pin to top</label>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Post Announcement</button>
+            </div>
+          </form>
+          <div class="mt-3 space-y-2">
+            ${announcements.length ? announcements.map(item => `<div class="rounded-xl border border-slate-200 bg-white p-3">
+              <div class="flex items-start justify-between gap-2">
+                <div><div class="font-bold text-sm text-slate-900">${item.pinned ? `<span class="mr-1 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-800">Pinned</span>` : ""}${esc(item.title)}</div>
+                <div class="text-[10px] text-slate-500">${esc(item.posted_by_name || "Coach")} · ${esc(formatDate(item.published_at))}</div></div>
+                <button type="button" onclick="AdvancedFeatures.deleteTeamAnnouncement('${esc(item.id)}', '${esc(teamId)}')" class="text-[10px] font-bold text-rose-600">Delete</button>
+              </div>
+              <p class="mt-1 text-xs text-slate-600 whitespace-pre-line">${esc(item.body)}</p>
+            </div>`).join("") : `<p class="text-xs text-slate-500">No team announcements yet.</p>`}
+          </div>
+        </div>
+      </div>
+
       <div class="mt-6 rounded-xl border border-sky-200 bg-sky-50 p-4">
         <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Awards &amp; Recognition</h3>
         <p class="text-xs text-slate-600 mt-1">Awards, certificates, and Student Athlete of the Week selections are managed by the Athletic Director in the Awards section.</p>
@@ -1608,6 +1647,60 @@
     `);
   }
   AF.renderTeamOpsPanel = renderTeamOpsPanel;
+
+  AF.saveTeamPageSettings = async function (event, teamId) {
+    event.preventDefault();
+    if (!isAd() && !canManage(teamId)) return toast("You can only edit your assigned teams.", "error");
+    const form = event.target;
+    const payload = {
+      team_id: teamId,
+      intro: String(form.elements.intro?.value || "").trim().slice(0, 1000),
+      show_roster: Boolean(form.elements.show_roster?.checked),
+      show_announcements: Boolean(form.elements.show_announcements?.checked),
+      show_schedule: Boolean(form.elements.show_schedule?.checked),
+      show_stats: Boolean(form.elements.show_stats?.checked),
+      updated_by: currentSession?.id || null,
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await supabaseClient.from("csw_team_pages").upsert(payload, { onConflict: "team_id" });
+    if (error) return toast("Could not save the team page: " + error.message, "error");
+    toast("Team page settings saved.", "success");
+    renderTeamOpsPanel();
+  };
+
+  AF.postTeamAnnouncement = async function (event, teamId) {
+    event.preventDefault();
+    if (!isAd() && !canManage(teamId)) return toast("You can only post for your assigned teams.", "error");
+    const form = event.target;
+    const title = String(form.elements.title?.value || "").trim();
+    const body = String(form.elements.body?.value || "").trim();
+    if (!title || !body) return toast("Add a title and message.", "error");
+    const { error } = await supabaseClient.from("csw_team_announcements").insert({
+      team_id: teamId,
+      title: title.slice(0, 160),
+      body: body.slice(0, 4000),
+      pinned: Boolean(form.elements.pinned?.checked),
+      posted_by: currentSession?.id || null,
+      posted_by_name: currentSession?.name || ""
+    });
+    if (error) return toast("Could not post the announcement: " + error.message, "error");
+    toast("Announcement posted to the student team page.", "success");
+    renderTeamOpsPanel();
+  };
+
+  AF.deleteTeamAnnouncement = async function (id, teamId) {
+    if (!isAd() && !canManage(teamId)) return toast("You can only manage your assigned teams.", "error");
+    if (typeof appConfirm === "function" && !(await appConfirm({
+      title: "Delete announcement?",
+      message: "Athletes will no longer see this announcement on the team page.",
+      confirmLabel: "Delete",
+      tone: "warning"
+    }))) return;
+    const { error } = await supabaseClient.from("csw_team_announcements").delete().eq("id", id);
+    if (error) return toast("Could not delete the announcement: " + error.message, "error");
+    toast("Announcement deleted.", "success");
+    renderTeamOpsPanel();
+  };
 
   AF.savePlayerStats = async function () {
     const teamId = $("af-ops-team")?.value;
@@ -3473,20 +3566,28 @@
   };
 
   // ---------- Settings, retention, audit ----------
-  async function renderSettingsPanel(sectionOverride = "personal") {
+  async function renderSettingsPanel(sectionOverride = "personal", targetId = "") {
     const section = sectionOverride === "school" && isAd() ? "school" : "personal";
-    const target = $(section === "school" ? "admin-panel-schoolsettings" : "admin-panel-settings");
+    const target = $(targetId || (section === "school" ? "admin-panel-schoolsettings" : "admin-panel-settings"));
     if (!target) return;
     await AF.loadPreferences();
     const prefs = AF.state.preferences.notification_preferences || {};
     const retention = isAd() && supabaseClient ? (await supabaseClient.rpc("get_csw_retention_stats")).data || {} : null;
     const digest = await AF.loadWeeklyDigest();
-    const { data: school } = supabaseClient
-      ? await supabaseClient.from("csw_school_settings").select("attendance_unmarked_status, student_avatar_updates_enabled, coach_avatar_updates_enabled").eq("id", "primary").maybeSingle()
-      : { data: null };
+    const [{ data: school }, { data: myProfile }] = supabaseClient
+      ? await Promise.all([
+          supabaseClient.from("csw_school_settings").select("attendance_unmarked_status, student_avatar_updates_enabled, coach_avatar_updates_enabled, student_profile_updates_enabled, coach_profile_updates_enabled, staff_profile_updates_enabled").eq("id", "primary").maybeSingle(),
+          currentSession ? supabaseClient.from("csw_profiles").select("headline,bio,links").eq("id", currentSession.id).maybeSingle() : Promise.resolve({ data: null })
+        ])
+      : [{ data: null }, { data: null }];
     const unmarkedStatus = school?.attendance_unmarked_status || "Absent";
     const studentAvatarUpdates = school?.student_avatar_updates_enabled !== false;
     const coachAvatarUpdates = school?.coach_avatar_updates_enabled !== false;
+    const studentProfileUpdates = school?.student_profile_updates_enabled !== false;
+    const coachProfileUpdates = school?.coach_profile_updates_enabled !== false;
+    const staffProfileUpdates = school?.staff_profile_updates_enabled !== false;
+    const role = currentSession?.role || "";
+    const canEditMyProfile = role === "STUDENT" ? studentProfileUpdates : role === "COACH" ? coachProfileUpdates : staffProfileUpdates;
     const schoolCard = isAd() ? `
       <div id="school-settings-card" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">School Athletics Identity</h2>
@@ -3549,6 +3650,23 @@
         <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">My Profile</h3>
         <p class="text-xs text-slate-500 mt-1">Update the photo shown in the staff directory and across the portal.</p>
         <div id="settings-profile-photo-card" class="mt-4"></div>
+      </div>`;
+    const profileDetailsCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">About Me</h3>
+        <p class="text-xs text-slate-500 mt-1">Add a headline, bio, and links that appear on your profile card.</p>
+        ${canEditMyProfile ? `<form onsubmit="AdvancedFeatures.saveMyProfile(event)" class="mt-4 space-y-3">
+          <label class="block text-[10px] font-bold uppercase text-slate-600">Headline
+            <input name="headline" maxlength="200" value="${esc(myProfile?.headline || "")}" placeholder="Coach, teacher, or athlete motto" class="mt-1 block w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          </label>
+          <label class="block text-[10px] font-bold uppercase text-slate-600">Bio
+            <textarea name="bio" rows="4" maxlength="4000" placeholder="Tell the athletics community about yourself" class="mt-1 block w-full px-3 py-2 rounded-lg border border-slate-300 text-xs">${esc(myProfile?.bio || "")}</textarea>
+          </label>
+          <label class="block text-[10px] font-bold uppercase text-slate-600">Links
+            <textarea name="links" rows="3" maxlength="2000" placeholder="One URL per line" class="mt-1 block w-full px-3 py-2 rounded-lg border border-slate-300 text-xs">${esc(myProfile?.links || "")}</textarea>
+          </label>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save My Profile</button>
+        </form>` : `<p class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">The Athletic Director has turned off profile editing for your group.</p>`}
       </div>`;
     const commandCard = `
       <div class="rounded-xl border border-slate-200 p-5">
@@ -3616,6 +3734,17 @@
         </div>
         <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Photo Permissions</button>
       </div>`;
+    const profilePermissionsCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue mb-2">Profile Editing Permissions</h3>
+        <p class="text-xs text-slate-600">Control which groups can edit their headline, bio, and links. Photos have separate controls above.</p>
+        <div class="mt-4 space-y-3 text-xs text-slate-700">
+          <label class="flex items-start gap-2.5"><input type="checkbox" id="af-student-profile-updates" ${studentProfileUpdates ? "checked" : ""} class="rounded mt-0.5" /> Students can edit their own profile.</label>
+          <label class="flex items-start gap-2.5"><input type="checkbox" id="af-coach-profile-updates" ${coachProfileUpdates ? "checked" : ""} class="rounded mt-0.5" /> Coaches can edit their own profile.</label>
+          <label class="flex items-start gap-2.5"><input type="checkbox" id="af-staff-profile-updates" ${staffProfileUpdates ? "checked" : ""} class="rounded mt-0.5" /> AD, nurse, and supervisor accounts can edit their own profile.</label>
+        </div>
+        <button type="button" onclick="AdvancedFeatures.saveSettings()" class="mt-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save Profile Permissions</button>
+      </div>`;
     const retentionCard = isAd() ? `
       <div class="rounded-xl border border-slate-200 p-5">
         <h3 class="font-display text-lg font-bold uppercase text-christwood-blue mb-2">Retention &amp; Audit</h3>
@@ -3638,6 +3767,7 @@
     const personalSection = `
       <div class="space-y-5">
         ${profileCard}
+        ${profileDetailsCard}
         ${passwordCard}
         ${commandCard}
         <div class="grid lg:grid-cols-2 gap-5">
@@ -3652,6 +3782,7 @@
         <div class="grid lg:grid-cols-2 gap-5">
           ${attendanceDefaultCard}
           ${photoPermissionsCard}
+          ${profilePermissionsCard}
         </div>
         ${retentionCard}
       </div>` : "";
@@ -3665,6 +3796,35 @@
     else renderSchoolIdentity();
   }
   AF.renderSettingsPanel = renderSettingsPanel;
+
+  AF.openPersonalSettings = async function () {
+    if (!currentSession) return toast("Sign in to open your personal settings.", "error");
+    const modal = $("personal-settings-modal");
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    document.body.classList.add("overflow-hidden");
+    await renderSettingsPanel("personal", "personal-settings-modal-body");
+  };
+
+  AF.closePersonalSettings = function () {
+    $("personal-settings-modal")?.classList.add("hidden");
+    document.body.classList.remove("overflow-hidden");
+  };
+
+  AF.saveMyProfile = async function (event) {
+    event.preventDefault();
+    if (!supabaseClient || !currentSession) return toast("Sign in to update your profile.", "error");
+    const form = event.target;
+    const payload = {
+      p_headline: String(form.elements.headline?.value || "").trim(),
+      p_bio: String(form.elements.bio?.value || "").trim(),
+      p_links: String(form.elements.links?.value || "").trim()
+    };
+    const { error } = await supabaseClient.rpc("update_my_profile", payload);
+    if (error) return toast("Could not update your profile: " + error.message, "error");
+    toast("Profile updated.", "success");
+    await renderSettingsPanel("personal", "personal-settings-modal-body");
+  };
 
   AF.saveSettings = async function () {
     const prefs = { ...(AF.state.preferences.notification_preferences || {}) };
@@ -3682,11 +3842,17 @@
     const unmarkedEl = $("af-attendance-unmarked-setting");
     const studentAvatarEl = $("af-student-avatar-updates");
     const coachAvatarEl = $("af-coach-avatar-updates");
-    if (ok && isAd() && (unmarkedEl || studentAvatarEl || coachAvatarEl)) {
+    const studentProfileEl = $("af-student-profile-updates");
+    const coachProfileEl = $("af-coach-profile-updates");
+    const staffProfileEl = $("af-staff-profile-updates");
+    if (ok && isAd() && (unmarkedEl || studentAvatarEl || coachAvatarEl || studentProfileEl || coachProfileEl || staffProfileEl)) {
       const schoolPatch = { id: "primary", updated_at: new Date().toISOString() };
       if (unmarkedEl) schoolPatch.attendance_unmarked_status = ["Present", "Tardy", "Excused", "Absent"].includes(unmarkedEl.value) ? unmarkedEl.value : "Absent";
       if (studentAvatarEl) schoolPatch.student_avatar_updates_enabled = studentAvatarEl.checked;
       if (coachAvatarEl) schoolPatch.coach_avatar_updates_enabled = coachAvatarEl.checked;
+      if (studentProfileEl) schoolPatch.student_profile_updates_enabled = studentProfileEl.checked;
+      if (coachProfileEl) schoolPatch.coach_profile_updates_enabled = coachProfileEl.checked;
+      if (staffProfileEl) schoolPatch.staff_profile_updates_enabled = staffProfileEl.checked;
       const { error } = await supabaseClient.from("csw_school_settings").upsert(schoolPatch, { onConflict: "id" });
       if (error) return toast("Settings saved, but the school-wide options were not: " + error.message, "error");
       void window.ProfilePhoto?.loadPermissions?.(true);
@@ -3712,7 +3878,7 @@
     const { data, error } = await supabaseClient.rpc("purge_old_form_submissions", { p_before: cutoff.toISOString() });
     if (error) return toast("Could not purge responses: " + error.message, "error");
     toast(`${data || 0} response(s) purged.`, "success");
-    renderSettingsPanel();
+    renderSettingsPanel("school");
   };
 
   AF.purgeReadNotifications = async function () {
@@ -3756,4 +3922,7 @@
     link.click();
     URL.revokeObjectURL(url);
   };
+
+  window.openPersonalSettings = () => AF.openPersonalSettings();
+  window.closePersonalSettings = () => AF.closePersonalSettings();
 })();

@@ -165,6 +165,10 @@
             <span id="nav-guide-label" class="hidden">Guide</span>
           </button>
 
+          <button id="nav-personal-settings-btn" onclick="openPersonalSettings()" aria-label="My settings" title="My settings" class="hidden ml-1 p-2 rounded-lg text-slate-600 hover:text-christwood-blue hover:bg-slate-100 transition items-center">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          </button>
+
           <!-- Internal Team Chat Tab (Visible ONLY when signed in as AD, Coach, or Student-Athlete) -->
           <button id="nav-team-chat-btn" onclick="switchMainView('chat')" aria-label="Team Chat" title="Team Chat" class="hidden ml-1 px-2.5 py-2 rounded-xl text-sm font-bold bg-sky-50 text-christwood-blue border border-sky-200 hover:bg-sky-100 transition items-center gap-1.5">
             <svg class="w-4 h-4 text-christwood-royal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
@@ -204,6 +208,9 @@
           <button id="mobile-supervisor-btn" onclick="switchMainView('admin')" class="hidden whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white">
             Supervisor
           </button>
+          <button id="mobile-personal-settings-btn" onclick="openPersonalSettings()" class="hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="My settings" title="My settings">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          </button>
           <button onclick="toggleMobileMenu()" class="p-2 rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Toggle Menu">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
           </button>
@@ -234,6 +241,20 @@
 
   <!-- Toast Notification Banner -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[300] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Personal Settings -->
+  <div id="personal-settings-modal" class="hidden fixed inset-0 z-[250] bg-slate-900/60 p-3 sm:p-6" onclick="if(event.target===this) closePersonalSettings()" role="dialog" aria-modal="true" aria-labelledby="personal-settings-title">
+    <div class="mx-auto flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl">
+      <div class="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+        <div>
+          <h2 id="personal-settings-title" class="font-display text-xl font-bold uppercase text-christwood-blue">My Settings</h2>
+          <p class="text-xs text-slate-500">Your profile, notifications, and workspace preferences.</p>
+        </div>
+        <button type="button" onclick="closePersonalSettings()" aria-label="Close my settings" class="rounded-lg p-2 text-2xl leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700">&times;</button>
+      </div>
+      <div id="personal-settings-modal-body" class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"></div>
+    </div>
+  </div>
 
   <!-- ========================================================= -->
   <!-- VIEW 1: PUBLIC ATHLETICS PORTAL                           -->
@@ -1188,19 +1209,6 @@
           <button type="button" onclick="showStudentQrPass()" class="px-3 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold">My check-in QR</button>
         </div>
         <div id="student-my-teams-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
-      </div>
-
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
-          <div>
-            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Student Directory</h2>
-            <p class="text-xs text-slate-500 mt-0.5">See the students in Christwood athletics and their teams. Only Athletic Directors can edit student accounts.</p>
-          </div>
-          <label class="text-xs font-bold text-slate-600">Search
-            <input id="student-directory-search" type="search" oninput="renderStudentDirectoryForStudents()" placeholder="Name or grade" class="ml-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal" />
-          </label>
-        </div>
-        <div id="student-directory-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
       </div>
 
       <div id="student-event-plans-section" class="hidden">
@@ -3683,6 +3691,7 @@
   <script src="./js/staff-directory.js"></script>
   <script src="./js/profile-photo.js"></script>
   <script src="./js/athlete-profile.js"></script>
+  <script src="./js/student-team-page.js"></script>
   <script src="./js/athletics-ops.js"></script>
   <script src="./js/game-day-live.js"></script>
   <script src="./js/offline-coach.js"></script>

@@ -49,7 +49,7 @@
       steps: [
         {
           title: "See your teams",
-          body: "My Sports lists the programs you are rostered on, your jersey number, position, and any team title such as Captain or Leader. The Student Directory lets you see other student-athletes and their teams."
+          body: "My Sports lists the programs you are rostered on, your jersey number, position, and any team title such as Captain or Leader. Open a team card to see that team's roster, schedule, points, and coach announcements."
         },
         {
           title: "Know your schedule",
@@ -174,7 +174,7 @@
             { name: "Photos & Media", where: "Content → Photos & Media", body: "Upload team photos and videos, review family photo submissions, and approve or reject with a reason. Limited reviewers send decisions for approval." },
             { name: "Forms", where: "Content → Forms", body: "Create team forms, set submission limits, collect private uploads, and review responses. Limited reviewers send review decisions for approval." },
             { name: "Volunteers", where: "Details → Volunteers", body: "Create volunteer needs for your teams, review sign-ups, and send reminders." },
-            { name: "Team Ops", where: "Programs & Teams → Team Ops", body: "Track equipment and checkouts for your programs and flag low-stock or overdue items." },
+            { name: "Team Ops", where: "Programs & Teams → Team Ops", body: "Track equipment and checkouts for your programs, choose which tabs athletes see on their team page, and post team announcements." },
             { name: "Facilities", where: "Administration → Facilities", body: "View facility and venue information available to coaches. School-wide settings remain AD-only." }
           ]
         },
@@ -199,8 +199,9 @@
           features: [
             { name: "My teams", where: "My Sports", body: "See every program you are rostered on, your jersey number, position, and any team title such as Captain or Leader." },
             { name: "Program pages", where: "Teams & Rosters → Open Team Page", body: "View your team's public overview, roster, schedule, results, photos, and team forms." },
-            { name: "Student Directory", where: "My Sports → Student Directory", body: "See other student-athletes, their grades, and team memberships. Only Athletic Directors can edit accounts." },
-            { name: "My profile photo", where: "My Sports → Profile Photo", body: "Upload, change, or remove your own profile photo when the Athletic Director has enabled student photo updates." }
+            { name: "Team pages", where: "My Sports → Open team page", body: "See your team's roster, schedule, points, and coach announcements. Click a teammate's card to see their headline, bio, and links." },
+            { name: "My profile photo", where: "My Sports → Profile Photo", body: "Upload, change, or remove your own profile photo when the Athletic Director has enabled student photo updates." },
+            { name: "About me", where: "Top bar gear icon", body: "Add a headline, bio, and links that appear when a teammate opens your roster card." }
           ]
         },
         {

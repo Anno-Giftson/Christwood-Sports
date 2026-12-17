@@ -2223,6 +2223,8 @@
       const navGuide = document.getElementById("nav-guide-btn");
       const mobGuideMenu = document.getElementById("mobile-guide-menu-btn");
       const navGuideLabel = document.getElementById("nav-guide-label");
+      const navPersonalSettings = document.getElementById("nav-personal-settings-btn");
+      const mobPersonalSettings = document.getElementById("mobile-personal-settings-btn");
 
       if (!currentSession) {
         badge.classList.add("hidden");
@@ -2253,11 +2255,19 @@
         navGuide?.classList.add("hidden");
         navGuide?.classList.remove("inline-flex");
         mobGuideMenu?.classList.add("hidden");
+        navPersonalSettings?.classList.add("hidden");
+        navPersonalSettings?.classList.remove("inline-flex");
+        mobPersonalSettings?.classList.add("hidden");
+        document.getElementById("personal-settings-modal")?.classList.add("hidden");
+        document.body.classList.remove("overflow-hidden");
         return;
       }
 
       badge.classList.remove("hidden");
       badge.classList.add("inline-flex");
+      navPersonalSettings?.classList.remove("hidden");
+      navPersonalSettings?.classList.add("inline-flex");
+      mobPersonalSettings?.classList.remove("hidden");
       btnStaffLogin.classList.add("hidden");
       btnStudentLogin.classList.add("hidden");
       btnParentLogin?.classList.add("hidden");

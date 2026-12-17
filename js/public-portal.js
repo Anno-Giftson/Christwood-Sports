@@ -482,7 +482,7 @@
         const me = (t.roster || []).find(r => (r.email || "").toLowerCase() === currentSession.email.toLowerCase())
           || (state.studentRosters || []).find(r => r.teamId === t.id);
         return `
-          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <article role="button" tabindex="0" onclick="StudentTeamPage.open('${escapeHtml(t.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();StudentTeamPage.open('${escapeHtml(t.id)}')}" class="cursor-pointer bg-white rounded-2xl border border-slate-200 p-5 shadow-sm transition hover:border-sky-300 hover:shadow-md">
             <div class="flex items-center justify-between">
               <span class="px-2.5 py-0.5 rounded-md bg-sky-50 text-christwood-blue text-xs font-bold uppercase">${escapeHtml(PortalTools.formatSeason(t.season))}</span>
               <span class="text-xs font-bold text-slate-500">Record: ${escapeHtml(t.record)}</span>
@@ -490,11 +490,14 @@
             <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
             <p class="text-xs text-slate-600 mt-1">Head Coach: ${escapeHtml(t.coach)}</p>
             ${me?.title ? `<p class="text-[11px] font-bold uppercase tracking-wide text-christwood-royal mt-1">${escapeHtml(me.title)}</p>` : ""}
-            <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+            <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
               <span class="font-bold text-slate-700">#${escapeHtml(me?.number || "-")} • ${escapeHtml(me?.position || "Athlete")}</span>
-              <button type="button" data-ui-action="openTeamChatDirect" data-team-id="${escapeHtml(t.id)}" class="font-bold text-christwood-royal hover:underline">Team Chat →</button>
+              <div class="flex items-center gap-3">
+                <span class="font-bold text-christwood-royal">Open team page →</span>
+                <button type="button" data-ui-action="openTeamChatDirect" data-team-id="${escapeHtml(t.id)}" onclick="event.stopPropagation()" class="font-bold text-christwood-royal hover:underline">Team Chat →</button>
+              </div>
             </div>
-          </div>
+          </article>
         `;
       }).join("");
 
