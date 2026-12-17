@@ -1640,19 +1640,21 @@
   function renderGatePassHtml() {
     const passes = opsState.gatePasses;
     const issued = passes.filter(item => item.status === "issued").length;
-    const used = passes.filter(item => item.status === "used").length;
+    const used = passes.filter(item => (item.use_count || 0) > 0 || item.status === "used").length;
     const revoked = passes.filter(item => item.status === "revoked").length;
+    const reusable = passes.filter(item => item.reentry_allowed && item.status !== "revoked").length;
     return `
-      <div class="grid sm:grid-cols-4 gap-3 mb-4">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3"><div class="font-display text-2xl font-bold text-slate-900">${passes.length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Total passes</div></div>
         <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><div class="font-display text-2xl font-bold text-emerald-800">${issued}</div><div class="text-[10px] font-bold uppercase text-emerald-700">Issued / valid</div></div>
         <div class="rounded-xl border border-sky-200 bg-sky-50 p-3"><div class="font-display text-2xl font-bold text-sky-800">${used}</div><div class="text-[10px] font-bold uppercase text-sky-700">Checked in</div></div>
+        <div class="rounded-xl border border-amber-200 bg-amber-50 p-3"><div class="font-display text-2xl font-bold text-amber-800">${reusable}</div><div class="text-[10px] font-bold uppercase text-amber-700">Reentry allowed</div></div>
         <div class="rounded-xl border border-rose-200 bg-rose-50 p-3"><div class="font-display text-2xl font-bold text-rose-800">${revoked}</div><div class="text-[10px] font-bold uppercase text-rose-700">Revoked</div></div>
       </div>
       <div class="grid lg:grid-cols-2 gap-4">
         <div class="rounded-xl border border-slate-200 p-4">
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Issue a gate pass</h3>
-          <p class="text-[11px] text-slate-500 mb-3">Gate passes are QR check-in passes for big events such as tournaments, banquets, and showcases — not regular season games. Create a unique pass for a worker, volunteer, or guest.</p>
+          <p class="text-[11px] text-slate-500 mb-3">Gate passes are QR check-in passes for big events such as tournaments, banquets, and showcases — not regular season games.</p>
           <form onsubmit="SupervisorOps.createGatePass(event)" class="grid sm:grid-cols-2 gap-2">
             <label class="sm:col-span-2 text-[10px] font-bold uppercase text-slate-600">Event
               <select name="eventId" id="gate-pass-event" onchange="SupervisorOps.selectGateEvent(this.value)" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
@@ -1666,12 +1668,13 @@
             <input name="holderEmail" type="email" maxlength="320" placeholder="Email (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <select name="teamId" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${isAd() ? `<option value="">No sport scope</option>` : ""}${teams().map(team => `<option value="${esc(team.id)}">${esc(team.name)}</option>`).join("")}</select>
             <input name="notes" maxlength="1000" placeholder="Notes" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <label class="sm:col-span-2 flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" name="reentryAllowed" class="mt-0.5 rounded" /><span>Allow reentry — the holder can scan the same pass again after leaving the venue.</span></label>
             <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Issue pass</button>
           </form>
         </div>
         <div class="rounded-xl border border-slate-200 p-4">
           <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-1">Check in a pass</h3>
-          <p class="text-[11px] text-slate-500 mb-3">Scan or type the pass code. A used pass cannot be checked in twice.</p>
+          <p class="text-[11px] text-slate-500 mb-3">Scan or type the pass code. A non-reentry pass cannot be checked in twice; a reentry pass can be scanned again after the holder leaves.</p>
           <form onsubmit="SupervisorOps.checkInGatePass(event)" class="flex flex-wrap gap-2">
             <input id="gate-pass-code" name="passCode" required maxlength="80" placeholder="CSW-..." class="flex-1 min-w-[12rem] px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
             <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Check in</button>
@@ -1686,18 +1689,61 @@
       </div>
 
       <div class="rounded-xl border border-slate-200 p-4 mt-4">
-        <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mb-3">Passes for this event</h3>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Bulk issue passes</h3>
+            <p class="text-[11px] text-slate-500 mt-1">Paste rows from Google Forms or Google Sheets. In Forms, open Responses → Link to Sheets → File → Download → CSV, then upload or paste it here.</p>
+          </div>
+          <button type="button" onclick="SupervisorOps.downloadGatePassTemplate()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Download CSV template</button>
+        </div>
+        <form onsubmit="SupervisorOps.createGatePassesBulk(event)" class="grid lg:grid-cols-[1fr_18rem] gap-4 mt-3">
+          <input type="hidden" name="eventId" value="${esc(opsState.gateEventId)}" />
+          <div>
+            <textarea id="gate-pass-bulk-text" name="rows" rows="7" oninput="SupervisorOps.previewGatePassBulk()" placeholder="Name,Email,Notes&#10;Jane Doe,jane@example.com,Volunteer&#10;John Smith,john@example.com,Guest" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"></textarea>
+            <div class="flex flex-wrap items-center gap-2 mt-2">
+              <input type="file" accept=".csv,text/csv" onchange="SupervisorOps.loadGatePassCsv(this)" class="text-[11px] text-slate-600" />
+              <span id="gate-pass-bulk-preview" class="text-[11px] text-slate-500">Paste one person per row.</span>
+            </div>
+          </div>
+          <div class="space-y-2">
+            <label class="block text-[10px] font-bold uppercase text-slate-600">Sport scope
+              <select name="teamId" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">${isAd() ? `<option value="">No sport scope</option>` : ""}${teams().map(team => `<option value="${esc(team.id)}">${esc(team.name)}</option>`).join("")}</select>
+            </label>
+            <label class="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" name="reentryAllowed" class="mt-0.5 rounded" /><span>Allow reentry for every imported pass.</span></label>
+            <button type="submit" class="w-full px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Issue passes</button>
+            <p class="text-[10px] text-slate-500">Up to 500 people per batch. Duplicate name/email rows are ignored.</p>
+          </div>
+        </form>
+      </div>
+
+      <div class="rounded-xl border border-slate-200 p-4 mt-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Passes for this event</h3>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="SupervisorOps.revokeAllGatePasses()" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">Revoke all</button>
+            <button type="button" onclick="SupervisorOps.clearGatePasses()" class="px-3 py-2 rounded-xl bg-rose-600 text-white text-[11px] font-bold">Clear all passes</button>
+          </div>
+        </div>
         <div class="overflow-x-auto border border-slate-200 rounded-xl">
           <table class="w-full text-left text-xs">
-            <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Holder</th><th class="p-2">Code</th><th class="p-2">Status</th><th class="p-2">Issued</th><th class="p-2">QR</th></tr></thead>
+            <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Holder</th><th class="p-2">Code</th><th class="p-2">Status</th><th class="p-2">Reentry</th><th class="p-2">Entries</th><th class="p-2">Issued</th><th class="p-2">Actions</th></tr></thead>
             <tbody class="divide-y divide-slate-200">
               ${passes.length ? passes.map(item => `<tr>
                 <td class="p-2"><div class="font-bold">${esc(item.holder_name)}</div><div class="text-[10px] text-slate-500">${esc(item.holder_email || "")}</div></td>
                 <td class="p-2 font-mono text-[10px]">${esc(item.pass_code)}</td>
                 <td class="p-2">${chip(item.status, item.status === "issued" ? "green" : item.status === "used" ? "slate" : "red")}</td>
+                <td class="p-2">${item.reentry_allowed ? `<span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">Allowed</span>` : `<span class="text-[10px] text-slate-400">No</span>`}</td>
+                <td class="p-2"><div class="font-bold">${Number(item.use_count || 0)}</div>${item.last_used_at ? `<div class="text-[10px] text-slate-500">${esc(formatDateTime(item.last_used_at))}</div>` : ""}</td>
                 <td class="p-2 text-[11px]">${esc(formatDateTime(item.issued_at))}</td>
-                <td class="p-2"><button type="button" onclick="SupervisorOps.showGatePassQr('${esc(item.id)}')" class="text-[10px] font-bold text-sky-700 hover:underline">Show QR</button></td>
-              </tr>`).join("") : `<tr><td colspan="5" class="p-6 text-center text-slate-500">No gate passes issued for this event.</td></tr>`}
+                <td class="p-2"><div class="flex flex-wrap gap-1.5">
+                  <button type="button" onclick="SupervisorOps.showGatePassQr('${esc(item.id)}')" class="text-[10px] font-bold text-sky-700 hover:underline">QR</button>
+                  ${item.status === "revoked"
+                    ? `<button type="button" onclick="SupervisorOps.restoreGatePass('${esc(item.id)}')" class="text-[10px] font-bold text-emerald-700 hover:underline">Restore</button>`
+                    : `<button type="button" onclick="SupervisorOps.toggleGatePassReentry('${esc(item.id)}')" class="text-[10px] font-bold text-amber-700 hover:underline">${item.reentry_allowed ? "Disable reentry" : "Allow reentry"}</button>
+                       <button type="button" onclick="SupervisorOps.revokeGatePass('${esc(item.id)}')" class="text-[10px] font-bold text-rose-700 hover:underline">Revoke</button>`}
+                  <button type="button" onclick="SupervisorOps.deleteGatePass('${esc(item.id)}')" class="text-[10px] font-bold text-slate-500 hover:underline">Delete</button>
+                </div></td>
+              </tr>`).join("") : `<tr><td colspan="7" class="p-6 text-center text-slate-500">No gate passes issued for this event.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -1708,11 +1754,11 @@
   async function renderGatePassPanel() {
     const target = $("admin-panel-gatepass");
     if (!target) return;
-    target.innerHTML = panel("Gate Passes", "Issue QR gate passes and check guests in at the gate.", `<p class="text-sm text-slate-500">Loading events...</p>`);
+    target.innerHTML = panel("Gate Passes", "Issue QR gate passes, import Google Forms responses, and manage entry or reentry at the gate.", `<p class="text-sm text-slate-500">Loading events...</p>`);
     if (!supabaseClient) return;
     const { data, error } = await supabaseClient.rpc("list_csw_big_events");
     if (error) {
-      target.innerHTML = panel("Gate Passes", "Issue QR gate passes and check guests in at the gate.", `<p class="text-sm text-rose-700">Could not load events: ${esc(error.message)}</p>`);
+      target.innerHTML = panel("Gate Passes", "Issue QR gate passes, import Google Forms responses, and manage entry or reentry at the gate.", `<p class="text-sm text-rose-700">Could not load events: ${esc(error.message)}</p>`);
       return;
     }
     opsState.gateEvents = Array.isArray(data) ? data : [];
@@ -1720,7 +1766,7 @@
       const emptyMessage = isAd()
         ? "No big events yet. Create one in Events first, then issue gate passes here."
         : "No big events are available to your account. Gate passes attach to a big event; ask an AD to create one or add your sport to the event.";
-      target.innerHTML = panel("Gate Passes", "Issue QR gate passes and check guests in at the gate.", `
+      target.innerHTML = panel("Gate Passes", "Issue QR gate passes, import Google Forms responses, and manage entry or reentry at the gate.", `
         <p class="text-sm text-slate-500">${esc(emptyMessage)}</p>
         <button type="button" onclick="switchAdminTab('bigevents')" class="mt-3 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Open Events</button>
       `);
@@ -1729,14 +1775,14 @@
     if (!opsState.gateEventId || !opsState.gateEvents.some(event => event.id === opsState.gateEventId)) {
       opsState.gateEventId = opsState.gateEvents[0].id;
     }
-    const passes = await supabaseClient.from("csw_gate_passes").select("*").eq("event_id", opsState.gateEventId).order("issued_at", { ascending: false }).limit(200);
+    const passes = await supabaseClient.from("csw_gate_passes").select("*").eq("event_id", opsState.gateEventId).order("issued_at", { ascending: false }).limit(1000);
     opsState.gatePasses = passes.error ? [] : (passes.data || []).filter(item => teamAllowed(item.team_id));
-    target.innerHTML = panel("Gate Passes", "Issue QR gate passes and check guests in at the gate.", renderGatePassHtml());
+    target.innerHTML = panel("Gate Passes", "Issue QR gate passes, import Google Forms responses, and manage entry or reentry at the gate.", renderGatePassHtml());
   }
 
   async function selectGateEvent(eventId) {
     opsState.gateEventId = eventId;
-    const passes = await supabaseClient.from("csw_gate_passes").select("*").eq("event_id", eventId).order("issued_at", { ascending: false }).limit(200);
+    const passes = await supabaseClient.from("csw_gate_passes").select("*").eq("event_id", eventId).order("issued_at", { ascending: false }).limit(1000);
     opsState.gatePasses = passes.error ? [] : (passes.data || []).filter(item => teamAllowed(item.team_id));
     await renderGatePassPanel();
   }
@@ -1755,7 +1801,8 @@
       holder_email: form.elements.holderEmail.value.trim().toLowerCase(),
       pass_code: makePassCode(),
       issued_by: currentSession.id,
-      notes: form.elements.notes.value.trim()
+      notes: form.elements.notes.value.trim(),
+      reentry_allowed: !!form.elements.reentryAllowed?.checked
     };
     const { error } = await supabaseClient.from("csw_gate_passes").insert(payload);
     if (error) {
@@ -1768,6 +1815,243 @@
     form.elements.holderEmail.value = "";
     toast("Gate pass issued.", "success");
     await selectGateEvent(eventId);
+  }
+
+  function parseGatePassRows(text) {
+    const source = String(text || "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+    const rows = [];
+    let row = [];
+    let field = "";
+    let quoted = false;
+    for (let index = 0; index < source.length; index += 1) {
+      const character = source[index];
+      if (quoted) {
+        if (character === '"') {
+          if (source[index + 1] === '"') {
+            field += '"';
+            index += 1;
+          } else {
+            quoted = false;
+          }
+        } else {
+          field += character;
+        }
+      } else if (character === '"') {
+        quoted = true;
+      } else if (character === ",") {
+        row.push(field);
+        field = "";
+      } else if (character === "\n") {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = "";
+      } else {
+        field += character;
+      }
+    }
+    if (field.length || row.length) {
+      row.push(field);
+      rows.push(row);
+    }
+    const cleaned = rows
+      .map(cells => cells.map(cell => String(cell || "").trim()))
+      .filter(cells => cells.some(Boolean));
+    if (!cleaned.length) return [];
+    const header = cleaned[0].map(cell => cell.toLowerCase().replace(/\s+/g, " "));
+    const hasHeader = header.some(cell => /^(timestamp|name|full name|holder|holder name|email|e-mail|email address|notes|comments|organization)$/.test(cell));
+    let nameIndex = 0;
+    let emailIndex = 1;
+    let notesIndex = 2;
+    let data = cleaned;
+    if (hasHeader) {
+      const find = patterns => header.findIndex(cell => patterns.some(pattern => pattern.test(cell)));
+      nameIndex = find([/^full name$/, /^name$/, /holder/, /student name/]);
+      emailIndex = find([/e-?mail/]);
+      notesIndex = find([/note/, /comment/, /organization/, /company/, /role/]);
+      if (nameIndex < 0) nameIndex = header.findIndex((cell, index) => index !== 0 && !/timestamp|date|time|e-?mail/.test(cell));
+      data = cleaned.slice(1);
+    }
+    const seen = new Set();
+    return data.map(cells => {
+      const name = String(cells[nameIndex] || "").trim();
+      const email = String(cells[emailIndex] || "").trim().toLowerCase();
+      const notes = notesIndex >= 0 ? String(cells[notesIndex] || "").trim() : "";
+      if (!name && !email) return null;
+      const holder = name || email.split("@")[0];
+      const key = `${holder.toLowerCase()}|${email}`;
+      if (seen.has(key)) return null;
+      seen.add(key);
+      return {
+        name: holder.slice(0, 160),
+        email: email.slice(0, 320),
+        notes: notes.slice(0, 1000)
+      };
+    }).filter(Boolean);
+  }
+
+  function previewGatePassBulk() {
+    const target = $("gate-pass-bulk-preview");
+    if (!target) return;
+    const rows = parseGatePassRows($("gate-pass-bulk-text")?.value || "");
+    if (!rows.length) {
+      target.textContent = "No valid rows detected. Use one person per row.";
+      return;
+    }
+    target.textContent = `${rows.length} pass(es) ready${rows.length > 500 ? " — reduce the list to 500 or fewer" : ""}.`;
+  }
+
+  async function loadGatePassCsv(input) {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) return toast("Choose a CSV file smaller than 2 MB.", "error");
+    try {
+      const text = await file.text();
+      const area = $("gate-pass-bulk-text");
+      if (area) area.value = text;
+      previewGatePassBulk();
+      toast(`Loaded ${file.name}.`, "success");
+    } catch (error) {
+      toast("Could not read the CSV file: " + (error.message || "Unknown error"), "error");
+    }
+  }
+
+  function downloadGatePassTemplate() {
+    const csv = "Name,Email,Notes\nJane Doe,jane@example.com,Volunteer\nJohn Smith,john@example.com,Guest\n";
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "gate-pass-import-template.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    global.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function createGatePassesBulk(event) {
+    event.preventDefault();
+    const form = event.target;
+    const eventId = form.elements.eventId.value;
+    if (!eventId) return toast("Choose a big event first.", "error");
+    const teamId = form.elements.teamId.value || null;
+    if (!isAd() && !teamId) return toast("Choose a sport scope for these gate passes.", "error");
+    const rows = parseGatePassRows($("gate-pass-bulk-text")?.value || "");
+    if (!rows.length) return toast("Paste at least one name or email address.", "error");
+    if (rows.length > 500) return toast("Import 500 people or fewer at a time.", "error");
+    const reentryAllowed = !!form.elements.reentryAllowed?.checked;
+    const payloads = rows.map(row => ({
+      event_id: eventId,
+      team_id: teamId,
+      holder_name: row.name,
+      holder_email: row.email,
+      pass_code: makePassCode(),
+      issued_by: currentSession.id,
+      notes: row.notes || "Imported from Google Forms/Sheets",
+      reentry_allowed: reentryAllowed
+    }));
+    const { error } = await supabaseClient.from("csw_gate_passes").insert(payloads);
+    if (error) {
+      const message = /row-level security/i.test(error.message)
+        ? "You do not have permission to issue passes for this event and sport. Ask an AD to add your sport to the event."
+        : error.message;
+      return toast("Could not issue the gate passes: " + message, "error");
+    }
+    const area = $("gate-pass-bulk-text");
+    if (area) area.value = "";
+    toast(`${rows.length} gate pass(es) issued.`, "success");
+    await selectGateEvent(eventId);
+  }
+
+  function gatePassById(id) {
+    const item = opsState.gatePasses.find(pass => pass.id === id);
+    if (!item) return null;
+    if (!teamAllowed(item.team_id)) {
+      toast("That gate pass is outside your supervision.", "error");
+      return null;
+    }
+    return item;
+  }
+
+  async function confirmGateAction(title, message, confirmLabel, tone = "warning") {
+    if (typeof global.appConfirm === "function") {
+      return global.appConfirm({ title, message, confirmLabel, tone });
+    }
+    toast("Could not open the confirmation dialog. Try again.", "error");
+    return false;
+  }
+
+  async function saveGatePassPatch(id, patch, successMessage) {
+    const { error } = await supabaseClient.from("csw_gate_passes").update(patch).eq("id", id);
+    if (error) {
+      const message = /row-level security/i.test(error.message)
+        ? "You do not have permission to change this pass."
+        : error.message;
+      toast("Could not update the gate pass: " + message, "error");
+      return false;
+    }
+    toast(successMessage, "success");
+    await selectGateEvent(opsState.gateEventId);
+    return true;
+  }
+
+  async function toggleGatePassReentry(id) {
+    const item = gatePassById(id);
+    if (!item) return;
+    const allowed = !item.reentry_allowed;
+    const patch = { reentry_allowed: allowed };
+    if (allowed && item.status === "used") patch.status = "issued";
+    if (!allowed && (item.use_count || 0) > 0) patch.status = "used";
+    await saveGatePassPatch(id, patch, allowed ? "Reentry enabled for this pass." : "Reentry disabled for this pass.");
+  }
+
+  async function revokeGatePass(id) {
+    const item = gatePassById(id);
+    if (!item) return;
+    if (!(await confirmGateAction("Revoke this pass?", `Revoke ${item.holder_name}'s gate pass?`, "Revoke"))) return;
+    await saveGatePassPatch(id, { status: "revoked" }, "Gate pass revoked.");
+  }
+
+  async function restoreGatePass(id) {
+    const item = gatePassById(id);
+    if (!item) return;
+    const status = (item.use_count || 0) > 0 && !item.reentry_allowed ? "used" : "issued";
+    await saveGatePassPatch(id, { status }, "Gate pass restored.");
+  }
+
+  async function deleteGatePass(id) {
+    const item = gatePassById(id);
+    if (!item) return;
+    if (!(await confirmGateAction("Delete this pass?", `Delete ${item.holder_name}'s gate pass permanently?`, "Delete", "danger"))) return;
+    const { error } = await supabaseClient.from("csw_gate_passes").delete().eq("id", id);
+    if (error) return toast("Could not delete the gate pass: " + error.message, "error");
+    toast("Gate pass deleted.", "success");
+    await selectGateEvent(opsState.gateEventId);
+  }
+
+  async function revokeAllGatePasses() {
+    if (!opsState.gateEventId) return;
+    if (!(await confirmGateAction("Revoke all passes?", "Revoke every pass for this event? Holders will not be able to enter.", "Revoke all"))) return;
+    const { data, error } = await supabaseClient.from("csw_gate_passes")
+      .update({ status: "revoked" })
+      .eq("event_id", opsState.gateEventId)
+      .neq("status", "revoked")
+      .select("id");
+    if (error) return toast("Could not revoke the passes: " + error.message, "error");
+    toast(`${data?.length || 0} gate pass(es) revoked.`, "success");
+    await selectGateEvent(opsState.gateEventId);
+  }
+
+  async function clearGatePasses() {
+    if (!opsState.gateEventId) return;
+    if (!(await confirmGateAction("Clear all passes?", "Delete every gate pass for this event? This cannot be undone.", "Clear all passes", "danger"))) return;
+    const { data, error } = await supabaseClient.from("csw_gate_passes")
+      .delete()
+      .eq("event_id", opsState.gateEventId)
+      .select("id");
+    if (error) return toast("Could not clear the gate passes: " + error.message, "error");
+    toast(`${data?.length || 0} gate pass(es) cleared.`, "success");
+    await selectGateEvent(opsState.gateEventId);
   }
 
   let gateCameraStream = null;
@@ -1817,18 +2101,34 @@
   async function checkInGatePass(event) {
     event.preventDefault();
     const form = event.target;
-    const code = form.elements.passCode.value.trim();
-    if (!code) return;
+    const rawCode = form.elements.passCode.value.trim();
+    if (!rawCode) return;
+    let code = rawCode;
+    try {
+      const parsed = JSON.parse(rawCode);
+      code = String(parsed.code || parsed.passCode || rawCode).trim();
+    } catch {}
     const { data, error } = await supabaseClient.rpc("check_in_csw_gate_pass", { p_pass_code: code });
     const result = $("gate-pass-result");
     if (error) {
       if (result) result.innerHTML = `<div class="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">${esc(error.message)}</div>`;
+      toast("Could not check in the pass: " + error.message, "error");
       return;
     }
-    if (result) {
-      result.innerHTML = data?.ok
-        ? `<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800 font-bold">Checked in: ${esc(data.holderName)}</div>`
-        : `<div class="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">${esc(data?.reason === "already_used" ? "This pass was already used." : data?.reason === "revoked" ? "This pass was revoked." : "This pass cannot be used.")}</div>`;
+    if (data?.ok) {
+      const entries = Number(data.useCount || 1);
+      const label = data.entryType === "reentry" ? "Reentry recorded" : "Checked in";
+      const detail = data.reentryAllowed ? ` · ${entries} entr${entries === 1 ? "y" : "ies"} recorded; reentry allowed` : "";
+      if (result) result.innerHTML = `<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800 font-bold">${label}: ${esc(data.holderName)}${detail}</div>`;
+      toast(`${label}: ${data.holderName}`, "success");
+    } else {
+      const message = data?.reason === "already_used"
+        ? "This pass was already used and does not allow reentry."
+        : data?.reason === "revoked"
+          ? "This pass was revoked."
+          : "This pass cannot be used.";
+      if (result) result.innerHTML = `<div class="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">${esc(message)}</div>`;
+      toast(message, "error");
     }
     form.reset();
     await selectGateEvent(opsState.gateEventId);
@@ -1841,7 +2141,7 @@
     modal.className = "fixed inset-0 z-[300] flex items-center justify-center bg-slate-900/70 p-4";
     modal.innerHTML = `<div class="bg-white rounded-2xl p-5 max-w-sm w-full shadow-2xl">
       <div class="flex items-start justify-between gap-2">
-        <div><h3 class="font-display text-xl font-bold text-christwood-blue">${esc(item.holder_name)}</h3><p class="text-xs text-slate-500">${esc(item.pass_code)}</p></div>
+        <div><h3 class="font-display text-xl font-bold text-christwood-blue">${esc(item.holder_name)}</h3><p class="text-xs text-slate-500">${esc(item.pass_code)}</p><p class="text-[11px] text-slate-500 mt-1">${item.reentry_allowed ? "Reentry allowed" : "Single entry"} · ${Number(item.use_count || 0)} entr${Number(item.use_count || 0) === 1 ? "y" : "ies"} recorded</p></div>
         <button type="button" class="text-slate-500 text-xl" data-close-qr>&times;</button>
       </div>
       <div id="gate-pass-qr-image" class="mt-4 flex items-center justify-center min-h-[12rem] text-xs text-slate-500">Generating QR...</div>
@@ -1890,6 +2190,17 @@
     revokeAssignment,
     selectGateEvent,
     createGatePass,
+    createGatePassesBulk,
+    parseGatePassRows,
+    previewGatePassBulk,
+    loadGatePassCsv,
+    downloadGatePassTemplate,
+    toggleGatePassReentry,
+    revokeGatePass,
+    restoreGatePass,
+    deleteGatePass,
+    revokeAllGatePasses,
+    clearGatePasses,
     checkInGatePass,
     showGatePassQr
   };
