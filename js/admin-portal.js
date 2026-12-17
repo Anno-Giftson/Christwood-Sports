@@ -33,7 +33,7 @@
       volunteers: { label: "Volunteers", adOnly: false },
       teams: { label: "Programs", adOnly: false },
       sportpages: { label: "Sports Pages", adOnly: false, roles: ["AD", "COACH"] },
-      rosters: { label: "Rosters", adOnly: false },
+      rosters: { label: "Roster & Player Info", adOnly: false },
       bigevents: { label: "Events", adOnly: false },
       tryouts: { label: "Tryouts", adOnly: false },
       teamops: { label: "Team Ops", adOnly: false },
@@ -3395,14 +3395,44 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
     function loadAdminRosterEditor() {
       const sel = document.getElementById("admin-roster-team-selector");
-      const team = state.teams.find(t => t.id === sel?.value);
       const tabsEl = document.getElementById("admin-roster-group-tabs");
       const listEl = document.getElementById("admin-roster-list");
       const dirSel = document.getElementById("roster-directory-select");
+      const contextEl = document.getElementById("roster-team-context");
+      const allowedTeams = (state.teams || []).filter(team =>
+        currentSession?.role === "AD" ||
+        (currentSession?.role === "COACH" && canStaffManageTeam(currentSession, team.id))
+      );
+      const previous = sel?.value || "";
+      const userSelected = sel?.dataset.userSelected === "true";
+      const team = (userSelected ? allowedTeams.find(item => item.id === previous) : null) ||
+        allowedTeams.find(item => (item.roster || []).length > 0) ||
+        allowedTeams.find(item => item.id === previous) ||
+        allowedTeams[0] || null;
+
+      if (sel) {
+        sel.innerHTML = allowedTeams.length
+          ? allowedTeams.map(item => {
+              const season = typeof resolveTeamSeason === "function" ? resolveTeamSeason(item) : null;
+              const label = season?.name || item.season || "";
+              return `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}${label ? ` (${escapeHtml(label)})` : ""}</option>`;
+            }).join("")
+          : `<option value="">No programs assigned</option>`;
+        sel.value = team?.id || "";
+        sel.disabled = allowedTeams.length === 0;
+      }
+
+      if (contextEl) {
+        contextEl.textContent = team
+          ? `Managing ${team.name} · ${(team.roster || []).length} athlete${(team.roster || []).length === 1 ? "" : "s"}`
+          : currentSession?.role === "AD"
+            ? "No programs yet. Add a sport in Programs to start a roster."
+            : "No programs assigned to you yet. Ask an Athletic Director to assign a program.";
+      }
 
       if (!team) {
         if (tabsEl) tabsEl.innerHTML = "";
-        if (listEl) listEl.innerHTML = `<p class="text-xs text-slate-500 col-span-3">Select a program to manage its roster.</p>`;
+        if (listEl) listEl.innerHTML = `<div class="sm:col-span-2 lg:col-span-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center"><p class="font-bold text-sm text-slate-700">No program selected</p><p class="mt-1 text-xs text-slate-500">${currentSession?.role === "AD" ? "Add a program from the Programs tab, then return here to build its roster." : "Ask an Athletic Director to assign you to a program."}</p></div>`;
         if (dirSel) dirSel.innerHTML = `<option value="">No program selected</option>`;
         return;
       }
@@ -3420,6 +3450,15 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           if (current) renderAdminRoster(current);
         });
       }
+    }
+
+    function openAdminRosterForTeam(teamId) {
+      const select = document.getElementById("admin-roster-team-selector");
+      if (select && teamId) {
+        select.value = teamId;
+        select.dataset.userSelected = "true";
+      }
+      switchAdminTab("rosters");
     }
 
     const activeAdminRosterGroups = new Map();
@@ -3485,7 +3524,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const rosterList = document.getElementById("admin-roster-list");
       const entries = TeamOperationsTools.getRosterGroupEntries(team.roster, groups, activeGroupId);
       rosterList.innerHTML = entries.length === 0
-        ? `<p class="text-xs text-slate-500 col-span-3">${activeGroup ? `No athletes in ${escapeHtml(activeGroup.name)} yet.` : "No athletes rostered yet."}</p>`
+        ? `<div class="sm:col-span-2 lg:col-span-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center"><p class="font-bold text-sm text-slate-700">${activeGroup ? `No athletes in ${escapeHtml(activeGroup.name)} yet` : "No athletes on this roster yet"}</p><p class="mt-1 text-xs text-slate-500">Use the form above to add a student from the directory, or move an athlete into this tab.</p></div>`
         : entries.map(({ player: r, index: idx }) => {
           const noteKey = JSON.stringify([team.id, (r.email || "").toLowerCase()]);
           const hasDraft = rosterNoteDrafts.has(noteKey);
@@ -3493,14 +3532,28 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           const assignedGroupId = groupNames.has(r.groupId) ? r.groupId : "";
           return `
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <div>
-                  <div class="font-bold text-sm text-slate-900">#${escapeHtml(r.number)} ${escapeHtml(r.name)}</div>
-                  <div class="text-xs text-slate-500">Grade ${escapeHtml(r.grade)} • ${escapeHtml(r.position)}</div>
-                  <div class="mt-1">${window.OperationsTools?.badge?.(window.OperationsTools.eligibilityFor(r.email)) || ""}</div>
-                  ${r.title ? `<div class="text-[10px] font-bold uppercase tracking-wide text-christwood-royal mt-0.5">${escapeHtml(r.title)}</div>` : ""}
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex-1 min-w-0 space-y-2">
+                  <div class="flex items-end gap-2">
+                    <label class="w-16 shrink-0 text-[10px] font-bold uppercase text-slate-500">Jersey #
+                      <input data-ui-event="change" data-ui-action="setRosterPlayerField" data-field="number" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" value="${escapeHtml(r.number ?? "")}" maxlength="20" placeholder="#" class="mt-1 w-full px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700" />
+                    </label>
+                    <label class="flex-1 min-w-0 text-[10px] font-bold uppercase text-slate-500">Name
+                      <input data-ui-event="change" data-ui-action="setRosterPlayerField" data-field="name" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" value="${escapeHtml(r.name ?? "")}" maxlength="120" placeholder="Athlete name" class="mt-1 w-full px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900" />
+                    </label>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <label class="text-[10px] font-bold uppercase text-slate-500">Grade
+                      <input data-ui-event="change" data-ui-action="setRosterPlayerField" data-field="grade" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" value="${escapeHtml(r.grade ?? "")}" maxlength="40" placeholder="Grade" class="mt-1 w-full px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700" />
+                    </label>
+                    <label class="text-[10px] font-bold uppercase text-slate-500">Position / Event
+                      <input data-ui-event="change" data-ui-action="setRosterPlayerField" data-field="position" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" value="${escapeHtml(r.position ?? "")}" maxlength="80" placeholder="e.g., Midfield" class="mt-1 w-full px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700" />
+                    </label>
+                  </div>
+                  <div class="text-[10px] text-slate-500 break-all">${escapeHtml(r.email || "")}</div>
+                  <div>${window.OperationsTools?.badge?.(window.OperationsTools.eligibilityFor(r.email)) || ""}</div>
                 </div>
-                <button type="button" data-ui-action="removeRosterPlayer" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="text-xs font-bold text-rose-600 hover:underline">Remove</button>
+                <button type="button" data-ui-action="removeRosterPlayer" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" class="shrink-0 text-xs font-bold text-rose-600 hover:underline">Remove</button>
               </div>
               <label class="flex items-center gap-2 text-[10px] font-bold uppercase text-slate-500">Team title
                 <input data-ui-event="change" data-ui-action="setRosterPlayerTitle" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" value="${escapeHtml(r.title || "")}" maxlength="80" placeholder="Captain / Leader" class="flex-1 px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold normal-case text-slate-700" />
@@ -4244,6 +4297,22 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const title = String(value || "").trim().slice(0, 80);
       if (title) player.title = title;
       else delete player.title;
+      refreshRosterViews(team);
+    }
+
+    function setRosterPlayerField(teamId, idx, field, value) {
+      const team = getRosterTeamForEdit(teamId);
+      const player = team?.roster?.[idx];
+      if (!player) return;
+      const limits = { name: 120, grade: 40, number: 20, position: 80 };
+      if (!Object.prototype.hasOwnProperty.call(limits, field)) return;
+      const next = String(value || "").trim().slice(0, limits[field]);
+      if (field === "name" && !next) {
+        showToast("Athlete name cannot be empty.", "error");
+        renderAdminRoster(team);
+        return;
+      }
+      player[field] = next;
       refreshRosterViews(team);
     }
 

@@ -1687,6 +1687,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <select id="admin-team-selector" onchange="loadAdminTeamEditor()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-christwood-blue bg-white"></select>
+            <button type="button" onclick="openAdminRosterForTeam(document.getElementById('admin-team-selector').value)" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Manage roster</button>
             <button type="button" onclick="openTeamPagePreview(document.getElementById('admin-team-selector').value)" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">Preview page</button>
           </div>
         </div>
@@ -1902,11 +1903,14 @@
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Roster Management</h2>
-            <p class="text-xs text-slate-500">Add rostered students from the school directory, organize them into tabs, keep private coach notes, and email the roster. Keep notes non-medical; manage medical information through the school office.</p>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Roster &amp; Player Info</h2>
+            <p class="text-xs text-slate-500">Add athletes from the school directory, edit jersey numbers, positions, grades, tabs, and titles, keep private coach notes, and email the roster. Keep notes non-medical; manage medical information through the school office.</p>
+            <p id="roster-team-context" class="mt-2 text-xs font-semibold text-christwood-royal"></p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <select id="admin-roster-team-selector" onchange="loadAdminRosterEditor()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-christwood-blue bg-white"></select>
+            <label for="admin-roster-team-selector" class="block text-[10px] font-bold uppercase text-slate-500">Manage roster for
+              <select id="admin-roster-team-selector" onchange="this.dataset.userSelected='true'; loadAdminRosterEditor()" class="mt-1 block px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-christwood-blue bg-white"></select>
+            </label>
             <button type="button" onclick="openRosterEmailBlastModal()" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 font-bold text-xs transition flex items-center gap-1.5">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
               Email Full Roster
@@ -1975,6 +1979,7 @@
                 </div>
               </details>
 
+              <p class="text-[11px] text-slate-500">Edit jersey number, name, grade, or position directly in each athlete card. Changes save automatically.</p>
               <div id="admin-roster-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
             </div>
       </div>

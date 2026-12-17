@@ -851,6 +851,9 @@
           case "setRosterPlayerTitle":
             result = setRosterPlayerTitle(target.dataset.teamId, Number(target.dataset.entryIndex), target.value);
             break;
+          case "setRosterPlayerField":
+            result = setRosterPlayerField(target.dataset.teamId, Number(target.dataset.entryIndex), target.dataset.field, target.value);
+            break;
           case "selectAdminRosterGroup":
             result = selectAdminRosterGroup(target.dataset.teamId, target.dataset.groupId);
             break;
