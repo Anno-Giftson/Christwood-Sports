@@ -1265,6 +1265,7 @@
       const myEmail = (currentSession.email || "").toLowerCase();
       const reactionGroups = new Map();
       const canReact = active.allowReactions !== false;
+      const messageActionClass = "inline-flex items-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50";
       streamEl.innerHTML = msgs.map(m => {
         const mid = escapeHtml(String(m.id));
         const isMine = (m.senderEmail || "").toLowerCase() === myEmail;
@@ -1289,20 +1290,20 @@
 
         return `
           <div data-chat-message-row="${mid}" class="flex flex-col ${isMine ? "items-end" : "items-start"}">
-            <div class="flex items-center gap-1.5 mb-1 px-1">
+            <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 mb-1 px-1">
               <span class="text-[11px] font-bold text-slate-700">${escapeHtml(m.senderName)}</span>
               ${roleChip}
               <span class="text-[10px] text-slate-400">${escapeHtml(m.timeLabel || "")}</span>
               ${m.pinnedAt ? `<span class="text-[10px] text-amber-600 font-bold" title="Pinned message">📌 Pinned</span>` : ""}
               ${m.editedAt ? `<span class="text-[10px] text-slate-400 italic">edited</span>` : ""}
               <span class="flex flex-wrap items-center gap-1">
-                ${canPin ? `<button type="button" data-chat-pin-id="${escapeHtml(mid)}" data-chat-pinned="${m.pinnedAt ? "true" : "false"}" class="text-[10px] text-amber-600 hover:underline" title="${m.pinnedAt ? "Unpin message" : "Pin message"}">${m.pinnedAt ? "Unpin" : "Pin"}</button>` : ""}
-                ${isMine ? `<button type="button" data-chat-edit-id="${escapeHtml(mid)}" class="text-[10px] text-sky-600 hover:underline" title="Edit message">Edit</button>` : ""}
-                ${!isMine ? `<button type="button" data-chat-report-id="${escapeHtml(mid)}" class="text-[10px] text-slate-500 hover:underline" title="Report message">Report</button>` : ""}
-                ${canManage ? `<button type="button" data-chat-readers-id="${escapeHtml(mid)}" class="text-[10px] text-emerald-600 hover:underline" title="See who has read this message">Seen by</button>` : ""}
-                ${hasMedia && (canManage || isMine) ? `<button type="button" data-chat-remove-media-id="${escapeHtml(mid)}" class="text-[10px] text-rose-500 hover:underline" title="Remove attachment only">Remove media</button>` : ""}
-                ${m.editedAt && (isMine || currentSession.role === "AD") ? `<button type="button" data-chat-history-id="${escapeHtml(mid)}" class="text-[10px] text-slate-500 hover:underline" title="View edit history">History</button>` : ""}
-                ${canDelete ? `<button type="button" data-chat-delete-id="${escapeHtml(mid)}" class="text-[10px] text-rose-500 hover:underline" title="Delete message">Delete</button>` : ""}
+                ${canPin ? `<button type="button" data-chat-pin-id="${escapeHtml(mid)}" data-chat-pinned="${m.pinnedAt ? "true" : "false"}" class="${messageActionClass} ${m.pinnedAt ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100" : ""}" title="${m.pinnedAt ? "Unpin message" : "Pin message"}">${m.pinnedAt ? "Unpin" : "Pin"}</button>` : ""}
+                ${isMine ? `<button type="button" data-chat-edit-id="${escapeHtml(mid)}" class="${messageActionClass}" title="Edit message">Edit</button>` : ""}
+                ${!isMine ? `<button type="button" data-chat-report-id="${escapeHtml(mid)}" class="${messageActionClass}" title="Report message">Report</button>` : ""}
+                ${canManage ? `<button type="button" data-chat-readers-id="${escapeHtml(mid)}" class="${messageActionClass}" title="See who has read this message">Seen by</button>` : ""}
+                ${hasMedia && (canManage || isMine) ? `<button type="button" data-chat-remove-media-id="${escapeHtml(mid)}" class="${messageActionClass} border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100" title="Remove attachment only">Remove media</button>` : ""}
+                ${m.editedAt && (isMine || currentSession.role === "AD") ? `<button type="button" data-chat-history-id="${escapeHtml(mid)}" class="${messageActionClass}" title="View edit history">History</button>` : ""}
+                ${canDelete ? `<button type="button" data-chat-delete-id="${escapeHtml(mid)}" class="${messageActionClass} border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100" title="Delete message">Delete</button>` : ""}
               </span>
             </div>
             <div class="max-w-[82%] sm:max-w-[70%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm break-words ${
