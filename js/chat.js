@@ -387,6 +387,18 @@
     let chatPollTimer = null;
     let reactionsTableMissing = false;
     let openReactionPickerId = null;
+    document.addEventListener?.("click", event => {
+      if (openReactionPickerId === null) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || target.closest("[data-chat-reaction-picker]") || target.closest('[data-chat-reaction-action="picker"]')) return;
+      openReactionPickerId = null;
+      if (isChatViewOpen()) renderActiveChatChannel();
+    });
+    document.addEventListener?.("keydown", event => {
+      if (event.key !== "Escape" || openReactionPickerId === null) return;
+      openReactionPickerId = null;
+      if (isChatViewOpen()) renderActiveChatChannel();
+    });
     let lastRenderedChannelId = null;
     const chatMediaSignedUrlCache = new Map();
     let sendingChat = false;
@@ -1417,6 +1429,9 @@
             const messageId = reactionButton.dataset.chatMessageId;
             if (reactionButton.dataset.chatReactionAction === "picker") {
               toggleReactionPicker(messageId);
+            } else if (reactionButton.dataset.chatReactionAction === "pick" &&
+                       REACTION_EMOJIS.includes(reactionButton.dataset.chatEmoji)) {
+              void toggleReaction(messageId, reactionButton.dataset.chatEmoji);
             } else if (reactionButton.dataset.chatReactionAction === "react" &&
                        REACTION_EMOJIS.includes(reactionButton.dataset.chatEmoji)) {
               openChatReactionDetails(messageId, reactionButton.dataset.chatEmoji);
@@ -1472,7 +1487,7 @@
         REACTION_EMOJIS.forEach(emoji => {
           const button = document.createElement("button");
           button.type = "button";
-          button.dataset.chatReactionAction = "react";
+          button.dataset.chatReactionAction = "pick";
           button.dataset.chatMessageId = messageId;
           button.dataset.chatEmoji = emoji;
           button.setAttribute("aria-label", `React with ${emoji}`);
