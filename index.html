@@ -37,7 +37,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/tailwind.css?v=1">
-  <link rel="stylesheet" href="./css/app.css?v=71">
+  <link rel="stylesheet" href="./css/app.css?v=72">
   <script>
     try {
       if (new URLSearchParams(window.location.search).get("pane") === "1") {
@@ -244,7 +244,7 @@
   </header>
 
   <!-- Toast Notification Banner -->
-  <div id="toast-container" role="status" aria-live="polite" aria-atomic="false" class="fixed bottom-5 right-5 z-[300] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+  <div id="toast-container" role="status" aria-live="polite" aria-atomic="false" class="fixed bottom-5 right-5 z-[2000] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
   <!-- Personal Settings -->
   <div id="personal-settings-modal" class="hidden fixed inset-0 z-[250] bg-slate-900/60 p-3 sm:p-6" onclick="if(event.target===this) closePersonalSettings()" role="dialog" aria-modal="true" aria-labelledby="personal-settings-title">
@@ -3560,7 +3560,7 @@
     </div>
   </div>
   <!-- 13. Urgent Announcement Pop-up Modal -->
-  <div id="urgent-announcement-modal" class="hidden fixed inset-0 z-[90] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="urgent-announcement-modal" class="hidden fixed inset-0 z-[800] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl border-2 border-red-600">
       <div class="bg-red-600 px-5 py-3.5 flex items-center justify-between text-white shrink-0">
         <div class="flex items-center gap-2 font-display text-lg font-bold uppercase tracking-wide">
@@ -3607,7 +3607,7 @@
   </div>
   
   <!-- 15. Global Portal Search Modal -->
-  <div id="global-search-modal" class="hidden fixed inset-0 z-[95] bg-slate-900/70 backdrop-blur-sm flex items-start justify-center p-4 pt-16 sm:pt-24">
+  <div id="global-search-modal" class="hidden fixed inset-0 z-[700] bg-slate-900/70 backdrop-blur-sm flex items-start justify-center p-4 pt-16 sm:pt-24">
     <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 max-h-[80vh] flex flex-col overflow-hidden">
       <div class="p-4 border-b border-slate-200 flex items-center gap-3">
         <span class="text-slate-400 text-lg" aria-hidden="true">🔍</span>
@@ -3619,7 +3619,7 @@
   </div>
 
   <!-- 16. Chat Message Search Modal -->
-  <div id="chat-search-modal" class="hidden fixed inset-0 z-[95] bg-slate-900/70 backdrop-blur-sm flex items-start justify-center p-4 pt-16 sm:pt-24">
+  <div id="chat-search-modal" class="hidden fixed inset-0 z-[700] bg-slate-900/70 backdrop-blur-sm flex items-start justify-center p-4 pt-16 sm:pt-24">
     <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 max-h-[80vh] flex flex-col overflow-hidden">
       <div class="p-4 border-b border-slate-200 flex items-center gap-3">
         <span class="text-slate-400 text-lg" aria-hidden="true">🔍</span>

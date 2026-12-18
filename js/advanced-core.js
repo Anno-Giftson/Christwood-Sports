@@ -1933,7 +1933,7 @@
     const link = `${location.origin}${location.pathname}#attendance=${encodeURIComponent(token)}`;
     let overlay = $("attendance-kiosk");
     if (!overlay) {
-      document.body.insertAdjacentHTML("beforeend", `<div id="attendance-kiosk" class="fixed inset-0 z-[200] bg-slate-950 text-white overflow-y-auto"></div>`);
+      document.body.insertAdjacentHTML("beforeend", `<div id="attendance-kiosk" class="fixed inset-0 z-[1000] bg-slate-950 text-white overflow-y-auto"></div>`);
       overlay = $("attendance-kiosk");
     }
     overlay.innerHTML = `
@@ -2054,7 +2054,7 @@
     if (document.getElementById("attendance-cross-tab-lock")) return;
     const overlay = document.createElement("div");
     overlay.id = "attendance-cross-tab-lock";
-    overlay.className = "fixed inset-0 z-[300] bg-slate-950 text-white flex items-center justify-center p-6";
+    overlay.className = "fixed inset-0 z-[1050] bg-slate-950 text-white flex items-center justify-center p-6";
     overlay.innerHTML = `
       <div class="max-w-md w-full rounded-2xl border border-white/15 bg-white/5 p-6 text-center">
         <div class="text-[11px] font-bold uppercase tracking-widest text-sky-300">Attendance Mode Active</div>
@@ -2131,7 +2131,7 @@
     if (document.getElementById("attendance-restore-overlay")) return;
     const overlay = document.createElement("div");
     overlay.id = "attendance-restore-overlay";
-    overlay.className = "fixed inset-0 z-[250] bg-slate-950 text-white flex items-center justify-center p-6";
+    overlay.className = "fixed inset-0 z-[1040] bg-slate-950 text-white flex items-center justify-center p-6";
     overlay.innerHTML = `
       <div class="text-center">
         <div class="text-[11px] font-bold uppercase tracking-widest text-sky-300">Attendance Mode</div>
@@ -2149,7 +2149,7 @@
     if (document.getElementById("attendance-lock-screen")) return;
     const overlay = document.createElement("div");
     overlay.id = "attendance-lock-screen";
-    overlay.className = "fixed inset-0 z-[230] bg-slate-950/95 backdrop-blur flex items-center justify-center p-4";
+    overlay.className = "fixed inset-0 z-[1030] bg-slate-950/95 backdrop-blur flex items-center justify-center p-4";
     overlay.innerHTML = `
       <div class="bg-white rounded-2xl p-5 max-w-sm w-full">
         <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Attendance Mode Locked</h2>
@@ -2530,7 +2530,7 @@
     const link = `${location.origin}${location.pathname}#attendance=${encodeURIComponent(token)}`;
     const modal = document.createElement("div");
     modal.id = "attendance-qr-modal";
-    modal.className = "fixed inset-0 z-[210] bg-slate-950/80 flex items-center justify-center p-4";
+    modal.className = "fixed inset-0 z-[1010] bg-slate-950/80 flex items-center justify-center p-4";
     modal.innerHTML = `
       <div class="bg-white rounded-2xl p-5 max-w-sm w-full text-center">
         <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Scan to Check In</h2>
@@ -2548,7 +2548,7 @@
     afState.attendanceExitPromptOpen = true;
     const modal = document.createElement("div");
     modal.id = "attendance-password-modal";
-    modal.className = "fixed inset-0 z-[220] bg-slate-950/80 flex items-center justify-center p-4";
+    modal.className = "fixed inset-0 z-[1020] bg-slate-950/80 flex items-center justify-center p-4";
     modal.innerHTML = `
       <div class="bg-white rounded-2xl p-5 max-w-sm w-full">
         <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Exit Attendance Mode</h2>

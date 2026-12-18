@@ -613,7 +613,7 @@
     const saved = Boolean(event.id);
     const shareableLink = saved ? publicEventUrl(event.slug) : "";
     const modal = ensureShareSettingsModal();
-    modal.innerHTML = `<div class="csw-modal-backdrop fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-sm sm:items-center sm:p-6" onclick="if(event.target===this) EventPlanner.closeShareSettings()">
+    modal.innerHTML = `<div class="csw-modal-backdrop fixed inset-0 z-[130] flex items-start justify-center overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-sm sm:items-center sm:p-6" onclick="if(event.target===this) EventPlanner.closeShareSettings()">
       <div id="big-event-share-dialog" role="dialog" aria-modal="true" aria-labelledby="big-event-share-title" tabindex="-1" class="csw-modal-panel my-4 flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl outline-none" onclick="event.stopPropagation()">
         ${shareSettingsContentHtml(event, saved, shareableLink)}
       </div>
@@ -4013,7 +4013,7 @@
     document.getElementById("big-event-qr-dialog")?.remove();
     const overlay = document.createElement("div");
     overlay.id = "big-event-qr-dialog";
-    overlay.className = "fixed inset-0 z-[110] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
+    overlay.className = "fixed inset-0 z-[140] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
     overlay.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="big-event-qr-title" class="w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
       <div class="border-b border-slate-200 bg-slate-50 px-5 py-4">
         <h3 id="big-event-qr-title" class="font-display text-lg font-bold uppercase text-christwood-blue">Event signup QR</h3>

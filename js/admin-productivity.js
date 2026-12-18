@@ -170,7 +170,7 @@
     if (paletteModal || typeof document === "undefined") return paletteModal;
     const wrapper = document.createElement("div");
     wrapper.id = "admin-command-palette";
-    wrapper.className = "fixed inset-0 z-[260] hidden items-start justify-center bg-slate-950/60 p-4 pt-[10vh]";
+    wrapper.className = "fixed inset-0 z-[700] hidden items-start justify-center bg-slate-950/60 p-4 pt-[10vh]";
     wrapper.innerHTML = `
       <div class="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl" role="dialog" aria-modal="true" aria-label="Admin command palette">
         <div class="flex items-center gap-3 border-b border-slate-200 px-4 py-3">

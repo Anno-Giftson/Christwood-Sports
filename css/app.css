@@ -886,6 +886,17 @@ html.dark .admin-address-suggestion.is-active { background: #172033; }
 html.dark .admin-address-suggestion-title { color: #e2e8f0; }
 html.dark .admin-address-suggestion-group { color: #94a3b8; }
 
+/* Global overlay tiers */
+.z-\[700\] { z-index: 700; }
+.z-\[800\] { z-index: 800; }
+.z-\[1000\] { z-index: 1000; }
+.z-\[1010\] { z-index: 1010; }
+.z-\[1020\] { z-index: 1020; }
+.z-\[1030\] { z-index: 1030; }
+.z-\[1040\] { z-index: 1040; }
+.z-\[1050\] { z-index: 1050; }
+.z-\[2000\] { z-index: 2000; }
+
 /* Tab tear-off targets */
 .admin-tab-dropzones { position: fixed; inset: 0; z-index: 160; pointer-events: none; }
 .admin-tab-dropzone {
