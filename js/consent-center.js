@@ -308,12 +308,12 @@
         ${renderSummary(data)}
 
         <div class="grid gap-4 xl:grid-cols-2">
-          <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h3 class="font-display text-base font-bold uppercase text-christwood-blue">Athlete consent register</h3>
             <p class="mt-1 text-[11px] text-slate-500">Media consent is the publication gate. A withheld consent means no public photo or video should be published.</p>
             <div class="mt-3">${renderAthleteRegister(data)}</div>
           </section>
-          <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h3 class="font-display text-base font-bold uppercase text-christwood-blue">Travel consent gaps</h3>
             <p class="mt-1 text-[11px] text-slate-500">Participants on upcoming away contests without a signed travel consent.</p>
             <div class="mt-3">${renderMissingTravel(data)}</div>
@@ -321,17 +321,17 @@
         </div>
 
         <div class="grid gap-4 xl:grid-cols-3">
-          <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-1">
+          <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-1">
             <h3 class="font-display text-base font-bold uppercase text-christwood-blue">Outreach consent</h3>
             <p class="mt-1 text-[11px] text-slate-500">Alumni and booster contact permissions.</p>
             <div class="mt-3">${renderAlumni(data)}</div>
           </section>
-          <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-1">
+          <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-1">
             <h3 class="font-display text-base font-bold uppercase text-christwood-blue">Retention watch</h3>
             <p class="mt-1 text-[11px] text-slate-500">Records older than one year that may need review.</p>
             <div class="mt-3">${renderRetention(data)}</div>
           </section>
-          <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-1">
+          <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-1">
             <h3 class="font-display text-base font-bold uppercase text-christwood-blue">Privacy checklist</h3>
             <p class="mt-1 text-[11px] text-slate-500">Open the section that owns each action.</p>
             <div class="mt-3 grid gap-2">
