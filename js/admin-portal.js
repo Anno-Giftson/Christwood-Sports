@@ -11,16 +11,19 @@
     const STUDENT_DEMOTION_TARGETS = { "10": "9", "11": "10", "12": "11", "Graduated": "12" };
 
     const ADMIN_NAV_GROUPS = [
-      { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
-      { id: "people", label: "People", tabs: ["students", "staff", "staffdirectory", "administration", "parents", "progress", "volunteers", "safety", "nurse", "compliance", "supervisor", "certifications", "alumni"] },
+      { id: "overview", label: "Overview", tabs: ["today", "dashboard", "notifications"] },
+      { id: "people", label: "People", tabs: ["students", "staff", "staffdirectory", "administration", "parents", "progress", "volunteers", "safety", "nurse", "compliance", "supervisor", "certifications", "alumni", "privacy"] },
       { id: "programs", label: "Programs & Teams", tabs: ["teams", "sportpages", "rosters", "bigevents", "tryouts", "matchprep", "awards", "recruiting", "film"] },
       { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations", "safetyops", "gatepass", "officials"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
-      { id: "administration", label: "Administration", tabs: ["opsdesk", "facilities", "archives", "schoolsettings", "access", "sis", "dataquality", "rollover", "analytics", "budget", "publictools"] }
+      { id: "administration", label: "Administration", tabs: ["opsdesk", "facilities", "archives", "schoolsettings", "access", "sis", "dataquality", "rollover", "analytics", "budget", "publictools", "reports"] }
     ];
 
     const ADMIN_TAB_META = {
       newtab: { label: "New tab", adOnly: false, hidden: true },
+      today: { label: "Today", adOnly: false, roles: ["AD", "COACH"] },
+      reports: { label: "Season Reports", adOnly: true, roles: ["AD"] },
+      privacy: { label: "Consent & Privacy", adOnly: false, roles: ["AD", "COACH"] },
       dashboard: { label: "Dashboard", adOnly: true },
       notifications: { label: "Notification Center", adOnly: true },
       dataquality: { label: "Data Quality", adOnly: true },
@@ -457,7 +460,7 @@
       if (staffGuideButton) staffGuideButton.textContent = isAd ? "AD Guide" : "Coach Guide";
 
       if (!isAd) {
-        ["dashboard", "notifications", "dataquality", "rollover", "operations", "news", "archives", "staff", "administration", "pages", "parents", "awards", "honors", "access", "nurse", "analytics"].forEach(tab => {
+        ["dashboard", "notifications", "dataquality", "rollover", "operations", "news", "archives", "staff", "administration", "pages", "parents", "awards", "honors", "access", "nurse", "analytics", "reports"].forEach(tab => {
           document.getElementById(`admin-panel-${tab}`)?.classList.add("hidden");
         });
         ["admin-dashboard-kpis", "admin-dashboard-upcoming", "admin-dashboard-attention", "admin-notification-log", "admin-audit-log"].forEach(id => {
@@ -510,8 +513,8 @@
       const workspaceSplitActive = window.AdminWorkspace?.state?.splitActive === true;
       if (paneTab && ADMIN_TAB_META[paneTab] && isAdminTabAllowed(paneTab, isAd)) {
         switchAdminTab(paneTab, { scroll: false, persist: false });
-      } else if (!workspaceSplitActive && !restoreLastAdminTab() && !isAd) {
-        switchAdminTab("games", { scroll: false, persist: false });
+      } else if (!workspaceSplitActive && !restoreLastAdminTab()) {
+        switchAdminTab("today", { scroll: false, persist: false });
       }
       window.AdminWorkspace?.refresh?.();
     }

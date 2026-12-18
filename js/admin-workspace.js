@@ -92,7 +92,7 @@
   }
 
   function defaultTab() {
-    const preferred = (typeof currentSession !== "undefined" && currentSession?.role === "AD") ? "dashboard" : "games";
+    const preferred = "today";
     return isAllowed(preferred) ? preferred : (config().groups.flatMap(group => group.tabs).find(isAllowed) || "dashboard");
   }
 

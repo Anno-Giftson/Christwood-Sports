@@ -32,6 +32,8 @@
     return `${base}/storage/v1/object/public/${bucket}/${String(path || "").split("/").map(encodeURIComponent).join("/")}`;
   };
   let awardTypesCache = [];
+  let volunteerProofData = new Map();
+  let volunteerProofKeys = [];
   const photoTeamById = new Map();
 
   function downloadCsv(filename, rows) {
@@ -74,6 +76,9 @@
   };
 
   const adminTabs = [
+    { id: "today", label: "Today", adOnly: false, roles: ["AD", "COACH"] },
+    { id: "reports", label: "Season Reports", adOnly: true, roles: ["AD"] },
+    { id: "privacy", label: "Consent & Privacy", adOnly: false, roles: ["AD", "COACH"] },
     { id: "notifications", label: "Notification Center", adOnly: true },
     { id: "dataquality", label: "Data Quality", adOnly: true },
     { id: "rollover", label: "Season Rollover", adOnly: true },
@@ -185,6 +190,9 @@
     const panelElement = $(`admin-panel-${tab}`);
     if (panelElement) panelElement.classList.remove("hidden");
     const renderers = {
+      today: () => window.TodayCenter?.renderPanel?.(),
+      reports: () => window.ReportCenter?.renderPanel?.(),
+      privacy: () => window.ConsentCenter?.renderPanel?.(),
       notifications: () => window.AdminProductivity?.renderNotificationCenter(),
       dataquality: () => window.AdminProductivity?.renderDataQualityPanel(),
       rollover: () => window.AdminProductivity?.renderRolloverPanel(),
@@ -356,6 +364,9 @@
       if (Array.isArray(tab.roles) && !tab.roles.includes(currentSession?.role) && !supervisorAllowsTab(tab.id)) panelElement.classList.add("hidden");
       if (!panelElement.classList.contains("hidden")) {
         const renderers = {
+          today: () => window.TodayCenter?.renderPanel?.(),
+          reports: () => window.ReportCenter?.renderPanel?.(),
+          privacy: () => window.ConsentCenter?.renderPanel?.(),
           forms: renderFormsPanel,
           attendance: renderAttendancePanel,
           gameday: renderGameDayPanel,
@@ -2647,6 +2658,42 @@
     ]);
     const events = (eventsResult.data || []).filter(event => canManage(event.team_id));
     const signups = (signupsResult.data || []).filter(signup => canManage(signup.team_id));
+    const eventById = new Map(events.map(event => [String(event.id), event]));
+    const proofs = new Map();
+    signups.forEach(signup => {
+      const hours = Number(signup.hours || 0);
+      const key = String(signup.email || signup.name || "").trim().toLowerCase();
+      if (!key || hours <= 0) return;
+      const event = eventById.get(String(signup.event_id));
+      const entry = proofs.get(key) || {
+        volunteerName: signup.name || signup.email || "Volunteer",
+        volunteerEmail: signup.email || "",
+        totalHours: 0,
+        rows: []
+      };
+      entry.totalHours += hours;
+      entry.rows.push({
+        eventDate: event?.event_date || "",
+        eventTitle: event?.title || "Volunteer event",
+        role: signup.role || "",
+        hours
+      });
+      proofs.set(key, entry);
+    });
+    volunteerProofData = proofs;
+    volunteerProofKeys = [...proofs.keys()];
+    const proofRows = volunteerProofKeys.map((key, index) => {
+      const proof = proofs.get(key);
+      return `<tr>
+        <td class="p-2"><div class="font-bold text-slate-900">${esc(proof.volunteerName)}</div><div class="text-[10px] text-slate-500">${esc(proof.volunteerEmail || "No email on file")}</div></td>
+        <td class="p-2 text-[11px] text-slate-600">${proof.rows.length} shift${proof.rows.length === 1 ? "" : "s"}</td>
+        <td class="p-2 font-bold text-christwood-blue">${Number(proof.totalHours).toFixed(2)}</td>
+        <td class="p-2"><div class="flex flex-wrap gap-1">
+          <button type="button" onclick="AdvancedFeatures.downloadVolunteerProof(${index})" class="rounded-lg bg-christwood-blue px-2 py-1 text-[10px] font-bold text-white">Download PDF</button>
+          <button type="button" onclick="AdvancedFeatures.sendVolunteerProof(${index})" class="rounded-lg bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800">Send PDF</button>
+        </div></td>
+      </tr>`;
+    }).join("");
     target.innerHTML = panel("Volunteers & Transport", "Post snack, gate, carpool, and travel needs. Confirm signups, send reminders, and record volunteer hours.", `
       <div class="flex justify-end mb-2">
         <button type="button" onclick="AdvancedFeatures.exportVolunteerHours()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">Export volunteer hours CSV</button>
@@ -2660,6 +2707,18 @@
         <input name="notes" maxlength="2000" placeholder="Notes" class="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
         <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Post Event</button>
       </form>
+      ${proofs.size ? `<div class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div><h3 class="font-display text-base font-bold uppercase text-christwood-blue">Volunteer proof letters</h3><p class="mt-1 text-[11px] text-slate-600">After you save hours, download a signed PDF for each volunteer or send it from a phone with the share sheet.</p></div>
+          <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-800">${proofs.size} volunteer${proofs.size === 1 ? "" : "s"}</span>
+        </div>
+        <div class="mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Volunteer proof letters">
+          <table class="w-full min-w-[560px] text-left text-xs">
+            <thead class="bg-emerald-100/70 text-[10px] uppercase tracking-wider text-emerald-900"><tr><th class="p-2">Volunteer</th><th class="p-2">Shifts</th><th class="p-2">Hours</th><th class="p-2">Proof</th></tr></thead>
+            <tbody class="divide-y divide-emerald-100">${proofRows}</tbody>
+          </table>
+        </div>
+      </div>` : ""}
       <div class="space-y-3 mt-5">
         ${events.length ? events.map(event => {
           const eventSignups = signups.filter(signup => signup.event_id === event.id);
@@ -2778,6 +2837,34 @@
     if (error) return toast("Could not save volunteer hours: " + error.message, "error");
     toast("Volunteer hours saved.", "success");
     renderVolunteersPanel();
+  };
+
+  function volunteerProofPayload(index) {
+    const key = volunteerProofKeys[index];
+    const proof = key ? volunteerProofData.get(key) : null;
+    if (!proof) return null;
+    return {
+      ...proof,
+      issuedBy: currentSession?.name || "Athletics Office",
+      issuedAt: new Date()
+    };
+  }
+
+  AF.downloadVolunteerProof = function (index) {
+    const proof = volunteerProofPayload(index);
+    if (!proof) return toast("Volunteer proof data is no longer available. Refresh and try again.", "error");
+    if (!window.VolunteerProof) return toast("The PDF helper did not load. Refresh the page.", "error");
+    window.VolunteerProof.download(proof);
+    toast("Volunteer proof PDF downloaded.", "success");
+  };
+
+  AF.sendVolunteerProof = async function (index) {
+    const proof = volunteerProofPayload(index);
+    if (!proof) return toast("Volunteer proof data is no longer available. Refresh and try again.", "error");
+    if (!window.VolunteerProof) return toast("The PDF helper did not load. Refresh the page.", "error");
+    const shared = await window.VolunteerProof.send(proof);
+    if (shared) toast("Volunteer proof sent.", "success");
+    else toast("PDF downloaded. Attach it to the email that just opened.", "info");
   };
 
   AF.sendVolunteerReminder = async function (id, teamId, email, eventTitle, eventDate) {
