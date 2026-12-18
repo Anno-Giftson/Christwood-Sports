@@ -8,9 +8,9 @@
 
   function formatCurrency(cents) {
     const amount = Number(cents || 0) / 100;
-    return new Intl.NumberFormat("en-IN", {
+    return new Intl.NumberFormat("en-US", {
       style: "currency",
-      currency: "INR",
+      currency: "USD",
       maximumFractionDigits: 2
     }).format(amount);
   }

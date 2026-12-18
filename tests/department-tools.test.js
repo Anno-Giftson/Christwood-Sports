@@ -22,7 +22,7 @@ const {
 test("department money helpers convert and total official pay", () => {
   assert.equal(toCents("125.50"), 12550);
   assert.equal(toCents("not a number"), 0);
-  assert.match(formatCurrency(12550), /₹/);
+  assert.equal(formatCurrency(12550), "$125.50");
   assert.equal(officialAssignmentTotal({ fee_cents: 5000, mileage_cents: 1250 }), 6250);
 });
 

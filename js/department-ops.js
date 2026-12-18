@@ -22,7 +22,7 @@
     const date = new Date(String(value).length === 10 ? `${value}T12:00:00` : value);
     return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   };
-  const money = cents => (T.formatCurrency ? T.formatCurrency(cents) : `₹${(Number(cents || 0) / 100).toFixed(2)}`);
+  const money = cents => (T.formatCurrency ? T.formatCurrency(cents) : `$${(Number(cents || 0) / 100).toFixed(2)}`);
   const chip = (label, tone = "slate") => {
     const tones = {
       green: "bg-emerald-100 text-emerald-800 border-emerald-200",
@@ -141,8 +141,8 @@
             <select name="game_id" required class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">Choose contest</option>${gameOptions()}</select>
             <select name="official_id" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">Choose official</option>${D._state.officials.filter(row => row.status === "active").map(row => `<option value="${esc(row.id)}">${esc(row.name)}</option>`).join("")}</select>
             <input name="role" maxlength="80" value="Referee" placeholder="Role" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <input name="fee" type="number" min="0" step="0.01" placeholder="Fee (₹)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <input name="mileage" type="number" min="0" step="0.01" placeholder="Mileage (₹)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="fee" type="number" min="0" step="0.01" placeholder="Fee ($)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="mileage" type="number" min="0" step="0.01" placeholder="Mileage ($)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="notes" maxlength="2000" placeholder="Notes" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <button type="submit" class="sm:col-span-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Assign official</button>
           </form>` : `<p class="text-xs text-slate-500 mt-2">Only an Athletic Director can assign officials.</p>`}
@@ -288,7 +288,7 @@
           <form onsubmit="DepartmentOps.saveBudget(event)" class="grid sm:grid-cols-4 gap-2 mt-3">
             <input name="name" required maxlength="200" placeholder="Budget name" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <select name="team_id" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${teamOptions("", true)}</select>
-            <input name="amount" type="number" min="0" step="0.01" placeholder="Amount (₹)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="amount" type="number" min="0" step="0.01" placeholder="Amount ($)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="season" maxlength="80" placeholder="Season" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="academic_year" maxlength="40" placeholder="Academic year" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="notes" maxlength="4000" placeholder="Notes" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -305,7 +305,7 @@
           <form onsubmit="DepartmentOps.saveBudgetEntry(event)" class="grid sm:grid-cols-4 gap-2 mt-3">
             <select name="budget_id" required class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">Choose budget</option>${manageableBudgets.map(row => `<option value="${esc(row.id)}">${esc(row.name)} · ${esc(row.team_id ? teamName(row.team_id) : "All sports")}</option>`).join("")}</select>
             <select name="entry_type" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="purchase">Purchase</option><option value="reimbursement">Reimbursement</option><option value="adjustment">Adjustment</option><option value="income">Income</option></select>
-            <input name="amount" type="number" min="0" step="0.01" placeholder="Amount (₹)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="amount" type="number" min="0" step="0.01" placeholder="Amount ($)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="description" required maxlength="300" placeholder="Description" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="vendor" maxlength="200" placeholder="Vendor" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="requested_by" maxlength="200" placeholder="Requested by" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />

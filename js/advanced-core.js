@@ -1540,7 +1540,7 @@
                     ${payment.description ? `<p class="text-xs text-slate-500 mt-0.5">${esc(payment.description)}</p>` : ""}
                   </div>
                   <div class="text-right shrink-0">
-                    <div class="font-display text-lg font-bold text-christwood-blue">₹${(Number(payment.amountCents) / 100).toFixed(2)}</div>
+                    <div class="font-display text-lg font-bold text-christwood-blue">$${(Number(payment.amountCents) / 100).toFixed(2)}</div>
                     ${payment.dueDate ? `<div class="text-[11px] font-semibold ${new Date(payment.dueDate) < new Date() ? "text-rose-600" : "text-slate-500"}">Due ${esc(formatDate(payment.dueDate))}</div>` : ""}
                   </div>
                 </div>

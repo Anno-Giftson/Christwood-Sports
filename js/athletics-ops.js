@@ -34,7 +34,7 @@
   }
 
   function money(cents) {
-    return `₹${(Number(cents || 0) / 100).toFixed(2)}`;
+    return `$${(Number(cents || 0) / 100).toFixed(2)}`;
   }
 
   function chip(text, tone = "slate") {
@@ -231,8 +231,8 @@
           <input name="phone" maxlength="100" placeholder="Phone" value="${esc(editing?.phone || "")}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <input name="package" maxlength="120" placeholder="Package / tier" value="${esc(editing?.package || "")}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <select name="status" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${["prospect", "active", "renewal", "lapsed", "declined"].map(status => `<option value="${status}" ${editing?.status === status ? "selected" : ""}>${esc(status)}</option>`).join("")}</select>
-          <input name="amount" type="number" min="0" step="0.01" placeholder="Committed amount (₹)" value="${editing ? (Number(editing.amount_cents || 0) / 100).toFixed(2) : ""}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-          <input name="paid" type="number" min="0" step="0.01" placeholder="Received (₹)" value="${editing ? (Number(editing.paid_cents || 0) / 100).toFixed(2) : ""}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="amount" type="number" min="0" step="0.01" placeholder="Committed amount ($)" value="${editing ? (Number(editing.amount_cents || 0) / 100).toFixed(2) : ""}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="paid" type="number" min="0" step="0.01" placeholder="Received ($)" value="${editing ? (Number(editing.paid_cents || 0) / 100).toFixed(2) : ""}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <input name="renewal_date" type="date" value="${esc(editing?.renewal_date || "")}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <input name="recognition" maxlength="1000" placeholder="Recognition placement" value="${esc(editing?.recognition || "")}" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <input name="logo_url" type="url" maxlength="2000" placeholder="Logo URL" value="${esc(editing?.logo_url || "")}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -324,7 +324,7 @@
           <input name="size" maxlength="40" placeholder="Size" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <input name="issued_at" type="date" value="${new Date().toISOString().slice(0, 10)}" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <input name="due_at" type="date" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-          <input name="replacement_cost" type="number" min="0" step="0.01" placeholder="Replacement cost (₹)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="replacement_cost" type="number" min="0" step="0.01" placeholder="Replacement cost ($)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <input name="notes" maxlength="2000" placeholder="Notes" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
           <button type="submit" class="sm:col-span-3 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Issue uniform / equipment</button>
         </form>

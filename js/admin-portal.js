@@ -7083,7 +7083,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             const team = state.teams.find(item => item.id === payment.team_id);
             return `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div>
-                <div class="font-bold text-slate-800">${escapeHtml(payment.title)} · ₹${(Number(payment.amount_cents) / 100).toFixed(2)}</div>
+                <div class="font-bold text-slate-800">${escapeHtml(payment.title)} · $${(Number(payment.amount_cents) / 100).toFixed(2)}</div>
                 <div class="text-slate-500">${escapeHtml(team?.name || payment.team_id)}${payment.due_date ? ` · Due ${escapeHtml(payment.due_date)}` : ""}${payment.description ? ` · ${escapeHtml(payment.description)}` : ""}</div>
               </div>
               <button type="button" onclick="deletePaymentObligation('${escapeHtml(payment.id)}')" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold hover:bg-rose-100">Delete</button>
