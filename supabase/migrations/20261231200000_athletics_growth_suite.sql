@@ -565,9 +565,9 @@ SET search_path = public
 AS $$
   SELECT jsonb_build_object(
     'record_book', COALESCE((
-      SELECT jsonb_agg(to_jsonb(entry) ORDER BY entry.sort_order, entry.year DESC NULLS LAST, entry.title)
+      SELECT jsonb_agg(to_jsonb(entry) - 'sort_order' ORDER BY entry.sort_order, entry.year DESC NULLS LAST, entry.title)
       FROM (
-        SELECT id, sport, category, title, athlete_name, team_name, season, year, value, notes
+        SELECT id, sport, category, title, athlete_name, team_name, season, year, value, notes, sort_order
         FROM public.csw_record_book
         WHERE public_visible = true
         ORDER BY sort_order, year DESC NULLS LAST, title
@@ -575,9 +575,9 @@ AS $$
       ) AS entry
     ), '[]'::jsonb),
     'reels', COALESCE((
-      SELECT jsonb_agg(to_jsonb(reel) ORDER BY reel.sort_order, reel.title)
+      SELECT jsonb_agg(to_jsonb(reel) - 'sort_order' ORDER BY reel.sort_order, reel.title)
       FROM (
-        SELECT id, team_id, title, description, video_url, thumbnail_url, clip_ids
+        SELECT id, team_id, title, description, video_url, thumbnail_url, clip_ids, sort_order
         FROM public.csw_highlight_reels
         WHERE public_visible = true AND video_url <> ''
         ORDER BY sort_order, title
@@ -585,9 +585,9 @@ AS $$
       ) AS reel
     ), '[]'::jsonb),
     'faqs', COALESCE((
-      SELECT jsonb_agg(to_jsonb(faq) ORDER BY faq.sort_order, faq.question)
+      SELECT jsonb_agg(to_jsonb(faq) - 'sort_order' ORDER BY faq.sort_order, faq.question)
       FROM (
-        SELECT id, question, answer, category
+        SELECT id, question, answer, category, sort_order
         FROM public.csw_faq_entries
         WHERE public_visible = true
         ORDER BY sort_order, question
