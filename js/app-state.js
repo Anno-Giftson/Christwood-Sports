@@ -55,6 +55,8 @@ window.cswPreviewCanWrite = () => !window.cswPreviewActive();
       schoolYearStart: "",
       schoolYearEnd: "",
       seasonEndDates: {},
+      seasonRolloverSettings: {},
+      automationTimeZone: "Asia/Kolkata",
       automationEnabled: false,
       autoArchiveSports: true,
       autoPromoteStudents: true,

@@ -58,6 +58,31 @@
     );
   }
 
+  function normalizeSeasonRolloverTime(value) {
+    const match = /^(\d{1,2}):(\d{2})$/.exec(String(value || "").trim());
+    if (!match) return "";
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return "";
+    return `${pad2(hour)}:${pad2(minute)}`;
+  }
+
+  function normalizeSeasonRolloverSettings(value) {
+    const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    const result = {};
+    Object.entries(source).forEach(([key, setting]) => {
+      if (!setting || typeof setting !== "object" || Array.isArray(setting)) return;
+      const month = Number(setting.month);
+      const day = Number(setting.day);
+      const time = normalizeSeasonRolloverTime(setting.time);
+      if (!Number.isInteger(month) || month < 1 || month > 12) return;
+      if (!Number.isInteger(day) || day < 1 || day > 31) return;
+      if (!time) return;
+      result[String(key)] = { enabled: setting.enabled === true, month, day, time };
+    });
+    return result;
+  }
+
   function selectScoreboardGames(games, limit = 4, now = Date.now()) {
     const maxGames = Math.max(0, Number(limit) || 0);
     if (!maxGames) return [];
@@ -376,6 +401,8 @@
     parseDateOnly,
     toDateKey,
     hasAmPm,
+    normalizeSeasonRolloverTime,
+    normalizeSeasonRolloverSettings,
     selectScoreboardGames,
     parseGameStart,
     formatCalendarStamp,

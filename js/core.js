@@ -63,6 +63,10 @@
         schoolYearStart: /^\d{4}-\d{2}-\d{2}$/.test(String(settings.schoolYearStart || "")) ? String(settings.schoolYearStart) : "",
         schoolYearEnd: /^\d{4}-\d{2}-\d{2}$/.test(String(settings.schoolYearEnd || "")) ? String(settings.schoolYearEnd) : "",
         seasonEndDates,
+        seasonRolloverSettings: typeof PortalTools !== "undefined" && typeof PortalTools.normalizeSeasonRolloverSettings === "function"
+          ? PortalTools.normalizeSeasonRolloverSettings(settings.seasonRolloverSettings)
+          : {},
+        automationTimeZone: String(settings.automationTimeZone || "Asia/Kolkata").trim(),
         automationEnabled: settings.automationEnabled === true,
         autoArchiveSports: settings.autoArchiveSports !== false,
         autoPromoteStudents: settings.autoPromoteStudents !== false,
@@ -162,15 +166,69 @@
       });
     }
 
-    function renderSeasonEndDateFields(settings) {
-      const host = document.getElementById("season-end-date-fields");
+    const AUTOMATION_TIME_ZONE_FALLBACKS = [
+      "UTC", "Asia/Kolkata", "Asia/Dubai", "Europe/London", "America/New_York",
+      "America/Chicago", "America/Denver", "America/Los_Angeles", "Australia/Sydney"
+    ];
+
+    function browserAutomationTimeZone() {
+      try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      } catch {
+        return "";
+      }
+    }
+
+    function automationTimeZoneOptions(selected) {
+      const zones = new Set(AUTOMATION_TIME_ZONE_FALLBACKS);
+      if (selected) zones.add(selected);
+      const browserZone = browserAutomationTimeZone();
+      if (browserZone) zones.add(browserZone);
+      return [...zones].sort((left, right) => left.localeCompare(right));
+    }
+
+    function renderSeasonRolloverFields(settings) {
+      const host = document.getElementById("season-rollover-fields");
       if (!host) return;
       const seasons = Array.isArray(state.seasons) ? state.seasons : [];
+      const monthNames = typeof PortalTools !== "undefined" && Array.isArray(PortalTools.MONTH_NAMES)
+        ? PortalTools.MONTH_NAMES
+        : ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
       host.innerHTML = seasons.length
-        ? seasons.map(season => `<label class="block text-[10px] font-bold uppercase text-slate-600">${escapeHtml(season.name || season.id)}
-            <input data-season-end-id="${escapeHtml(season.id)}" type="date" value="${escapeHtml(settings.seasonEndDates[season.id] || settings.seasonEndDates[season.name] || "")}" class="mt-1 block w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-          </label>`).join("")
-        : `<p class="text-[11px] text-slate-500 sm:col-span-3">Add seasons first, then set their end dates.</p>`;
+        ? seasons.map(season => {
+            const saved = settings.seasonRolloverSettings?.[season.id] || settings.seasonRolloverSettings?.[season.name] || {};
+            const enabled = saved.enabled === true;
+            const month = Number(saved.month) || "";
+            const day = Number(saved.day) || "";
+            const time = saved.time || "18:00";
+            return `<div data-season-rollover-season="${escapeHtml(season.id)}" class="rounded-xl border border-slate-200 bg-white p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-sm font-bold text-slate-800">${escapeHtml(season.name || season.id)}</div>
+                  <div class="text-[11px] text-slate-500">The season ends on this month and day each year.</div>
+                </div>
+                <label class="flex items-center gap-2 text-xs font-bold text-slate-700">
+                  <input type="checkbox" data-season-rollover-enabled class="rounded" ${enabled ? "checked" : ""} />
+                  Automatic rollover
+                </label>
+              </div>
+              <div class="grid gap-2 sm:grid-cols-3 mt-3">
+                <label class="block text-[10px] font-bold uppercase text-slate-600">Month
+                  <select data-season-rollover-month class="mt-1 block w-full px-2 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal">
+                    <option value="">Choose month</option>
+                    ${monthNames.map((name, index) => `<option value="${index + 1}" ${month === index + 1 ? "selected" : ""}>${escapeHtml(name)}</option>`).join("")}
+                  </select>
+                </label>
+                <label class="block text-[10px] font-bold uppercase text-slate-600">Day
+                  <input data-season-rollover-day type="number" min="1" max="31" value="${month ? escapeHtml(day) : ""}" placeholder="15" class="mt-1 block w-full px-2 py-2 rounded-lg border border-slate-300 text-xs font-normal" />
+                </label>
+                <label class="block text-[10px] font-bold uppercase text-slate-600">Time
+                  <input data-season-rollover-time type="time" value="${escapeHtml(time)}" class="mt-1 block w-full px-2 py-2 rounded-lg border border-slate-300 text-xs font-normal" />
+                </label>
+              </div>
+            </div>`;
+          }).join("")
+        : `<p class="text-[11px] text-slate-500">Add seasons first, then set their rollover schedules.</p>`;
     }
 
     function renderSchoolIdentity() {
@@ -195,18 +253,25 @@
       setValue("edit-school-division", division);
       setValue("edit-school-year-start", settings.schoolYearStart);
       setValue("edit-school-year-end", settings.schoolYearEnd);
+      const timezoneSelect = document.getElementById("edit-automation-timezone");
+      if (timezoneSelect) {
+        const selectedZone = settings.automationTimeZone || browserAutomationTimeZone() || "Asia/Kolkata";
+        const zones = automationTimeZoneOptions(selectedZone);
+        timezoneSelect.innerHTML = zones.map(zone => `<option value="${escapeHtml(zone)}">${escapeHtml(zone)}</option>`).join("");
+        timezoneSelect.value = zones.includes(selectedZone) ? selectedZone : zones[0];
+      }
       const enabled = document.getElementById("edit-automation-enabled");
       if (enabled) enabled.checked = settings.automationEnabled;
       const archive = document.getElementById("edit-auto-archive");
       if (archive) archive.checked = settings.autoArchiveSports;
       const promote = document.getElementById("edit-auto-promote");
       if (promote) promote.checked = settings.autoPromoteStudents;
-      renderSeasonEndDateFields(settings);
+      renderSeasonRolloverFields(settings);
       const status = document.getElementById("school-automation-status");
       if (status) {
         status.textContent = settings.lastAutomationRunAt
-          ? `Last automation run: ${new Date(settings.lastAutomationRunAt).toLocaleString()}${settings.lastPromotionAcademicYear ? ` · last promotion year ${settings.lastPromotionAcademicYear}` : ""}`
-          : "Automation has not run yet.";
+          ? `Last automation run: ${new Date(settings.lastAutomationRunAt).toLocaleString()} · times use ${settings.automationTimeZone}${settings.lastPromotionAcademicYear ? ` · last promotion year ${settings.lastPromotionAcademicYear}` : ""}`
+          : `Automation has not run yet. Times use ${settings.automationTimeZone}.`;
       }
     }
 
@@ -214,7 +279,7 @@
       if (!supabaseClient) return false;
       const { data, error } = await supabaseClient
         .from("csw_school_settings")
-        .select("conference_name, division_name, attendance_unmarked_status, school_year_start, school_year_end, season_end_dates, automation_enabled, auto_archive_sports, auto_promote_students, last_promotion_academic_year, archived_season_keys, last_automation_run_at")
+        .select("conference_name, division_name, attendance_unmarked_status, school_year_start, school_year_end, season_end_dates, season_rollover_settings, automation_timezone, automation_enabled, auto_archive_sports, auto_promote_students, last_promotion_academic_year, archived_season_keys, last_automation_run_at")
         .eq("id", "primary")
         .maybeSingle();
       if (error) {
@@ -229,6 +294,8 @@
           schoolYearStart: data.school_year_start,
           schoolYearEnd: data.school_year_end,
           seasonEndDates: data.season_end_dates,
+          seasonRolloverSettings: data.season_rollover_settings,
+          automationTimeZone: data.automation_timezone,
           automationEnabled: data.automation_enabled,
           autoArchiveSports: data.auto_archive_sports,
           autoPromoteStudents: data.auto_promote_students,

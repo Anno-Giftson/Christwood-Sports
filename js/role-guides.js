@@ -116,7 +116,7 @@
         {
           title: "Administration and security",
           features: [
-            { name: "School settings and identity", where: "Administration → Settings", body: "Edit conference and division labels, public program identity, and family resources. Only ADs can change school-wide settings." },
+            { name: "School settings and identity", where: "Administration → Settings", body: "Edit conference and division labels, public program identity, and family resources. Set each season's rollover month, day, and time, choose the school time zone, and enable automatic season rollover. Only ADs can change school-wide settings." },
             { name: "Staff accounts and account health", where: "People → Staff Accounts; Administration → Settings", body: "Provision AD, head-coach, nurse-only, and nurse + AD accounts. Assign programs, grant or remove Physicals access for AD accounts, reset passwords or 2FA, and review profile and email-confirmation health." },
             { name: "Physicals list and profile photos", where: "People → Physicals; Administration → Settings", body: "Students and roster athletes are added to the Physicals list automatically. Use Refresh student list if someone was just added. The list does not upload medical records. Under Settings, turn student or coach profile-photo updates on or off." },
             { name: "Access Control", where: "Administration → Settings → Access Control", body: "Grant full or limited feature access to staff and students. Sensitive features cannot be delegated. Limited actions go to the review queue." },

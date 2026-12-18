@@ -3757,6 +3757,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const automationEnabled = document.getElementById("edit-automation-enabled").checked;
       const autoArchiveSports = document.getElementById("edit-auto-archive").checked;
       const autoPromoteStudents = document.getElementById("edit-auto-promote").checked;
+      const automationTimeZone = document.getElementById("edit-automation-timezone")?.value || "Asia/Kolkata";
       if (!conferenceName || conferenceName.length > 120 || !divisionName || divisionName.length > 80) {
         showToast("Enter a conference name (120 characters or fewer) and division (80 characters or fewer).", "error");
         return;
@@ -3765,10 +3766,38 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("The school year end date must be after the start date.", "error");
         return;
       }
-      const seasonEndDates = {};
-      document.querySelectorAll("#season-end-date-fields [data-season-end-id]").forEach(input => {
-        if (input.value) seasonEndDates[input.dataset.seasonEndId] = input.value;
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: automationTimeZone }).format();
+      } catch {
+        showToast("Choose a valid time zone for the rollover schedule.", "error");
+        return;
+      }
+      const seasonRolloverSettings = {};
+      let seasonScheduleError = "";
+      document.querySelectorAll("#season-rollover-fields [data-season-rollover-season]").forEach(row => {
+        const seasonId = row.dataset.seasonRolloverSeason;
+        const enabled = row.querySelector("[data-season-rollover-enabled]")?.checked === true;
+        const month = Number(row.querySelector("[data-season-rollover-month]")?.value || 0);
+        const day = Number(row.querySelector("[data-season-rollover-day]")?.value || 0);
+        const time = String(row.querySelector("[data-season-rollover-time]")?.value || "").trim();
+        if (!enabled && !month && !day) return;
+        if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 || day > 31) {
+          seasonScheduleError = seasonScheduleError || "Set a valid month and day for each season rollover.";
+          return;
+        }
+        const normalizedTime = typeof PortalTools !== "undefined" && typeof PortalTools.normalizeSeasonRolloverTime === "function"
+          ? PortalTools.normalizeSeasonRolloverTime(time)
+          : time;
+        if (!normalizedTime) {
+          seasonScheduleError = seasonScheduleError || "Set a valid rollover time for each season.";
+          return;
+        }
+        seasonRolloverSettings[seasonId] = { enabled, month, day, time: normalizedTime };
       });
+      if (seasonScheduleError) {
+        showToast(seasonScheduleError, "error");
+        return;
+      }
 
       const { error } = await supabaseClient
         .from("csw_school_settings")
@@ -3778,7 +3807,9 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           division_name: divisionName,
           school_year_start: schoolYearStart || null,
           school_year_end: schoolYearEnd || null,
-          season_end_dates: seasonEndDates,
+          season_end_dates: {},
+          season_rollover_settings: seasonRolloverSettings,
+          automation_timezone: automationTimeZone,
           automation_enabled: automationEnabled,
           auto_archive_sports: autoArchiveSports,
           auto_promote_students: autoPromoteStudents,
@@ -3796,7 +3827,9 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         divisionName,
         schoolYearStart,
         schoolYearEnd,
-        seasonEndDates,
+        seasonEndDates: {},
+        seasonRolloverSettings,
+        automationTimeZone,
         automationEnabled,
         autoArchiveSports,
         autoPromoteStudents

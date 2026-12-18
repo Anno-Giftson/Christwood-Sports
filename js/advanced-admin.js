@@ -3809,7 +3809,7 @@
 
           <div class="sm:col-span-2 border-t border-slate-200 pt-4">
             <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">School Calendar &amp; Automation</h3>
-            <p class="text-xs text-slate-500 mt-1">Set the school year and season end dates. When automation is on, the daily background job archives due seasons and promotes students after the school year ends.</p>
+            <p class="text-xs text-slate-500 mt-1">Set the school year and each season's rollover date and time. When automation is on, the background job archives due seasons and promotes students after the school year ends.</p>
           </div>
           <label class="block text-xs font-bold uppercase text-slate-600">School year starts
             <input id="edit-school-year-start" type="date" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
@@ -3818,14 +3818,17 @@
             <input id="edit-school-year-end" type="date" class="block mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
           </label>
           <div class="sm:col-span-2">
-            <div class="text-xs font-bold uppercase text-slate-600">Season end dates</div>
-            <div id="season-end-date-fields" class="grid sm:grid-cols-3 gap-3 mt-1"></div>
-            <p class="text-[11px] text-slate-500 mt-1">A season is archived on the first daily automation run after its end date.</p>
+            <div class="text-xs font-bold uppercase text-slate-600">Automatic season rollover</div>
+            <p class="text-[11px] text-slate-500 mt-1">Set a month, day, and time for each season. When automation is enabled, the rollover runs on the first check after that date and time. Each season can use its own schedule.</p>
+            <div id="season-rollover-fields" class="space-y-3 mt-2"></div>
           </div>
-          <div class="sm:col-span-2 grid sm:grid-cols-3 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <label class="flex items-start gap-2 text-xs font-bold text-slate-700"><input id="edit-automation-enabled" type="checkbox" class="mt-0.5 rounded" /><span>Enable automation</span></label>
-            <label class="flex items-start gap-2 text-xs font-bold text-slate-700"><input id="edit-auto-archive" type="checkbox" class="mt-0.5 rounded" /><span>Archive sports after season end</span></label>
+          <div class="sm:col-span-2 grid sm:grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <label class="flex items-start gap-2 text-xs font-bold text-slate-700"><input id="edit-automation-enabled" type="checkbox" class="mt-0.5 rounded" /><span>Enable automatic season rollover</span></label>
+            <label class="flex items-start gap-2 text-xs font-bold text-slate-700"><input id="edit-auto-archive" type="checkbox" class="mt-0.5 rounded" /><span>Archive sports when a season rolls over</span></label>
             <label class="flex items-start gap-2 text-xs font-bold text-slate-700"><input id="edit-auto-promote" type="checkbox" class="mt-0.5 rounded" /><span>Promote students after school year end</span></label>
+            <label class="block text-[11px] font-bold uppercase text-slate-600">Time zone
+              <select id="edit-automation-timezone" class="mt-1 block w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-normal"></select>
+            </label>
           </div>
           <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
             <p id="school-automation-status" class="text-[11px] text-slate-500">Automation has not run yet.</p>

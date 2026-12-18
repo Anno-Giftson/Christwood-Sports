@@ -8,6 +8,8 @@ require("../js/portal-tools.js");
 const {
   OFFICIAL_SPORTS,
   hasAmPm,
+  normalizeSeasonRolloverTime,
+  normalizeSeasonRolloverSettings,
   selectScoreboardGames,
   parseGameStart,
   escapeIcsText,
@@ -75,6 +77,21 @@ test("season labels map to the school's three-season calendar", () => {
   assert.equal(formatSeason("Winter"), "Season 2");
   assert.equal(formatSeason("Spring"), "Season 3");
   assert.equal(formatSeason("Monsoon 2027"), "Monsoon 2027");
+});
+
+test("season rollover schedules keep valid month, day, and time values", () => {
+  assert.equal(normalizeSeasonRolloverTime("7:05"), "07:05");
+  assert.equal(normalizeSeasonRolloverTime("24:00"), "");
+  assert.equal(normalizeSeasonRolloverTime("18:60"), "");
+  assert.deepEqual(normalizeSeasonRolloverSettings({
+    fall: { enabled: true, month: 12, day: 15, time: "18:30" },
+    winter: { enabled: true, month: 13, day: 1, time: "18:30" },
+    spring: { enabled: false, month: 4, day: 30, time: "7:05" },
+    broken: null
+  }), {
+    fall: { enabled: true, month: 12, day: 15, time: "18:30" },
+    spring: { enabled: false, month: 4, day: 30, time: "07:05" }
+  });
 });
 
 test("default team IDs are unique and use a valid season", () => {
