@@ -20,7 +20,10 @@ vm.runInContext(`${chatSource}\n${advancedSource}\n;globalThis.__chatAdvanced = 
   isChatQuietNow,
   chatPlainMessage,
   chatCsvEscape,
-  chatMaskModerationTerm
+  chatMaskModerationTerm,
+  getAccessibleChatChannels,
+  getUnreadCountForChannel,
+  extractChatMentionEmails
 };`, context);
 const chat = context.__chatAdvanced;
 
@@ -56,4 +59,19 @@ test("moderation terms are masked before display", () => {
   assert.equal(masked, "a**** b***");
   assert.equal(masked.includes("alpha"), false);
   assert.equal(masked.includes("beta"), false);
+});
+
+
+test("parents receive no team chat channels or unread counts", () => {
+  vm.runInContext('currentSession = { role: "PARENT", email: "parent@example.com" };', context);
+  assert.deepEqual(Array.from(chat.getAccessibleChatChannels()), []);
+  assert.equal(chat.getUnreadCountForChannel("team:anything"), 0);
+});
+
+test("chat mentions extract unique email addresses", () => {
+  assert.deepEqual(
+    Array.from(chat.extractChatMentionEmails("Hi @coach@example.com and @AD@example.com, cc @coach@example.com")),
+    ["coach@example.com", "ad@example.com"]
+  );
+  assert.deepEqual(Array.from(chat.extractChatMentionEmails("No mentions here")), []);
 });

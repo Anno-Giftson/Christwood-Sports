@@ -520,6 +520,7 @@
                   <div class="text-xs font-bold text-christwood-royal uppercase">${escapeHtml(team?.name || "")}</div>
                   <div class="font-bold text-sm text-slate-900">${escapeHtml(p.date)} • ${escapeHtml(p.time)}</div>
                   <div class="text-xs text-slate-500">${escapeHtml(p.location)}</div>
+                  <div data-student-availability data-event-type="practice" data-event-id="${escapeHtml(p.id)}" data-team-id="${escapeHtml(p.teamId)}" data-student-email="${escapeHtml(currentSession.email || "")}" data-student-name="${escapeHtml(currentSession.name || "")}" class="mt-2 text-[11px] text-slate-500">Loading availability...</div>
                   <div class="flex flex-wrap items-center gap-2 mt-1">
                     ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
                     ${calendarUrl ? `<a href="${escapeHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Google Calendar ↗</a>` : ""}
@@ -551,6 +552,7 @@
                   <div class="font-bold text-sm text-slate-900">${g.homeAway === "Away" ? "@" : "vs"} ${escapeHtml(g.opponent)}</div>
                   <div class="text-xs text-slate-500">${escapeHtml(g.date)} • ${escapeHtml(g.time)} • ${escapeHtml(g.location)}</div>
                   ${canViewGameTravelDetails(g) && g.busTime ? `<div class="text-[11px] font-semibold text-amber-700 mt-0.5">Bus Departure: ${escapeHtml(g.busTime)} (${escapeHtml(g.busNum || "TBD")})</div>` : ""}
+                  <div data-student-availability data-event-type="game" data-event-id="${escapeHtml(g.id)}" data-team-id="${escapeHtml(g.teamId)}" data-student-email="${escapeHtml(currentSession.email || "")}" data-student-name="${escapeHtml(currentSession.name || "")}" class="mt-2 text-[11px] text-slate-500">Loading availability...</div>
                   ${g.homeAway === "Away" ? `<div id="student-rsvp-${escapeHtml(g.id)}" class="mt-2 text-[11px] text-slate-500">Loading bus RSVP...</div>` : ""}
                   <div class="flex flex-wrap items-center gap-2 mt-1">
                     ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">Map ↗</a>` : ""}
@@ -569,6 +571,7 @@
           }).join("");
       void window.FamilyChat?.render?.("student");
       void loadStudentBusRsvps(myGames);
+      void loadStudentAvailability();
       void loadStudentAttendanceSessions(myPractices, myGames);
       renderStudentDirectoryForStudents();
       void window.ProfilePhoto?.renderStudentCard?.();
@@ -835,6 +838,40 @@
     function downloadPracticeCalendar(practiceId) {
       return downloadEventCalendar("practice", practiceId);
     }
+
+    function studentAvailabilityTone(status) {
+      return status === "available"
+        ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+        : status === "unavailable"
+          ? "bg-rose-100 text-rose-800 border-rose-200"
+          : status === "late"
+            ? "bg-amber-100 text-amber-800 border-amber-200"
+            : "bg-slate-100 text-slate-600 border-slate-200";
+    }
+
+    async function loadStudentAvailability() {
+      if (!supabaseClient || currentSession?.role !== "STUDENT") return;
+      const nodes = [...document.querySelectorAll("[data-student-availability]")];
+      if (!nodes.length) return;
+      const email = String(currentSession.email || "").trim().toLowerCase();
+      const { data, error } = await supabaseClient
+        .from("csw_event_availability")
+        .select("event_type,event_id,status,note")
+        .eq("student_email", email);
+      const byKey = new Map((error ? [] : data || []).map(row => [`${row.event_type}:${row.event_id}`, row]));
+      nodes.forEach(node => {
+        const row = byKey.get(`${node.dataset.eventType}:${node.dataset.eventId}`);
+        const status = row?.status || "pending";
+        node.innerHTML = error
+          ? `<span class="text-rose-600">Availability could not load.</span>`
+          : `<div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-bold text-slate-600">Availability:</span>
+              <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold ${studentAvailabilityTone(status)}">${escapeHtml(status === "pending" ? "No response" : status)}</span>
+              ${["available", "unavailable", "late"].map(option => `<button type="button" onclick="AdvancedFeatures.setEventAvailability(this, '${option}')" class="rounded-full border px-2 py-0.5 text-[10px] font-bold ${status === option ? studentAvailabilityTone(option) : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}">${option === "available" ? "Available" : option === "unavailable" ? "Unavailable" : "Late"}</button>`).join("")}
+            </div>`;
+      });
+    }
+    if (typeof window !== "undefined") window.loadStudentAvailability = loadStudentAvailability;
 
     async function loadStudentBusRsvps(games) {
       if (!supabaseClient || !currentSession) return;

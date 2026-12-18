@@ -1402,6 +1402,10 @@
       </div>
 
       <div id="parent-family-chat"></div>
+      <div id="parent-weekly-digest"></div>
+      <div id="parent-health-status"></div>
+      <div id="parent-volunteer-hours"></div>
+      <div id="parent-equipment"></div>
 
       <div class="grid lg:grid-cols-2 gap-6">
         <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -1415,7 +1419,9 @@
                 <div class="text-xs text-slate-500 mt-0.5">${esc(formatDate(game.date))}${game.time ? ` · ${esc(game.time)}` : ""}${game.location ? ` · ${esc(game.location)}` : ""}</div>
                 ${game.busTime ? `<div class="text-[11px] font-semibold text-amber-700 mt-0.5">Bus: ${esc(game.busTime)}${game.busNum ? ` · ${esc(game.busNum)}` : ""}</div>` : ""}
                 ${window.PortalTools?.getGoogleCalendarUrl ? `<a href="${esc(window.PortalTools.getGoogleCalendarUrl(game, team))}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[11px] font-bold text-christwood-royal hover:underline">Add to calendar ↗</a>` : ""}
+                <div class="mt-2 space-y-1">${students.map(student => `<div data-parent-availability data-event-type="game" data-event-id="${esc(game.id)}" data-team-id="${esc(game.teamId)}" data-student-email="${esc(student.email)}" data-student-name="${esc(student.name || "")}" class="text-[11px] text-slate-500">Loading availability...</div>`).join("")}</div>
                 ${game.homeAway === "Away" ? `<div id="parent-rsvp-${esc(game.id)}" class="mt-2 text-[11px] text-slate-500">Loading bus RSVP...</div>` : ""}
+                ${game.homeAway === "Away" ? `<div id="parent-carpool-${esc(game.id)}" class="mt-2 text-[11px] text-slate-500">Loading carpool...</div>` : ""}
               </div>`;
             }).join("") : `<p class="text-sm text-slate-500">No upcoming games posted.</p>`}
           </div>
@@ -1429,6 +1435,7 @@
                 <div class="text-xs font-bold text-christwood-royal">${esc(team?.name || "Christwood")}</div>
                 <div class="font-semibold text-slate-900 mt-0.5">${esc(formatDate(item.date))}${item.time ? ` · ${esc(item.time)}` : ""}</div>
                 <div class="text-xs text-slate-500 mt-0.5">${esc(item.location || "Location to be announced")}</div>
+                <div class="mt-2 space-y-1">${students.map(student => `<div data-parent-availability data-event-type="practice" data-event-id="${esc(item.id)}" data-team-id="${esc(item.teamId)}" data-student-email="${esc(student.email)}" data-student-name="${esc(student.name || "")}" class="text-[11px] text-slate-500">Loading availability...</div>`).join("")}</div>
                 ${window.PortalTools?.getPracticeCalendarUrl ? `<a href="${esc(window.PortalTools.getPracticeCalendarUrl(item, team))}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[11px] font-bold text-christwood-royal hover:underline">Add to calendar ↗</a>` : ""}
               </div>`;
             }).join("") : `<p class="text-sm text-slate-500">No upcoming practices posted.</p>`}
@@ -1548,6 +1555,8 @@
     void window.FamilyChat?.render?.("parent");
     void window.AthleteProfile?.renderParentCards?.(students);
     void loadParentBusRsvps(games, students);
+    void loadParentAvailability();
+    void loadParentExtras(students);
   }
 
   async function loadParentBusRsvps(games, students) {
@@ -1559,16 +1568,17 @@
     if (!awayGames.length || !emails.length) return;
     const { data, error } = await supabaseClient
       .from("csw_game_rsvps")
-      .select("game_id,student_email,status")
+      .select("game_id,student_email,status,carpool_role,seats_available,carpool_notes")
       .in("game_id", awayGames.map(game => game.id))
       .in("student_email", emails);
     if (error) return;
-    const byGameAndEmail = new Map((data || []).map(row => [`${row.game_id}:${String(row.student_email).toLowerCase()}`, row.status]));
+    const byGameAndEmail = new Map((data || []).map(row => [`${row.game_id}:${String(row.student_email).toLowerCase()}`, row]));
     awayGames.forEach(game => {
       const target = document.getElementById(`parent-rsvp-${game.id}`);
       if (!target) return;
       target.innerHTML = students.map(student => {
-        const status = byGameAndEmail.get(`${game.id}:${String(student.email).toLowerCase()}`) || "pending";
+        const row = byGameAndEmail.get(`${game.id}:${String(student.email).toLowerCase()}`);
+        const status = row?.status || "pending";
         return `<div class="flex flex-wrap items-center gap-1.5 mb-1">
           <span class="font-bold text-slate-600">${esc(student.name || student.email)}:</span>
           <span class="${status === "riding" ? "text-emerald-700" : status === "not_riding" ? "text-rose-700" : "text-amber-700"} font-bold">${esc(status === "not_riding" ? "not riding" : status)}</span>
@@ -1576,7 +1586,220 @@
           <button type="button" onclick="${esc(`AdvancedFeatures.setParentBusRsvp(${JSON.stringify(String(game.id))}, ${JSON.stringify(String(game.teamId))}, ${JSON.stringify(String(student.email))}, ${JSON.stringify(String(student.name || ""))}, 'not_riding')`)}" class="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 font-bold">Not riding</button>
         </div>`;
       }).join("");
+      const carpoolTarget = document.getElementById(`parent-carpool-${game.id}`);
+      if (carpoolTarget) {
+        carpoolTarget.innerHTML = `<div class="font-bold text-slate-600 mb-1">Carpool</div>` + students.map(student => {
+          const row = byGameAndEmail.get(`${game.id}:${String(student.email).toLowerCase()}`);
+          return `<div data-parent-carpool-student data-game-id="${esc(game.id)}" data-team-id="${esc(game.teamId)}" data-student-email="${esc(student.email)}" data-student-name="${esc(student.name || "")}" class="mb-1">${carpoolControls(game, student, row)}</div>`;
+        }).join("");
+      }
     });
+  }
+
+  function availabilityTone(status) {
+    return status === "available"
+      ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+      : status === "unavailable"
+        ? "bg-rose-100 text-rose-800 border-rose-200"
+        : status === "late"
+          ? "bg-amber-100 text-amber-800 border-amber-200"
+          : "bg-slate-100 text-slate-600 border-slate-200";
+  }
+
+  function availabilityControls(node, row) {
+    const status = row?.status || "pending";
+    const label = status === "pending" ? "No response" : status;
+    return `<div class="flex flex-wrap items-center gap-1.5">
+      <span class="font-bold text-slate-600">${esc(node.dataset.studentName || node.dataset.studentEmail || "Athlete")}:</span>
+      <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold ${availabilityTone(status)}">${esc(label)}</span>
+      ${["available", "unavailable", "late"].map(option => `<button type="button" onclick="AdvancedFeatures.setEventAvailability(this, '${option}')" class="rounded-full border px-2 py-0.5 text-[10px] font-bold ${status === option ? availabilityTone(option) : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}">${option === "available" ? "Available" : option === "unavailable" ? "Unavailable" : "Late"}</button>`).join("")}
+    </div>`;
+  }
+
+  async function loadParentAvailability() {
+    if (!supabaseClient || role() !== "PARENT") return;
+    const nodes = [...document.querySelectorAll("[data-parent-availability]")];
+    if (!nodes.length) return;
+    const emails = [...new Set(nodes.map(node => String(node.dataset.studentEmail || "").toLowerCase()).filter(Boolean))];
+    if (!emails.length) {
+      nodes.forEach(node => { node.innerHTML = availabilityControls(node, null); });
+      return;
+    }
+    const { data, error } = await supabaseClient
+      .from("csw_event_availability")
+      .select("event_type,event_id,student_email,status,note")
+      .in("student_email", emails);
+    const byKey = new Map((error ? [] : data || []).map(row => [
+      `${row.event_type}:${row.event_id}:${String(row.student_email || "").toLowerCase()}`,
+      row
+    ]));
+    nodes.forEach(node => {
+      const key = `${node.dataset.eventType}:${node.dataset.eventId}:${String(node.dataset.studentEmail || "").toLowerCase()}`;
+      node.innerHTML = error
+        ? `<span class="text-rose-600">Availability could not load.</span>`
+        : availabilityControls(node, byKey.get(key));
+    });
+  }
+  AF.loadParentAvailability = loadParentAvailability;
+
+  AF.setEventAvailability = async function (button, status) {
+    if (!supabaseClient || !currentSession) return;
+    const node = button?.closest("[data-parent-availability], [data-student-availability]");
+    if (!node) return;
+    const eventType = node.dataset.eventType;
+    const eventId = node.dataset.eventId;
+    const teamId = node.dataset.teamId;
+    const studentEmail = String(node.dataset.studentEmail || "").trim().toLowerCase();
+    const studentName = node.dataset.studentName || "";
+    if (!eventType || !eventId || !teamId || !studentEmail) return;
+    if (!["game", "practice"].includes(eventType) || !["available", "unavailable", "late"].includes(status)) return;
+    button.disabled = true;
+    const { error } = await supabaseClient.from("csw_event_availability").upsert({
+      event_type: eventType,
+      event_id: eventId,
+      team_id: teamId,
+      student_email: studentEmail,
+      student_name: studentName,
+      status,
+      submitted_by_email: String(currentSession.email || "").trim().toLowerCase(),
+      updated_at: new Date().toISOString()
+    }, { onConflict: "event_type,event_id,student_email" });
+    button.disabled = false;
+    if (error) {
+      toast("Could not save availability: " + error.message, "error");
+      return;
+    }
+    toast("Availability saved.", "success");
+    if (currentSession.role === "PARENT") await loadParentAvailability();
+    else if (typeof window.loadStudentAvailability === "function") await window.loadStudentAvailability();
+  };
+
+  function carpoolControls(game, student, row) {
+    const roleValue = row?.carpool_role || "none";
+    const seats = Number(row?.seats_available || 0);
+    const label = roleValue === "can_drive" ? `Can drive · ${seats} seat${seats === 1 ? "" : "s"}` : roleValue === "need_ride" ? "Needs a ride" : "No carpool";
+    return `<div class="flex flex-wrap items-center gap-1.5">
+      <span class="font-bold text-slate-600">${esc(student.name || student.email)}:</span>
+      <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-700">${esc(label)}</span>
+      <button type="button" data-carpool-role="need_ride" onclick="AdvancedFeatures.setParentCarpool(this, 'need_ride')" class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">Need ride</button>
+      <button type="button" data-carpool-role="can_drive" onclick="AdvancedFeatures.setParentCarpool(this, 'can_drive')" class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Can drive</button>
+      <button type="button" data-carpool-role="none" onclick="AdvancedFeatures.setParentCarpool(this, 'none')" class="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600">Clear</button>
+    </div>`;
+  }
+
+  AF.setParentCarpool = async function (button, carpoolRole) {
+    if (!supabaseClient || role() !== "PARENT" || !currentSession) return;
+    const host = button?.closest("[data-parent-carpool-student]");
+    if (!host) return;
+    const gameId = host.dataset.gameId;
+    const teamId = host.dataset.teamId;
+    const studentEmail = String(host.dataset.studentEmail || "").trim().toLowerCase();
+    const studentName = host.dataset.studentName || "";
+    if (!gameId || !teamId || !studentEmail) return;
+    let seats = 0;
+    if (carpoolRole === "can_drive") {
+      const answer = await appPrompt({
+        title: "Offer carpool seats",
+        message: "How many passengers can you take?",
+        label: "Seats available",
+        value: "2",
+        placeholder: "2",
+        confirmLabel: "Save carpool"
+      });
+      if (answer === null || answer === undefined) return;
+      seats = Math.max(0, Math.min(8, Number(answer) || 0));
+    }
+    const { data: existing } = await supabaseClient.from("csw_game_rsvps")
+      .select("status")
+      .eq("game_id", gameId)
+      .eq("student_email", studentEmail)
+      .maybeSingle();
+    const { error } = await supabaseClient.from("csw_game_rsvps").upsert({
+      game_id: gameId,
+      team_id: teamId,
+      student_email: studentEmail,
+      student_name: studentName,
+      status: existing?.status || "pending",
+      carpool_role: carpoolRole,
+      seats_available: seats,
+      submitted_by_email: String(currentSession.email || "").trim().toLowerCase()
+    }, { onConflict: "game_id,student_email" });
+    if (error) {
+      toast("Could not save carpool details: " + error.message, "error");
+      return;
+    }
+    toast("Carpool details saved.", "success");
+    await loadParentBusRsvps(afState.parentDashboard?.games || [], afState.parentDashboard?.students || []);
+  };
+
+  async function loadParentExtras(students) {
+    if (!supabaseClient || role() !== "PARENT") return;
+    const emails = (students || []).map(student => String(student.email || "").trim().toLowerCase()).filter(Boolean);
+
+    const digestHost = $("parent-weekly-digest");
+    if (digestHost) {
+      const digest = await AF.loadWeeklyDigest();
+      const games = digest?.games || [];
+      const practices = digest?.practices || [];
+      const forms = digest?.forms || [];
+      const volunteer = digest?.volunteer || [];
+      digestHost.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><h3 class="font-display text-xl font-bold text-christwood-blue uppercase">This week's family digest</h3><p class="text-xs text-slate-500 mt-0.5">A quick summary of the next seven days. Weekly email and push are controlled in notification settings.</p></div>
+          <span class="rounded-full bg-sky-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-christwood-blue">Next 7 days</span>
+        </div>
+        <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+          ${[["Games", games.length], ["Practices", practices.length], ["Forms", forms.length], ["Volunteer", volunteer.length]].map(([label, count]) => `<div class="rounded-xl border border-slate-200 bg-slate-50 p-2"><div class="font-bold text-slate-900">${count}</div><div class="text-[9px] uppercase tracking-wide text-slate-500">${label}</div></div>`).join("")}
+        </div>
+        ${games.length || practices.length ? `<div class="mt-3 space-y-1 text-xs text-slate-700">${games.slice(0, 4).map(game => `<div>• ${esc(game.opponent || "Contest")} · ${esc(formatDate(game.date))}${game.time ? ` · ${esc(game.time)}` : ""}</div>`).join("")}${practices.slice(0, 4).map(practice => `<div>• Practice · ${esc(formatDate(practice.date))}${practice.time ? ` · ${esc(practice.time)}` : ""}</div>`).join("")}</div>` : `<p class="mt-3 text-xs text-slate-500">No contests or practices are scheduled in the next seven days.</p>`}
+      </div>`;
+    }
+
+    const healthHost = $("parent-health-status");
+    if (healthHost && emails.length) {
+      const { data } = await supabaseClient.from("csw_injury_reports")
+        .select("student_email,student_name,incident_date,body_area,severity,status,availability,parent_notified,return_to_play_date")
+        .in("student_email", emails)
+        .neq("status", "closed")
+        .order("incident_date", { ascending: false });
+      const rows = data || [];
+      healthHost.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-display text-xl font-bold text-christwood-blue uppercase">Health &amp; return-to-play</h3>
+        <p class="text-xs text-slate-500 mt-0.5">Active injury reports and playing availability shared by the athletics staff.</p>
+        <div class="mt-3 space-y-2">
+          ${rows.length ? rows.map(row => `<div class="rounded-xl border ${row.availability === "out" ? "border-rose-200 bg-rose-50" : "border-amber-200 bg-amber-50"} p-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2"><div><span class="font-bold text-slate-800">${esc(row.student_name || row.student_email)}</span> · ${esc(row.body_area || row.severity || "Injury")}</div><span class="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700">${esc(String(row.availability || "available").replace(/_/g, " "))}</span></div>
+            <div class="mt-1 text-slate-600">Reported ${esc(formatDate(row.incident_date))} · ${esc(row.status || "open")}${row.return_to_play_date ? ` · return ${esc(formatDate(row.return_to_play_date))}` : ""}${row.parent_notified ? " · staff notified you" : ""}</div>
+          </div>`).join("") : `<p class="text-xs text-slate-500">No active injury reports for your linked students.</p>`}
+        </div>
+      </div>`;
+    }
+
+    const hoursHost = $("parent-volunteer-hours");
+    if (hoursHost) {
+      const { data } = await supabaseClient.rpc("get_csw_my_volunteer_hours");
+      const rows = data || [];
+      const total = rows.reduce((sum, row) => sum + Number(row.hours || 0), 0);
+      hoursHost.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2"><div><h3 class="font-display text-xl font-bold text-christwood-blue uppercase">My volunteer hours</h3><p class="text-xs text-slate-500 mt-0.5">Signups and hours recorded by the athletics office.</p></div><span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">${total.toFixed(2)} hours</span></div>
+        <div class="mt-3 space-y-2">
+          ${rows.length ? rows.map(row => `<div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"><div><div class="font-bold text-slate-800">${esc(row.title || "Volunteer event")}</div><div class="text-slate-500">${esc(formatDate(row.event_date))}${row.role ? ` · ${esc(row.role)}` : ""}${row.status ? ` · ${esc(row.status)}` : ""}</div></div><span class="font-bold text-christwood-blue">${Number(row.hours || 0).toFixed(2)} h</span></div>`).join("") : `<p class="text-xs text-slate-500">No volunteer signups or hours recorded yet.</p>`}
+        </div>
+      </div>`;
+    }
+
+    const equipmentHost = $("parent-equipment");
+    if (equipmentHost) {
+      const { data } = await supabaseClient.rpc("get_csw_my_equipment");
+      const rows = data || [];
+      equipmentHost.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-display text-xl font-bold text-christwood-blue uppercase">Checked-out equipment</h3>
+        <p class="text-xs text-slate-500 mt-0.5">Team gear issued to your linked students, including due dates.</p>
+        <div class="mt-3 space-y-2">
+          ${rows.length ? rows.map(row => `<div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border ${row.item_status === "overdue" ? "border-rose-200 bg-rose-50" : "border-slate-200"} p-3 text-xs"><div><div class="font-bold text-slate-800">${esc(row.item_name || "Equipment")}</div><div class="text-slate-500">${esc(row.assigned_to || row.assignee_email || "")}${row.due_at ? ` · due ${esc(formatDate(row.due_at))}` : ""}</div></div><span class="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold ${row.item_status === "overdue" ? "text-rose-700" : row.item_status === "returned" ? "text-slate-500" : "text-emerald-700"}">${esc(row.item_status || "out")}</span></div>`).join("") : `<p class="text-xs text-slate-500">No equipment is currently checked out to your family.</p>`}
+        </div>
+      </div>`;
+    }
   }
 
   AF.saveTravelConsent = async function (event, gameId, teamId, studentEmail, studentName) {

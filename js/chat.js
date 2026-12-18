@@ -54,7 +54,7 @@
     }
 
     function getAccessibleChatChannels() {
-      if (!currentSession) return [];
+      if (!currentSession || currentSession.role === "PARENT") return [];
       const channels = [];
       const role = currentSession.role;
       const myEmail = (currentSession.email || "").toLowerCase();
@@ -170,7 +170,7 @@
     }
 
     function getUnreadCountForChannel(channelId) {
-      if (!currentSession) return 0;
+      if (!currentSession || currentSession.role === "PARENT") return 0;
       const readMap = getReadMap();
       const lastRead = readMap[channelId] || 0;
       const myEmail = (currentSession.email || "").toLowerCase();
@@ -182,7 +182,8 @@
     }
 
     function updateUnreadChatBadges() {
-      const channels = getAccessibleChatChannels();
+      const isParent = currentSession?.role === "PARENT";
+      const channels = isParent ? [] : getAccessibleChatChannels();
       const viewing = isChatViewOpen() && !document.hidden;
       let totalUnread = 0;
       channels.forEach(c => {
@@ -203,7 +204,7 @@
       });
 
       const baseTitle = document.title.replace(/^\(\d+\+?\)\s*/, "") || ORIGINAL_PAGE_TITLE;
-      document.title = (currentSession && totalUnread > 0)
+      document.title = (currentSession && !isParent && totalUnread > 0)
         ? `(${totalUnread > 99 ? "99+" : totalUnread}) ${baseTitle}`
         : baseTitle;
     }
@@ -596,7 +597,9 @@
         timeLabel: dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         pinnedAt: m.pinned_at || null,
         editedAt: m.edited_at || null,
-        editedBy: m.edited_by || null
+        editedBy: m.edited_by || null,
+        replyToId: m.reply_to_id || null,
+        mentionedEmails: Array.isArray(m.mentioned_emails) ? m.mentioned_emails : []
       };
     }
 
@@ -617,6 +620,7 @@
     }
 
     let pendingChatMediaFile = null;
+    let activeChatReplyToId = null;
 
     function handleChatAttachmentSelect(e) {
       const file = e.target.files && e.target.files[0];
@@ -671,11 +675,87 @@
         }
       }
       const linked = cleanText
-        ? escapeHtml(cleanText).replace(/(https?:\/\/[^\s<]+)/g, (u) =>
-            `<a href="${u}" target="_blank" rel="noopener noreferrer" class="underline break-all">${u}</a>`
-          )
+        ? escapeHtml(cleanText)
+            .replace(/(https?:\/\/[^\s<]+)/g, (u) =>
+              `<a href="${u}" target="_blank" rel="noopener noreferrer" class="underline break-all">${u}</a>`
+            )
+            .replace(/(^|\s)(@[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, '$1<span class="rounded bg-amber-100 px-1 py-0.5 font-semibold text-amber-900">$2</span>')
         : "";
       return `${linked}${mediaHtml}`;
+    }
+
+    function chatMentionNameForEmail(email) {
+      const lower = String(email || "").toLowerCase();
+      if (!lower) return "";
+      const staff = (state.staffUsers || []).find(user => String(user.email || "").toLowerCase() === lower);
+      if (staff?.name) return staff.name;
+      const student = (state.studentDirectory || []).find(user => String(user.email || "").toLowerCase() === lower);
+      if (student?.name) return student.name;
+      for (const team of state.teams || []) {
+        const player = (team.roster || []).find(row => String(row.email || "").toLowerCase() === lower);
+        if (player?.name) return player.name;
+      }
+      return lower;
+    }
+
+    function getChatMentionCandidates(active) {
+      if (!active) return [];
+      const myEmail = (currentSession?.email || "").toLowerCase();
+      const emails = active.type === "TEAM"
+        ? (state.teams.find(team => team.id === active.teamId)?.roster || []).map(row => row.email)
+        : (active.memberEmails || []);
+      const seen = new Set();
+      return emails
+        .map(email => String(email || "").trim().toLowerCase())
+        .filter(email => email && email !== myEmail && !seen.has(email) && seen.add(email))
+        .map(email => ({ email, name: chatMentionNameForEmail(email) }))
+        .slice(0, 40);
+    }
+
+    function populateChatMentionOptions(active) {
+      const list = document.getElementById("chat-mention-options");
+      if (!list) return;
+      list.innerHTML = getChatMentionCandidates(active)
+        .map(candidate => `<option value="@${escapeHtml(candidate.email)}">${escapeHtml(candidate.name)}</option>`)
+        .join("");
+    }
+
+    function renderChatReplyPreview() {
+      const box = document.getElementById("chat-reply-preview");
+      const label = document.getElementById("chat-reply-label");
+      if (!box || !label) return;
+      const message = activeChatReplyToId
+        ? state.chatMessages.find(row => String(row.id) === String(activeChatReplyToId))
+        : null;
+      if (!message) {
+        activeChatReplyToId = null;
+        box.classList.add("hidden");
+        label.textContent = "";
+        return;
+      }
+      const plain = String(message.text || "").replace(/\[MEDIA:(?:image|video):[^\]]+\]/g, "").trim() || "Attachment";
+      label.textContent = `${message.senderName || "Member"}: ${plain.slice(0, 140)}${plain.length > 140 ? "…" : ""}`;
+      box.classList.remove("hidden");
+    }
+
+    function setChatReply(messageId) {
+      if (!messageId) return;
+      activeChatReplyToId = String(messageId);
+      renderChatReplyPreview();
+      document.getElementById("chat-message-input")?.focus();
+    }
+
+    function cancelChatReply() {
+      activeChatReplyToId = null;
+      renderChatReplyPreview();
+    }
+
+    function extractChatMentionEmails(text) {
+      const found = new Set();
+      for (const match of String(text || "").matchAll(/@([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g)) {
+        found.add(match[1].toLowerCase());
+      }
+      return [...found].slice(0, 20);
     }
 
     async function getSignedChatMediaUrl(path) {
@@ -1234,6 +1314,9 @@
       const mediaInput = document.getElementById("chat-media-input");
 
       if (!active) {
+        activeChatReplyToId = null;
+        renderChatReplyPreview();
+        populateChatMentionOptions(null);
         titleEl.textContent = "No Channel Selected";
         subEl.textContent = "You are not assigned to any team chats yet.";
         if (descriptionEl) { descriptionEl.textContent = ""; descriptionEl.classList.add("hidden"); }
@@ -1249,8 +1332,11 @@
         return;
       }
 
+      if (lastRenderedChannelId && lastRenderedChannelId !== active.id) activeChatReplyToId = null;
       if (!document.hidden) markChannelAsRead(active.id);
       if (!document.hidden && typeof markChannelReadReceipt === "function") void markChannelReadReceipt(active.id);
+      renderChatReplyPreview();
+      populateChatMentionOptions(active);
       titleEl.textContent = active.name;
       subEl.textContent = active.subtitle;
       if (descriptionEl) {
@@ -1334,6 +1420,10 @@
           : m.senderRole === "COACH"
             ? `<span class="px-1.5 py-0.2 rounded bg-sky-100 text-christwood-blue text-[10px] font-extrabold">COACH</span>`
             : "";
+        const replied = m.replyToId ? msgs.find(row => String(row.id) === String(m.replyToId)) : null;
+        const repliedText = replied
+          ? (String(replied.text || "").replace(/\[MEDIA:(?:image|video):[^\]]+\]/g, "").trim() || "Attachment").slice(0, 160)
+          : "";
 
         const grouped = new Map();
         state.chatReactions.forEach(r => {
@@ -1352,6 +1442,7 @@
               ${m.pinnedAt ? `<span class="text-[10px] text-amber-600 font-bold" title="Pinned message">📌 Pinned</span>` : ""}
               ${m.editedAt ? `<span class="text-[10px] text-slate-400 italic">edited</span>` : ""}
               <span class="flex flex-wrap items-center gap-1">
+                <button type="button" data-chat-reply-id="${escapeHtml(mid)}" class="${messageActionClass}" title="Reply in thread">Reply</button>
                 ${canPin ? `<button type="button" data-chat-pin-id="${escapeHtml(mid)}" data-chat-pinned="${m.pinnedAt ? "true" : "false"}" class="${messageActionClass} ${m.pinnedAt ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100" : ""}" title="${m.pinnedAt ? "Unpin message" : "Pin message"}">${m.pinnedAt ? "Unpin" : "Pin"}</button>` : ""}
                 ${isMine ? `<button type="button" data-chat-edit-id="${escapeHtml(mid)}" class="${messageActionClass}" title="Edit message">Edit</button>` : ""}
                 ${!isMine ? `<button type="button" data-chat-report-id="${escapeHtml(mid)}" class="${messageActionClass}" title="Report message">Report</button>` : ""}
@@ -1366,6 +1457,7 @@
                 ? "bg-christwood-blue text-white rounded-br-sm"
                 : "bg-white border border-slate-200 text-slate-800 rounded-bl-sm"
             }">
+              ${replied ? `<div class="mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[11px] ${isMine ? "border-sky-200 bg-white/15 text-sky-50" : "border-slate-300 bg-slate-100 text-slate-600"}"><span class="font-bold">${escapeHtml(replied.senderName || "Member")}</span> · ${escapeHtml(repliedText)}</div>` : ""}
               ${formatChatText(m.text)}
             </div>
             ${canReact ? `<div class="flex flex-wrap items-center gap-1 mt-1 px-1 ${isMine ? "justify-end" : "justify-start"}">
@@ -1381,6 +1473,12 @@
         streamEl.addEventListener("click", event => {
           const target = event.target instanceof Element ? event.target : null;
           if (!target) return;
+
+          const replyButton = target.closest("button[data-chat-reply-id]");
+          if (replyButton && streamEl.contains(replyButton)) {
+            setChatReply(replyButton.dataset.chatReplyId);
+            return;
+          }
 
           const deleteButton = target.closest("button[data-chat-delete-id]");
           if (deleteButton && streamEl.contains(deleteButton)) {
@@ -1508,6 +1606,8 @@
       const input = document.getElementById("chat-message-input");
       const text = input.value.trim();
       const file = pendingChatMediaFile;
+      const replyToId = activeChatReplyToId;
+      const mentionedEmails = extractChatMentionEmails(text);
       if (!text && !file) return;
       if (text.length > 1000) {
         showToast("Messages are limited to 1,000 characters.", "error");
@@ -1587,7 +1687,9 @@
             sender_name: currentSession.name,
             sender_email: sender.email,
             sender_role: currentSession.role,
-            message: finalPayload
+            message: finalPayload,
+            reply_to_id: replyToId || null,
+            mentioned_emails: mentionedEmails
           })
           .select()
           .single();
@@ -1615,6 +1717,7 @@
 
         input.value = "";
         clearChatAttachment();
+        cancelChatReply();
         markChannelAsRead(activeChatChannelId);
         saveLocalCache();
         renderActiveChatChannel();

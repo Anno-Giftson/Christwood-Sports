@@ -1112,6 +1112,10 @@
           <div id="chat-readonly-notice" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold text-center">
             Announcement-Only Channel: Only Head Coaches and Athletic Directors can send messages in this group.
           </div>
+          <div id="chat-reply-preview" class="hidden mb-2.5 px-3 py-2 rounded-xl bg-violet-50 border border-violet-200 flex items-center justify-between gap-2 text-xs">
+            <span class="min-w-0"><span class="font-bold uppercase tracking-wide text-violet-700">Replying to</span> <span id="chat-reply-label" class="font-semibold text-slate-700 truncate"></span></span>
+            <button type="button" onclick="cancelChatReply()" class="text-rose-600 font-bold hover:underline shrink-0">Cancel</button>
+          </div>
           <div id="chat-attachment-preview" class="hidden mb-2.5 px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-2 text-xs">
             <span id="chat-attachment-label" class="font-semibold text-christwood-blue truncate"></span>
             <button type="button" onclick="clearChatAttachment()" class="text-rose-600 font-bold hover:underline shrink-0">Remove</button>
@@ -1123,7 +1127,8 @@
               <span>📎</span>
               <span class="hidden sm:inline">Photo / Video</span>
             </button>
-            <input type="text" id="chat-message-input" maxlength="1000" autocomplete="off" placeholder="Type a message or attach a photo/video..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-christwood-royal" />
+            <input type="text" id="chat-message-input" maxlength="1000" autocomplete="off" list="chat-mention-options" placeholder="Type a message, @mention a teammate, or attach media..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-christwood-royal" />
+            <datalist id="chat-mention-options"></datalist>
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm transition shadow-sm shrink-0">
               Send
             </button>

@@ -86,6 +86,7 @@
     { id: "bigevents", label: "Events", adOnly: false },
     { id: "progress", label: "Student Progress", adOnly: false },
     { id: "volunteers", label: "Volunteers", adOnly: false },
+    { id: "availability", label: "Availability", adOnly: false },
     { id: "facilities", label: "Facilities", adOnly: false },
     { id: "parents", label: "Parents", adOnly: true },
     { id: "photos", label: "Photos", adOnly: false },
@@ -181,6 +182,7 @@
       bigevents: () => window.EventPlanner?.renderAdminPanel(),
       progress: renderProgressPanel,
       volunteers: renderVolunteersPanel,
+      availability: renderAvailabilityPanel,
       facilities: renderFacilitiesPanel,
       parents: renderParentsPanel,
       photos: renderPhotosPanel,
@@ -341,6 +343,7 @@
           bigevents: () => window.EventPlanner?.renderAdminPanel(),
           progress: renderProgressPanel,
           volunteers: renderVolunteersPanel,
+          availability: renderAvailabilityPanel,
           facilities: renderFacilitiesPanel,
           parents: renderParentsPanel,
           photos: renderPhotosPanel,
@@ -1092,9 +1095,9 @@
             <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">${pending} pending</span>
             <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">${consents.length} travel consent${consents.length === 1 ? "" : "s"}</span>
           </div>
-          ${rows.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Status</th><th>Travel consent</th><th>Pickup</th><th>Check-in</th><th>Notes</th></tr></thead><tbody class="divide-y divide-slate-200">${rows.map(row => {
+          ${rows.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Status</th><th>Carpool</th><th>Travel consent</th><th>Pickup</th><th>Check-in</th><th>Notes</th></tr></thead><tbody class="divide-y divide-slate-200">${rows.map(row => {
             const consent = consents.find(item => String(item.student_email).toLowerCase() === String(row.student_email).toLowerCase());
-            return `<tr><td class="py-1 font-bold">${esc(row.student_name || row.student_email)}</td><td>${esc(row.status)}</td><td>${consent ? `<span class="font-bold text-emerald-700">Signed</span> · ${esc(consent.guardian_name || "")}` : `<span class="font-bold text-amber-700">Awaiting</span>`}</td><td>${esc(row.pickup_point || "")}</td><td>${row.checked_in_at ? `<span class="font-bold text-emerald-700">In ${esc(formatDate(row.checked_in_at))}</span>${row.checked_out_at ? `<span class="block text-slate-500">Out ${esc(formatDate(row.checked_out_at))}</span>` : `<button type="button" onclick="AdvancedFeatures.setTripCheckin('${esc(travelGameId)}','${esc(row.student_email)}','out')" class="ml-1 text-[10px] font-bold text-sky-700">Check out</button>`}` : `<button type="button" onclick="AdvancedFeatures.setTripCheckin('${esc(travelGameId)}','${esc(row.student_email)}','in')" class="text-[10px] font-bold text-emerald-700">Check in</button>`}</td><td>${esc(row.notes || "")}</td></tr>`;
+            return `<tr><td class="py-1 font-bold">${esc(row.student_name || row.student_email)}</td><td>${esc(row.status)}</td><td>${esc(row.carpool_role === "can_drive" ? `Can drive (${Number(row.seats_available || 0)} seats)` : row.carpool_role === "need_ride" ? "Needs a ride" : "—")}</td><td>${consent ? `<span class="font-bold text-emerald-700">Signed</span> · ${esc(consent.guardian_name || "")}` : `<span class="font-bold text-amber-700">Awaiting</span>`}</td><td>${esc(row.pickup_point || "")}</td><td>${row.checked_in_at ? `<span class="font-bold text-emerald-700">In ${esc(formatDate(row.checked_in_at))}</span>${row.checked_out_at ? `<span class="block text-slate-500">Out ${esc(formatDate(row.checked_out_at))}</span>` : `<button type="button" onclick="AdvancedFeatures.setTripCheckin('${esc(travelGameId)}','${esc(row.student_email)}','out')" class="ml-1 text-[10px] font-bold text-sky-700">Check out</button>`}` : `<button type="button" onclick="AdvancedFeatures.setTripCheckin('${esc(travelGameId)}','${esc(row.student_email)}','in')" class="text-[10px] font-bold text-emerald-700">Check in</button>`}</td><td>${esc(row.notes || "")}</td></tr>`;
           }).join("")}</tbody></table></div>` : `<p class="text-[11px] text-slate-500">No bus RSVPs yet.</p>`}
           ${consents.length ? `<div class="mt-3 overflow-x-auto"><div class="text-[10px] font-bold uppercase text-slate-500 mb-1">Signed travel consents</div><table class="w-full text-left text-[11px]"><thead class="text-[9px] uppercase text-slate-500"><tr><th class="py-1">Athlete</th><th>Guardian</th><th>Transport</th><th>Authorized pickups</th><th>Signed</th></tr></thead><tbody class="divide-y divide-slate-200">${consents.map(consent => `<tr><td class="py-1 font-bold">${esc(consent.student_name || consent.student_email)}</td><td>${esc(consent.guardian_name || "")}</td><td>${esc(String(consent.transport_mode || "").replace(/_/g, " "))}</td><td>${esc((consent.authorized_pickups || []).map(person => `${person.name || ""}${person.phone ? ` (${person.phone})` : ""}`).join(", ") || "—")}</td><td>${esc(formatDate(consent.signed_at))}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
       }
@@ -1170,13 +1173,15 @@
     if (!game) return toast("Choose a contest first.", "error");
     const { data, error } = await supabaseClient.from("csw_game_rsvps").select("*").eq("game_id", game.id).order("student_name");
     if (error) return toast("Could not load the travel manifest.", "error");
-    const rows = [["Contest", "Date", "Student", "Email", "Status", "Pickup point", "Notes"]];
+    const rows = [["Contest", "Date", "Student", "Email", "Status", "Carpool role", "Seats", "Pickup point", "Notes"]];
     (data || []).forEach(row => rows.push([
       game.opponent || "",
       game.date || "",
       row.student_name || "",
       row.student_email || "",
       row.status || "",
+      row.carpool_role || "none",
+      row.seats_available || 0,
       row.pickup_point || "",
       row.notes || ""
     ]));
@@ -2504,6 +2509,63 @@
     }
     await renderProgressPanel();
   };
+
+  async function renderAvailabilityPanel() {
+    const target = $("admin-panel-availability");
+    if (!target || !supabaseClient) return;
+    target.innerHTML = panel("Game & Practice Availability", "Family RSVPs for upcoming contests and practices. Responses save as soon as a family taps a button.", `<p class="text-sm text-slate-500">Loading availability...</p>`);
+    const { data, error } = await supabaseClient
+      .from("csw_event_availability")
+      .select("event_type,event_id,team_id,student_email,student_name,status,note,updated_at")
+      .order("updated_at", { ascending: false })
+      .limit(1000);
+    if (error) {
+      target.innerHTML = panel("Game & Practice Availability", "Family RSVPs for upcoming contests and practices.", `<p class="text-sm text-rose-700">Could not load availability: ${esc(error.message)}</p>`);
+      return;
+    }
+    const rows = (data || []).filter(row => canManage(row.team_id));
+    const events = new Map();
+    rows.forEach(row => {
+      const key = `${row.event_type}:${row.event_id}`;
+      if (!events.has(key)) events.set(key, { type: row.event_type, id: row.event_id, teamId: row.team_id, rows: [] });
+      events.get(key).rows.push(row);
+    });
+    const eventLabel = event => {
+      if (event.type === "game") {
+        const game = (state.games || []).find(row => String(row.id) === String(event.id));
+        return game ? `${game.homeAway === "Away" ? "@" : "vs"} ${game.opponent || "Contest"} · ${formatDate(game.date)}` : "Contest";
+      }
+      const practice = (state.practices || []).find(row => String(row.id) === String(event.id));
+      return practice ? `Practice · ${formatDate(practice.date)}${practice.time ? ` · ${practice.time}` : ""}` : "Practice";
+    };
+    const groups = [...events.values()].sort((left, right) => String(right.rows[0]?.updated_at || "").localeCompare(String(left.rows[0]?.updated_at || "")));
+    target.innerHTML = panel("Game & Practice Availability", "Family RSVPs for upcoming contests and practices. Responses save as soon as a family taps a button.", `
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex flex-wrap gap-2 text-[10px] font-bold">
+          <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-800">${rows.filter(row => row.status === "available").length} available</span>
+          <span class="rounded-full bg-rose-100 px-2.5 py-1 text-rose-800">${rows.filter(row => row.status === "unavailable").length} unavailable</span>
+          <span class="rounded-full bg-amber-100 px-2.5 py-1 text-amber-800">${rows.filter(row => row.status === "late").length} late</span>
+        </div>
+        <button type="button" onclick="AdvancedFeatures.renderAvailabilityPanel()" class="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">Refresh</button>
+      </div>
+      <div class="space-y-3">
+        ${groups.length ? groups.map(event => `<div class="rounded-xl border border-slate-200 p-4">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div><div class="text-[10px] font-bold uppercase tracking-wider text-christwood-royal">${esc(teamName(event.teamId))} · ${event.type === "game" ? "Contest" : "Practice"}</div><div class="font-bold text-slate-900">${esc(eventLabel(event))}</div></div>
+            <div class="flex flex-wrap gap-1 text-[10px] font-bold">
+              <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">${event.rows.filter(row => row.status === "available").length} available</span>
+              <span class="rounded-full bg-rose-100 px-2 py-0.5 text-rose-800">${event.rows.filter(row => row.status === "unavailable").length} unavailable</span>
+              <span class="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">${event.rows.filter(row => row.status === "late").length} late</span>
+            </div>
+          </div>
+          <div class="mt-2 divide-y divide-slate-100">
+            ${event.rows.map(row => `<div class="flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs"><div><span class="font-bold text-slate-800">${esc(row.student_name || row.student_email)}</span>${row.note ? `<span class="text-slate-500"> · ${esc(row.note)}</span>` : ""}</div><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${row.status === "available" ? "bg-emerald-100 text-emerald-800" : row.status === "unavailable" ? "bg-rose-100 text-rose-800" : row.status === "late" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}">${esc(row.status)}</span></div>`).join("")}
+          </div>
+        </div>`).join("") : `<p class="text-sm text-slate-500">No family availability responses yet.</p>`}
+      </div>
+    `);
+  }
+  AF.renderAvailabilityPanel = renderAvailabilityPanel;
 
   // ---------- Volunteers and transport ----------
   async function renderVolunteersPanel() {

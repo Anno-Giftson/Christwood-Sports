@@ -1860,6 +1860,7 @@
       clearPrivateSharedState();
       chatMediaSignedUrlCache.clear();
       activeChatChannelId = null;
+      activeChatReplyToId = null;
       activeSportPageId = null;
       lastRenderedChannelId = null;
       openReactionPickerId = null;
