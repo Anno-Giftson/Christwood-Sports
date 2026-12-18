@@ -1,6 +1,6 @@
 // Athletics growth suite: record book, scouting, playing time, highlight reels,
 // sponsor fulfillment, concessions, facility maintenance, surveys, trip packets,
-// athlete development reports, mentor network, weather automation, FAQ,
+// athlete development reports, weather automation, FAQ,
 // social graphics, and scoreboard kiosk mode.
 (function () {
   "use strict";
@@ -107,7 +107,6 @@
     { id: "surveys", label: "Parent Pulse Surveys", badge: "PS", render: () => renderCrud("surveys", surveyConfig()) },
     { id: "trip-packets", label: "Trip Packets", badge: "TP", render: () => renderCrud("trip-packets", tripConfig()) },
     { id: "development-reports", label: "Athlete Development", badge: "AD", render: () => renderCrud("development-reports", developmentConfig()) },
-    { id: "mentor-network", label: "Alumni Mentors", badge: "AM", render: () => renderCrud("mentor-network", mentorConfig()) },
     { id: "weather-automation", label: "Weather Automation", badge: "WA", render: renderWeatherAutomation },
     { id: "faq", label: "Public FAQ", badge: "FQ", render: () => renderCrud("faq", faqConfig()) },
     { id: "kiosk", label: "Scoreboard Kiosk", badge: "SK", render: renderKiosk }
@@ -553,38 +552,6 @@
     };
   }
 
-  function mentorConfig() {
-    return {
-      title: "Alumni Mentor Network",
-      subtitle: "Approve opt-in alumni mentors. Approved profiles appear on the public Athletics Hub.",
-      table: "csw_mentor_profiles",
-      order: { column: "created_at", ascending: false },
-      saveLabel: "Save mentor",
-      defaults: { status: "pending", public_visible: false },
-      fields: [
-        { name: "full_name", label: "Full name", required: true },
-        { name: "graduation_year", label: "Graduation year", type: "number", min: 1900, max: 2200, step: 1, nullable: true },
-        { name: "sport", label: "Sport" },
-        { name: "career_field", label: "Career field" },
-        { name: "employer", label: "Employer" },
-        { name: "location", label: "Location" },
-        { name: "email", label: "Email", type: "email" },
-        { name: "linkedin_url", label: "LinkedIn URL", type: "url" },
-        { name: "availability", label: "Availability" },
-        { name: "bio", label: "Bio", type: "textarea", wide: true },
-        { name: "status", label: "Status", type: "select", options: ["pending", "approved", "hidden"] },
-        { name: "public_visible", label: "Show publicly", type: "checkbox" }
-      ],
-      columns: [
-        { label: "Mentor", render: row => `<span class="font-bold text-slate-900">${esc(row.full_name)}</span><div class="text-[10px] text-slate-500">${esc(row.graduation_year || "")} ${esc(row.sport || "")}</div>` },
-        { label: "Career", render: row => esc(row.career_field || row.employer || "—") },
-        { label: "Location", render: row => esc(row.location || "—") },
-        { label: "Status", render: row => chip(row.status, row.status === "approved" ? "green" : row.status === "hidden" ? "slate" : "amber") },
-        { label: "Public", render: row => row.public_visible ? chip("Live", "green") : chip("Hidden", "slate") }
-      ]
-    };
-  }
-
   function faqConfig() {
     return {
       title: "Public FAQ & Knowledge Base",
@@ -608,7 +575,7 @@
     };
   }
 
-  G._configs = { recordBookConfig, scoutingConfig, playingTimeConfig, sponsorConfig, facilityConfig, surveyConfig, tripConfig, developmentConfig, mentorConfig, faqConfig };
+  G._configs = { recordBookConfig, scoutingConfig, playingTimeConfig, sponsorConfig, facilityConfig, surveyConfig, tripConfig, developmentConfig, faqConfig };
 
   // -------------------------------------------------------------------------
   // Pure helpers
@@ -1089,7 +1056,7 @@
       <p class="mt-1 text-xs text-slate-500">Open a full-screen, auto-refreshing scoreboard for the gym lobby, gate, or event desk. Sponsor cards rotate automatically.</p>
       <div class="mt-4 grid gap-3 sm:grid-cols-2">
         <a href="./scoreboard.html?kiosk=1" target="_blank" rel="noopener noreferrer" class="rounded-2xl border border-sky-200 bg-sky-50 p-4 hover:bg-sky-100"><div class="text-sm font-bold text-christwood-blue">Open kiosk mode ↗</div><p class="mt-1 text-xs text-slate-600">Full-screen scores, upcoming games, and rotating sponsors.</p></a>
-        <a href="./athletics-hub.html" target="_blank" rel="noopener noreferrer" class="rounded-2xl border border-slate-200 bg-slate-50 p-4 hover:bg-slate-100"><div class="text-sm font-bold text-christwood-blue">Open public Athletics Hub ↗</div><p class="mt-1 text-xs text-slate-600">Record book, previews, reels, FAQ, surveys, and mentors.</p></a>
+        <a href="./athletics-hub.html" target="_blank" rel="noopener noreferrer" class="rounded-2xl border border-slate-200 bg-slate-50 p-4 hover:bg-slate-100"><div class="text-sm font-bold text-christwood-blue">Open public Athletics Hub ↗</div><p class="mt-1 text-xs text-slate-600">Record book, previews, reels, FAQ, and surveys.</p></a>
       </div>
       <p class="mt-4 text-[11px] text-slate-500">Tip: use a TV browser in full-screen mode. The kiosk refreshes every 30 seconds.</p>
     </div>`;

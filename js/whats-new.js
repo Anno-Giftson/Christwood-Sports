@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "2026-12-08";
+  const VERSION = "2026-12-09";
   const STORAGE_PREFIX = "csw_whats_new_seen";
   const ALL_ROLES = ["AD", "COACH", "NURSE", "SUPERVISOR", "STUDENT", "PARENT"];
 
@@ -102,8 +102,8 @@
     {
       id: "record-book",
       icon: "scoreboard",
-      title: "All-time record book",
-      body: "A new public page celebrates school records, championship banners, and milestone moments.",
+      title: "The record book is open",
+      body: "School records. Championship banners. Milestone moments. The new public Record Book puts Christwood history front and center.",
       where: "Public Athletics Hub → Record Book",
       link: "./athletics-hub.html#records",
       linkLabel: "Open record book",
@@ -112,8 +112,8 @@
     {
       id: "athletics-hub",
       icon: "guides",
-      title: "New public Athletics Hub",
-      body: "Game previews, highlight reels, family FAQ, pulse surveys, and an alumni mentor network are now in one public place.",
+      title: "One link. All of athletics.",
+      body: "Game previews, highlight reels, family FAQ, and pulse surveys now live in one fast, friendly public Athletics Hub.",
       where: "Public Athletics Hub",
       link: "./athletics-hub.html",
       linkLabel: "Open Athletics Hub",
@@ -122,8 +122,8 @@
     {
       id: "kiosk",
       icon: "scoreboard",
-      title: "Scoreboard kiosk mode",
-      body: "Open a full-screen, auto-refreshing scoreboard for the gym lobby or gate. Sponsor cards rotate automatically.",
+      title: "Lobby-ready scoreboard",
+      body: "Fire up a full-screen, auto-refreshing scoreboard for the gym, gate, or event desk. Sponsor cards rotate on their own.",
       where: "Public scoreboard",
       link: "./scoreboard.html?kiosk=1",
       linkLabel: "Open kiosk",
@@ -132,8 +132,8 @@
     {
       id: "growth-suite",
       icon: "certifications",
-      title: "Staff growth suite",
-      body: "Fifteen new staff tools: scouting, playing time, sponsor fulfillment, concessions, maintenance, trip packets, development reports, weather automation, and more.",
+      title: "Fourteen new staff tools",
+      body: "Scouting, playing time, sponsor fulfillment, concessions, maintenance, trip packets, development reports, weather automation, and more—ready in one Growth Suite.",
       where: "Admin Center → Growth Suite",
       audience: ["AD", "COACH", "NURSE", "SUPERVISOR"]
     },

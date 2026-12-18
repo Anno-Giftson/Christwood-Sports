@@ -62,7 +62,7 @@
     details.faq summary::-webkit-details-marker { display: none; }
     details.faq p { margin: 0; padding: 0 16px 16px; color: #475569; font-size: 13px; line-height: 1.65; white-space: pre-line; }
     .search { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; font-size: 13px; background: #fff; }
-    .survey, .mentor-form { border: 1px solid var(--line); border-radius: 18px; background: #fff; padding: 18px; }
+    .survey { border: 1px solid var(--line); border-radius: 18px; background: #fff; padding: 18px; }
     .survey h3 { margin: 0; color: var(--navy); font-size: 16px; }
     .survey p { margin: 5px 0 14px; color: #475569; font-size: 12px; line-height: 1.55; }
     .field { margin-top: 10px; }
@@ -98,7 +98,7 @@
     <section class="hero" aria-labelledby="hub-title">
       <p class="eyebrow">Christwood School Athletics</p>
       <h1 id="hub-title">The Athletics Hub</h1>
-      <p class="subtitle">Records, game previews, highlight reels, family answers, surveys, and alumni mentors — all in one public place.</p>
+      <p class="subtitle">Records, game previews, highlight reels, family answers, and surveys — all in one public place.</p>
     </section>
 
     <nav class="tabs" aria-label="Athletics Hub sections">
@@ -107,7 +107,6 @@
       <button class="tab" data-tab="reels" type="button">Highlight Reels</button>
       <button class="tab" data-tab="faq" type="button">FAQ</button>
       <button class="tab" data-tab="surveys" type="button">Surveys</button>
-      <button class="tab" data-tab="mentors" type="button">Mentors</button>
     </nav>
 
     <section id="panel-records" class="panel is-active" aria-labelledby="records-title">
@@ -134,11 +133,6 @@
     <section id="panel-surveys" class="panel" aria-labelledby="surveys-title">
       <div class="section-head"><div><h2 id="surveys-title">Parent Pulse Surveys</h2><p>Short, private surveys from the athletics office.</p></div></div>
       <div id="surveys-body"><p class="empty">Loading surveys…</p></div>
-    </section>
-
-    <section id="panel-mentors" class="panel" aria-labelledby="mentors-title">
-      <div class="section-head"><div><h2 id="mentors-title">Alumni Mentor Network</h2><p>Christwood alumni who are open to a short career conversation.</p></div></div>
-      <div id="mentors-body"><p class="empty">Loading mentors…</p></div>
     </section>
 
     <p class="footer">Read-only public hub. No payments are processed. <a href="./">Open the full athletics portal</a></p>
@@ -296,61 +290,13 @@
         });
       }
 
-      function renderMentors(mentors) {
-        const body = $("mentors-body");
-        const cards = mentors.length ? `<div class="grid grid-2" style="margin-bottom:18px">${mentors.map(mentor => {
-          const linkedin = safeUrl(mentor.linkedin_url);
-          return `<article class="card"><span class="pill">${esc(mentor.sport || "Alumni")}</span><h3 style="margin-top:8px">${esc(mentor.full_name)}</h3><p>${esc(mentor.career_field || "")}${mentor.employer ? ` · ${esc(mentor.employer)}` : ""}</p><div class="meta">${mentor.graduation_year ? `Class of ${esc(mentor.graduation_year)}` : "Christwood alum"}${mentor.location ? ` · ${esc(mentor.location)}` : ""}</div>${mentor.availability ? `<p>${esc(mentor.availability)}</p>` : ""}${mentor.bio ? `<p>${esc(mentor.bio)}</p>` : ""}${linkedin ? `<a href="${esc(linkedin)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;margin-top:8px;font-size:11px;font-weight:800">Connect on LinkedIn ↗</a>` : ""}</article>`;
-        }).join("")}</div>` : `<p class="empty">No approved mentors are listed yet.</p>`;
-        body.innerHTML = `${cards}<form class="mentor-form" id="mentor-form"><h3>Join the mentor network</h3><p>Alumni can opt in. The athletics office reviews every profile before it appears publicly.</p>
-          <div class="field"><label>Full name</label><input name="full_name" required maxlength="200" /></div>
-          <div class="field"><label>Graduation year</label><input name="graduation_year" type="number" min="1900" max="2200" /></div>
-          <div class="field"><label>Sport</label><input name="sport" maxlength="120" /></div>
-          <div class="field"><label>Career field</label><input name="career_field" maxlength="200" /></div>
-          <div class="field"><label>Employer</label><input name="employer" maxlength="200" /></div>
-          <div class="field"><label>Location</label><input name="location" maxlength="200" /></div>
-          <div class="field"><label>Email</label><input name="email" type="email" required maxlength="320" /></div>
-          <div class="field"><label>LinkedIn URL</label><input name="linkedin_url" type="url" maxlength="2000" /></div>
-          <div class="field"><label>Availability</label><input name="availability" maxlength="500" placeholder="e.g. one 20-minute call per month" /></div>
-          <div class="field"><label>Short bio</label><textarea name="bio" maxlength="4000"></textarea></div>
-          <button class="btn" type="submit" style="margin-top:14px">Submit for review</button>
-          <p class="note">Your email is shared only with the athletics office until your profile is approved. Do not include private student information.</p>
-        </form>`;
-        $("mentor-form").addEventListener("submit", async event => {
-          event.preventDefault();
-          const form = event.currentTarget;
-          const button = form.querySelector("button[type=submit]");
-          button.disabled = true;
-          try {
-            await rpc("submit_csw_mentor_profile", {
-              p_full_name: form.elements.full_name.value.trim(),
-              p_graduation_year: form.elements.graduation_year.value ? Number(form.elements.graduation_year.value) : null,
-              p_sport: form.elements.sport.value.trim(),
-              p_career_field: form.elements.career_field.value.trim(),
-              p_employer: form.elements.employer.value.trim(),
-              p_location: form.elements.location.value.trim(),
-              p_email: form.elements.email.value.trim(),
-              p_linkedin_url: form.elements.linkedin_url.value.trim(),
-              p_availability: form.elements.availability.value.trim(),
-              p_bio: form.elements.bio.value.trim()
-            });
-            toast("Thank you — the athletics office will review your profile.", "success");
-            form.reset();
-          } catch (error) {
-            toast(error.message, "error");
-          } finally {
-            button.disabled = false;
-          }
-        });
-      }
-
       async function load() {
         let hub = null;
         try {
           hub = await rpc("get_csw_athletics_hub");
         } catch (error) {
           const message = `The Athletics Hub content is not available yet. ${error.message}`;
-          ["records-body", "reels-body", "faq-body", "surveys-body", "mentors-body"].forEach(id => { $(id).innerHTML = `<div class="error">${esc(message)}</div>`; });
+          ["records-body", "reels-body", "faq-body", "surveys-body"].forEach(id => { $(id).innerHTML = `<div class="error">${esc(message)}</div>`; });
         }
         if (hub) {
           renderRecords(Array.isArray(hub.record_book) ? hub.record_book : []);
@@ -358,7 +304,6 @@
           faqEntries = Array.isArray(hub.faqs) ? hub.faqs : [];
           renderFaq();
           renderSurveys(Array.isArray(hub.surveys) ? hub.surveys : []);
-          renderMentors(Array.isArray(hub.mentors) ? hub.mentors : []);
         }
         try {
           renderPreviews(await rpc("get_csw_public_scoreboard"));

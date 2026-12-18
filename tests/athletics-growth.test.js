@@ -30,13 +30,13 @@ function loadGrowth() {
   return context.window.AthleticsGrowth;
 }
 
-test("growth suite exposes all fifteen tools", () => {
+test("growth suite exposes all fourteen tools", () => {
   const growth = loadGrowth();
-  assert.equal(growth.TOOLS.length, 15);
+  assert.equal(growth.TOOLS.length, 14);
   assert.deepEqual(Array.from(growth.TOOLS, tool => tool.id), [
     "record-book", "scouting", "playing-time", "highlight-reels", "social-graphics",
     "sponsor-deliverables", "concessions", "facility-maintenance", "surveys",
-    "trip-packets", "development-reports", "mentor-network", "weather-automation",
+    "trip-packets", "development-reports", "weather-automation",
     "faq", "kiosk"
   ]);
   assert.ok(growth.TOOLS.every(tool => tool.label && tool.badge && typeof tool.render === "function"));
@@ -93,13 +93,14 @@ test("growth migration is record-keeping only and public pages are wired", () =>
   for (const term of ["stripe", "paypal", "payment intent", "card_number", "checkout session"]) {
     assert.ok(!migration.includes(term), `migration should not add ${term}`);
   }
-  for (const term of ["get_csw_athletics_hub", "submit_csw_survey_response", "submit_csw_mentor_profile", "csw_highlight_reels", "csw_weather_policies"]) {
+  for (const term of ["get_csw_athletics_hub", "submit_csw_survey_response", "csw_highlight_reels", "csw_weather_policies"]) {
     assert.ok(migration.includes(term), `migration should include ${term}`);
   }
+  assert.ok(!migration.includes("mentor"), "migration should not include the removed alumni mentor feature");
   const hub = fs.readFileSync(path.join(root, "athletics-hub.html"), "utf8");
   assert.match(hub, /get_csw_athletics_hub/);
   assert.match(hub, /submit_csw_survey_response/);
-  assert.match(hub, /submit_csw_mentor_profile/);
+  assert.ok(!hub.toLowerCase().includes("mentor"), "public hub should not include the removed alumni mentor feature");
   const scoreboard = fs.readFileSync(path.join(root, "scoreboard.html"), "utf8");
   assert.match(scoreboard, /isKiosk/);
   assert.match(scoreboard, /kiosk=1|kiosk/);

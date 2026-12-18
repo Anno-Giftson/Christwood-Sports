@@ -1,6 +1,6 @@
 -- Athletics growth suite: record book, scouting, playing time, highlight reels,
 -- sponsor fulfillment, concessions, facility maintenance, surveys, trip packets,
--- athlete development reports, mentor network, weather thresholds, and FAQ.
+-- athlete development reports, weather thresholds, and FAQ.
 -- Record-keeping only. No payment processing is added.
 
 -- ---------------------------------------------------------------------------
@@ -452,42 +452,6 @@ USING (public.is_csw_ad_user())
 WITH CHECK (public.is_csw_ad_user());
 
 -- ---------------------------------------------------------------------------
--- Alumni mentor network
--- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.csw_mentor_profiles (
-  id uuid PRIMARY KEY DEFAULT extensions.gen_random_uuid(),
-  full_name text NOT NULL CHECK (char_length(full_name) BETWEEN 1 AND 200),
-  graduation_year integer CHECK (graduation_year IS NULL OR (graduation_year BETWEEN 1900 AND 2200)),
-  sport text NOT NULL DEFAULT '' CHECK (char_length(sport) <= 120),
-  career_field text NOT NULL DEFAULT '' CHECK (char_length(career_field) <= 200),
-  employer text NOT NULL DEFAULT '' CHECK (char_length(employer) <= 200),
-  location text NOT NULL DEFAULT '' CHECK (char_length(location) <= 200),
-  email text NOT NULL DEFAULT '' CHECK (char_length(email) <= 320),
-  linkedin_url text NOT NULL DEFAULT '' CHECK (char_length(linkedin_url) <= 2000),
-  availability text NOT NULL DEFAULT '' CHECK (char_length(availability) <= 500),
-  bio text NOT NULL DEFAULT '' CHECK (char_length(bio) <= 4000),
-  status text NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending', 'approved', 'hidden')),
-  public_visible boolean NOT NULL DEFAULT false,
-  created_at timestamp with time zone NOT NULL DEFAULT now(),
-  updated_at timestamp with time zone NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS idx_csw_mentor_profiles_public
-ON public.csw_mentor_profiles (public_visible, status, graduation_year DESC);
-
-ALTER TABLE public.csw_mentor_profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.csw_mentor_profiles FORCE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.csw_mentor_profiles FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.csw_mentor_profiles TO authenticated;
-
-DROP POLICY IF EXISTS "ADs manage mentor profiles" ON public.csw_mentor_profiles;
-CREATE POLICY "ADs manage mentor profiles"
-ON public.csw_mentor_profiles FOR ALL TO authenticated
-USING (public.is_csw_ad_user())
-WITH CHECK (public.is_csw_ad_user());
-
--- ---------------------------------------------------------------------------
 -- Weather thresholds and alert log
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.csw_weather_policies (
@@ -642,17 +606,6 @@ AS $$
         ORDER BY opens_on DESC NULLS LAST, title
         LIMIT 20
       ) AS survey
-    ), '[]'::jsonb),
-    'mentors', COALESCE((
-      SELECT jsonb_agg(to_jsonb(mentor) ORDER BY mentor.graduation_year DESC NULLS LAST, mentor.full_name)
-      FROM (
-        SELECT id, full_name, graduation_year, sport, career_field, employer, location, email,
-               linkedin_url, availability, bio
-        FROM public.csw_mentor_profiles
-        WHERE public_visible = true AND status = 'approved'
-        ORDER BY graduation_year DESC NULLS LAST, full_name
-        LIMIT 200
-      ) AS mentor
     ), '[]'::jsonb)
   );
 $$;
@@ -706,52 +659,6 @@ $$;
 REVOKE ALL ON FUNCTION public.submit_csw_survey_response(uuid, text, text, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.submit_csw_survey_response(uuid, text, text, jsonb) TO anon, authenticated;
 
-CREATE OR REPLACE FUNCTION public.submit_csw_mentor_profile(
-  p_full_name text,
-  p_graduation_year integer DEFAULT NULL,
-  p_sport text DEFAULT '',
-  p_career_field text DEFAULT '',
-  p_employer text DEFAULT '',
-  p_location text DEFAULT '',
-  p_email text DEFAULT '',
-  p_linkedin_url text DEFAULT '',
-  p_availability text DEFAULT '',
-  p_bio text DEFAULT ''
-)
-RETURNS uuid
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-DECLARE
-  mentor_id uuid;
-BEGIN
-  IF char_length(trim(COALESCE(p_full_name, ''))) < 1 THEN
-    RAISE EXCEPTION 'Name is required.' USING ERRCODE = 'check_violation';
-  END IF;
-  IF char_length(trim(COALESCE(p_email, ''))) < 3 OR position('@' in p_email) = 0 THEN
-    RAISE EXCEPTION 'A valid email is required.' USING ERRCODE = 'check_violation';
-  END IF;
-
-  INSERT INTO public.csw_mentor_profiles (
-    full_name, graduation_year, sport, career_field, employer, location, email,
-    linkedin_url, availability, bio, status, public_visible
-  ) VALUES (
-    left(trim(p_full_name), 200), p_graduation_year, left(COALESCE(p_sport, ''), 120),
-    left(COALESCE(p_career_field, ''), 200), left(COALESCE(p_employer, ''), 200),
-    left(COALESCE(p_location, ''), 200), left(trim(p_email), 320),
-    left(COALESCE(p_linkedin_url, ''), 2000), left(COALESCE(p_availability, ''), 500),
-    left(COALESCE(p_bio, ''), 4000), 'pending', false
-  )
-  RETURNING id INTO mentor_id;
-
-  RETURN mentor_id;
-END;
-$$;
-
-REVOKE ALL ON FUNCTION public.submit_csw_mentor_profile(text, integer, text, text, text, text, text, text, text, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.submit_csw_mentor_profile(text, integer, text, text, text, text, text, text, text, text) TO anon, authenticated;
-
 -- ---------------------------------------------------------------------------
 -- Updated-at triggers
 -- ---------------------------------------------------------------------------
@@ -763,7 +670,7 @@ BEGIN
     'csw_record_book', 'csw_scouting_reports', 'csw_playing_time_entries',
     'csw_highlight_reels', 'csw_sponsor_deliverables', 'csw_concession_items',
     'csw_concession_sales', 'csw_facility_maintenance', 'csw_surveys',
-    'csw_trip_packets', 'csw_development_reports', 'csw_mentor_profiles',
+    'csw_trip_packets', 'csw_development_reports',
     'csw_weather_policies', 'csw_faq_entries'
   ] LOOP
     EXECUTE format('DROP TRIGGER IF EXISTS %I_updated_at ON public.%I', table_name, table_name);
