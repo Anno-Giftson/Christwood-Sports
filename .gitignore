@@ -1,3 +1,6 @@
 supabase/.temp/
 node_modules/
 .DS_Store
+test-results/
+playwright-report/
+blob-report/

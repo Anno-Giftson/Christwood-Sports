@@ -30,13 +30,23 @@ Open `http://localhost:8000`. The app uses the configured Supabase project; use 
 Run the available automated checks:
 
 ```sh
-node --test tests/*.test.js
-find js tests -name '*.js' -print0 | xargs -0 -n1 node --check
+npm test
+npm run check
 deno check supabase/functions/admin-provision-account/index.ts supabase/functions/schedule-alerts/index.ts supabase/functions/send-push/index.ts supabase/functions/submission-push/index.ts supabase/functions/weekly-digest/index.ts
 git diff --check
 ```
 
-These checks cover selected browser-independent helpers and JavaScript syntax. They do not exercise Supabase RLS, authentication, browser accessibility, or full AD/coach/student workflows.
+The Node checks cover selected browser-independent helpers and JavaScript syntax. They do not exercise Supabase RLS, authentication, browser accessibility, or full AD/coach/student workflows.
+
+For browser smoke tests, install Playwright once and run the focused suite:
+
+```sh
+npm ci
+npx playwright install chromium
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/lib/chromium/chromium npm run test:e2e
+```
+
+The suite mocks Supabase REST calls, so it does not need credentials. It covers the public page, volunteer proof PDF generation/download, Season Reports CSV, Consent register CSV, Today cockpit rendering, and mobile overflow. CI runs the same suite in `.github/workflows/e2e.yml`.
 
 ## Sports coverage
 

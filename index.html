@@ -6,6 +6,12 @@
   <title>Christwood School Athletics | Chennai</title>
   <meta name="description" content="Official Christwood School athletics portal: schedules, rosters, team chat, and announcements for Christwood School, Ponmar, Chennai." />
   <meta name="theme-color" content="#0B2341" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="application-name" content="Christwood Athletics" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Christwood Athletics" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <script>
     (function () {
       try {
@@ -19,10 +25,12 @@
     })();
   </script>
   <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <link rel="canonical" href="https://anno-giftson.github.io/Christwood-Sports/" />
   <meta property="og:title" content="Christwood School Athletics | Chennai" />
   <meta property="og:description" content="Official schedules, rosters, news, and team resources for Christwood School athletics in Chennai." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Christwood School Athletics" />
+  <meta property="og:locale" content="en_IN" />
   <meta property="og:url" content="https://anno-giftson.github.io/Christwood-Sports/" />
   <meta property="og:image" content="https://anno-giftson.github.io/Christwood-Sports/christwood-logo-512.png" />
   <meta property="og:image:width" content="512" />
@@ -34,11 +42,32 @@
   <meta name="twitter:image" content="https://anno-giftson.github.io/Christwood-Sports/christwood-logo-512.png" />
   <link rel="icon" type="image/png" href="./christwood-favicon.png?v=2">
   <link rel="apple-touch-icon" href="./christwood-logo-192.png">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SportsOrganization",
+      "name": "Christwood School Athletics",
+      "alternateName": "Christwood Athletics",
+      "url": "https://anno-giftson.github.io/Christwood-Sports/",
+      "logo": "https://anno-giftson.github.io/Christwood-Sports/christwood-logo-512.png",
+      "description": "Official Christwood School athletics portal with schedules, results, team rosters, and family resources.",
+      "address": {
+        "@type": "PostalAddress",
+        "streetAddress": "No 23, Vengadamangalam Main Road, Ponmar",
+        "addressLocality": "Chennai",
+        "postalCode": "600048",
+        "addressCountry": "IN"
+      },
+      "sameAs": ["https://christwood.edu.in/"]
+    }
+  </script>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="preconnect" href="https://abzaisrkoqexyxupxbzm.supabase.co" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="image" href="./christwood-logo.png" fetchpriority="high">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/tailwind.css?v=1">
   <link rel="stylesheet" href="./css/app.css?v=72">
@@ -51,6 +80,11 @@
   </script>
 </head>
 <body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-christwood-royal selection:text-white">
+  <noscript>
+    <div class="bg-amber-100 border-b border-amber-300 px-4 py-3 text-center text-sm font-semibold text-amber-900">
+      Christwood Athletics uses JavaScript for live schedules, sign-in, and team tools. Please enable JavaScript or contact the school office for schedule details.
+    </div>
+  </noscript>
   <a href="#public-view" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[300] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-christwood-blue focus:text-white focus:font-bold">Skip to main content</a>
 
   <div id="app-loading-indicator" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2 rounded-full bg-christwood-navy px-4 py-2 text-sm font-semibold text-white shadow-lg" role="status" aria-live="polite" aria-atomic="true">
@@ -127,7 +161,7 @@
       <div class="flex items-center justify-between gap-3 min-h-[4rem] sm:min-h-[5rem] py-2">
         <!-- Brand Logo -->
         <a href="#top" onclick="event.preventDefault(); goToPortalHome()" class="flex shrink-0 items-center gap-3 group">
-          <img src="christwood-logo.png" alt="Christwood School logo" class="h-10 sm:h-12 w-auto max-w-[130px] sm:max-w-[210px] object-contain transition transform group-hover:scale-105" />
+          <img src="christwood-logo.png" alt="Christwood School logo" width="210" height="56" fetchpriority="high" decoding="async" class="h-10 sm:h-12 w-auto max-w-[130px] sm:max-w-[210px] object-contain transition transform group-hover:scale-105" />
           <div class="hidden sm:block border-l border-slate-200 pl-3">
             <div class="font-display text-lg sm:text-xl font-bold tracking-tight text-christwood-blue leading-none whitespace-nowrap">ATHLETICS</div>
             <div class="text-[10px] sm:text-[11px] font-semibold uppercase tracking-widest text-christwood-red mt-0.5 whitespace-nowrap">Ponmar, Chennai</div>
@@ -3755,55 +3789,55 @@
       document.write('<script src="./js/portal-tools.js?reload=' + Date.now() + '"><\/script>');
     }
   </script>
-  <script src="./js/program-settings.js"></script>
-  <script src="./js/scoped-data.js"></script>
-  <script src="./js/operations-tools.js"></script>
-  <script src="./js/team-operations.js"></script>
-  <script src="./js/feature-access.js"></script>
-  <script src="./js/core.js"></script>
-  <script src="./js/preview-as.js"></script>
-  <script src="./js/admin-confirm.js"></script>
-  <script src="./js/media-optimizer.js"></script>
-  <script src="./js/public-portal.js"></script>
-  <script src="./js/engagement.js"></script>
-  <script src="./js/chat.js"></script>
-  <script src="./js/family.js"></script>
-  <script src="./js/chat-advanced.js"></script>
-  <script src="./js/admin-portal.js"></script>
-  <script src="./js/draft-store.js"></script>
-  <script src="./js/autosave-undo.js"></script>
-  <script src="./js/event-planner.js"></script>
-  <script src="./js/page-builder.js"></script>
-  <script src="./js/live-edit.js"></script>
-  <script src="./js/admin-productivity.js"></script>
-  <script src="./js/admin-tools.js"></script>
-  <script src="./js/chat-archive.js"></script>
-  <script src="./js/push-notifications.js"></script>
-  <script src="./js/advanced-core.js"></script>
-  <script src="./js/admin-workspace.js"></script>
-  <script src="./js/workspace-preferences.js"></script>
-  <script src="./js/department-ops.js"></script>
-  <script src="./js/today-center.js"></script>
-  <script src="./js/report-center.js"></script>
-  <script src="./js/consent-center.js"></script>
-  <script src="./js/volunteer-proof.js"></script>
-  <script src="./js/advanced-admin.js"></script>
-  <script src="./js/command-center-suite.js"></script>
-  <script src="./js/qrcode.min.js"></script>
-  <script src="./js/qr-code.js"></script>
-  <script src="./js/health-gameday.js"></script>
-  <script src="./js/supervisor-ops.js"></script>
-  <script src="./js/staff-directory.js"></script>
-  <script src="./js/profile-photo.js"></script>
-  <script src="./js/athlete-profile.js"></script>
-  <script src="./js/student-team-page.js"></script>
-  <script src="./js/athletics-ops.js"></script>
-  <script src="./js/game-day-live.js"></script>
-  <script src="./js/offline-coach.js"></script>
-  <script src="./js/role-guides.js"></script>
-  <script src="./js/athletics-hub-public.js?v=1"></script>
-  <script src="./js/athletics-growth.js?v=3"></script>
-  <script src="./js/whats-new.js?v=5"></script>
-  <script src="./js/app-init.js"></script>
+  <script src="./js/program-settings.js" defer></script>
+  <script src="./js/scoped-data.js" defer></script>
+  <script src="./js/operations-tools.js" defer></script>
+  <script src="./js/team-operations.js" defer></script>
+  <script src="./js/feature-access.js" defer></script>
+  <script src="./js/core.js" defer></script>
+  <script src="./js/preview-as.js" defer></script>
+  <script src="./js/admin-confirm.js" defer></script>
+  <script src="./js/media-optimizer.js" defer></script>
+  <script src="./js/public-portal.js" defer></script>
+  <script src="./js/engagement.js" defer></script>
+  <script src="./js/chat.js" defer></script>
+  <script src="./js/family.js" defer></script>
+  <script src="./js/chat-advanced.js" defer></script>
+  <script src="./js/admin-portal.js" defer></script>
+  <script src="./js/draft-store.js" defer></script>
+  <script src="./js/autosave-undo.js" defer></script>
+  <script src="./js/event-planner.js" defer></script>
+  <script src="./js/page-builder.js" defer></script>
+  <script src="./js/live-edit.js" defer></script>
+  <script src="./js/admin-productivity.js" defer></script>
+  <script src="./js/admin-tools.js" defer></script>
+  <script src="./js/chat-archive.js" defer></script>
+  <script src="./js/push-notifications.js" defer></script>
+  <script src="./js/advanced-core.js" defer></script>
+  <script src="./js/admin-workspace.js" defer></script>
+  <script src="./js/workspace-preferences.js" defer></script>
+  <script src="./js/department-ops.js" defer></script>
+  <script src="./js/today-center.js" defer></script>
+  <script src="./js/report-center.js" defer></script>
+  <script src="./js/consent-center.js" defer></script>
+  <script src="./js/volunteer-proof.js" defer></script>
+  <script src="./js/advanced-admin.js" defer></script>
+  <script src="./js/command-center-suite.js" defer></script>
+  <script src="./js/qrcode.min.js" defer></script>
+  <script src="./js/qr-code.js" defer></script>
+  <script src="./js/health-gameday.js" defer></script>
+  <script src="./js/supervisor-ops.js" defer></script>
+  <script src="./js/staff-directory.js" defer></script>
+  <script src="./js/profile-photo.js" defer></script>
+  <script src="./js/athlete-profile.js" defer></script>
+  <script src="./js/student-team-page.js" defer></script>
+  <script src="./js/athletics-ops.js" defer></script>
+  <script src="./js/game-day-live.js" defer></script>
+  <script src="./js/offline-coach.js" defer></script>
+  <script src="./js/role-guides.js" defer></script>
+  <script src="./js/athletics-hub-public.js?v=1" defer></script>
+  <script src="./js/athletics-growth.js?v=3" defer></script>
+  <script src="./js/whats-new.js?v=5" defer></script>
+  <script src="./js/app-init.js" defer></script>
 </body>
 </html>

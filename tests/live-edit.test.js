@@ -39,7 +39,7 @@ test("big events and sports pages expose live edit controls", () => {
   assert.match(eventPlanner, /EventPlanner\.toggleLiveEdit = toggleLiveEdit/);
   assert.match(eventPlanner, /data-live-field="\$\{key\}"/);
   assert.match(advancedAdmin, /AF\.toggleSportPageLiveEdit = function/);
-  assert.match(index, /<script src="\.\/js\/live-edit\.js"><\/script>/);
+  assert.match(index, /<script src="\.\/js\/live-edit\.js"(?: defer)?><\/script>/);
   assert.match(index, /data-live-field="record"/);
   assert.doesNotMatch(index, /id="sport-page-title"[^>]*data-live-field="title"/);
   assert.match(index, /data-live-anchor="hero"/);

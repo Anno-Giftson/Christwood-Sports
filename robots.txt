@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://anno-giftson.github.io/Christwood-Sports/sitemap.xml

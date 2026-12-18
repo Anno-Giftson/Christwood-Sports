@@ -1,0 +1,15 @@
+{
+  "name": "christwood-sports",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Christwood School Athletics portal",
+  "scripts": {
+    "serve": "node scripts/serve.mjs",
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "playwright test",
+    "check": "node --test tests/*.test.js && find js tests -name '*.js' -print0 | xargs -0 -n1 node --check"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
