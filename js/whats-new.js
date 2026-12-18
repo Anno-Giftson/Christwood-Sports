@@ -5,10 +5,29 @@
   const STORAGE_PREFIX = "csw_whats_new_seen";
   const ALL_ROLES = ["AD", "COACH", "NURSE", "SUPERVISOR", "STUDENT", "PARENT"];
 
+  const ICONS = {
+    scoreboard: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4M7 13h4M15 9h2M15 13h2"/>',
+    officials: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 2.5-5 6-5s6 2 6 5"/><path d="m16 11 2 2 4-4"/>',
+    budget: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/><path d="M16 15h2"/>',
+    certifications: '<path d="M12 3 20 6v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    recruiting: '<path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/><path d="M22 9v6"/>',
+    film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M17 9h4M3 15h4M17 15h4"/><path d="m10 9 5 3-5 3z"/>',
+    alumni: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 2.5-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2"/><path d="M15 15c3 0 5 1.5 5 4"/>',
+    weather: '<circle cx="8" cy="8" r="3"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2M3.5 3.5l1.5 1.5M11 11l1.5 1.5M12.5 3.5 11 5M5 11l-1.5 1.5"/><path d="M13 18h6a3 3 0 0 0 0-6 4 4 0 0 0-7.5-1"/>',
+    recap: '<path d="M4 20h4l10-10-4-4L4 16z"/><path d="m13 5 4 4"/>',
+    accessibility: '<circle cx="12" cy="4" r="2"/><path d="M4 8h16M12 8v6M8 22l4-8 4 8"/>',
+    dollars: '<path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+    guides: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'
+  };
+
+  function iconSvg(name) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.guides}</svg>`;
+  }
+
   const UPDATES = [
     {
       id: "scoreboard",
-      icon: "🏟️",
+      icon: "scoreboard",
       title: "Public scoreboard is live",
       body: "A clean public page shows recent finals, upcoming contests, and a sponsor spotlight. Share the link or embed it on the school site.",
       where: "Public scoreboard",
@@ -18,7 +37,7 @@
     },
     {
       id: "officials",
-      icon: "🧑‍⚖️",
+      icon: "officials",
       title: "Officials & assignments",
       body: "Add officials, assign them to contests, track confirmation, and export a pay sheet. Coaches can see their own assignments.",
       where: "Admin Center → Schedule & Game Day → Officials",
@@ -26,7 +45,7 @@
     },
     {
       id: "budget",
-      icon: "💵",
+      icon: "budget",
       title: "Budgets & purchasing",
       body: "Create program budgets, submit purchase or reimbursement requests, and approve them. Records and approvals only—no payments are processed.",
       where: "Admin Center → Administration → Budget & Purchasing",
@@ -34,7 +53,7 @@
     },
     {
       id: "certifications",
-      icon: "🛡️",
+      icon: "certifications",
       title: "Coach certifications",
       body: "Track CPR, first aid, background checks, coaching licenses, and expiry dates so nothing slips through.",
       where: "Admin Center → People → Coach Certifications",
@@ -42,7 +61,7 @@
     },
     {
       id: "recruiting",
-      icon: "🎓",
+      icon: "recruiting",
       title: "Recruiting hub",
       body: "Build recruiting profiles, checklists, and college-coach contact logs for athletes on your teams.",
       where: "Admin Center → Programs & Teams → Recruiting",
@@ -50,7 +69,7 @@
     },
     {
       id: "film",
-      icon: "🎬",
+      icon: "film",
       title: "Film room",
       body: "Link game film, tag clips by timestamp, and keep review notes with the staff.",
       where: "Admin Center → Programs & Teams → Film Room",
@@ -58,7 +77,7 @@
     },
     {
       id: "alumni",
-      icon: "🤝",
+      icon: "alumni",
       title: "Alumni & boosters",
       body: "Keep alumni and booster contacts, engagement status, and outreach consent in one place. Import names from the alumni honors list.",
       where: "Admin Center → People → Alumni & Boosters",
@@ -66,7 +85,7 @@
     },
     {
       id: "weather",
-      icon: "🌦️",
+      icon: "weather",
       title: "Live weather check",
       body: "Load the current Chennai heat index and AQI with one click, then review the safety guidance before recording conditions.",
       where: "Admin Center → Safety & Weather",
@@ -74,7 +93,7 @@
     },
     {
       id: "recap",
-      icon: "📝",
+      icon: "recap",
       title: "Instant recap drafts",
       body: "Use “Draft from score” on the Game Day page to turn a final score into a recap you can edit before saving.",
       where: "Game Day → Live scoring log & recap",
@@ -82,7 +101,7 @@
     },
     {
       id: "accessibility",
-      icon: "♿",
+      icon: "accessibility",
       title: "Easier to use for everyone",
       body: "Keyboard focus rings, reduced-motion support, and screen-reader-friendly status messages are now built in.",
       where: "Everywhere",
@@ -90,7 +109,7 @@
     },
     {
       id: "dollars",
-      icon: "💲",
+      icon: "dollars",
       title: "Dollars across the board",
       body: "Fees, budgets, official pay, sponsor amounts, and equipment costs now display in US dollars.",
       where: "Everywhere money is shown",
@@ -98,7 +117,7 @@
     },
     {
       id: "guides",
-      icon: "🧭",
+      icon: "guides",
       title: "Updated feature guides",
       body: "The AD and coach feature guides now explain the new department operations tools, step by step.",
       where: "Help → Feature Guide",
@@ -169,14 +188,14 @@
   }
 
   function card(update) {
-    return `<article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    return `<article class="csw-whats-new__card">
       <div class="flex items-start gap-3">
-        <div class="text-2xl leading-none" aria-hidden="true">${update.icon}</div>
+        <div class="csw-whats-new__icon" aria-hidden="true">${iconSvg(update.icon)}</div>
         <div class="min-w-0">
-          <h3 class="font-display text-sm font-bold uppercase tracking-wide text-christwood-blue">${esc(update.title)}</h3>
-          <p class="mt-1 text-xs leading-relaxed text-slate-600">${esc(update.body)}</p>
-          <p class="mt-2 text-[10px] font-bold uppercase tracking-wide text-slate-400">${esc(update.where)}</p>
-          ${update.link ? `<a href="${esc(update.link)}" target="_blank" rel="noopener noreferrer" data-whats-new-link class="mt-2 inline-flex text-[11px] font-bold text-christwood-royal underline decoration-2 underline-offset-2">${esc(update.linkLabel || "Open")} ↗</a>` : ""}
+          <h3 class="csw-whats-new__title font-display text-sm uppercase tracking-wide">${esc(update.title)}</h3>
+          <p class="csw-whats-new__body mt-1 text-xs leading-relaxed">${esc(update.body)}</p>
+          <p class="csw-whats-new__where mt-2 text-[10px] font-bold uppercase tracking-wide">${esc(update.where)}</p>
+          ${update.link ? `<a href="${esc(update.link)}" target="_blank" rel="noopener noreferrer" data-whats-new-link class="csw-whats-new__link mt-2 inline-flex text-[11px] font-bold">${esc(update.linkLabel || "Open")} ↗</a>` : ""}
         </div>
       </div>
     </article>`;
@@ -200,30 +219,30 @@
     const previousFocus = document.activeElement;
     const wrap = document.createElement("div");
     wrap.id = "whats-new-modal";
-    wrap.className = "fixed inset-0 z-[400] flex items-end justify-center bg-slate-950/70 p-0 backdrop-blur-sm sm:items-center sm:p-4";
+    wrap.className = "csw-whats-new";
     wrap.setAttribute("role", "dialog");
     wrap.setAttribute("aria-modal", "true");
     wrap.setAttribute("aria-labelledby", "whats-new-title");
     wrap.innerHTML = `
-      <div class="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-white/20 bg-slate-50 shadow-2xl sm:rounded-3xl">
-        <div class="relative overflow-hidden bg-gradient-to-br from-christwood-blue via-slate-900 to-christwood-royal px-5 py-6 text-white sm:px-7">
-          <div class="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl"></div>
+      <div class="csw-whats-new__panel">
+        <div class="csw-whats-new__header">
+          <div class="csw-whats-new__orb"></div>
           <div class="relative flex items-start justify-between gap-4">
             <div>
-              <div class="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-sky-100">✨ Fresh for December 2026</div>
+              <div class="csw-whats-new__badge">Fresh for December 2026</div>
               <h2 id="whats-new-title" class="mt-3 font-display text-2xl font-bold uppercase tracking-tight sm:text-3xl">What's new in Christwood Athletics</h2>
               <p class="mt-1 text-sm text-slate-200">New tools you can use right now—no technical stuff, just the good part.</p>
             </div>
-            <button type="button" data-whats-new-close aria-label="Close what's new" class="rounded-lg p-2 text-2xl leading-none text-white/70 transition hover:bg-white/10 hover:text-white">&times;</button>
+            <button type="button" data-whats-new-close aria-label="Close what's new" class="csw-whats-new__close">&times;</button>
           </div>
         </div>
-        <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-          <div class="grid gap-3 sm:grid-cols-2">${rows.map(card).join("")}</div>
+        <div class="csw-whats-new__scroll">
+          <div class="csw-whats-new__grid">${rows.map(card).join("")}</div>
           <p class="mt-4 text-center text-[11px] text-slate-500">Some tools appear only for ADs, coaches, or supervisors. Your menu shows what your role can use.</p>
         </div>
-        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:px-6">
-          <a href="./scoreboard.html" target="_blank" rel="noopener noreferrer" data-whats-new-link class="text-xs font-bold text-christwood-royal underline decoration-2 underline-offset-2">See the public scoreboard ↗</a>
-          <button type="button" data-whats-new-close class="rounded-xl bg-christwood-blue px-4 py-2 text-xs font-bold text-white transition hover:bg-christwood-royal">Got it, let's go</button>
+        <div class="csw-whats-new__footer">
+          <a href="./scoreboard.html" target="_blank" rel="noopener noreferrer" data-whats-new-link class="csw-whats-new__link text-xs font-bold">See the public scoreboard ↗</a>
+          <button type="button" data-whats-new-close class="csw-whats-new__button">Got it, let's go</button>
         </div>
       </div>`;
 
