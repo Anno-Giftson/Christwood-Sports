@@ -95,21 +95,39 @@
     setTimeout(() => win.print(), 250);
   };
 
+  const TOOL_ICONS = {
+    "record-book": '<path d="M12 6.5A2.5 2.5 0 0 0 9.5 4H4v14h5.5A2.5 2.5 0 0 1 12 20.5V6.5Z"/><path d="M12 6.5A2.5 2.5 0 0 1 14.5 4H20v14h-5.5A2.5 2.5 0 0 0 12 20.5V6.5Z"/>',
+    "scouting": '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    "playing-time": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "highlight-reels": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+    "social-graphics": '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-5-5L5 19"/>',
+    "sponsor-deliverables": '<path d="M20 13 11 4H4v7l9 9 7-7Z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+    "concessions": '<path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+    "facility-maintenance": '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5 2-2Z"/>',
+    "surveys": '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 9h6M9 13h6M9 17h4"/>',
+    "trip-packets": '<rect x="4" y="4" width="16" height="13" rx="2"/><path d="M4 9h16M8 17v2M16 17v2M7 13h.01M17 13h.01"/>',
+    "development-reports": '<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    "weather-automation": '<path d="M7 18a4 4 0 0 1-.5-8 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 18 18"/><path d="m13 12-3 5h3l-1 4 4-6h-3l1-3Z"/>',
+    "faq": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.8.6-1.5 1.1-1.5 2.5"/><path d="M12 17h.01"/>',
+    "kiosk": '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'
+  };
+  const toolIcon = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TOOL_ICONS[id] || TOOL_ICONS["record-book"]}</svg>`;
+
   const TOOLS = [
-    { id: "record-book", label: "All-Time Record Book", badge: "RB", render: () => renderCrud("record-book", recordBookConfig()) },
-    { id: "scouting", label: "Opponent Scouting", badge: "SC", render: () => renderCrud("scouting", scoutingConfig()) },
-    { id: "playing-time", label: "Playing Time & Rotation", badge: "PT", render: () => renderCrud("playing-time", playingTimeConfig()) },
-    { id: "highlight-reels", label: "Highlight Reel Builder", badge: "HR", render: renderHighlightReels },
-    { id: "social-graphics", label: "Social Score Graphics", badge: "SG", render: renderSocialGraphics },
-    { id: "sponsor-deliverables", label: "Sponsor Fulfillment", badge: "SF", render: () => renderCrud("sponsor-deliverables", sponsorConfig()) },
-    { id: "concessions", label: "Concessions Inventory", badge: "CI", render: renderConcessions },
-    { id: "facility-maintenance", label: "Facility Maintenance", badge: "FM", render: () => renderCrud("facility-maintenance", facilityConfig()) },
-    { id: "surveys", label: "Parent Pulse Surveys", badge: "PS", render: () => renderCrud("surveys", surveyConfig()) },
-    { id: "trip-packets", label: "Trip Packets", badge: "TP", render: () => renderCrud("trip-packets", tripConfig()) },
-    { id: "development-reports", label: "Athlete Development", badge: "AD", render: () => renderCrud("development-reports", developmentConfig()) },
-    { id: "weather-automation", label: "Weather Automation", badge: "WA", render: renderWeatherAutomation },
-    { id: "faq", label: "Public FAQ", badge: "FQ", render: () => renderCrud("faq", faqConfig()) },
-    { id: "kiosk", label: "Scoreboard Kiosk", badge: "SK", render: renderKiosk }
+    { id: "record-book", label: "All-Time Record Book", render: () => renderCrud("record-book", recordBookConfig()) },
+    { id: "scouting", label: "Opponent Scouting", render: () => renderCrud("scouting", scoutingConfig()) },
+    { id: "playing-time", label: "Playing Time & Rotation", render: () => renderCrud("playing-time", playingTimeConfig()) },
+    { id: "highlight-reels", label: "Highlight Reel Publisher", render: renderHighlightReels },
+    { id: "social-graphics", label: "Social Score Graphics", render: renderSocialGraphics },
+    { id: "sponsor-deliverables", label: "Sponsor Fulfillment", render: () => renderCrud("sponsor-deliverables", sponsorConfig()) },
+    { id: "concessions", label: "Concessions Inventory", render: renderConcessions },
+    { id: "facility-maintenance", label: "Facility Maintenance", render: () => renderCrud("facility-maintenance", facilityConfig()) },
+    { id: "surveys", label: "Parent Pulse Surveys", render: () => renderCrud("surveys", surveyConfig()) },
+    { id: "trip-packets", label: "Trip Packets", render: () => renderCrud("trip-packets", tripConfig()) },
+    { id: "development-reports", label: "Athlete Development", render: () => renderCrud("development-reports", developmentConfig()) },
+    { id: "weather-automation", label: "Weather Automation", render: renderWeatherAutomation },
+    { id: "faq", label: "Public FAQ", render: () => renderCrud("faq", faqConfig()) },
+    { id: "kiosk", label: "Scoreboard Kiosk", render: renderKiosk }
   ];
 
   let activeTool = "record-book";
@@ -465,7 +483,7 @@
       rowActions: () => [{ label: "Responses", action: "responses" }, { label: "Copy link", action: "link" }],
       onRowAction: async (action, row) => {
         if (action === "link") {
-          const url = `${location.origin}${location.pathname.replace(/[^/]*$/, "")}athletics-hub.html#surveys`;
+          const url = `${location.origin}${location.pathname}#athletics-hub-section`;
           await navigator.clipboard?.writeText(url);
           return toast("Survey link copied.", "success");
         }
@@ -655,8 +673,8 @@
     const sessionById = new Map(sessions.map(item => [String(item.id), item]));
     let editing = null;
     host.innerHTML = `<div class="csw-growth__card">
-      <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Highlight Reel Builder</h2>
-      <p class="mt-1 text-xs text-slate-500">Pick tagged Film Room clips, add a title and link, and publish a reel to the public Athletics Hub.</p>
+      <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Highlight Reel Publisher</h2>
+      <p class="mt-1 text-xs text-slate-500">Publish finished reels from Film Room clips and video links to the public Athletics Hub. This tool does not edit video.</p>
       <form data-ag-reel-form class="mt-4 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
         <div><label class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Team</label><select name="team_id" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs">${teamOptionArray("").map(option => `<option value="${esc(option.value)}">${esc(option.label)}</option>`).join("")}</select></div>
         <div><label class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Title *</label><input name="title" required maxlength="240" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" /></div>
@@ -669,7 +687,7 @@
           const session = sessionById.get(String(clip.session_id));
           return `<label class="flex items-start gap-2 border-b border-slate-100 py-1.5 last:border-0"><input type="checkbox" name="clip_ids" value="${esc(clip.id)}" class="mt-0.5 rounded border-slate-300" /><span><span class="font-bold text-slate-800">${esc(clip.title)}</span><span class="block text-[10px] text-slate-500">${esc(session?.title || "Film session")} · ${esc(clip.tag || "clip")} · ${esc(clip.timestamp_seconds || 0)}s</span></span></label>`;
         }).join("") : `<p class="text-slate-500">No film clips yet. Add clips in Admin Center → Film Room first.</p>`}</div></div>
-        <div class="sm:col-span-2 flex flex-wrap items-center gap-2"><button type="submit" class="rounded-xl bg-christwood-blue px-4 py-2 text-xs font-bold text-white hover:bg-christwood-royal">Save reel</button><button type="button" data-ag-reel-cancel class="hidden rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-700 border border-slate-300">Cancel edit</button><span data-ag-reel-note class="text-[11px] text-slate-500"></span></div>
+        <div class="sm:col-span-2 flex flex-wrap items-center gap-2"><button type="submit" class="rounded-xl bg-christwood-blue px-4 py-2 text-xs font-bold text-white hover:bg-christwood-royal">Publish reel</button><button type="button" data-ag-reel-cancel class="hidden rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-700 border border-slate-300">Cancel edit</button><span data-ag-reel-note class="text-[11px] text-slate-500"></span></div>
       </form>
       <div class="mt-5 overflow-x-auto"><table class="csw-growth__table w-full text-left text-xs"><thead><tr><th>Reel</th><th>Team</th><th>Clips</th><th>Public</th><th class="text-right">Actions</th></tr></thead><tbody>${reels.length ? reels.map(reel => `<tr><td><span class="font-bold text-slate-900">${esc(reel.title)}</span><div class="text-[10px] text-slate-500">${esc(String(reel.description || "").slice(0, 100))}</div></td><td>${esc(teamName(reel.team_id))}</td><td>${esc((reel.clip_ids || []).length)}</td><td>${reel.public_visible ? chip("Live", "green") : chip("Hidden", "slate")}</td><td class="text-right whitespace-nowrap"><button type="button" data-ag-reel-edit="${esc(reel.id)}" class="mr-2 font-bold text-christwood-royal">Edit</button><button type="button" data-ag-reel-delete="${esc(reel.id)}" class="font-bold text-rose-600">Delete</button></td></tr>`).join("") : `<tr><td colspan="5" class="p-5 text-center text-slate-500">No highlight reels yet.</td></tr>`}</tbody></table></div>
     </div>`;
@@ -693,7 +711,7 @@
       const request = editing ? sb().from("csw_highlight_reels").update(payload).eq("id", editing) : sb().from("csw_highlight_reels").insert(payload);
       const { error } = await request;
       if (error) return toast(`Could not save reel: ${error.message}`, "error");
-      toast("Highlight reel saved.", "success");
+      toast("Highlight reel published.", "success");
       renderHighlightReels();
     });
     host.querySelectorAll("[data-ag-reel-edit]").forEach(button => {
@@ -1056,7 +1074,7 @@
       <p class="mt-1 text-xs text-slate-500">Open a full-screen, auto-refreshing scoreboard for the gym lobby, gate, or event desk. Sponsor cards rotate automatically.</p>
       <div class="mt-4 grid gap-3 sm:grid-cols-2">
         <a href="./scoreboard.html?kiosk=1" target="_blank" rel="noopener noreferrer" class="rounded-2xl border border-sky-200 bg-sky-50 p-4 hover:bg-sky-100"><div class="text-sm font-bold text-christwood-blue">Open kiosk mode ↗</div><p class="mt-1 text-xs text-slate-600">Full-screen scores, upcoming games, and rotating sponsors.</p></a>
-        <a href="./athletics-hub.html" target="_blank" rel="noopener noreferrer" class="rounded-2xl border border-slate-200 bg-slate-50 p-4 hover:bg-slate-100"><div class="text-sm font-bold text-christwood-blue">Open public Athletics Hub ↗</div><p class="mt-1 text-xs text-slate-600">Record book, previews, reels, FAQ, and surveys.</p></a>
+        <a href="./#athletics-hub-section" target="_blank" rel="noopener noreferrer" class="rounded-2xl border border-slate-200 bg-slate-50 p-4 hover:bg-slate-100"><div class="text-sm font-bold text-christwood-blue">Open public Athletics Hub ↗</div><p class="mt-1 text-xs text-slate-600">Record book, reels, FAQ, and surveys.</p></a>
       </div>
       <p class="mt-4 text-[11px] text-slate-500">Tip: use a TV browser in full-screen mode. The kiosk refreshes every 30 seconds.</p>
     </div>`;
@@ -1068,7 +1086,7 @@
   function renderNav() {
     const nav = $("ag-nav");
     if (!nav) return;
-    nav.innerHTML = TOOLS.map(tool => `<button type="button" data-ag-tool="${tool.id}" class="csw-growth__nav-item ${tool.id === activeTool ? "is-active" : ""}"><span class="csw-growth__nav-badge">${esc(tool.badge)}</span><span>${esc(tool.label)}</span></button>`).join("");
+    nav.innerHTML = TOOLS.map(tool => `<button type="button" data-ag-tool="${tool.id}" class="csw-growth__nav-item ${tool.id === activeTool ? "is-active" : ""}"><span class="csw-growth__nav-icon">${toolIcon(tool.id)}</span><span>${esc(tool.label)}</span></button>`).join("");
     nav.querySelectorAll("[data-ag-tool]").forEach(button => {
       button.addEventListener("click", () => {
         activeTool = button.dataset.agTool;
@@ -1102,9 +1120,9 @@
       overlay.setAttribute("aria-labelledby", "ag-tool-title");
       overlay.innerHTML = `<div class="csw-growth__panel">
         <aside class="csw-growth__sidebar">
-          <div class="csw-growth__brand"><span class="csw-growth__brand-mark">CW</span><div><strong>Growth Suite</strong><span>15 athletics tools</span></div></div>
+          <div class="csw-growth__brand"><img src="./christwood-logo.png" alt="Christwood School" class="csw-growth__brand-logo" /><div><strong>Growth Suite</strong><span>14 athletics tools</span></div></div>
           <nav id="ag-nav" class="csw-growth__nav" aria-label="Growth Suite tools"></nav>
-          <div class="csw-growth__sidebar-footer"><a href="./athletics-hub.html" target="_blank" rel="noopener noreferrer">Open public hub ↗</a><button type="button" data-ag-close class="csw-growth__close">Close</button></div>
+          <div class="csw-growth__sidebar-footer"><a href="./#athletics-hub-section" target="_blank" rel="noopener noreferrer">Open public hub ↗</a><button type="button" data-ag-close class="csw-growth__close">Close</button></div>
         </aside>
         <section class="csw-growth__main">
           <header class="csw-growth__header"><div><p class="csw-growth__eyebrow">Christwood Athletics</p><h1 id="ag-tool-title">Athletics Growth Suite</h1></div><button type="button" data-ag-close aria-label="Close Growth Suite" class="csw-growth__close">&times;</button></header>

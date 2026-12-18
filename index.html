@@ -37,7 +37,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/tailwind.css?v=1">
-  <link rel="stylesheet" href="./css/app.css?v=70">
+  <link rel="stylesheet" href="./css/app.css?v=71">
   <script>
     try {
       if (new URLSearchParams(window.location.search).get("pane") === "1") {
@@ -135,6 +135,7 @@
           <button onclick="switchMainView('public', true); scrollToSection('announcements-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">News</button>
           <button onclick="switchMainView('public', true); scrollToSection('family-resources-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Families</button>
           <button onclick="switchMainView('public', true); scrollToSection('schedules-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Schedules &amp; Scores</button>
+          <a href="./scoreboard.html" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Scoreboard</a>
           <button onclick="switchMainView('public', true); scrollToSection('calendar-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Calendar</button>
           <button onclick="switchMainView('public', true); scrollToSection('athletic-excusals-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Excusals</button>
           <button onclick="switchMainView('public', true); scrollToSection('staff-directory-section')" class="px-2.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-christwood-blue hover:bg-slate-100 transition">Staff</button>
@@ -149,7 +150,8 @@
               <button onclick="switchMainView('public', true); scrollToSection('facilities-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities</button>
               <button onclick="switchMainView('public', true); scrollToSection('volunteer-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Volunteer</button>
               <button onclick="switchMainView('public', true); scrollToSection('photo-submissions-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Photos</button>
-              <a href="./athletics-hub.html" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Athletics Hub</a>
+              <button onclick="switchMainView('public', true); scrollToSection('athletics-hub-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Athletics Hub</button>
+              <a href="./scoreboard.html" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Scoreboard</a>
               <button id="nav-pages-btn" onclick="switchMainView('public', true); scrollToSection('custom-pages-section'); this.closest('details').open=false" class="hidden w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Pages</button>
             </div>
           </details>
@@ -233,7 +235,8 @@
       <button onclick="switchMainView('public', true); scrollToSection('facilities-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities &amp; Directions</button>
       <button onclick="switchMainView('public', true); scrollToSection('volunteer-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Volunteer</button>
       <button onclick="switchMainView('public', true); scrollToSection('photo-submissions-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Photos</button>
-      <a href="./athletics-hub.html" onclick="toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Athletics Hub</a>
+      <a href="./scoreboard.html" onclick="toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Scoreboard</a>
+      <button onclick="switchMainView('public', true); scrollToSection('athletics-hub-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Athletics Hub</button>
       <button id="mobile-nav-pages-btn" onclick="switchMainView('public', true); scrollToSection('custom-pages-section'); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Pages</button>
       <button id="mobile-guide-menu-btn" onclick="openFeatureGuide(); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Feature guide</button>
       <button id="mobile-btn-logout" onclick="requestLogout(); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-rose-600 hover:bg-rose-50">Sign Out</button>
@@ -290,6 +293,10 @@
               <button onclick="scrollToSection('family-resources-section')" class="px-5 py-3 rounded-xl bg-christwood-red hover:bg-red-800 text-white font-bold text-sm transition">
                 Admissions &amp; Forms
               </button>
+              <a href="./scoreboard.html" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-sm transition shadow-md flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h18v13H3V4zm5 17h8m-4-4v4"/></svg>
+                Open Scoreboard
+              </a>
               <button onclick="scrollToSection('volunteer-section')" class="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-semibold text-sm transition flex items-center gap-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4zm6-4a3 3 0 11-3-3"/></svg>
                 Volunteer
@@ -659,9 +666,65 @@
             <div id="leaderboard-scorers" class="mt-3 space-y-2 text-xs text-slate-600">Loading...</div>
           </div>
           <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Attendance</h3>
+            <div class="flex items-start justify-between gap-3">
+              <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Attendance</h3>
+              <button id="leaderboard-attendance-edit" type="button" onclick="openAttendanceEditor()" class="hidden shrink-0 rounded-lg bg-christwood-blue px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-white hover:bg-christwood-royal">Manage</button>
+            </div>
             <div id="leaderboard-attendance" class="mt-3 space-y-2 text-xs text-slate-600">Loading...</div>
+            <p id="leaderboard-attendance-note" class="mt-3 text-[11px] text-slate-500">Attendance is updated in Practices &amp; Attendance.</p>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Integrated Athletics Hub -->
+    <section id="athletics-hub-section" class="scroll-mt-24 py-12 sm:py-16 bg-slate-50 border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+          <div class="max-w-3xl">
+            <span class="text-xs font-bold uppercase tracking-widest text-christwood-royal">Beyond the scoreboard</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-christwood-blue uppercase mt-1">Athletics Hub</h2>
+            <p class="text-sm text-slate-600 mt-2">The record book, highlight reels, family answers, and pulse surveys now live right here on the main athletics site.</p>
+          </div>
+          <a href="./scoreboard.html" class="inline-flex items-center justify-center gap-2 rounded-xl bg-christwood-blue px-4 py-2.5 text-xs font-bold text-white hover:bg-christwood-royal transition shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h18v13H3V4zm5 17h8m-4-4v4"/></svg>
+            Open Scoreboard
+          </a>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Athletics Hub sections">
+          <button class="tab is-active" data-hub-tab="records" type="button">
+            <svg class="mr-1.5 inline h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.5A2.5 2.5 0 0 0 9.5 4H4v14h5.5A2.5 2.5 0 0 1 12 20.5V6.5Zm0 0A2.5 2.5 0 0 1 14.5 4H20v14h-5.5A2.5 2.5 0 0 0 12 20.5V6.5Z"/></svg>
+            Record Book
+          </button>
+          <button class="tab" data-hub-tab="reels" type="button">
+            <svg class="mr-1.5 inline h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
+            Highlight Reels
+          </button>
+          <button class="tab" data-hub-tab="faq" type="button">
+            <svg class="mr-1.5 inline h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.5 9a2.5 2.5 0 1 1 4 2c-.8.6-1.5 1.1-1.5 2.5M12 17h.01"/></svg>
+            FAQ
+          </button>
+          <button class="tab" data-hub-tab="surveys" type="button">
+            <svg class="mr-1.5 inline h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 4V3h6v1M9 9h6M9 13h6M9 17h4"/></svg>
+            Surveys
+          </button>
+        </div>
+        <div id="public-hub-panel-records" class="panel is-active">
+          <div class="section-head"><div><h2>All-Time Record Book</h2><p class="text-xs text-slate-500">School records, championship banners, and milestone moments.</p></div></div>
+          <div id="records-body"><p class="empty">Loading records…</p></div>
+        </div>
+        <div id="public-hub-panel-reels" class="panel">
+          <div class="section-head"><div><h2>Highlight Reels</h2><p class="text-xs text-slate-500">Published reels built from tagged Film Room clips.</p></div></div>
+          <div id="reels-body"><p class="empty">Loading reels…</p></div>
+        </div>
+        <div id="public-hub-panel-faq" class="panel">
+          <div class="section-head"><div><h2>Athletics FAQ</h2><p class="text-xs text-slate-500">Answers to the questions families ask most.</p></div></div>
+          <input id="faq-search" class="search" type="search" placeholder="Search the FAQ…" autocomplete="off" aria-label="Search the FAQ" />
+          <div id="faq-body" class="mt-4"><p class="empty">Loading answers…</p></div>
+        </div>
+        <div id="public-hub-panel-surveys" class="panel">
+          <div class="section-head"><div><h2>Parent Pulse Surveys</h2><p class="text-xs text-slate-500">Short, private surveys from the athletics office.</p></div></div>
+          <div id="surveys-body"><p class="empty">Loading surveys…</p></div>
         </div>
       </div>
     </section>
@@ -3730,8 +3793,9 @@
   <script src="./js/game-day-live.js"></script>
   <script src="./js/offline-coach.js"></script>
   <script src="./js/role-guides.js"></script>
-  <script src="./js/athletics-growth.js?v=2"></script>
-  <script src="./js/whats-new.js?v=4"></script>
+  <script src="./js/athletics-hub-public.js?v=1"></script>
+  <script src="./js/athletics-growth.js?v=3"></script>
+  <script src="./js/whats-new.js?v=5"></script>
   <script src="./js/app-init.js"></script>
 </body>
 </html>

@@ -33,7 +33,8 @@
     return new Promise(resolve => {
       const overlay = document.createElement("div");
       overlay.id = "app-confirm-dialog";
-      overlay.className = "fixed inset-0 z-[110] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
+      overlay.className = "fixed inset-0 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
+      overlay.style.zIndex = "1200";
       overlay.innerHTML = `
         <div role="dialog" aria-modal="true" aria-labelledby="app-confirm-title" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
           <div class="border-b border-slate-200 bg-slate-50 px-6 py-5">
@@ -126,7 +127,8 @@
     return new Promise(resolve => {
       const overlay = document.createElement("div");
       overlay.id = "ad-password-confirm";
-      overlay.className = "fixed inset-0 z-[110] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
+      overlay.className = "fixed inset-0 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
+      overlay.style.zIndex = "1200";
       overlay.innerHTML = `
         <div role="dialog" aria-modal="true" aria-labelledby="ad-password-confirm-title" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
           <div class="border-b border-slate-200 bg-slate-50 px-6 py-5">
@@ -225,7 +227,8 @@
     return new Promise(resolve => {
       const overlay = document.createElement("div");
       overlay.id = "app-prompt-dialog";
-      overlay.className = "fixed inset-0 z-[110] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
+      overlay.className = "fixed inset-0 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4";
+      overlay.style.zIndex = "1200";
       overlay.innerHTML = `
         <div role="dialog" aria-modal="true" aria-labelledby="app-prompt-title" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
           <div class="border-b border-slate-200 bg-slate-50 px-6 py-5">

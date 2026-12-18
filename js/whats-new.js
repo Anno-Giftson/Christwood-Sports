@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "2026-12-09";
+  const VERSION = "2026-12-10";
   const STORAGE_PREFIX = "csw_whats_new_seen";
   const ALL_ROLES = ["AD", "COACH", "NURSE", "SUPERVISOR", "STUDENT", "PARENT"];
 
@@ -28,8 +28,8 @@
     {
       id: "scoreboard",
       icon: "scoreboard",
-      title: "Public scoreboard is live",
-      body: "A clean public page shows recent finals, upcoming contests, and a sponsor spotlight. Share the link or embed it on the school site.",
+      title: "The scoreboard got a glow-up",
+      body: "A bold new broadcast-style page shows recent finals, upcoming contests, and a sponsor spotlight. Open it from the public page in one tap.",
       where: "Public scoreboard",
       link: "./scoreboard.html",
       linkLabel: "Open scoreboard",
@@ -104,18 +104,18 @@
       icon: "scoreboard",
       title: "The record book is open",
       body: "School records. Championship banners. Milestone moments. The new public Record Book puts Christwood history front and center.",
-      where: "Public Athletics Hub → Record Book",
-      link: "./athletics-hub.html#records",
+      where: "Public page → Athletics Hub → Record Book",
+      link: "#athletics-hub-section",
       linkLabel: "Open record book",
       audience: ALL_ROLES
     },
     {
       id: "athletics-hub",
       icon: "guides",
-      title: "One link. All of athletics.",
-      body: "Game previews, highlight reels, family FAQ, and pulse surveys now live in one fast, friendly public Athletics Hub.",
-      where: "Public Athletics Hub",
-      link: "./athletics-hub.html",
+      title: "One page. All of athletics.",
+      body: "The record book, highlight reels, family FAQ, and pulse surveys now live right on the main athletics page — no second site needed.",
+      where: "Public page → Athletics Hub",
+      link: "#athletics-hub-section",
       linkLabel: "Open Athletics Hub",
       audience: ALL_ROLES
     },
@@ -133,7 +133,7 @@
       id: "growth-suite",
       icon: "certifications",
       title: "Fourteen new staff tools",
-      body: "Scouting, playing time, sponsor fulfillment, concessions, maintenance, trip packets, development reports, weather automation, and more—ready in one Growth Suite.",
+      body: "Scouting, playing time, reel publishing, sponsor fulfillment, concessions, maintenance, trip packets, development reports, weather automation, and more—ready in one Growth Suite.",
       where: "Admin Center → Growth Suite",
       audience: ["AD", "COACH", "NURSE", "SUPERVISOR"]
     },
@@ -226,6 +226,7 @@
   }
 
   function card(update) {
+    const samePage = String(update.link || "").startsWith("#");
     return `<article class="csw-whats-new__card">
       <div class="flex items-start gap-3">
         <div class="csw-whats-new__icon" aria-hidden="true">${iconSvg(update.icon)}</div>
@@ -233,7 +234,7 @@
           <h3 class="csw-whats-new__title font-display text-sm uppercase tracking-wide">${esc(update.title)}</h3>
           <p class="csw-whats-new__body mt-1 text-xs leading-relaxed">${esc(update.body)}</p>
           <p class="csw-whats-new__where mt-2 text-[10px] font-bold uppercase tracking-wide">${esc(update.where)}</p>
-          ${update.link ? `<a href="${esc(update.link)}" target="_blank" rel="noopener noreferrer" data-whats-new-link class="csw-whats-new__link mt-2 inline-flex text-[11px] font-bold">${esc(update.linkLabel || "Open")} ↗</a>` : ""}
+          ${update.link ? `<a href="${esc(update.link)}" ${samePage ? "" : 'target="_blank" rel="noopener noreferrer"'} data-whats-new-link class="csw-whats-new__link mt-2 inline-flex text-[11px] font-bold">${esc(update.linkLabel || "Open")} ↗</a>` : ""}
         </div>
       </div>
     </article>`;

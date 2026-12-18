@@ -39,7 +39,7 @@ test("growth suite exposes all fourteen tools", () => {
     "trip-packets", "development-reports", "weather-automation",
     "faq", "kiosk"
   ]);
-  assert.ok(growth.TOOLS.every(tool => tool.label && tool.badge && typeof tool.render === "function"));
+  assert.ok(growth.TOOLS.every(tool => tool.label && typeof tool.render === "function"));
 });
 
 test("weather thresholds produce alert, watch, and ok states", () => {
@@ -97,11 +97,17 @@ test("growth migration is record-keeping only and public pages are wired", () =>
     assert.ok(migration.includes(term), `migration should include ${term}`);
   }
   assert.ok(!migration.includes("mentor"), "migration should not include the removed alumni mentor feature");
-  const hub = fs.readFileSync(path.join(root, "athletics-hub.html"), "utf8");
+  assert.equal(fs.existsSync(path.join(root, "athletics-hub.html")), false, "separate athletics hub page should be removed");
+  const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.match(index, /id="athletics-hub-section"/);
+  assert.match(index, /athletics-hub-public\.js/);
+  assert.match(index, /scoreboard\.html/);
+  const hub = fs.readFileSync(path.join(root, "js", "athletics-hub-public.js"), "utf8");
   assert.match(hub, /get_csw_athletics_hub/);
   assert.match(hub, /submit_csw_survey_response/);
   assert.ok(!hub.toLowerCase().includes("mentor"), "public hub should not include the removed alumni mentor feature");
   const scoreboard = fs.readFileSync(path.join(root, "scoreboard.html"), "utf8");
   assert.match(scoreboard, /isKiosk/);
   assert.match(scoreboard, /kiosk=1|kiosk/);
+  assert.match(scoreboard, /Barlow\+Condensed/);
 });

@@ -459,7 +459,23 @@
         `${escapeHtml(scorer.name)} <span class="text-slate-500">(${escapeHtml(scorer.teamName)})</span> <span class="font-bold text-christwood-blue">${scorer.goals || 0}g ${scorer.points || 0}pts</span>`, "No public scoring stats yet.");
       attendanceEl.innerHTML = list(data?.attendance, athlete =>
         `${escapeHtml(athlete.name)} <span class="text-slate-500">(${escapeHtml(athlete.teamName)})</span> <span class="font-bold text-christwood-blue">${athlete.presentCount}</span>`, "No attendance sessions yet.");
+      const editButton = document.getElementById("leaderboard-attendance-edit");
+      if (editButton) editButton.classList.toggle("hidden", currentSession?.role !== "AD");
+      const note = document.getElementById("leaderboard-attendance-note");
+      if (note) note.textContent = currentSession?.role === "AD"
+        ? "Open Practices & Attendance to review or edit the full record."
+        : "Attendance is updated in Practices & Attendance.";
     }
+
+    function openAttendanceEditor() {
+      if (currentSession?.role !== "AD") return;
+      switchMainView("admin");
+      switchAdminTab("practices");
+      window.setTimeout(() => {
+        document.getElementById("admin-practices-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 180);
+    }
+    if (typeof window !== "undefined") window.openAttendanceEditor = openAttendanceEditor;
 
     function renderStudentPortal() {
       if (!currentSession || currentSession.role !== "STUDENT") return;
