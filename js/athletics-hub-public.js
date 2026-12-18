@@ -21,12 +21,29 @@
   function setTab(tab) {
     const section = $("athletics-hub-section");
     if (!section) return;
-    section.querySelectorAll(".tab").forEach(button => button.classList.toggle("is-active", button.dataset.hubTab === tab));
+    section.querySelectorAll(".tab").forEach(button => {
+      const active = button.dataset.hubTab === tab;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", active ? "true" : "false");
+      button.tabIndex = active ? 0 : -1;
+    });
     section.querySelectorAll(".panel").forEach(panel => panel.classList.toggle("is-active", panel.id === `public-hub-panel-${tab}`));
   }
 
   document.querySelectorAll("#athletics-hub-section [data-hub-tab]").forEach(button => {
     button.addEventListener("click", () => setTab(button.dataset.hubTab));
+    button.addEventListener("keydown", event => {
+      const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+      if (!keys.includes(event.key)) return;
+      event.preventDefault();
+      const tabs = [...button.closest('[role="tablist"]').querySelectorAll('[role="tab"]')];
+      const current = tabs.indexOf(button);
+      const next = event.key === "Home" ? 0
+        : event.key === "End" ? tabs.length - 1
+          : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      tabs[next].focus();
+      setTab(tabs[next].dataset.hubTab);
+    });
   });
 
   function groupRecords(records) {

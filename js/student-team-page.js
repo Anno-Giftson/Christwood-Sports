@@ -78,8 +78,8 @@
         <button type="button" onclick="StudentTeamPage.close()" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">← Back to My Sports</button>
       </div>
       ${state.data?.intro ? `<p class="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900 whitespace-pre-line">${esc(state.data.intro)}</p>` : ""}
-      <div class="mt-4 flex flex-wrap gap-2" role="tablist">
-        ${tabsFor(state.data).map(tab => `<button type="button" onclick="StudentTeamPage.setTab('${tab.id}')" class="rounded-xl px-3 py-2 text-xs font-bold transition ${state.tab === tab.id ? "bg-christwood-blue text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}">${esc(tab.label)}</button>`).join("")}
+      <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Team page sections">
+        ${tabsFor(state.data).map(tab => `<button type="button" aria-pressed="${state.tab === tab.id}" onclick="StudentTeamPage.setTab('${tab.id}')" class="rounded-xl px-3 py-2 text-xs font-bold transition ${state.tab === tab.id ? "bg-christwood-blue text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}">${esc(tab.label)}</button>`).join("")}
       </div>
     </div>`;
   }
