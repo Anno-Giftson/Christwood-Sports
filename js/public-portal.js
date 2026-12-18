@@ -508,7 +508,7 @@
               <span class="text-xs font-bold text-slate-500">Record: ${escapeHtml(t.record)}</span>
             </div>
             <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
-            <p class="text-xs text-slate-600 mt-1">Head Coach: ${escapeHtml(t.coach)}</p>
+            ${t.coach ? `<p class="text-xs text-slate-600 mt-1">Head Coach: ${escapeHtml(t.coach)}</p>` : ""}
             ${me?.title ? `<p class="text-[11px] font-bold uppercase tracking-wide text-christwood-royal mt-1">${escapeHtml(me.title)}</p>` : ""}
             <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
               <span class="font-bold text-slate-700">#${escapeHtml(me?.number || "-")} • ${escapeHtml(me?.position || "Athlete")}</span>
@@ -1408,11 +1408,11 @@
               </div>
             </div>
             <h3 class="font-display text-2xl font-bold text-christwood-blue uppercase mt-2">${escapeHtml(t.name)}</h3>
-            <p class="text-xs text-slate-600 mt-1">Program Contact: <span class="font-semibold text-slate-800">${escapeHtml(t.coach || "To be announced")}</span></p>
+            ${t.coach ? `<p class="text-xs text-slate-600 mt-1">Program Contact: <span class="font-semibold text-slate-800">${escapeHtml(t.coach)}</span></p>` : `<p class="text-xs text-slate-500 mt-1">Program contact not published</p>`}
             <p class="text-xs text-slate-500 mt-0.5">Roster: ${rosterCount} ${rosterCount === 1 ? "athlete" : "athletes"}</p>
           </div>
           <div class="pt-4 mt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            ${t.email ? `<a href="mailto:${escapeHtml(t.email)}" class="text-xs font-semibold text-slate-500 hover:text-christwood-blue">Contact Coach</a>` : `<span class="text-xs text-slate-500">Contact not published</span>`}
+            ${t.email ? `<a href="mailto:${escapeHtml(t.email)}" class="text-xs font-semibold text-slate-500 hover:text-christwood-blue">Contact Program</a>` : `<span class="text-xs text-slate-500">Contact not published</span>`}
             <div class="flex items-center gap-2 ml-auto">
               ${selectedAcademicYear === "CURRENT" ? `<button type="button" data-ui-action="openSportPage" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">Open Team Page →</button>` : ""}
               ${selectedAcademicYear === "CURRENT" && currentSession?.role === "AD" ? `<button type="button" data-ui-action="archiveSingleSport" data-team-id="${escapeHtml(t.id)}" class="px-3.5 py-2 rounded-xl bg-violet-100 hover:bg-violet-200 text-violet-900 text-xs font-bold transition">Archive This Sport</button>` : ""}
@@ -1567,7 +1567,7 @@
       document.getElementById("sport-page-season").textContent =
         `${PortalTools.formatSeason(team.season)}${programSettings.teamLevel ? ` • ${programSettings.teamLevel}` : ""} Program`;
       document.getElementById("sport-page-coach").textContent =
-        `Program Contact: ${team.coach || "To be announced"}`;
+        team.coach ? `Program Contact: ${team.coach}` : "Program contact not published";
       const emailButton = document.getElementById("sport-page-email-btn");
       const teamEmail = safeEmailAddress(team.email);
       emailButton.classList.toggle("hidden", !teamEmail);

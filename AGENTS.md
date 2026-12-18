@@ -54,6 +54,7 @@ The E2E suite uses mocked Supabase REST responses and does not require credentia
 - UI role checks are not security. Every sensitive table and RPC must be protected by RLS and database grants. Add or update RLS tests when changing access rules.
 - New public read paths should use the existing public projection/RPC patterns rather than exposing raw tables.
 - Do not seed real schedules, scores, student data, or medical data into the repository. Use staging/demo data only.
+- Do not ship placeholder people or events. Empty coach fields are intentional; the public UI hides the coach line rather than printing "Coach TBD".
 - Keep medical data out of free-text coach notes. Use the school office process for medical records.
 - Escape user-controlled values before inserting into `innerHTML`. Prefer `textContent` or the existing `esc()` helpers for new code.
 

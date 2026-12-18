@@ -73,7 +73,7 @@
             ${team.level ? `<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600">${esc(team.level)}</span>` : ""}
           </div>
           <h1 class="mt-1 font-display text-3xl font-bold uppercase text-christwood-blue">${esc(team.name || "My Team")}</h1>
-          <p class="mt-1 text-xs text-slate-600">Coach: ${esc(team.coach || "TBD")} · Record: ${esc(team.record || "0-0")}</p>
+          <p class="mt-1 text-xs text-slate-600">${team.coach ? `Coach: ${esc(team.coach)} · ` : ""}Record: ${esc(team.record || "0-0")}</p>
         </div>
         <button type="button" onclick="StudentTeamPage.close()" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">← Back to My Sports</button>
       </div>

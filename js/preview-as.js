@@ -468,7 +468,7 @@
     return {
       id: `preview-coach:${team.id}`,
       role: "COACH",
-      name: team.coach && team.coach !== "Coach TBD" ? team.coach : "Coach Preview",
+      name: team.coach || "Coach Preview",
       email: team.email || "coach.preview@christwood.local",
       assignedTeamIds: [team.id],
       teamId: team.id,

@@ -72,16 +72,16 @@ window.cswPreviewCanWrite = () => !window.cswPreviewActive();
     ];
 
     const DEFAULT_TEAMS = [
-      { id: "fall-fb-b", name: "Boys Football", season: "Fall", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
-      { id: "fall-fb-g", name: "Girls Football", season: "Fall", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
-      { id: "win-bball-b", name: "Boys Basketball", season: "Winter", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
-      { id: "win-bball-g", name: "Girls Basketball", season: "Winter", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
-      { id: "win-vb-b", name: "Boys Volleyball", season: "Winter", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
-      { id: "win-vb-g", name: "Girls Volleyball", season: "Winter", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
-      { id: "win-arch-b", name: "Boys Archery", season: "Winter", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
-      { id: "win-arch-g", name: "Girls Archery", season: "Winter", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
-      { id: "spr-ath-b", name: "Boys Athletics", season: "Spring", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
-      { id: "spr-ath-g", name: "Girls Athletics", season: "Spring", coach: "Coach TBD", record: "0-0", email: "askus@christwood.edu.in", roster: [] }
+      { id: "fall-fb-b", name: "Boys Football", season: "Fall", coach: "", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
+      { id: "fall-fb-g", name: "Girls Football", season: "Fall", coach: "", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
+      { id: "win-bball-b", name: "Boys Basketball", season: "Winter", coach: "", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
+      { id: "win-bball-g", name: "Girls Basketball", season: "Winter", coach: "", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
+      { id: "win-vb-b", name: "Boys Volleyball", season: "Winter", coach: "", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
+      { id: "win-vb-g", name: "Girls Volleyball", season: "Winter", coach: "", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
+      { id: "win-arch-b", name: "Boys Archery", season: "Winter", coach: "", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
+      { id: "win-arch-g", name: "Girls Archery", season: "Winter", coach: "", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
+      { id: "spr-ath-b", name: "Boys Athletics", season: "Spring", coach: "", record: "0-0", email: "askus@christwood.edu.in", roster: [] },
+      { id: "spr-ath-g", name: "Girls Athletics", season: "Spring", coach: "", record: "0-0", email: "askus@christwood.edu.in", roster: [] }
     ];
 
     let state = {

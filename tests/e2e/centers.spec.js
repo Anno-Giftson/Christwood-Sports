@@ -159,6 +159,7 @@ test("public page loads the new centers without console or page errors", async (
   await page.waitForFunction(() => window.TodayCenter && window.ReportCenter && window.ConsentCenter && window.VolunteerProof);
   await expect(page.locator("#public-view")).toBeVisible();
   await expect(page).toHaveTitle(/Christwood School Athletics/);
+  await expect(page.locator("body")).not.toContainText("Coach TBD");
 
   const meta = await page.evaluate(() => window.getAdminNavConfig().meta);
   for (const tab of ["today", "reports", "privacy"]) {

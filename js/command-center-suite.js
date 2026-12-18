@@ -724,7 +724,7 @@
     });
     const seasonCards = seasonNames.map(name => {
       const seasonTeams = rows.filter(row => row.team.season === name);
-      return { name, teams: seasonTeams.length, athletes: seasonTeams.reduce((sum, row) => sum + row.roster, 0), missingCoaches: seasonTeams.filter(row => !row.coach || /TBD/i.test(row.coach)).length };
+      return { name, teams: seasonTeams.length, athletes: seasonTeams.reduce((sum, row) => sum + row.roster, 0), missingCoaches: seasonTeams.filter(row => !row.coach).length };
     });
     target.innerHTML = `<div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <div class="flex flex-wrap items-start justify-between gap-3">
@@ -741,7 +741,7 @@
         <tbody>${rows.map(row => `<tr class="border-b border-slate-100 align-top">
           <td class="py-2 pr-2 font-bold text-slate-800">${esc(row.team.name)}</td>
           <td class="py-2 pr-2 text-slate-600">${esc(row.team.season || "—")}</td>
-          <td class="py-2 pr-2 ${row.coach && !/TBD/i.test(row.coach) ? "text-slate-600" : "font-bold text-amber-700"}">${esc(row.coach || "Unassigned")}</td>
+          <td class="py-2 pr-2 ${row.coach ? "text-slate-600" : "font-bold text-amber-700"}">${esc(row.coach || "Unassigned")}</td>
           <td class="py-2 pr-2"><div class="flex items-center gap-2"><span class="w-6 font-bold">${row.roster}</span><span class="h-1.5 w-20 overflow-hidden rounded-full bg-slate-200"><span class="block h-full rounded-full ${row.roster === 0 ? "bg-rose-500" : row.roster < targetSize ? "bg-amber-500" : "bg-emerald-500"}" style="width:${Math.min(100, Math.round(row.roster / targetSize * 100))}%"></span></span><span class="text-[10px] font-bold ${row.status === "On target" ? "text-emerald-700" : row.status === "Empty" ? "text-rose-700" : "text-amber-700"}">${esc(row.status)}</span></div></td>
           <td class="py-2 pr-2 text-slate-600">${row.games}</td>
           <td class="py-2 text-slate-600">${row.practices}</td>

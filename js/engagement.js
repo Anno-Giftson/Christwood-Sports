@@ -165,7 +165,7 @@ function renderTrophyRoom() {
         season: team.season || archive.season || "",
         name: team.name || "Program",
         record: team.record || "0-0",
-        coach: team.coach || "Coach TBD"
+        coach: team.coach || ""
       });
     });
   });
@@ -183,7 +183,7 @@ function renderTrophyRoom() {
     </div>
     <h3 class="font-display text-lg font-bold text-christwood-blue uppercase mt-2">${escapeHtml(entry.name)}</h3>
     <p class="text-xs font-semibold text-slate-600 mt-1">${escapeHtml(PortalTools.formatSeason(entry.season))} • Record ${escapeHtml(entry.record)}</p>
-    <p class="text-[11px] text-slate-500 mt-1">${escapeHtml(entry.coach)}</p>
+    ${entry.coach ? `<p class="text-[11px] text-slate-500 mt-1">${escapeHtml(entry.coach)}</p>` : ""}
   </article>`).join("");
 }
 
@@ -283,7 +283,7 @@ function renderGlobalSearchResults(value) {
     : [];
   const sections = [];
   if (teamMatches.length) {
-    sections.push(`<div class="p-2"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Teams</div>${teamMatches.map(team => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="team" data-result-id="${escapeHtml(team.id)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-christwood-blue">${escapeHtml(team.name)}</div><div class="text-xs text-slate-500">${escapeHtml(PortalTools.formatSeason(team.season))} • ${escapeHtml(team.coach || "Coach TBD")}</div></button>`).join("")}</div>`);
+    sections.push(`<div class="p-2"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Teams</div>${teamMatches.map(team => `<button type="button" data-ui-action="selectGlobalSearchResult" data-result-type="team" data-result-id="${escapeHtml(team.id)}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-50"><div class="text-sm font-bold text-christwood-blue">${escapeHtml(team.name)}</div><div class="text-xs text-slate-500">${escapeHtml(PortalTools.formatSeason(team.season))}${team.coach ? ` • ${escapeHtml(team.coach)}` : ""}</div></button>`).join("")}</div>`);
   }
   if (gameMatches.length) {
     sections.push(`<div class="p-2 border-t border-slate-100"><div class="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Games</div>${gameMatches.map(game => {

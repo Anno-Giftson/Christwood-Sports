@@ -3733,7 +3733,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
       const coachValue = document.getElementById("edit-team-coach").value;
       const selectedCoach = findRegisteredCoachById(coachValue);
-      team.coach = selectedCoach?.name || (coachValue === "__legacy__" ? team.coach : "Coach TBD");
+      team.coach = selectedCoach?.name || (coachValue === "__legacy__" ? team.coach : "");
       team.record = document.getElementById("edit-team-record").value.trim();
       team.email = document.getElementById("edit-team-email").value.trim();
       team.bio = document.getElementById("edit-team-bio").value.trim();
@@ -3965,8 +3965,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         const registered = findRegisteredCoachForTeam(team);
         populateRegisteredCoachSelect(coachSelect, {
           selectedId: registered?.id || "",
-          legacyName: !registered && team.coach && team.coach !== "Coach TBD" ? team.coach : "",
-          blankLabel: team.coach === "Coach TBD" ? "Coach TBD" : ""
+          legacyName: !registered && team.coach ? team.coach : "",
+          blankLabel: "No coach assigned yet"
         });
       }
 
@@ -3988,7 +3988,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
       const coachValue = sportPageEditorElement("sport-page-coach")?.value || "";
       const selectedCoach = findRegisteredCoachById(coachValue);
-      team.coach = selectedCoach?.name || (coachValue === "__legacy__" ? team.coach : "Coach TBD");
+      team.coach = selectedCoach?.name || (coachValue === "__legacy__" ? team.coach : "");
       team.record = sportPageEditorElement("sport-page-record").value.trim();
       team.email = sportPageEditorElement("sport-page-email").value.trim();
       team.bio = sportPageEditorElement("sport-page-bio").value.trim();
@@ -4256,7 +4256,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const seasonId = document.getElementById("new-sport-season").value;
       const season = findSeasonById(seasonId);
       const selectedCoach = findRegisteredCoachById(document.getElementById("new-sport-coach").value);
-      const coach = selectedCoach?.name || "Coach TBD";
+      const coach = selectedCoach?.name || "";
       const email = document.getElementById("new-sport-email").value.trim().toLowerCase();
       if (!name || !season || !email) {
         showToast("Enter a sport name, valid season, and contact email.", "error");
@@ -6631,8 +6631,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const registered = findRegisteredCoachForTeam(team);
       populateRegisteredCoachSelect(editCoachSelect, {
         selectedId: registered?.id || "",
-        legacyName: !registered && team?.coach && team.coach !== "Coach TBD" ? team.coach : "",
-        blankLabel: team?.coach === "Coach TBD" ? "Coach TBD" : ""
+        legacyName: !registered && team?.coach ? team.coach : "",
+        blankLabel: "No coach assigned yet"
       });
     }
 
@@ -6695,7 +6695,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     } else {
       team.coaches.push({ name: safeName, title, email: safeEmail });
     }
-    if (team.coach === "Coach TBD" || !team.coach || String(team.coach).trim().toLowerCase() === safeName.toLowerCase()) {
+    if (!team.coach || String(team.coach).trim().toLowerCase() === safeName.toLowerCase()) {
       team.coach = safeName;
       team.email = safeEmail;
     }
@@ -6724,7 +6724,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         }
       }
     });
-    if (list.length === 0 && team.coach && team.coach !== "Coach TBD") {
+    if (list.length === 0 && team.coach) {
       const fallbackEmail = safeEmailAddress(team.email) || "askus@christwood.edu.in";
       list.push({ name: String(team.coach).trim(), title: "Head Coach", email: fallbackEmail, source: "fallback" });
     }

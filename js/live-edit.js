@@ -51,7 +51,7 @@
   }
 
   function formatCoach(value) {
-    return `Program Contact: ${String(value || "").trim() || "To be announced"}`;
+    return `Program Contact: ${String(value || "").trim() || "Not published"}`;
   }
 
   function formatSeason(value) {
