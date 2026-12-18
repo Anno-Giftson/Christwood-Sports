@@ -3785,6 +3785,11 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           seasonScheduleError = seasonScheduleError || "Set a valid month and day for each season rollover.";
           return;
         }
+        const maxDay = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+        if (day > maxDay) {
+          seasonScheduleError = seasonScheduleError || "Choose a valid day for the selected month.";
+          return;
+        }
         const normalizedTime = typeof PortalTools !== "undefined" && typeof PortalTools.normalizeSeasonRolloverTime === "function"
           ? PortalTools.normalizeSeasonRolloverTime(time)
           : time;
