@@ -517,7 +517,7 @@
     if (isStaff() && url.searchParams.has("volunteer")) return openStaffNotificationTab("volunteers");
     if (isStaff() && url.searchParams.has("photo")) return openStaffNotificationTab("photos");
     if (isStaff() && (url.searchParams.has("travel") || url.searchParams.has("bus"))) return openStaffNotificationTab("gameday");
-    if (isStaff() && url.searchParams.has("equipment")) return openStaffNotificationTab("teamops");
+    if (isStaff() && url.searchParams.has("equipment")) return openStaffNotificationTab("sportpages");
     if (isStaff() && url.searchParams.has("facility")) return openStaffNotificationTab("facilities");
     if (isStaff() && url.searchParams.has("award")) return openStaffNotificationTab("awards");
     if (isStaff() && url.searchParams.has("page")) return openStaffNotificationTab("pages");

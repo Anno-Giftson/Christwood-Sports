@@ -18,9 +18,9 @@ const {
 test("supervisor tabs map to delegated feature keys", () => {
   assert.equal(featureForTab("attendance"), "attendance_mode");
   assert.equal(featureForTab("forms"), "forms_review");
-  assert.equal(featureForTab("teamops"), "teamops");
+  assert.equal(featureForTab("sportpages"), "teamops");
   assert.deepEqual(featuresForTab("facilities"), ["facilities"]);
-  assert.deepEqual(featuresForTab("teamops"), ["teamops", "equipment"]);
+  assert.deepEqual(featuresForTab("sportpages"), ["teamops", "equipment"]);
   assert.equal(featureForTab("unknown"), "");
   assert.equal(featureLabel("game_scores"), "Games & Contests");
   assert.equal(featureLabel("equipment"), "Equipment");

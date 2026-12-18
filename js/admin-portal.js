@@ -13,7 +13,7 @@
     const ADMIN_NAV_GROUPS = [
       { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
       { id: "people", label: "People", tabs: ["students", "staff", "staffdirectory", "administration", "parents", "progress", "volunteers", "safety", "nurse", "compliance", "supervisor"] },
-      { id: "programs", label: "Programs & Teams", tabs: ["teams", "sportpages", "rosters", "bigevents", "tryouts", "teamops", "matchprep", "awards"] },
+      { id: "programs", label: "Programs & Teams", tabs: ["teams", "sportpages", "rosters", "bigevents", "tryouts", "matchprep", "awards"] },
       { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations", "safetyops", "gatepass"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
       { id: "administration", label: "Administration", tabs: ["opsdesk", "facilities", "archives", "schoolsettings", "access", "sis", "dataquality", "rollover", "analytics"] }
@@ -32,11 +32,10 @@
       parents: { label: "Parents", adOnly: true },
       volunteers: { label: "Volunteers", adOnly: false },
       teams: { label: "Programs", adOnly: false },
-      sportpages: { label: "Sports Pages", adOnly: false, roles: ["AD", "COACH"] },
+      sportpages: { label: "Sports Pages & Team Ops", adOnly: false, roles: ["AD", "COACH"] },
       rosters: { label: "Roster & Player Info", adOnly: false },
       bigevents: { label: "Events", adOnly: false },
       tryouts: { label: "Tryouts", adOnly: false },
-      teamops: { label: "Team Ops", adOnly: false },
       progress: { label: "Student Progress", adOnly: false },
       awards: { label: "Awards & Honors", adOnly: true },
       honors: { label: "Honors", adOnly: true },
@@ -93,7 +92,8 @@
 
     function getStoredAdminTab() {
       try {
-        const tab = localStorage.getItem(adminTabStorageKey()) || "";
+        let tab = localStorage.getItem(adminTabStorageKey()) || "";
+        if (tab === "teamops") tab = "sportpages";
         return ADMIN_TAB_META[tab] ? tab : "";
       } catch {
         return "";
@@ -520,6 +520,7 @@
 
     function switchAdminTab(tab, options = {}) {
       if (tab === "honors") tab = "awards";
+      if (tab === "teamops") tab = "sportpages";
       if (!isAdminTabAllowed(tab, currentSession?.role === "AD")) {
         showToast("This section is not available for your role.", "error");
         return;
@@ -528,7 +529,7 @@
       if (options.persist !== false && tab !== "newtab") setStoredAdminTab(tab);
       if (tab !== "newtab") recordRecentAdminTab(tab);
       const extraTabs = window.AdvancedFeatures?.adminTabIds?.() || [];
-      const allTabs = ["newtab", "dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "sportpages", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", "supervisor", "compliance", "safetyops", "gatepass", "sis", ...extraTabs];
+      const allTabs = ["newtab", "dashboard", "notifications", "dataquality", "rollover", "games", "practices", "teams", "sportpages", "teamops", "rosters", "pages", "excusals", "media", "operations", "students", "news", "archives", "staff", "supervisor", "compliance", "safetyops", "gatepass", "sis", ...extraTabs];
       allTabs.forEach(t => {
         const panel = document.getElementById(`admin-panel-${t}`);
         if (!panel) return;

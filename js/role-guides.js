@@ -15,7 +15,7 @@
         },
         {
           title: "Run programs and people",
-          body: "Programs and Roster & Player Info have separate tabs in the left navigation, alongside Student Directory, Student Progress, Volunteers, Tryouts, and Team Ops. Each program keeps its own roster tabs, titles, schedule, attendance, forms, and media."
+          body: "Programs, Sports Pages & Team Ops, and Roster & Player Info have separate tabs in the left navigation, alongside Student Directory, Student Progress, Volunteers, and Tryouts. Sports Pages & Team Ops includes public page content, player stats, practice plans, equipment, team page settings, and announcements. Each program keeps its own roster tabs, titles, schedule, attendance, forms, and media."
         },
         {
           title: "Communicate and control access",
@@ -84,13 +84,12 @@
           title: "Programs, people, and operations",
           features: [
             { name: "Programs", where: "Programs & Teams → Programs", body: "Create sports, edit public program details, assign coaching staff, build team forms, and archive a sport." },
-            { name: "Sports Pages", where: "Programs & Teams → Sports Pages", body: "Pick one sport and edit only its public page content, then preview the page. Rosters, schedules, forms, and payments stay in their own sections." },
+            { name: "Sports Pages & Team Ops", where: "Programs & Teams → Sports Pages & Team Ops", body: "Pick one sport and edit its public page content, player stats and stat leader visibility, practice plans, equipment, team page settings, and announcements. Rosters, schedules, forms, and payments stay in their own sections." },
             { name: "Roster & Player Info", where: "Programs & Teams → Roster & Player Info", body: "Build roster tabs, edit jersey numbers and positions, add student titles, import or export rosters, and email a full roster. Grades are managed in the Student Directory." },
             { name: "Student Directory", where: "Details → Student Directory", body: "Register or bulk-import student accounts, assign teams, export student information, promote a grade, archive graduates, and delete accounts when required. Changing a grade requires your AD password." },
             { name: "Student Progress", where: "Details → Student Progress", body: "Private, non-medical coach notes and progress observations. Keep medical and eligibility records with the school office." },
             { name: "Volunteers", where: "Details → Volunteers", body: "Create volunteer events, review sign-ups, and send reminders to families." },
-            { name: "Tryouts", where: "Programs & Teams → Tryouts", body: "Publish tryout details and manage tryout interest without exposing selection decisions publicly." },
-            { name: "Team Ops", where: "Programs & Teams → Team Ops", body: "Track equipment, inventory, and checkouts. Low-stock and overdue items can trigger notifications." }
+            { name: "Tryouts", where: "Programs & Teams → Tryouts", body: "Publish tryout details and manage tryout interest without exposing selection decisions publicly." }
           ]
         },
         {
@@ -152,7 +151,7 @@
           title: "Roster and student progress",
           features: [
             { name: "Programs", where: "Programs & Teams → Programs", body: "Update public program details and coaching staff for your teams." },
-            { name: "Sports Pages", where: "Programs & Teams → Sports Pages", body: "Pick one of your teams and edit only its public page content, then preview the page." },
+            { name: "Sports Pages & Team Ops", where: "Programs & Teams → Sports Pages & Team Ops", body: "Pick one of your teams and edit its public page content, player stats and stat leader visibility, practice plans, equipment, team page settings, and announcements." },
             { name: "Roster & Player Info", where: "Programs & Teams → Roster & Player Info", body: "Add or remove athletes, edit jersey numbers and positions, organize roster tabs, and set a student title such as Captain. Grades are managed in the Student Directory." },
             { name: "Student titles", where: "Programs & Teams → Roster & Player Info", body: "Titles appear beside the athlete's name on the public roster and in the student portal." },
             { name: "Student Progress", where: "Details → Student Progress", body: "Record private, non-medical progress notes for athletes on your teams. Do not store medical or eligibility records here." },
@@ -175,7 +174,6 @@
             { name: "Photos & Media", where: "Content → Photos & Media", body: "Upload team photos and videos, review family photo submissions, and approve or reject with a reason. Limited reviewers send decisions for approval." },
             { name: "Forms", where: "Content → Forms", body: "Create team forms, set submission limits, collect private uploads, and review responses. Limited reviewers send review decisions for approval." },
             { name: "Volunteers", where: "Details → Volunteers", body: "Create volunteer needs for your teams, review sign-ups, and send reminders." },
-            { name: "Team Ops", where: "Programs & Teams → Team Ops", body: "Track equipment and checkouts for your programs, choose which tabs athletes see on their team page, and post team announcements." },
             { name: "Facilities", where: "Administration → Facilities", body: "View facility and venue information available to coaches. School-wide settings remain AD-only." }
           ]
         },

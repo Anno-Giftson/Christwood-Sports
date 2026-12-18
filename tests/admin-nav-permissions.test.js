@@ -57,4 +57,23 @@ test("coach tab permissions still hide AD-only sections", () => {
   assert.equal(context.isAdminTabAllowed("games"), true);
 });
 
+test("Team Ops is merged into the Sports Pages tab", () => {
+  const context = loadAdminPortal("COACH");
+  const config = context.getAdminNavConfig();
+  const programs = config.groups.find(group => group.id === "programs");
+  assert.ok(programs);
+  assert.ok(programs.tabs.includes("sportpages"));
+  assert.equal(programs.tabs.includes("teamops"), false);
+  assert.equal(config.meta.teamops, undefined);
+  assert.equal(context.isAdminTabAllowed("sportpages"), true);
+  assert.equal(context.isAdminTabAllowed("teamops"), false);
+});
+
+test("Sports Pages renders Team Ops inline and no longer registers a Team Ops tab", () => {
+  const advancedAdmin = fs.readFileSync("js/advanced-admin.js", "utf8");
+  assert.match(advancedAdmin, /id="sport-page-team-ops"/);
+  assert.match(advancedAdmin, /renderTeamOpsPanel\(\{\s*targetId: "sport-page-team-ops"/);
+  assert.doesNotMatch(advancedAdmin, /\{ id: "teamops", label: "Team Ops"/);
+});
+
 

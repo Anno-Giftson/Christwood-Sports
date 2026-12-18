@@ -78,11 +78,10 @@
     { id: "dataquality", label: "Data Quality", adOnly: true },
     { id: "rollover", label: "Season Rollover", adOnly: true },
     { id: "forms", label: "Forms", adOnly: false },
-    { id: "sportpages", label: "Sports Pages", adOnly: false, roles: ["AD", "COACH"] },
+    { id: "sportpages", label: "Sports Pages & Team Ops", adOnly: false, roles: ["AD", "COACH"] },
     { id: "attendance", label: "Attendance", adOnly: false },
     { id: "gameday", label: "Game Day", adOnly: false },
     { id: "tryouts", label: "Tryouts", adOnly: false },
-    { id: "teamops", label: "Team Ops", adOnly: false },
     { id: "bigevents", label: "Events", adOnly: false },
     { id: "progress", label: "Student Progress", adOnly: false },
     { id: "volunteers", label: "Volunteers", adOnly: false },
@@ -122,13 +121,24 @@
     </div>`;
   }
 
-  function teamOptions(includeAll = false, selectedId = "") {
-    return `${includeAll ? `<option value="">All sports</option>` : ""}${teams().map(team => `<option value="${esc(team.id)}" ${team.id === selectedId ? "selected" : ""}>${esc(team.name)}</option>`).join("")}`;
+  function teamOptions(includeAll = false, selectedId = "", teamIds = null) {
+    const allowed = Array.isArray(teamIds) ? new Set(teamIds.map(String)) : null;
+    const options = teams()
+      .filter(team => !allowed || allowed.has(String(team.id)))
+      .map(team => `<option value="${esc(team.id)}" ${team.id === selectedId ? "selected" : ""}>${esc(team.name)}</option>`)
+      .join("");
+    return `${includeAll ? `<option value="">All sports</option>` : ""}${options}`;
   }
 
   function staffTeamOptions(selectedId = "") {
     return staffTeams().map(team => `<option value="${esc(team.id)}" ${team.id === selectedId ? "selected" : ""}>${esc(team.name)}</option>`).join("");
   }
+
+  const supervisorAllowsTab = tab => {
+    const features = window.SupervisorOps?.featuresForTab?.(tab) || [];
+    return currentSession?.supervisorActive === true &&
+      features.some(feature => currentSession.supervisorFeatures?.includes(feature));
+  };
 
   AF.injectAdminTabs = function () {
     const adminView = $("admin-view");
@@ -156,9 +166,7 @@
       toast("Physicals access has not been granted to this account.", "error");
       return;
     }
-    const supervisorFeatures = window.SupervisorOps?.featuresForTab?.(tab) || [];
-    const supervisorAllowed = currentSession?.supervisorActive === true &&
-      supervisorFeatures.some(feature => currentSession.supervisorFeatures?.includes(feature));
+    const supervisorAllowed = supervisorAllowsTab(tab);
     if (!supervisorAllowed && config?.adOnly && !isAd()) {
       toast("Only an Athletic Director can access this section.", "error");
       return;
@@ -178,7 +186,6 @@
       attendance: renderAttendancePanel,
       gameday: renderGameDayPanel,
       tryouts: renderTryoutsPanel,
-      teamops: renderTeamOpsPanel,
       bigevents: () => window.EventPlanner?.renderAdminPanel(),
       progress: renderProgressPanel,
       volunteers: renderVolunteersPanel,
@@ -332,14 +339,13 @@
       if (currentSession?.role === "NURSE" && tab.id !== "nurse") panelElement.classList.add("hidden");
       if (tab.id === "nurse" && !(currentSession?.role === "NURSE" || (currentSession?.role === "AD" && currentSession?.nurseAccess === true))) panelElement.classList.add("hidden");
       if (tab.adOnly && !isAd()) panelElement.classList.add("hidden");
-      if (Array.isArray(tab.roles) && !tab.roles.includes(currentSession?.role)) panelElement.classList.add("hidden");
+      if (Array.isArray(tab.roles) && !tab.roles.includes(currentSession?.role) && !supervisorAllowsTab(tab.id)) panelElement.classList.add("hidden");
       if (!panelElement.classList.contains("hidden")) {
         const renderers = {
           forms: renderFormsPanel,
           attendance: renderAttendancePanel,
           gameday: renderGameDayPanel,
           tryouts: renderTryoutsPanel,
-          teamops: renderTeamOpsPanel,
           bigevents: () => window.EventPlanner?.renderAdminPanel(),
           progress: renderProgressPanel,
           volunteers: renderVolunteersPanel,
@@ -379,14 +385,36 @@
   function renderSportPagesPanel() {
     const target = $("admin-panel-sportpages");
     if (!target) return;
+    const supervisorOnly = currentSession?.supervisorActive === true && !["AD", "COACH"].includes(currentSession?.role);
+    if (supervisorOnly) {
+      const assigned = Array.isArray(currentSession.assignedTeamIds) ? currentSession.assignedTeamIds.filter(Boolean).map(String) : [];
+      const available = (assigned.length ? teams().filter(team => assigned.includes(String(team.id))) : teams())
+        .slice()
+        .sort((left, right) => left.name.localeCompare(right.name));
+      if (!available.length) {
+        target.innerHTML = panel("Sports Pages & Team Ops", "Player stats, practice plans, equipment, team page settings, and announcements for your assigned programs.", `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">No programs are assigned to your account yet.</div>`);
+        return;
+      }
+      const selected = available.some(team => team.id === afState.sportPageTeamId) ? afState.sportPageTeamId : available[0].id;
+      afState.sportPageTeamId = selected;
+      target.innerHTML = panel("Sports Pages & Team Ops", "Player stats, practice plans, equipment, team page settings, and announcements for your assigned programs.", `<div id="sport-page-team-ops"></div>`);
+      void renderTeamOpsPanel({
+        targetId: "sport-page-team-ops",
+        teamId: selected,
+        hideTeamSelector: available.length === 1,
+        title: "Player Stats & Team Operations",
+        teamIds: available.map(team => team.id)
+      });
+      return;
+    }
     const teams = staffTeams().slice().sort((left, right) => left.name.localeCompare(right.name));
     if (!teams.length) {
-      target.innerHTML = panel("Sports Pages", "Pick a sport and edit only its public page.", `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">No programs are assigned to your account yet.</div>`);
+      target.innerHTML = panel("Sports Pages & Team Ops", "Pick a sport and edit its public page and team operations.", `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">No programs are assigned to your account yet.</div>`);
       return;
     }
     const selected = teams.some(team => team.id === afState.sportPageTeamId) ? afState.sportPageTeamId : teams[0].id;
     afState.sportPageTeamId = selected;
-    target.innerHTML = panel("Sports Pages", "Pick a sport and edit only its public page. Rosters, schedules, forms, payments, and media stay in their own sections.", `
+    target.innerHTML = panel("Sports Pages & Team Ops", "Pick a sport to edit its public page, player stats, practice plans, equipment, team page, and announcements.", `
       <div class="rounded-2xl border border-sky-200 bg-sky-50 p-4">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <label class="block flex-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">Sport
@@ -455,13 +483,29 @@
           <button type="submit" class="rounded-xl bg-christwood-blue px-5 py-2.5 text-sm font-bold text-white hover:bg-christwood-royal">Save public content</button>
         </div>
       </form>
+
+      <div id="sport-page-team-ops" class="mt-6"></div>
     `);
     if (typeof loadSportPageEditor === "function") loadSportPageEditor();
+    void renderTeamOpsPanel({
+      targetId: "sport-page-team-ops",
+      teamId: selected,
+      hideTeamSelector: true,
+      title: "Player Stats & Team Operations",
+      teamIds: teams.map(team => team.id)
+    });
   }
 
   AF.selectSportPageTeam = function (teamId) {
     afState.sportPageTeamId = teamId;
     if (typeof selectSportPageTeam === "function") selectSportPageTeam(teamId);
+    void renderTeamOpsPanel({
+      targetId: "sport-page-team-ops",
+      teamId,
+      hideTeamSelector: true,
+      title: "Player Stats & Team Operations",
+      teamIds: staffTeams().map(team => team.id)
+    });
   };
 
   function sportPageLiveTeam() {
@@ -1478,14 +1522,22 @@
     ];
   }
 
-  async function renderTeamOpsPanel() {
-    const target = $("admin-panel-teamops");
+  async function renderTeamOpsPanel(options = {}) {
+    const targetId = options.targetId || afState.opsTargetId || "sport-page-team-ops";
+    const target = $(targetId);
     if (!target) return;
-    const teamId = $("af-ops-team")?.value || selectedTeam();
+    const teamId = options.teamId || $("af-ops-team")?.value || $("sport-page-team-selector")?.value || afState.opsTeamId || selectedTeam();
+    const teamIds = options.teamIds || afState.opsTeamIds || null;
+    afState.opsTargetId = targetId;
+    afState.opsTeamId = teamId;
+    if (options.teamIds) afState.opsTeamIds = options.teamIds;
+    afState.opsTitle = options.title || afState.opsTitle || "Sports Pages & Team Ops";
+    const renderSeq = (afState.opsRenderSeq || 0) + 1;
+    afState.opsRenderSeq = renderSeq;
     const statsTemplate = statTemplateFor(teamId);
     const team = teams().find(item => item.id === teamId);
     const roster = team?.roster || [];
-    const [statsResult, plansResult, equipmentResult, checkoutsResult, damageResult, purchaseResult, teamPageResult, announcementsResult] = await Promise.all([
+    const results = await Promise.all([
       supabaseClient.from("csw_player_stats").select("*").eq("team_id", teamId),
       supabaseClient.from("csw_practice_plans").select("*").eq("team_id", teamId).order("plan_date", { ascending: false }).limit(30),
       supabaseClient.from("csw_equipment").select("*").eq("team_id", teamId).order("updated_at", { ascending: false }).limit(100),
@@ -1495,6 +1547,8 @@
       supabaseClient.from("csw_team_pages").select("*").eq("team_id", teamId).maybeSingle(),
       supabaseClient.from("csw_team_announcements").select("*").eq("team_id", teamId).order("pinned", { ascending: false }).order("published_at", { ascending: false }).limit(50)
     ]);
+    if (afState.opsRenderSeq !== renderSeq) return;
+    const [statsResult, plansResult, equipmentResult, checkoutsResult, damageResult, purchaseResult, teamPageResult, announcementsResult] = results;
     const stats = statsResult.data || [];
     const plans = plansResult.data || [];
     const equipment = equipmentResult.data || [];
@@ -1506,12 +1560,12 @@
     const openCheckoutFor = equipmentId => checkouts.find(row => row.equipment_id === equipmentId);
     const statFor = (email, key) => stats.find(row => String(row.student_email).toLowerCase() === String(email).toLowerCase())?.stats?.[key] ?? "";
     const labelFor = key => (Array.isArray(team?.statLabels) ? team.statLabels.find(item => item?.key === key)?.label : "") || statsTemplate.find(item => item.key === key)?.label || key;
-    target.innerHTML = panel("Team Operations", "Player stats, public stat leaders, practice plans, and equipment for the selected program.", `
-      <label class="text-xs font-bold uppercase text-slate-600">Sport
-        <select id="af-ops-team" onchange="AdvancedFeatures.renderTeamOpsPanel()" class="block mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm">${teamOptions()}</select>
-      </label>
+    target.innerHTML = panel(afState.opsTitle, "Player stats, public stat leaders, practice plans, equipment, team page settings, and announcements for the selected program.", `
+      ${options.hideTeamSelector ? "" : `<label class="text-xs font-bold uppercase text-slate-600">Sport
+        <select id="af-ops-team" onchange="AdvancedFeatures.renderTeamOpsPanel()" class="block mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm">${teamOptions(false, teamId, teamIds)}</select>
+      </label>`}
 
-      <div class="mt-6">
+      <div class="${options.hideTeamSelector ? "" : "mt-6"}">
         <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Player Stats</h3>
         <div class="flex flex-wrap items-center gap-3 mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" id="af-public-stats" ${team?.publicStats ? "checked" : ""} onchange="AdvancedFeatures.togglePublicStats(this.checked)" class="rounded" /> Show stat leaders on the public sport page</label>

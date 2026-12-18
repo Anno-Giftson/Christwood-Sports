@@ -391,8 +391,8 @@
     add("parents-without-links", "Parent accounts without student links", parentProfiles.filter(parent => !linkedParents.has(parent.id)).length, "parents", "These parents can sign in but cannot see a student.", "medium");
     add("pending-photos", "Photo submissions waiting for review", photoSubmissions.filter(photo => (photo.status || "pending") === "pending").length, "photos", "Review or reject pending family photo submissions.", "medium");
     add("open-form-responses", "Form responses waiting for review", formResponses.filter(response => !response.status || ["new", "in_review"].includes(response.status)).length, "forms", "Open responses need a decision or follow-up.", "medium");
-    add("low-stock-equipment", "Equipment at or below its low-stock threshold", equipment.filter(item => Number(item.min_quantity || 0) > 0 && Number(item.quantity || 0) <= Number(item.min_quantity || 0) && item.status !== "retired").length, "teamops", "Reorder or reassign equipment before the next contest.", "medium");
-    add("overdue-equipment", "Equipment checkouts past due", overdueCheckouts.length, "teamops", "Send reminders or mark the items returned.", "high");
+    add("low-stock-equipment", "Equipment at or below its low-stock threshold", equipment.filter(item => Number(item.min_quantity || 0) > 0 && Number(item.quantity || 0) <= Number(item.min_quantity || 0) && item.status !== "retired").length, "sportpages", "Reorder or reassign equipment before the next contest.", "medium");
+    add("overdue-equipment", "Equipment checkouts past due", overdueCheckouts.length, "sportpages", "Send reminders or mark the items returned.", "high");
     const eventDateById = new Map(volunteerEvents.map(event => [event.id, event.event_date]));
     const today = new Date().toISOString().slice(0, 10);
     const staleVolunteerSignups = volunteerSignups.filter(signup => {

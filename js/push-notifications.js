@@ -354,7 +354,7 @@ function handlePushAction(action, channelId = "") {
     setTimeout(() => scrollToSection("volunteer-section"), 100);
   } else if (action === "equipment" && staff) {
     switchMainView("admin");
-    switchAdminTab("teamops");
+    switchAdminTab("sportpages");
   } else if (action === "travel" && staff) {
     switchMainView("admin");
     switchAdminTab("gameday");

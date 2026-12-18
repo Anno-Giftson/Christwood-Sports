@@ -9,7 +9,7 @@
     { key: "photos_review", label: "Photo Review", baseline: ["AD", "COACH"], limited: true, coachGrantable: true },
     { key: "volunteers", label: "Volunteers", baseline: ["AD", "COACH"], limited: true, coachGrantable: true },
     { key: "tryouts", label: "Tryouts", baseline: ["AD", "COACH"], limited: true },
-    { key: "teamops", label: "Team Ops", baseline: ["AD", "COACH"], limited: true, coachGrantable: true },
+    { key: "teamops", label: "Sports Pages & Team Ops", baseline: ["AD", "COACH"], limited: true, coachGrantable: true },
     { key: "facilities", label: "Facilities", baseline: ["AD", "COACH"], limited: true },
     { key: "equipment", label: "Equipment", baseline: ["AD", "COACH"], limited: true },
     { key: "progress_notes", label: "Student Progress", baseline: ["AD", "COACH"], limited: true },
