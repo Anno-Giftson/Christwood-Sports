@@ -287,6 +287,26 @@
     return [...byEmail.values()].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
   }
 
+  function teamIdsForStudent(email) {
+    const lower = String(email || "").trim().toLowerCase();
+    if (!lower) return [];
+    const validTeamIds = new Set((getState().teams || []).map(team => String(team.id)));
+    const ids = new Set();
+    (getState().teams || []).forEach(team => {
+      if ((team.roster || []).some(player => String(player.email || "").trim().toLowerCase() === lower)) {
+        ids.add(String(team.id));
+      }
+    });
+    (getState().studentDirectory || []).forEach(student => {
+      if (String(student.email || "").trim().toLowerCase() !== lower) return;
+      if (student.teamId) ids.add(String(student.teamId));
+      (Array.isArray(student.teamIds) ? student.teamIds : []).forEach(id => {
+        if (id) ids.add(String(id));
+      });
+    });
+    return [...ids].filter(id => validTeamIds.has(id));
+  }
+
   function ensureModal() {
     if ($("admin-preview-as-modal")) return;
     document.body.insertAdjacentHTML("beforeend", `
@@ -419,7 +439,7 @@
     return studentsForTeam(teamId).find(student => student.email === email) || null;
   }
 
-  function buildSession(role, team, student) {
+  function buildSession(role, team, student, studentTeamIds = []) {
     if (role === "STUDENT") {
       return {
         id: student.id,
@@ -427,7 +447,7 @@
         name: student.name,
         email: student.email,
         grade: student.grade || "",
-        assignedTeamIds: [team.id],
+        assignedTeamIds: studentTeamIds.length ? studentTeamIds : [team.id],
         teamId: team.id,
         mustChangePassword: false,
         preview: true
@@ -500,12 +520,14 @@
       return;
     }
     let student = null;
+    let studentTeamIds = [];
     if (role === "STUDENT") {
       student = selectedStudent(teamId);
       if (!student) {
         toast("Choose an athlete on this roster to preview the student portal.", "error");
         return;
       }
+      studentTeamIds = teamIdsForStudent(student.email);
     } else if (role === "PARENT") {
       student = {
         id: "preview-student:sample",
@@ -537,7 +559,9 @@
     installClientGuard();
 
     const stateRef = getState();
-    stateRef.studentTeamIds = role === "STUDENT" ? [team.id] : [];
+    stateRef.studentTeamIds = role === "STUDENT"
+      ? (studentTeamIds.length ? studentTeamIds : [team.id])
+      : [];
     stateRef.parentTeamIds = role === "PARENT" ? [team.id] : [];
     root.cswPreviewParentDashboard = role === "PARENT" ? buildParentDashboard(team, student) : null;
     root.cswPreviewFamilyChat = role === "PARENT" ? {
@@ -555,7 +579,7 @@
         createdAt: new Date().toISOString()
       }]
     } : null;
-    setSession(buildSession(role, team, student));
+    setSession(buildSession(role, team, student, studentTeamIds));
 
     close();
     updateBanner();
@@ -635,6 +659,6 @@
     syncForm,
     isActive,
     canWrite,
-    _test: { isBlockedRequest, isReadOnlyRpc, studentsForTeam, preferredPreviewTeamId, installFetchGuard, removeFetchGuard, installClientGuard, removeClientGuard }
+    _test: { isBlockedRequest, isReadOnlyRpc, studentsForTeam, teamIdsForStudent, preferredPreviewTeamId, installFetchGuard, removeFetchGuard, installClientGuard, removeClientGuard }
   };
 })();

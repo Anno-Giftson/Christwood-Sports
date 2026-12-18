@@ -134,8 +134,11 @@ test("preview swaps the session and restores it on exit", () => {
   const sandbox = loadPreview({
     document: { getElementById: id => elements.get(id) || null, body: { insertAdjacentHTML() {} } },
     state: {
-      teams: [{ id: "fall-fb-b", name: "Boys Football", coach: "Coach Rivera", roster: [{ name: "Jacob", email: "jacob@example.com", grade: "12" }] }],
-      studentDirectory: [{ id: "student-1", name: "Jacob", email: "jacob@example.com", grade: "12", teamIds: ["fall-fb-b"] }],
+      teams: [
+        { id: "fall-fb-b", name: "Boys Football", coach: "Coach Rivera", roster: [{ name: "Jacob", email: "jacob@example.com", grade: "12" }] },
+        { id: "win-bball-b", name: "Boys Basketball", coach: "Coach Lee", roster: [{ name: "Jacob", email: "jacob@example.com", grade: "12" }] }
+      ],
+      studentDirectory: [{ id: "student-1", name: "Jacob", email: "jacob@example.com", grade: "12", teamIds: ["fall-fb-b", "win-bball-b"] }],
       studentTeamIds: [],
       parentTeamIds: [],
       games: [],
@@ -149,7 +152,8 @@ test("preview swaps the session and restores it on exit", () => {
   sandbox.AdminPreview.start();
   assert.equal(sandbox.currentSession.role, "STUDENT");
   assert.equal(sandbox.currentSession.email, "jacob@example.com");
-  assert.deepEqual([...sandbox.state.studentTeamIds], ["fall-fb-b"]);
+  assert.deepEqual([...sandbox.currentSession.assignedTeamIds], ["fall-fb-b", "win-bball-b"]);
+  assert.deepEqual([...sandbox.state.studentTeamIds], ["fall-fb-b", "win-bball-b"]);
   assert.equal(sandbox.cswPreviewState.active, true);
   assert.equal(sandbox.cswPreviewState.allowWrites, false);
   assert.equal(view, "student");
@@ -213,6 +217,21 @@ test("preview student choices come from the selected sport roster", () => {
   assert.equal(students[0].id, "student-1");
   assert.equal(students[0].name, "Jacob");
   assert.equal(students[0].email, "jacob@example.com");
+});
+
+test("student preview includes every program the athlete is rostered on", () => {
+  const sandbox = loadPreview({
+    state: {
+      teams: [
+        { id: "fall-fb-b", name: "Boys Football", roster: [{ name: "Jacob", email: "jacob@example.com" }] },
+        { id: "win-bball-b", name: "Boys Basketball", roster: [{ name: "Jacob", email: "jacob@example.com" }] },
+        { id: "win-arch-b", name: "Boys Archery", roster: [] }
+      ],
+      studentDirectory: [{ id: "student-1", name: "Jacob", email: "jacob@example.com", teamIds: ["fall-fb-b", "win-bball-b"] }]
+    }
+  });
+  assert.deepEqual([...sandbox.AdminPreview._test.teamIdsForStudent("JACOB@example.com")], ["fall-fb-b", "win-bball-b"]);
+  assert.deepEqual([...sandbox.AdminPreview._test.teamIdsForStudent("nobody@example.com")], []);
 });
 
 test("parent preview uses a sample family instead of a real student", () => {

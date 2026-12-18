@@ -614,13 +614,15 @@
     }
 
     function getStudentTeamIds(email) {
-      if (currentSession?.role === "STUDENT" && Array.isArray(state.studentTeamIds)) {
-        return state.studentTeamIds;
+      const lower = String(email || "").toLowerCase();
+      const rosterTeamIds = (state.teams || [])
+        .filter(team => (team.roster || []).some(player => String(player.email || "").toLowerCase() === lower))
+        .map(team => team.id);
+      if (currentSession?.role === "STUDENT") {
+        const scopedTeamIds = Array.isArray(state.studentTeamIds) ? state.studentTeamIds : [];
+        return [...new Set([...scopedTeamIds, ...rosterTeamIds])];
       }
-      const lower = (email || "").toLowerCase();
-      return state.teams
-        .filter(t => (t.roster || []).some(r => (r.email || "").toLowerCase() === lower))
-        .map(t => t.id);
+      return rosterTeamIds;
     }
 
     function canViewGameTravelDetails(game) {
