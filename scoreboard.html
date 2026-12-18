@@ -37,6 +37,28 @@
     .sponsor span { display: block; color: var(--muted); font-size: 10px; margin-top: 2px; }
     .footer { margin-top: 18px; text-align: center; color: var(--muted); font-size: 11px; }
     .footer a { color: var(--royal); font-weight: 700; }
+    body.kiosk { background: #020617; color: #e2e8f0; }
+    body.kiosk .wrap { max-width: 1600px; padding: 28px; }
+    body.kiosk .hero { border-radius: 28px; padding: 34px; }
+    body.kiosk h1 { font-size: clamp(40px, 6vw, 82px); }
+    body.kiosk .subtitle { font-size: 20px; }
+    body.kiosk .status { font-size: 14px; }
+    body.kiosk .grid { gap: 24px; margin-top: 24px; }
+    body.kiosk .card { border-color: #1e293b; background: #0f172a; padding: 26px; }
+    body.kiosk .card h2 { color: #93c5fd; font-size: 20px; }
+    body.kiosk .game { border-color: #1e293b; padding: 18px 0; }
+    body.kiosk .team { color: #f8fafc; font-size: 24px; }
+    body.kiosk .meta { color: #94a3b8; font-size: 15px; }
+    body.kiosk .score { color: #93c5fd; font-size: 38px; }
+    body.kiosk .score.final { color: #fca5a5; }
+    body.kiosk .badge { background: #172554; color: #bfdbfe; font-size: 12px; }
+    body.kiosk .empty { color: #94a3b8; font-size: 18px; }
+    body.kiosk .sponsor { border-color: #1e293b; background: #0f172a; padding: 18px; }
+    body.kiosk .sponsor img { width: 70px; height: 70px; background: #1e293b; }
+    body.kiosk .sponsor strong { color: #f8fafc; font-size: 20px; }
+    body.kiosk .sponsor span { color: #94a3b8; font-size: 13px; }
+    body.kiosk .sponsor-grid { grid-template-columns: 1fr; max-width: 760px; margin: 0 auto; }
+    body.kiosk .footer { display: none; }
   </style>
 </head>
 <body>
@@ -61,7 +83,7 @@
       <h2 id="sponsor-title">Thank you to our sponsors</h2>
       <div class="sponsor-grid" id="sponsor-grid"></div>
     </section>
-    <p class="footer">Read-only public scoreboard. No payments or personal data are collected. <a href="./">Open the full athletics portal</a></p>
+    <p class="footer">Read-only public scoreboard. No payments or personal data are collected. <a href="./athletics-hub.html">Athletics Hub</a> · <a href="./">Open the full athletics portal</a></p>
   </main>
   <script>
     (function () {
@@ -69,6 +91,9 @@
       const SUPABASE_URL = "https://abzaisrkoqexyxupxbzm.supabase.co";
       const SUPABASE_ANON_KEY = "sb_publishable_Vn4tP1mwXCJz5H-FA56j5Q_CJid6AEz";
       const $ = id => document.getElementById(id);
+      const isKiosk = new URLSearchParams(location.search).get("kiosk") === "1";
+      if (isKiosk) document.body.classList.add("kiosk");
+      let sponsorRotation = { list: [], index: 0, timer: null };
       const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
       const dateText = value => {
         if (!value) return "Date TBD";
@@ -88,6 +113,34 @@
           : `<div class="score">${esc(game.game_time || "TBD")}</div>`;
         return `<div class="game"><div><div class="team">${esc(game.team_name || game.team_id)} <span style="color:#64748b;font-weight:600">${esc(home)}</span> ${esc(game.opponent || "Opponent")}</div><div class="meta">${esc(dateText(game.game_date))}${game.location ? ` · ${esc(game.location)}` : ""}</div><div class="meta"><span class="badge">${esc(game.status || (final ? "Final" : "Scheduled"))}</span></div></div>${score}</div>`;
       }
+      function sponsorCard(sponsor) {
+        const link = safeUrl(sponsor.link_url);
+        const logo = safeUrl(sponsor.logo_url);
+        const inner = `${logo ? `<img src="${esc(logo)}" alt="" loading="lazy" />` : ""}<div><strong>${esc(sponsor.name || "Sponsor")}</strong><span>${esc(sponsor.package || sponsor.recognition || "Supporter")}</span></div>`;
+        return link ? `<a class="sponsor" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${inner}</a>` : `<div class="sponsor">${inner}</div>`;
+      }
+      function renderSponsors(sponsors, settings) {
+        const showSponsors = settings.show_sponsors !== false && sponsors.length > 0;
+        $("sponsor-section").hidden = !showSponsors;
+        if (!showSponsors) return;
+        $("sponsor-title").textContent = settings.sponsor_headline || "Thank you to our sponsors";
+        sponsorRotation.list = sponsors;
+        if (sponsorRotation.timer) { clearInterval(sponsorRotation.timer); sponsorRotation.timer = null; }
+        if (isKiosk) {
+          sponsorRotation.index = 0;
+          const showOne = () => {
+            const sponsor = sponsorRotation.list[sponsorRotation.index % sponsorRotation.list.length];
+            $("sponsor-grid").innerHTML = sponsorCard(sponsor);
+          };
+          showOne();
+          sponsorRotation.timer = setInterval(() => {
+            sponsorRotation.index = (sponsorRotation.index + 1) % sponsorRotation.list.length;
+            showOne();
+          }, 8000);
+        } else {
+          $("sponsor-grid").innerHTML = sponsors.map(sponsorCard).join("");
+        }
+      }
       function render(data) {
         const settings = data?.settings || {};
         $("scoreboard-title").textContent = settings.headline || "Christwood Scoreboard";
@@ -101,17 +154,7 @@
           ? `<p class="empty">Upcoming contests are hidden.</p>`
           : (upcoming.length ? upcoming.map(game => gameRow(game, false)).join("") : `<p class="empty">No upcoming contests posted yet.</p>`);
         const sponsors = Array.isArray(data?.sponsors) ? data.sponsors : [];
-        const showSponsors = settings.show_sponsors !== false && sponsors.length > 0;
-        $("sponsor-section").hidden = !showSponsors;
-        if (showSponsors) {
-          $("sponsor-title").textContent = settings.sponsor_headline || "Thank you to our sponsors";
-          $("sponsor-grid").innerHTML = sponsors.map(sponsor => {
-            const link = safeUrl(sponsor.link_url);
-            const logo = safeUrl(sponsor.logo_url);
-            const inner = `${logo ? `<img src="${esc(logo)}" alt="" loading="lazy" />` : ""}<div><strong>${esc(sponsor.name || "Sponsor")}</strong><span>${esc(sponsor.package || sponsor.recognition || "Supporter")}</span></div>`;
-            return link ? `<a class="sponsor" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${inner}</a>` : `<div class="sponsor">${inner}</div>`;
-          }).join("");
-        }
+        renderSponsors(sponsors, settings);
         $("scoreboard-status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · refreshes automatically`;
       }
       async function load() {
@@ -135,7 +178,7 @@
         }
       }
       load();
-      setInterval(load, 60000);
+      setInterval(load, isKiosk ? 30000 : 60000);
     })();
   </script>
 </body>

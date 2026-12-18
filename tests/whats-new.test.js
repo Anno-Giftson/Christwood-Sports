@@ -45,7 +45,7 @@ test("what's new remembers dismissal per version and user", () => {
   assert.equal(tools.hasSeen(), false);
   tools.markSeen();
   assert.equal(tools.hasSeen(), true);
-  assert.ok([...store.keys()][0].includes("2026-12-07"));
+  assert.ok([...store.keys()][0].includes(tools.VERSION));
   assert.ok([...store.keys()][0].includes("user-1"));
   tools.reset();
   assert.equal(tools.hasSeen(), false);

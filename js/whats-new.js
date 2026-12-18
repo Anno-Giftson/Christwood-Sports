@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
 
-  const VERSION = "2026-12-07";
+  const VERSION = "2026-12-08";
   const STORAGE_PREFIX = "csw_whats_new_seen";
   const ALL_ROLES = ["AD", "COACH", "NURSE", "SUPERVISOR", "STUDENT", "PARENT"];
 
@@ -98,6 +98,44 @@
       body: "Use “Draft from score” on the Game Day page to turn a final score into a recap you can edit before saving.",
       where: "Game Day → Live scoring log & recap",
       audience: ["AD", "COACH"]
+    },
+    {
+      id: "record-book",
+      icon: "scoreboard",
+      title: "All-time record book",
+      body: "A new public page celebrates school records, championship banners, and milestone moments.",
+      where: "Public Athletics Hub → Record Book",
+      link: "./athletics-hub.html#records",
+      linkLabel: "Open record book",
+      audience: ALL_ROLES
+    },
+    {
+      id: "athletics-hub",
+      icon: "guides",
+      title: "New public Athletics Hub",
+      body: "Game previews, highlight reels, family FAQ, pulse surveys, and an alumni mentor network are now in one public place.",
+      where: "Public Athletics Hub",
+      link: "./athletics-hub.html",
+      linkLabel: "Open Athletics Hub",
+      audience: ALL_ROLES
+    },
+    {
+      id: "kiosk",
+      icon: "scoreboard",
+      title: "Scoreboard kiosk mode",
+      body: "Open a full-screen, auto-refreshing scoreboard for the gym lobby or gate. Sponsor cards rotate automatically.",
+      where: "Public scoreboard",
+      link: "./scoreboard.html?kiosk=1",
+      linkLabel: "Open kiosk",
+      audience: ALL_ROLES
+    },
+    {
+      id: "growth-suite",
+      icon: "certifications",
+      title: "Staff growth suite",
+      body: "Fifteen new staff tools: scouting, playing time, sponsor fulfillment, concessions, maintenance, trip packets, development reports, weather automation, and more.",
+      where: "Admin Center → Growth Suite",
+      audience: ["AD", "COACH", "NURSE", "SUPERVISOR"]
     },
     {
       id: "accessibility",

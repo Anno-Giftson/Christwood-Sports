@@ -37,7 +37,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/tailwind.css?v=1">
-  <link rel="stylesheet" href="./css/app.css?v=68">
+  <link rel="stylesheet" href="./css/app.css?v=70">
   <script>
     try {
       if (new URLSearchParams(window.location.search).get("pane") === "1") {
@@ -149,6 +149,7 @@
               <button onclick="switchMainView('public', true); scrollToSection('facilities-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities</button>
               <button onclick="switchMainView('public', true); scrollToSection('volunteer-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Volunteer</button>
               <button onclick="switchMainView('public', true); scrollToSection('photo-submissions-section'); this.closest('details').open=false" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Photos</button>
+              <a href="./athletics-hub.html" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Athletics Hub</a>
               <button id="nav-pages-btn" onclick="switchMainView('public', true); scrollToSection('custom-pages-section'); this.closest('details').open=false" class="hidden w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Pages</button>
             </div>
           </details>
@@ -232,6 +233,7 @@
       <button onclick="switchMainView('public', true); scrollToSection('facilities-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Facilities &amp; Directions</button>
       <button onclick="switchMainView('public', true); scrollToSection('volunteer-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Volunteer</button>
       <button onclick="switchMainView('public', true); scrollToSection('photo-submissions-section'); toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Family Photos</button>
+      <a href="./athletics-hub.html" onclick="toggleMobileMenu()" class="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Athletics Hub</a>
       <button id="mobile-nav-pages-btn" onclick="switchMainView('public', true); scrollToSection('custom-pages-section'); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Pages</button>
       <button id="mobile-guide-menu-btn" onclick="openFeatureGuide(); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100">Feature guide</button>
       <button id="mobile-btn-logout" onclick="requestLogout(); toggleMobileMenu()" class="hidden block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-rose-600 hover:bg-rose-50">Sign Out</button>
@@ -3728,7 +3730,8 @@
   <script src="./js/game-day-live.js"></script>
   <script src="./js/offline-coach.js"></script>
   <script src="./js/role-guides.js"></script>
-  <script src="./js/whats-new.js?v=2"></script>
+  <script src="./js/athletics-growth.js?v=1"></script>
+  <script src="./js/whats-new.js?v=3"></script>
   <script src="./js/app-init.js"></script>
 </body>
 </html>
