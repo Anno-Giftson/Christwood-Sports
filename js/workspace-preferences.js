@@ -143,7 +143,7 @@
   function ensureModal() {
     if ($("workspace-prefs-modal")) return;
     document.body.insertAdjacentHTML("beforeend", `
-      <div id="workspace-prefs-modal" class="hidden fixed inset-0 z-[120] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div id="workspace-prefs-modal" class="hidden fixed inset-0 z-[260] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl">
           <div class="flex items-start justify-between gap-3 pb-4 border-b border-slate-200">
             <div>

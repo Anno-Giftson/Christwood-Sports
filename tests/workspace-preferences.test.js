@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
 require("../js/admin-workspace.js");
 require("../js/workspace-preferences.js");
@@ -85,4 +87,13 @@ test("admin workspace ignores sections the current user cannot access", () => {
 test("admin workspace normalizes unknown view modes to classic", () => {
   workspace.applyViewMode("unsupported");
   assert.equal(workspace.state.mode, "classic");
+});
+
+test("customize view stacks above the My Settings dialog", () => {
+  const root = path.join(__dirname, "..");
+  const preferences = fs.readFileSync(path.join(root, "js", "workspace-preferences.js"), "utf8");
+  const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
+
+  assert.match(preferences, /id="workspace-prefs-modal"[^>]*z-\[260\]/);
+  assert.match(index, /id="personal-settings-modal"[^>]*z-\[250\]/);
 });
