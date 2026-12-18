@@ -21,6 +21,14 @@ function sameBytes(left, right) {
   return left.every((value, index) => value === right[index]);
 }
 
+function withPushTimeout(promise, ms, message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 function subscriptionUsesCurrentKey(subscription) {
   const key = subscription?.options?.applicationServerKey;
   return Boolean(key) && sameBytes(new Uint8Array(key), urlBase64ToUint8Array(PUSH_PUBLIC_KEY));
@@ -109,8 +117,8 @@ async function refreshPushState() {
     return;
   }
   try {
-    const registration = await navigator.serviceWorker.getRegistration();
-    let subscription = registration ? await registration.pushManager.getSubscription() : null;
+    const registration = await withPushTimeout(navigator.serviceWorker.getRegistration(), 5000, "Service worker lookup timed out.");
+    let subscription = registration ? await withPushTimeout(registration.pushManager.getSubscription(), 5000, "Push subscription lookup timed out.") : null;
     if (Notification.permission !== "granted" || !registration) {
       pushState = "off";
       updatePushAlertButton();
@@ -129,12 +137,12 @@ async function refreshPushState() {
       return;
     }
     if (subscription && !subscriptionUsesCurrentKey(subscription)) {
-      subscription = await ensurePushSubscription(registration);
+      subscription = await withPushTimeout(ensurePushSubscription(registration), 15000, "Push subscription update timed out.");
     }
-    if (!subscription) subscription = await ensurePushSubscription(registration);
+    if (!subscription) subscription = await withPushTimeout(ensurePushSubscription(registration), 15000, "Push subscription timed out.");
     pushState = "on";
     updatePushAlertButton();
-    await syncPushSubscription(subscription);
+    await withPushTimeout(syncPushSubscription(subscription), 8000, "Push subscription sync timed out.");
   } catch {
     pushState = "off";
     updatePushAlertButton();
@@ -160,6 +168,12 @@ async function togglePushNotifications() {
     showToast("Notifications are blocked. Allow them in your browser site settings, then try again.", "error");
     return;
   }
+  if (navigator.onLine === false) {
+    pushState = "off";
+    updatePushAlertButton();
+    showToast("You are offline. Connect to the internet, then try turning on alerts again.", "error");
+    return;
+  }
 
   pushState = "working";
   updatePushAlertButton();
@@ -173,11 +187,11 @@ async function togglePushNotifications() {
       return;
     }
     if (!navigator.serviceWorker.controller) {
-      await navigator.serviceWorker.register("./sw.js");
+      await withPushTimeout(navigator.serviceWorker.register("./sw.js"), 8000, "Service worker registration timed out.");
     }
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = await ensurePushSubscription(registration);
-    if (!(await syncPushSubscription(subscription))) {
+    const registration = await withPushTimeout(navigator.serviceWorker.ready, 8000, "The service worker did not become ready.");
+    const subscription = await withPushTimeout(ensurePushSubscription(registration), 12000, "Push subscription timed out.");
+    if (!(await withPushTimeout(syncPushSubscription(subscription), 8000, "The push subscription could not be saved."))) {
       throw new Error("The push subscription could not be saved.");
     }
     pushState = "on";
@@ -187,7 +201,7 @@ async function togglePushNotifications() {
     console.warn("Could not enable push alerts:", error);
     pushState = "off";
     updatePushAlertButton();
-    showToast("Could not enable background push alerts. Try again from a secure page.", "error");
+    showToast("Could not enable background push alerts. Check your connection and try again.", "error");
   }
 }
 
@@ -195,13 +209,13 @@ async function disablePushNotifications(showMessage = true) {
   pushState = "working";
   updatePushAlertButton();
   try {
-    const registration = await navigator.serviceWorker.getRegistration();
-    const subscription = registration ? await registration.pushManager.getSubscription() : null;
+    const registration = await withPushTimeout(navigator.serviceWorker.getRegistration(), 5000, "Service worker lookup timed out.");
+    const subscription = registration ? await withPushTimeout(registration.pushManager.getSubscription(), 5000, "Push subscription lookup timed out.") : null;
     if (subscription) {
       if (supabaseClient) {
-        await supabaseClient.rpc("csw_delete_push_subscription", { p_endpoint: subscription.endpoint });
+        await withPushTimeout(supabaseClient.rpc("csw_delete_push_subscription", { p_endpoint: subscription.endpoint }), 5000, "Push subscription cleanup timed out.").catch(() => {});
       }
-      await subscription.unsubscribe();
+      await withPushTimeout(subscription.unsubscribe(), 8000, "Push subscription removal timed out.");
     }
     try {
       localStorage.removeItem(PUSH_ENDPOINT_KEY);
@@ -396,3 +410,7 @@ function handlePushLanding() {
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("message", handlePushServiceWorkerMessage);
 }
+
+window.addEventListener("online", () => {
+  if (pushState !== "working") void refreshPushState();
+});
