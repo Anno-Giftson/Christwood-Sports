@@ -30,7 +30,7 @@
       steps: [
         {
           title: "Your assigned programs",
-          body: "Your portal shows only the sports you lead. Open Programs to update public program details, or Roster & Player Info to manage athletes, jersey numbers, positions, grades, roster tabs, and titles for those teams. The Student Directory is read-only for coaches."
+          body: "Your portal shows only the sports you lead. Open Programs to update public program details, or Roster & Player Info to manage athletes, jersey numbers, positions, roster tabs, and titles for those teams. Grades come from the Student Directory and are read-only for coaches."
         },
         {
           title: "Game day and attendance",
@@ -85,8 +85,8 @@
           features: [
             { name: "Programs", where: "Programs & Teams → Programs", body: "Create sports, edit public program details, assign coaching staff, build team forms, and archive a sport." },
             { name: "Sports Pages", where: "Programs & Teams → Sports Pages", body: "Pick one sport and edit only its public page content, then preview the page. Rosters, schedules, forms, and payments stay in their own sections." },
-            { name: "Roster & Player Info", where: "Programs & Teams → Roster & Player Info", body: "Build roster tabs, edit jersey numbers, positions, and grades, add student titles, import or export rosters, and email a full roster." },
-            { name: "Student Directory", where: "Details → Student Directory", body: "Register or bulk-import student accounts, assign teams, export student information, promote a grade, archive graduates, and delete accounts when required." },
+            { name: "Roster & Player Info", where: "Programs & Teams → Roster & Player Info", body: "Build roster tabs, edit jersey numbers and positions, add student titles, import or export rosters, and email a full roster. Grades are managed in the Student Directory." },
+            { name: "Student Directory", where: "Details → Student Directory", body: "Register or bulk-import student accounts, assign teams, export student information, promote a grade, archive graduates, and delete accounts when required. Changing a grade requires your AD password." },
             { name: "Student Progress", where: "Details → Student Progress", body: "Private, non-medical coach notes and progress observations. Keep medical and eligibility records with the school office." },
             { name: "Volunteers", where: "Details → Volunteers", body: "Create volunteer events, review sign-ups, and send reminders to families." },
             { name: "Tryouts", where: "Programs & Teams → Tryouts", body: "Publish tryout details and manage tryout interest without exposing selection decisions publicly." },
@@ -153,7 +153,7 @@
           features: [
             { name: "Programs", where: "Programs & Teams → Programs", body: "Update public program details and coaching staff for your teams." },
             { name: "Sports Pages", where: "Programs & Teams → Sports Pages", body: "Pick one of your teams and edit only its public page content, then preview the page." },
-            { name: "Roster & Player Info", where: "Programs & Teams → Roster & Player Info", body: "Add or remove athletes, edit jersey numbers, positions, and grades, organize roster tabs, and set a student title such as Captain." },
+            { name: "Roster & Player Info", where: "Programs & Teams → Roster & Player Info", body: "Add or remove athletes, edit jersey numbers and positions, organize roster tabs, and set a student title such as Captain. Grades are managed in the Student Directory." },
             { name: "Student titles", where: "Programs & Teams → Roster & Player Info", body: "Titles appear beside the athlete's name on the public roster and in the student portal." },
             { name: "Student Progress", where: "Details → Student Progress", body: "Record private, non-medical progress notes for athletes on your teams. Do not store medical or eligibility records here." },
             { name: "Student Directory", where: "Details → Student Directory", body: "View students and their team memberships read-only. Only Athletic Directors can add, edit, or delete student accounts." }

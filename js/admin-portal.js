@@ -3506,6 +3506,20 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
     }
 
+    function formatRosterGrade(grade) {
+      const value = String(grade || "").trim();
+      if (!value) return "Not set";
+      return /^\d+$/.test(value) ? `Grade ${value}` : value;
+    }
+
+    function rosterGradeFor(player) {
+      const email = String(player?.email || "").toLowerCase();
+      const directoryStudent = email
+        ? (state.studentDirectory || []).find(student => String(student.email || "").toLowerCase() === email)
+        : null;
+      return directoryStudent?.grade ?? player?.grade;
+    }
+
     function renderAdminRoster(team) {
       captureRosterNoteDrafts();
       const groups = TeamOperationsTools.getRosterGroups(team);
@@ -3544,8 +3558,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
                     </label>
                   </div>
                   <div class="grid grid-cols-2 gap-2">
-                    <label class="text-[10px] font-bold uppercase text-slate-500">Grade
-                      <input data-ui-event="change" data-ui-action="setRosterPlayerField" data-field="grade" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" value="${escapeHtml(r.grade ?? "")}" maxlength="40" placeholder="Grade" class="mt-1 w-full px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700" />
+                    <label class="text-[10px] font-bold uppercase text-slate-500" title="Grade is managed in the Student Directory">Grade
+                      <div class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">${escapeHtml(formatRosterGrade(rosterGradeFor(r)))}</div>
                     </label>
                     <label class="text-[10px] font-bold uppercase text-slate-500">Position / Event
                       <input data-ui-event="change" data-ui-action="setRosterPlayerField" data-field="position" data-team-id="${escapeHtml(team.id)}" data-entry-index="${idx}" value="${escapeHtml(r.position ?? "")}" maxlength="80" placeholder="e.g., Midfield" class="mt-1 w-full px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700" />
@@ -4305,7 +4319,12 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const team = getRosterTeamForEdit(teamId);
       const player = team?.roster?.[idx];
       if (!player) return;
-      const limits = { name: 120, grade: 40, number: 20, position: 80 };
+      if (field === "grade") {
+        showToast("Grade is managed in the Student Directory and cannot be edited from the roster.", "error");
+        renderAdminRoster(team);
+        return;
+      }
+      const limits = { name: 120, number: 20, position: 80 };
       if (!Object.prototype.hasOwnProperty.call(limits, field)) return;
       const next = String(value || "").trim().slice(0, limits[field]);
       if (field === "name" && !next) {
@@ -4928,6 +4947,16 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       if (!supabaseClient) {
         showToast("The portal cannot be reached right now; the student info was not saved.", "error");
         return;
+      }
+      if (grade !== String(student.grade ?? "")) {
+        if (!(await confirmGradeChange(
+          `Change ${student.name} from ${formatRosterGrade(student.grade)} to ${formatRosterGrade(grade)}? Enter your AD password to continue.`,
+          "Save Grade Change"
+        ))) {
+          const gradeSelect = document.getElementById("edit-student-grade");
+          if (gradeSelect) gradeSelect.value = String(student.grade ?? "");
+          return;
+        }
       }
 
       const oldEmail = (student.email || "").toLowerCase();
@@ -5602,6 +5631,19 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       renderStudentDirectoryTable();
     }
 
+    async function confirmGradeChange(message, confirmLabel = "Change Grade") {
+      if (typeof window.requireAdPassword !== "function") {
+        showToast("Password confirmation is unavailable. Reload the page and try again.", "error");
+        return false;
+      }
+      return window.requireAdPassword({
+        title: "Confirm grade change",
+        message,
+        confirmLabel,
+        tone: "warning"
+      });
+    }
+
     async function applyStudentBulkEdit() {
       if (!currentSession || currentSession.role !== "AD") {
         showToast("Only an Athletic Director can edit students.", "error");
@@ -5639,12 +5681,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const actionLabel = target === "demote"
         ? "demote each selected student by one grade"
         : `set the selected students to ${target === "Graduated" || target === "Archived" ? target : `Grade ${target}`}`;
-      if (!(await appConfirm({
-        title: "Apply this bulk edit?",
-        message: `This will ${actionLabel} for ${changes.length} student${changes.length === 1 ? "" : "s"}.`,
-        confirmLabel: "Apply Edit",
-        tone: "warning"
-      }))) return;
+      if (!(await confirmGradeChange(
+        `This will ${actionLabel} for ${changes.length} student${changes.length === 1 ? "" : "s"}. Enter your AD password to continue.`,
+        "Apply Grade Edit"
+      ))) return;
 
       let updated = 0;
       const failures = [];
@@ -5694,12 +5734,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("The portal cannot be reached right now; the grade was not changed.", "error");
         return;
       }
-      if (!(await appConfirm({
-        title: "Demote this student?",
-        message: `Move ${student.name} from Grade ${student.grade} to Grade ${nextGrade}?`,
-        confirmLabel: "Demote Student",
-        tone: "warning"
-      }))) return;
+      if (!(await confirmGradeChange(
+        `Move ${student.name} from ${formatRosterGrade(student.grade)} to ${formatRosterGrade(nextGrade)}? Enter your AD password to continue.`,
+        "Demote Student"
+      ))) return;
       const { data, error } = await supabaseClient.from("csw_profiles")
         .update({ grade: nextGrade }).eq("id", student.id).select("id");
       if (error || !data?.length) {
@@ -5812,13 +5850,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         showToast("The portal cannot be reached right now; the account was not archived.", "error");
         return;
       }
-      if (!(await appConfirm({
-        title: "Archive this student account?",
-        message: `Archive ${student.name}'s account? Their profile and history will be retained, but they will no longer be able to sign in.`,
-        confirmLabel: "Archive Account",
-        tone: "warning",
-        icon: "🎓"
-      }))) return;
+      if (!(await confirmGradeChange(
+        `Archive ${student.name}'s account? Their profile and history will be retained, but they will no longer be able to sign in. Enter your AD password to continue.`,
+        "Archive Account"
+      ))) return;
       const { data, error } = await supabaseClient.from("csw_profiles")
         .update({ grade: "Archived" }).eq("id", studentId).select("id");
       if (error || !data?.length) {
