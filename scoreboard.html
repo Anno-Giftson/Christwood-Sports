@@ -72,7 +72,7 @@
       const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
       const dateText = value => {
         if (!value) return "Date TBD";
-        const date = new Date(value);
+        const date = new Date(String(value).length === 10 ? `${value}T12:00:00` : value);
         return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
       };
       const safeUrl = value => {
