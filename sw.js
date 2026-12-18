@@ -1,7 +1,8 @@
-const CACHE_NAME = "christwood-shell-v217";
+const CACHE_NAME = "christwood-shell-v218";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
+  "./scoreboard.html",
   "./css/tailwind.css",
   "./css/app.css",
   "./christwood-logo.png",
@@ -15,6 +16,7 @@ const SHELL_ASSETS = [
   "./js/recovery-link.js",
   "./js/auth-policy.js",
   "./js/portal-tools.js",
+  "./js/department-tools.js",
   "./js/program-settings.js",
   "./js/scoped-data.js",
   "./js/operations-tools.js",
@@ -42,6 +44,7 @@ const SHELL_ASSETS = [
   "./js/advanced-core.js",
   "./js/admin-workspace.js",
   "./js/workspace-preferences.js",
+  "./js/department-ops.js",
   "./js/advanced-admin.js",
   "./js/command-center-suite.js",
   "./js/health-gameday.js",
@@ -83,6 +86,21 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
+    const isShellPage = url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
+    if (!isShellPage) {
+      event.respondWith(
+        fetch(request, { cache: "no-store" })
+          .then(response => {
+            if (response.ok) {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
+            }
+            return response;
+          })
+          .catch(() => caches.match(request).then(cached => cached || new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain" } })))
+      );
+      return;
+    }
     event.respondWith(
       caches.match("./index.html").then(cached => {
         const network = fetch(request, { cache: "no-store" })

@@ -105,7 +105,14 @@
     { id: "supervisor", label: "Supervision", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR", "PARENT", "STUDENT"] },
     { id: "compliance", label: "Compliance Center", adOnly: false, roles: ["AD", "COACH", "NURSE"] },
     { id: "safetyops", label: "Safety & Weather", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR"] },
-    { id: "gatepass", label: "Gate Passes", adOnly: false, roles: ["AD", "COACH", "SUPERVISOR"] }
+    { id: "gatepass", label: "Gate Passes", adOnly: false, roles: ["AD", "COACH", "SUPERVISOR"] },
+    { id: "officials", label: "Officials", adOnly: false, roles: ["AD", "COACH"] },
+    { id: "budget", label: "Budget & Purchasing", adOnly: true, roles: ["AD"] },
+    { id: "certifications", label: "Coach Certifications", adOnly: false, roles: ["AD", "COACH"] },
+    { id: "recruiting", label: "Recruiting", adOnly: false, roles: ["AD", "COACH"] },
+    { id: "film", label: "Film Room", adOnly: false, roles: ["AD", "COACH"] },
+    { id: "alumni", label: "Alumni & Boosters", adOnly: true, roles: ["AD"] },
+    { id: "publictools", label: "Public Scoreboard", adOnly: true, roles: ["AD"] }
   ];
   AF.adminTabIds = () => adminTabs.map(tab => tab.id);
 
@@ -209,6 +216,13 @@
       compliance: () => window.SupervisorOps?.renderCompliancePanel?.(),
       safetyops: () => window.SupervisorOps?.renderSafetyOpsPanel?.(),
       gatepass: () => window.SupervisorOps?.renderGatePassPanel?.(),
+      officials: () => window.DepartmentOps?.renderOfficials?.(),
+      budget: () => window.DepartmentOps?.renderBudget?.(),
+      certifications: () => window.DepartmentOps?.renderCertifications?.(),
+      recruiting: () => window.DepartmentOps?.renderRecruiting?.(),
+      film: () => window.DepartmentOps?.renderFilm?.(),
+      alumni: () => window.DepartmentOps?.renderAlumni?.(),
+      publictools: () => window.DepartmentOps?.renderPublicTools?.(),
       sis: () => renderSisSyncPanel()
     };
     renderers[tab]?.();

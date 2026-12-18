@@ -155,12 +155,31 @@
     toast("Game-day page saved.", "success");
   }
 
+  function draftRecap(form) {
+    if (!form) return;
+    const game = gameFor(form.elements.game_id.value);
+    if (!game) return toast("Choose a contest.", "error");
+    const text = window.DepartmentTools?.buildRecapDraft({
+      teamName: teamName(game.teamId),
+      opponent: game.opponent,
+      homeAway: game.homeAway,
+      scoreUs: game.cswScore ?? game.scoreUs,
+      scoreThem: game.oppScore ?? game.scoreThem,
+      date: fmtDate(game.date),
+      location: game.location,
+      notes: form.elements.recap.value.trim()
+    });
+    if (!text) return toast("Recap drafting is not available.", "error");
+    form.elements.recap.value = text.slice(0, 4000);
+    toast("Draft recap generated. Review it before saving.", "success");
+  }
+
   function adminTools() {
     const games = (appState().games || []).slice(0, 200);
     return `<div class="rounded-xl border border-slate-200 p-4 mt-4"><h3 class="font-display text-sm font-bold uppercase text-christwood-blue">Live scoring log & recap</h3><p class="mt-1 text-[11px] text-slate-500">Post play-by-play updates and a final recap to the public live page.</p>
       <div class="grid lg:grid-cols-2 gap-4 mt-3">
         <form onsubmit="GameDayLive.addEvent(event)" class="space-y-2"><select name="game_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">Choose contest</option>${games.map(game => `<option value="${esc(game.id)}">${esc(teamName(game.teamId))} ${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent)} · ${esc(fmtDate(game.date))}</option>`).join("")}</select><div class="grid grid-cols-2 gap-2"><select name="event_type" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="score">Score</option><option value="period">Period</option><option value="note">Note</option><option value="final">Final</option></select><input name="message" maxlength="1000" placeholder="What happened" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" /></div><div class="grid grid-cols-4 gap-2"><input name="home_score" type="number" min="0" max="999" placeholder="Us" class="px-2 py-2 rounded-xl border border-slate-300 text-xs" /><input name="away_score" type="number" min="0" max="999" placeholder="Them" class="px-2 py-2 rounded-xl border border-slate-300 text-xs" /><input name="period" maxlength="40" placeholder="Period" class="px-2 py-2 rounded-xl border border-slate-300 text-xs" /><input name="clock" maxlength="20" placeholder="Clock" class="px-2 py-2 rounded-xl border border-slate-300 text-xs" /></div><button type="submit" class="px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Post live update</button></form>
-        <form onsubmit="GameDayLive.saveRecap(event)" class="space-y-2"><select name="game_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">Choose contest</option>${games.map(game => `<option value="${esc(game.id)}">${esc(teamName(game.teamId))} ${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent)} · ${esc(fmtDate(game.date))}</option>`).join("")}</select><input name="venue_info" maxlength="2000" placeholder="Venue, gate, parking, meeting point" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" /><textarea name="recap" rows="3" maxlength="4000" placeholder="Final recap or live notes" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea><button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Save game-day page</button></form>
+        <form onsubmit="GameDayLive.saveRecap(event)" class="space-y-2"><select name="game_id" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">Choose contest</option>${games.map(game => `<option value="${esc(game.id)}">${esc(teamName(game.teamId))} ${game.homeAway === "Away" ? "@" : "vs"} ${esc(game.opponent)} · ${esc(fmtDate(game.date))}</option>`).join("")}</select><input name="venue_info" maxlength="2000" placeholder="Venue, gate, parking, meeting point" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" /><textarea id="gdl-recap-text" name="recap" rows="3" maxlength="4000" placeholder="Final recap or live notes" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea><div class="flex flex-wrap gap-2"><button type="button" onclick="GameDayLive.draftRecap(this.form)" class="px-3 py-2 rounded-xl bg-sky-100 text-sky-800 text-xs font-bold">Draft from score</button><button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Save game-day page</button></div></form>
       </div></div>`;
   }
 
@@ -170,7 +189,7 @@
   }
 
   window.addEventListener("hashchange", handleHash);
-  window.GameDayLive = { open, close, copyLink, addEvent, saveRecap, adminTools };
+  window.GameDayLive = { open, close, copyLink, addEvent, saveRecap, draftRecap, adminTools };
   if (document.readyState !== "loading") setTimeout(handleHash, 500);
   else document.addEventListener("DOMContentLoaded", () => setTimeout(handleHash, 500));
 })();

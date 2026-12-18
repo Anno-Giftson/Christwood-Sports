@@ -1375,6 +1375,7 @@
             <input id="weather-heat" name="heatIndexC" type="number" step="0.1" placeholder="Heat index °C" oninput="SupervisorOps.updateWeatherGuidance()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input id="weather-lightning" name="lightningDistanceKm" type="number" step="0.1" placeholder="Lightning distance km" oninput="SupervisorOps.updateWeatherGuidance()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input id="weather-aqi" name="aqi" type="number" min="0" max="1000" placeholder="AQI" oninput="SupervisorOps.updateWeatherGuidance()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <div class="sm:col-span-2 flex flex-wrap items-center gap-2"><button type="button" onclick="SupervisorOps.loadLiveWeather()" class="px-3 py-2 rounded-xl bg-sky-100 text-sky-800 text-xs font-bold">Use live Chennai weather</button><span class="text-[10px] text-slate-500">Heat index and AQI from Open-Meteo. Lightning distance remains manual.</span></div>
             <textarea name="notes" rows="2" maxlength="2000" placeholder="Decision notes" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
             <div id="weather-guidance" class="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] space-y-1">
               <div>${chip(heat.level, weatherTone(heat.level))} ${esc(heat.text)}</div>
@@ -1622,6 +1623,30 @@
     if (error) return toast("Could not record the weather decision: " + error.message, "error");
     toast("Weather decision recorded.", "success");
     await renderSafetyOpsPanel();
+  }
+
+  async function loadLiveWeather() {
+    const heat = $("weather-heat");
+    const aqi = $("weather-aqi");
+    try {
+      const [weatherResponse, airResponse] = await Promise.all([
+        fetch("https://api.open-meteo.com/v1/forecast?latitude=13.0067&longitude=80.1744&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code&timezone=Asia%2FKolkata"),
+        fetch("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=13.0067&longitude=80.1744&current=us_aqi&timezone=Asia%2FKolkata")
+      ]);
+      if (!weatherResponse.ok) throw new Error(`Weather service returned HTTP ${weatherResponse.status}.`);
+      const weather = await weatherResponse.json();
+      const current = weather.current || {};
+      if (heat && current.apparent_temperature != null) heat.value = Number(current.apparent_temperature).toFixed(1);
+      if (airResponse.ok) {
+        const air = await airResponse.json();
+        const usAqi = air.current?.us_aqi;
+        if (aqi && usAqi != null) aqi.value = String(Math.round(usAqi));
+      }
+      updateWeatherGuidance();
+      toast(`Live Chennai weather loaded${current.apparent_temperature != null ? `: feels like ${Number(current.apparent_temperature).toFixed(1)}°C` : ""}. Review the guidance before recording.`, "success");
+    } catch (error) {
+      toast("Could not load live weather. Enter conditions manually. " + (error.message || ""), "error");
+    }
   }
 
   async function updateInjuryStatus(id, status) {
@@ -2171,6 +2196,7 @@
     setComplianceFilter,
     exportCompliance,
     updateWeatherGuidance,
+    loadLiveWeather,
     cacheGameDayPacket,
     refreshPacketGames,
     printGameDayPacket,

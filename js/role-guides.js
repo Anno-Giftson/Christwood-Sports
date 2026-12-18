@@ -454,6 +454,30 @@
     showRoleTutorial(role);
   }
 
+  GUIDES.AD.sections.push({
+    title: "Department operations",
+    features: [
+      { name: "Officials & assignments", where: "Admin Center → Schedule & Game Day → Officials", body: "Add officials, assign them to contests, track confirmation and completion, and export a pay sheet. Pay values are records only; the portal does not process payments." },
+      { name: "Budget & purchasing", where: "Admin Center → Administration → Budget & Purchasing", body: "Create program budgets, review purchase and reimbursement requests, approve or reject them, and export a CSV. Settlement happens outside the portal." },
+      { name: "Coach certifications", where: "Admin Center → People → Coach Certifications", body: "Track CPR, first aid, background checks, coaching licenses, and expiry dates for staff." },
+      { name: "Recruiting", where: "Admin Center → Programs & Teams → Recruiting", body: "Build college-recruiting profiles, checklists, and college-coach contact logs for athletes." },
+      { name: "Film room", where: "Admin Center → Programs & Teams → Film Room", body: "Link game film, tag clips by timestamp, and keep review notes with the staff." },
+      { name: "Alumni & boosters", where: "Admin Center → People → Alumni & Boosters", body: "Maintain alumni and booster contacts, engagement status, and consent for outreach. Import names from the alumni honors list." },
+      { name: "Public scoreboard", where: "Admin Center → Administration → Public Scoreboard", body: "Configure the public scoreboard, choose which sponsors appear, copy an embed code, and generate social share text." }
+    ]
+  });
+
+  GUIDES.COACH.sections.push({
+    title: "Program operations",
+    features: [
+      { name: "Officials", where: "Admin Center → Schedule & Game Day → Officials", body: "See officials assigned to your contests and export your team's pay sheet. Only an AD can add or assign officials." },
+      { name: "Budget requests", where: "Admin Center → Administration → Budget & Purchasing", body: "Submit purchase or reimbursement requests for your program. An AD approves them. The portal does not process payments." },
+      { name: "My certifications", where: "Admin Center → People → Coach Certifications", body: "View your own certification records and expiry dates." },
+      { name: "Recruiting", where: "Admin Center → Programs & Teams → Recruiting", body: "Build recruiting profiles, checklists, and college-coach contact logs for athletes on your teams." },
+      { name: "Film room", where: "Admin Center → Programs & Teams → Film Room", body: "Link film for your teams, tag clips by timestamp, and keep review notes." }
+    ]
+  });
+
   root.FeatureGuideTools = {
     GUIDES,
     TUTORIALS,

@@ -187,20 +187,34 @@ function renderTrophyRoom() {
   </article>`).join("");
 }
 
-function renderSponsorSpotlight() {
+async function renderSponsorSpotlight() {
   const section = document.getElementById("sponsors-section");
   const grid = document.getElementById("sponsors-grid");
   if (!section || !grid) return;
-  const sponsors = (getPublicSeasonData().announcements || [])
+  let publicSponsors = [];
+  if (typeof supabaseClient !== "undefined" && supabaseClient) {
+    try {
+      const { data } = await supabaseClient.rpc("get_csw_public_scoreboard");
+      publicSponsors = Array.isArray(data?.sponsors) ? data.sponsors : [];
+    } catch {}
+  }
+  const announcementSponsors = (getPublicSeasonData().announcements || [])
     .filter(item => item && /sponsor|booster|supporter/i.test(String(item.tag || "")) && isAnnouncementVisibleToSession(item))
     .slice(0, 6);
-  if (sponsors.length === 0) {
-    section.classList.add("hidden");
-    grid.innerHTML = "";
-    return;
-  }
-  section.classList.remove("hidden");
-  grid.innerHTML = sponsors.map(item => {
+  const publicCards = publicSponsors.slice(0, 6).map(sponsor => {
+    const linkUrl = safeExternalUrl(sponsor.link_url);
+    const logoUrl = safeExternalUrl(sponsor.logo_url);
+    return `<article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm flex flex-col justify-between">
+      <div>
+        ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="" loading="lazy" class="h-14 w-14 object-contain rounded-xl bg-slate-50 p-1 mb-3" />` : ""}
+        <span class="text-[10px] font-bold uppercase tracking-widest text-christwood-royal">${escapeHtml(sponsor.package || "Sponsor")}</span>
+        <h3 class="font-display text-xl font-bold text-christwood-blue uppercase mt-1">${escapeHtml(sponsor.name || "Team Sponsor")}</h3>
+        <p class="text-sm text-slate-600 mt-2 whitespace-pre-line">${escapeHtml(sponsor.recognition || "Thank you for supporting Christwood Athletics.")}</p>
+      </div>
+      ${linkUrl ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex self-start mt-4 px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">Visit sponsor ↗</a>` : ""}
+    </article>`;
+  });
+  const announcementCards = announcementSponsors.map(item => {
     const linkUrl = safeExternalUrl(item.linkUrl);
     return `<article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm flex flex-col justify-between">
       <div>
@@ -210,7 +224,15 @@ function renderSponsorSpotlight() {
       </div>
       ${linkUrl ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex self-start mt-4 px-4 py-2 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white text-xs font-bold transition">${escapeHtml(item.linkText || "Learn more")} ↗</a>` : ""}
     </article>`;
-  }).join("");
+  });
+  const cards = [...publicCards, ...announcementCards].slice(0, 6);
+  if (cards.length === 0) {
+    section.classList.add("hidden");
+    grid.innerHTML = "";
+    return;
+  }
+  section.classList.remove("hidden");
+  grid.innerHTML = cards.join("");
 }
 
 function openGlobalSearch() {

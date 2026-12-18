@@ -12,11 +12,11 @@
 
     const ADMIN_NAV_GROUPS = [
       { id: "overview", label: "Overview", tabs: ["dashboard", "notifications"] },
-      { id: "people", label: "People", tabs: ["students", "staff", "staffdirectory", "administration", "parents", "progress", "volunteers", "safety", "nurse", "compliance", "supervisor"] },
-      { id: "programs", label: "Programs & Teams", tabs: ["teams", "sportpages", "rosters", "bigevents", "tryouts", "matchprep", "awards"] },
-      { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations", "safetyops", "gatepass"] },
+      { id: "people", label: "People", tabs: ["students", "staff", "staffdirectory", "administration", "parents", "progress", "volunteers", "safety", "nurse", "compliance", "supervisor", "certifications", "alumni"] },
+      { id: "programs", label: "Programs & Teams", tabs: ["teams", "sportpages", "rosters", "bigevents", "tryouts", "matchprep", "awards", "recruiting", "film"] },
+      { id: "schedule", label: "Schedule & Game Day", tabs: ["games", "practices", "attendance", "gameday", "gamedaylive", "excusals", "operations", "safetyops", "gatepass", "officials"] },
       { id: "content", label: "Content", tabs: ["news", "pages", "media", "photos", "forms"] },
-      { id: "administration", label: "Administration", tabs: ["opsdesk", "facilities", "archives", "schoolsettings", "access", "sis", "dataquality", "rollover", "analytics"] }
+      { id: "administration", label: "Administration", tabs: ["opsdesk", "facilities", "archives", "schoolsettings", "access", "sis", "dataquality", "rollover", "analytics", "budget", "publictools"] }
     ];
 
     const ADMIN_TAB_META = {
@@ -64,7 +64,14 @@
       supervisor: { label: "Supervision", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR", "PARENT", "STUDENT"] },
       compliance: { label: "Compliance Center", adOnly: false, roles: ["AD", "COACH", "NURSE"] },
       safetyops: { label: "Safety & Weather", adOnly: false, roles: ["AD", "COACH", "NURSE", "SUPERVISOR"] },
-      gatepass: { label: "Gate Passes", adOnly: false, roles: ["AD", "COACH", "SUPERVISOR"] }
+      gatepass: { label: "Gate Passes", adOnly: false, roles: ["AD", "COACH", "SUPERVISOR"] },
+      officials: { label: "Officials", adOnly: false, roles: ["AD", "COACH"] },
+      budget: { label: "Budget & Purchasing", adOnly: true, roles: ["AD"] },
+      certifications: { label: "Coach Certifications", adOnly: false, roles: ["AD", "COACH"] },
+      recruiting: { label: "Recruiting", adOnly: false, roles: ["AD", "COACH"] },
+      film: { label: "Film Room", adOnly: false, roles: ["AD", "COACH"] },
+      alumni: { label: "Alumni & Boosters", adOnly: true, roles: ["AD"] },
+      publictools: { label: "Public Scoreboard", adOnly: true, roles: ["AD"] }
     };
 
     function getVisibleAdminTab() {

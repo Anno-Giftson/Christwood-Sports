@@ -291,7 +291,14 @@
     nurse: "heart",
     compliance: "clipboard",
     supervisor: "eye",
-    matchprep: "clipboard"
+    matchprep: "clipboard",
+    officials: "clipboard",
+    budget: "chart",
+    certifications: "shield",
+    recruiting: "star",
+    film: "image",
+    alumni: "users",
+    publictools: "megaphone"
   };
 
   const faviconColors = {

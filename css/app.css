@@ -1598,3 +1598,18 @@ html.dark .csw-live-edit-actions button:hover { background: #1e3a8a; }
 html.dark .csw-live-edit-actions button.is-on { background: #14532d; color: #bbf7d0; }
 html.dark .csw-live-edit-actions button.is-on:hover { background: #166534; }
 html.dark .csw-live-edit-actions button[data-live-edit-close] { background: transparent; color: #94a3b8; }
+
+/* Accessibility: visible keyboard focus and reduced-motion support. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+[aria-busy="true"] { cursor: progress; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

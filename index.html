@@ -239,7 +239,7 @@
   </header>
 
   <!-- Toast Notification Banner -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-[300] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+  <div id="toast-container" role="status" aria-live="polite" aria-atomic="false" class="fixed bottom-5 right-5 z-[300] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
   <!-- Personal Settings -->
   <div id="personal-settings-modal" class="hidden fixed inset-0 z-[250] bg-slate-900/60 p-3 sm:p-6" onclick="if(event.target===this) closePersonalSettings()" role="dialog" aria-modal="true" aria-labelledby="personal-settings-title">
@@ -3680,6 +3680,7 @@
   <script src="./js/recovery-link.js"></script>
   <script src="./js/auth-policy.js"></script>
   <script src="./js/portal-tools.js"></script>
+  <script src="./js/department-tools.js"></script>
   <script>
     if (!window.PortalTools) {
       document.write('<script src="./js/portal-tools.js?reload=' + Date.now() + '"><\/script>');
@@ -3712,6 +3713,7 @@
   <script src="./js/advanced-core.js"></script>
   <script src="./js/admin-workspace.js"></script>
   <script src="./js/workspace-preferences.js"></script>
+  <script src="./js/department-ops.js"></script>
   <script src="./js/advanced-admin.js"></script>
   <script src="./js/command-center-suite.js"></script>
   <script src="./js/qrcode.min.js"></script>
