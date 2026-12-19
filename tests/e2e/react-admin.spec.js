@@ -1,0 +1,176 @@
+const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
+
+const SESSION_KEY = "sb-abzaisrkoqexyxupxbzm-auth-token";
+const USER = {
+  id: "00000000-0000-0000-0000-000000000001",
+  aud: "authenticated",
+  role: "authenticated",
+  email: "ad@christwood.edu.in",
+  email_confirmed_at: "2026-12-01T10:00:00Z",
+  phone: "",
+  confirmed_at: "2026-12-01T10:00:00Z",
+  last_sign_in_at: "2026-12-01T10:00:00Z",
+  app_metadata: { provider: "email", providers: ["email"] },
+  user_metadata: {},
+  identities: [],
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:00Z",
+};
+const SESSION = {
+  access_token: "test-access-token",
+  token_type: "bearer",
+  expires_in: 3600,
+  expires_at: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 365,
+  refresh_token: "test-refresh-token",
+  user: USER,
+};
+const STATE = {
+  payload: {
+    teams: [
+      { id: "fall-fb-b", name: "Boys Football", season: "Fall", coach: "Stabak", record: "2-1", roster: [{ name: "A" }, { name: "B" }] },
+      { id: "win-bball-g", name: "Girls Basketball", season: "Winter", coach: "", record: "0-0", roster: [] },
+    ],
+    games: [
+      {
+        id: "g1",
+        teamId: "fall-fb-b",
+        date: "2026-12-20",
+        time: "3:30 PM",
+        opponent: "St. Joseph",
+        homeAway: "Home",
+        location: "CSW Main Field",
+        status: "Scheduled",
+      },
+    ],
+    practices: [
+      { id: "p1", teamId: "win-bball-g", date: "2026-12-21", time: "4:00 PM", location: "Main Gym", title: "Team practice" },
+    ],
+    urgentAlert: { title: "Weather watch", message: "Afternoon practice may move indoors if lightning is detected." },
+    announcements: [{ id: "a1", title: "Winter sign-ups open", body: "Basketball and volleyball registration closes Friday.", date: "2026-12-18" }],
+  },
+};
+const FIXTURES = {
+  csw_profiles: { id: USER.id, full_name: "Test AD", email: USER.email, role: "AD", is_administrator: true },
+  csw_forces_state: STATE,
+  csw_athlete_eligibility: [
+    { id: "e1", student_name: "Ananya Rao", student_email: "ananya@example.com", team_id: "fall-fb-b", physical_status: "Pending", media_consent: false },
+    { id: "e2", student_name: "Ravi Kumar", student_email: "ravi@example.com", team_id: "win-bball-g", physical_status: "Current", media_consent: true },
+  ],
+  csw_travel_consents: [{ id: "t1", student_email: "ravi@example.com", status: "approved" }],
+  csw_volunteer_signups: [
+    { id: "v1", name: "Meera Iyer", email: "meera@example.com", hours: 4.5, status: "approved", event_title: "Home game gate", event_date: "2026-11-01", role: "Gate volunteer" },
+    { id: "v2", name: "Meera Iyer", email: "meera@example.com", hours: 3, status: "approved", event_title: "Senior night", event_date: "2026-11-15", role: "Check-in" },
+    { id: "v3", name: "Arjun Das", email: "arjun@example.com", hours: 2, status: "pending", event_title: "Winter tournament", event_date: "2026-12-01", role: "Score table" },
+  ],
+  csw_big_events: [{ id: "b1", title: "Winter Tournament", event_date: "2026-12-01" }],
+  csw_team_form_submissions: [{ id: "f1", status: "submitted", team_id: "fall-fb-b" }],
+  csw_injury_reports: [{ id: "i1", athlete_name: "Ananya Rao", team_id: "fall-fb-b", status: "open", date: "2026-12-01", notes: "Ankle" }],
+  csw_awards: [],
+  csw_budgets: [{ id: "b1", name: "Winter sports" }],
+  csw_budget_entries: [{ id: "be1", amount: 25000 }],
+  csw_practice_attendance: [],
+  csw_game_attendance: [],
+};
+
+async function signIn(page) {
+  await page.addInitScript(
+    ({ key, session }) => localStorage.setItem(key, JSON.stringify(session)),
+    { key: SESSION_KEY, session: SESSION }
+  );
+}
+
+async function mockSupabase(page) {
+  await page.route("**/rest/v1/**", (route) => {
+    const url = new URL(route.request().url());
+    const table = url.pathname.split("/").pop();
+    let body = FIXTURES[table] ?? [];
+    if (table === "csw_profiles" || table === "csw_forces_state") body = body;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+}
+
+function watchErrors(page) {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  return errors;
+}
+
+test.describe("React admin shell", () => {
+  test("renders the staff login without console errors", async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto("/admin/");
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByLabel("Email")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Back to the public portal/ })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("loads the live admin tabs after authentication", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+
+    await expect(page.getByRole("heading", { name: "Today at Christwood Athletics" })).toBeVisible();
+    await expect(page.getByText("Weather watch")).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("Coach TBD");
+
+    await page.getByRole("button", { name: /Reports/ }).first().click();
+    await expect(page.locator(".topbar-title h1")).toHaveText("Reports");
+    await expect(page.getByText("Participation snapshot")).toBeVisible();
+    await expect(page.getByText("Unassigned")).toBeVisible();
+
+    await page.getByRole("button", { name: /Consent/ }).first().click();
+    await expect(page.locator(".topbar-title h1")).toHaveText("Consent");
+    await expect(page.getByText("Ananya Rao")).toBeVisible();
+    await expect(page.getByText("Withheld", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: /Volunteer proof/ }).first().click();
+    await expect(page.locator(".topbar-title h1")).toHaveText("Volunteer proof");
+    await expect(page.getByText("Meera Iyer").first()).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("downloads the season CSV and volunteer PDF", async ({ page }) => {
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+    await page.getByRole("button", { name: /Reports/ }).first().click();
+
+    const csvDownload = page.waitForEvent("download");
+    await page.getByRole("button", { name: /Download season report/ }).click();
+    const csv = await csvDownload;
+    expect(csv.suggestedFilename()).toMatch(/christwood-season-report-.*\.csv$/);
+    const csvText = fs.readFileSync(await csv.path(), "utf8");
+    expect(csvText).toContain("Christwood Athletics Season Report");
+    expect(csvText).toContain("Boys Football");
+
+    await page.getByRole("button", { name: /Volunteer proof/ }).first().click();
+    const pdfDownload = page.waitForEvent("download");
+    await page.getByRole("button", { name: /Download PDF/ }).click();
+    const pdf = await pdfDownload;
+    expect(pdf.suggestedFilename()).toMatch(/\.pdf$/);
+    const bytes = fs.readFileSync(await pdf.path());
+    expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+  });
+
+  test("fits a mobile viewport without horizontal overflow", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+
+    await expect(page.getByRole("heading", { name: "Today at Christwood Athletics" })).toBeVisible();
+    const overflows = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
+    );
+    expect(overflows).toBe(false);
+
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(page.getByRole("button", { name: /Reports/ }).first()).toBeVisible();
+  });
+});

@@ -1,6 +1,8 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 
+const EVENT_DATE = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+
 const TEAM = {
   id: "t1",
   name: "Test Team",
@@ -10,7 +12,7 @@ const TEAM = {
 const GAME = {
   id: "g1",
   teamId: "t1",
-  date: "2026-12-18",
+  date: EVENT_DATE,
   time: "4:00 PM",
   opponent: "Rival",
   homeAway: "Away",
@@ -23,7 +25,7 @@ const PRACTICE = {
   id: "p1",
   teamId: "t1",
   title: "Morning practice",
-  date: "2026-12-18",
+  date: EVENT_DATE,
   time: "7:00 AM",
   endTime: "8:30 AM",
   location: "Field",

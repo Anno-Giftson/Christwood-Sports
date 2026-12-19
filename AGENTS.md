@@ -91,6 +91,16 @@ When adding a tab, update `ADMIN_TAB_META`, `ADMIN_NAV_GROUPS`, the panel host i
 - If shell files change, bump `CACHE_NAME` in `sw.js`.
 - Confirm migrations are applied with `npx supabase migration list` and `npx supabase db push --dry-run` before claiming a database change is live.
 
+## React admin shell
+
+- Source: `admin-react/` (Vite + React + Supabase JS). Built output: `admin/`, committed because GitHub Pages serves the repo root.
+- Phase 1 tabs: Today, Reports, Consent, Volunteer proof. It uses the same Supabase Auth and `csw_profiles` roles as the classic portal.
+- Build: `npm ci --prefix admin-react && npm run build:admin`.
+- The public site and classic admin stay vanilla JS. Do not remove the classic admin until the React shell covers every workflow.
+- Vite uses `base: './'` so the same build works at `/admin/` and under the GitHub Pages project path.
+- E2E coverage: `tests/e2e/react-admin.spec.js` mocks Supabase REST and checks login, tabs, CSV/PDF downloads, and mobile overflow.
+- Volunteer signups are authenticated-only. Do not grant `anon` SELECT on `csw_volunteer_signups`; use an authenticated admin session with the existing RLS policies.
+
 ## Known risks
 
 - `admin-portal.js` is ~7k lines and `index.html` is ~3.8k lines. Split by feature when touching them, not as a drive-by rewrite.

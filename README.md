@@ -46,7 +46,22 @@ npx playwright install chromium
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/lib/chromium/chromium npm run test:e2e
 ```
 
-The suite mocks Supabase REST calls, so it does not need credentials. It covers the public page, volunteer proof PDF generation/download, Season Reports CSV, Consent register CSV, Today cockpit rendering, and mobile overflow. CI runs the same suite in `.github/workflows/e2e.yml`.
+The suite mocks Supabase REST calls, so it does not need credentials. It covers the public page, volunteer proof PDF generation/download, Season Reports CSV, Consent register CSV, Today cockpit rendering, the React admin shell, and mobile overflow. CI runs the same suite in `.github/workflows/e2e.yml`.
+
+## React admin shell (Phase 1)
+
+The new admin shell lives at `/admin/`. Its source is in `admin-react/` and the built output is committed in `admin/` because GitHub Pages serves the repository root without a build step.
+
+Build it locally with:
+
+```sh
+npm ci --prefix admin-react
+npm run build:admin
+```
+
+Open `http://localhost:8000/admin/` after serving the repository root. The shell uses the same Supabase Auth accounts as the main portal and allows AD and coach profiles. Phase 1 covers Today, Reports, Consent, and Volunteer proof. The public site and the classic admin remain the existing vanilla-JS app; the React shell is intentionally a separate, incremental migration.
+
+The Vite build uses relative asset paths (`base: './'`), so it works both at `/admin/` locally and under the GitHub Pages project path. `admin-react/package-lock.json` is committed, and the Validate workflow builds the React app on every push.
 
 ## Sports coverage
 
