@@ -109,6 +109,15 @@ test.describe("React admin shell", () => {
     expect(errors).toEqual([]);
   });
 
+  test("loads the compatibility shell entry without the classic portal", async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto("/admin/shell.html");
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Back to the public portal/ })).toBeVisible();
+    await expect(page.getByText("Skip to main content")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test("loads the live admin tabs after authentication", async ({ page }) => {
     const errors = watchErrors(page);
     await signIn(page);

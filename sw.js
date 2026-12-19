@@ -1,4 +1,4 @@
-const CACHE_NAME = "christwood-shell-v234";
+const CACHE_NAME = "christwood-shell-v235";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -69,6 +69,9 @@ const SHELL_ASSETS = [
   "./js/app-init.js"
 ];
 
+const SHELL_ROOT = new URL("./", self.registration.scope).pathname;
+const SHELL_INDEX = new URL("./index.html", self.registration.scope).pathname;
+
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
@@ -93,7 +96,7 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    const isShellPage = url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
+    const isShellPage = url.pathname === SHELL_ROOT || url.pathname === SHELL_INDEX;
     if (!isShellPage) {
       event.respondWith(
         fetch(request, { cache: "no-store" })

@@ -11,5 +11,11 @@ export default defineConfig({
   build: {
     outDir: resolve(import.meta.dirname, "../admin"),
     emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        index: resolve(import.meta.dirname, "index.html"),
+        shell: resolve(import.meta.dirname, "shell.html"),
+      },
+    },
   },
 });
