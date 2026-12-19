@@ -50,7 +50,7 @@ The suite mocks Supabase REST calls, so it does not need credentials. It covers 
 
 ## React admin shell (Phase 1)
 
-The new admin shell lives at `/admin/`. Its source is in `admin-react/` and the built output is committed in `admin/` because GitHub Pages serves the repository root without a build step.
+The new admin shell lives at `/admin/`. The portal button uses `/admin/shell.html`, a compatibility entry for browsers still controlled by an older root service worker. Its source is in `admin-react/` and the built output is committed in `admin/` because GitHub Pages serves the repository root without a build step.
 
 Build it locally with:
 
@@ -59,7 +59,7 @@ npm ci --prefix admin-react
 npm run build:admin
 ```
 
-Open `http://localhost:8000/admin/` after serving the repository root. The shell uses the same Supabase Auth accounts as the main portal and allows AD and coach profiles. Phase 1 covers Today, Reports, Consent, and Volunteer proof. The public site and the classic admin remain the existing vanilla-JS app; the React shell is intentionally a separate, incremental migration.
+Open `http://localhost:8000/admin/` (or `http://localhost:8000/admin/shell.html`) after serving the repository root. The shell uses the same Supabase Auth accounts as the main portal and allows AD and coach profiles. Phase 1 covers Today, Reports, Consent, and Volunteer proof. The public site and the classic admin remain the existing vanilla-JS app; the React shell is intentionally a separate, incremental migration.
 
 The Vite build uses relative asset paths (`base: './'`), so it works both at `/admin/` locally and under the GitHub Pages project path. `admin-react/package-lock.json` is committed, and the Validate workflow builds the React app on every push.
 

@@ -98,6 +98,7 @@ When adding a tab, update `ADMIN_TAB_META`, `ADMIN_NAV_GROUPS`, the panel host i
 - Build: `npm ci --prefix admin-react && npm run build:admin`.
 - The public site and classic admin stay vanilla JS. Do not remove the classic admin until the React shell covers every workflow.
 - Vite uses `base: './'` so the same build works at `/admin/` and under the GitHub Pages project path.
+- `sw.js` only treats the exact root and `/index.html` as portal shell pages. Do not go back to `endsWith("/")`; it makes `/admin/` return the classic portal. The portal links to `admin/shell.html` so clients with the old worker can still open the React app.
 - E2E coverage: `tests/e2e/react-admin.spec.js` mocks Supabase REST and checks login, tabs, CSV/PDF downloads, and mobile overflow.
 - Volunteer signups are authenticated-only. Do not grant `anon` SELECT on `csw_volunteer_signups`; use an authenticated admin session with the existing RLS policies.
 
