@@ -264,6 +264,53 @@ test.describe("React admin shell", () => {
     expect(errors).toEqual([]);
   });
 
+  test("shows classic admin shortcuts and opens the workspace view", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+
+    const shortcuts = page.getByRole("group", { name: "Admin shortcuts" });
+    await expect(shortcuts.getByRole("button", { name: "Growth Suite" })).toBeVisible();
+    await expect(shortcuts.getByRole("button", { name: "Preview as" })).toBeVisible();
+    await expect(shortcuts.getByRole("button", { name: "View", exact: true })).toBeVisible();
+    await expect(shortcuts.getByRole("button", { name: "Open Team Chat" })).toBeVisible();
+    await expect(shortcuts.getByRole("button", { name: "AD Guide" })).toBeVisible();
+
+    await shortcuts.getByRole("button", { name: "View", exact: true }).click();
+    const frame = page.frameLocator('iframe[title="Command Center View"]');
+    await expect(frame.locator("#workspace-prefs-modal")).toBeVisible({ timeout: 15_000 });
+    await expect(frame.getByRole("heading", { name: "Command Center View" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Close Command Center View" }).click();
+    await expect(page.getByRole("dialog", { name: "Command Center View" })).toHaveCount(0);
+
+    await shortcuts.getByRole("button", { name: "Growth Suite" }).click();
+    const growthFrame = page.frameLocator('iframe[title="Growth Suite"]');
+    await expect(growthFrame.locator("#athletics-growth-modal")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Close Growth Suite" }).click();
+    await expect(page.getByRole("dialog", { name: "Growth Suite" })).toHaveCount(0);
+
+    await shortcuts.getByRole("button", { name: "Preview as" }).click();
+    const previewFrame = page.frameLocator('iframe[title="Preview as"]');
+    await expect(previewFrame.locator("#admin-preview-as-modal")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Close Preview as" }).click();
+    await expect(page.getByRole("dialog", { name: "Preview as" })).toHaveCount(0);
+
+    await shortcuts.getByRole("button", { name: "Open Team Chat" }).click();
+    const chatFrame = page.frameLocator('iframe[title="Team Chat"]');
+    await expect(chatFrame.locator("#team-chat-view")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Close Team Chat" }).click();
+    await expect(page.getByRole("dialog", { name: "Team Chat" })).toHaveCount(0);
+
+    await shortcuts.getByRole("button", { name: "AD Guide" }).click();
+    const guideFrame = page.frameLocator('iframe[title="AD Guide"]');
+    await expect(guideFrame.locator("#feature-guide-view")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Close AD Guide" }).click();
+    await expect(page.getByRole("dialog", { name: "AD Guide" })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test("forwards classic toasts into the shell", async ({ page }) => {
     await signIn(page);
     await mockSupabase(page);

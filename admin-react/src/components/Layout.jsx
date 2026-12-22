@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./Icon";
+import { ClassicActionModal } from "./ClassicActionModal";
 import { NATIVE_FEATURES, featuresForRole, visibleGroupsForRole } from "../lib/features";
 
 export const NAV_ITEMS = NATIVE_FEATURES;
@@ -41,6 +42,7 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [classicAction, setClassicAction] = useState("");
   const role = profile?.role || (profile?.is_administrator ? "AD" : "COACH");
 
   const visibleFeatures = useMemo(() => featuresForRole(role), [role]);
@@ -226,8 +228,34 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
           </div>
         </header>
 
-        <main className="content">{children}</main>
+        <main className="content">
+          <div className="admin-actions" role="group" aria-label="Admin shortcuts">
+            <button className="admin-action action-indigo" type="button" onClick={() => setClassicAction("growth")}>
+              Growth Suite
+            </button>
+            {role === "AD" ? (
+              <button className="admin-action action-violet" type="button" onClick={() => setClassicAction("preview")}>
+                Preview as
+              </button>
+            ) : null}
+            <button className="admin-action" type="button" onClick={() => setClassicAction("view")}>
+              View
+            </button>
+            {["AD", "COACH", "SUPERVISOR"].includes(role) ? (
+              <button className="admin-action action-sky" type="button" onClick={() => setClassicAction("chat")}>
+                Open Team Chat
+              </button>
+            ) : null}
+            {["AD", "COACH"].includes(role) ? (
+              <button className="admin-action action-sky" type="button" onClick={() => setClassicAction("guide")}>
+                {role === "AD" ? "AD Guide" : "Coach Guide"}
+              </button>
+            ) : null}
+          </div>
+          {children}
+        </main>
       </div>
+      <ClassicActionModal action={classicAction} role={role} onClose={() => setClassicAction("")} />
     </div>
   );
 }

@@ -3187,8 +3187,8 @@
         .slice(0, 8);
     }
 
-    async function sendAnnouncementEmail(announcement) {
-      if (!supabaseClient) throw new Error("Connect to the cloud before sending email.");
+    async function sendAnnouncementMessage(announcement, channels) {
+      if (!supabaseClient) throw new Error("Connect to the cloud before sending announcements.");
       const { data, error } = await supabaseClient.functions.invoke("announcement-email", {
         body: {
           announcement_id: announcement.id,
@@ -3196,11 +3196,12 @@
           body: announcement.body || "",
           link: announcement.linkUrl || "",
           roles: Array.isArray(announcement.audienceRoles) ? announcement.audienceRoles : [],
-          grades: Array.isArray(announcement.audienceGrades) ? announcement.audienceGrades : []
+          grades: Array.isArray(announcement.audienceGrades) ? announcement.audienceGrades : [],
+          channels: Array.isArray(channels) ? channels : []
         }
       });
       if (error) {
-        let message = data?.error || error.message || "The email service is not available.";
+        let message = data?.error || error.message || "The announcement service is not available.";
         try {
           const payload = await error.context?.json?.();
           if (payload?.error) message = payload.error;
@@ -3209,6 +3210,25 @@
       }
       if (data?.error) throw new Error(data.error);
       return data || {};
+    }
+
+    function announcementDeliverySummary(result, channels) {
+      const inApp = Number(result?.inApp) || 0;
+      const sent = Number(result?.sent) || 0;
+      const failed = Number(result?.failed) || 0;
+      const parts = [];
+      if (channels.includes("inapp")) {
+        parts.push(inApp
+          ? `In-app message delivered to ${inApp} recipient${inApp === 1 ? "" : "s"}.`
+          : "No in-app recipients matched the audience.");
+      }
+      if (channels.includes("email")) {
+        parts.push(sent
+          ? `Email sent to ${sent} recipient${sent === 1 ? "" : "s"}.`
+          : "No email recipients matched the audience.");
+      }
+      if (failed) parts.push(`${failed} email${failed === 1 ? "" : "s"} failed.`);
+      return parts.join(" ");
     }
 
     async function emailAnnouncement(id) {
@@ -3222,13 +3242,34 @@
         return;
       }
       try {
-        const result = await sendAnnouncementEmail(announcement);
+        const result = await sendAnnouncementMessage(announcement, ["email"]);
         const sent = Number(result?.sent) || 0;
         showToast(sent
           ? `Email sent to ${sent} recipient${sent === 1 ? "" : "s"}.`
           : "No email recipients matched this audience.", sent ? "success" : "info");
       } catch (error) {
         showToast("Could not email this announcement: " + (error?.message || "Email service unavailable."), "error");
+      }
+    }
+
+    async function sendAnnouncementInApp(id) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can send in-app messages.", "error");
+        return;
+      }
+      const announcement = state.announcements.find(item => String(item.id) === String(id));
+      if (!announcement) {
+        showToast("Announcement not found.", "error");
+        return;
+      }
+      try {
+        const result = await sendAnnouncementMessage(announcement, ["inapp"]);
+        const inApp = Number(result?.inApp) || 0;
+        showToast(inApp
+          ? `In-app message delivered to ${inApp} recipient${inApp === 1 ? "" : "s"}.`
+          : "No in-app recipients matched this audience.", inApp ? "success" : "info");
+      } catch (error) {
+        showToast("Could not send the in-app message: " + (error?.message || "Messaging service unavailable."), "error");
       }
     }
 
@@ -3254,6 +3295,7 @@
         .map(value => value.trim())
         .filter(Boolean)
         .slice(0, 20);
+      const sendInApp = document.getElementById("news-send-inapp")?.checked || false;
       const sendEmail = document.getElementById("news-send-email")?.checked || false;
       const urgent = document.getElementById("news-urgent")?.checked || false;
       const pinned = document.getElementById("news-pinned")?.checked || false;
@@ -3353,16 +3395,17 @@
         });
       }
       const savedMessage = existing ? "Announcement updated!" : "Announcement published!";
-      if (sendEmail) {
-        showToast(`${savedMessage} Sending email…`, "info");
+      const channels = [];
+      if (sendInApp) channels.push("inapp");
+      if (sendEmail) channels.push("email");
+      if (channels.length) {
+        showToast(`${savedMessage} Sending ${channels.includes("email") ? "email and in-app messages" : "in-app messages"}…`, "info");
         try {
-          const result = await sendAnnouncementEmail(published);
-          const sent = Number(result?.sent) || 0;
-          showToast(sent
-            ? `Email sent to ${sent} recipient${sent === 1 ? "" : "s"}.`
-            : "Announcement saved. No email recipients matched the audience.", sent ? "success" : "info");
+          const result = await sendAnnouncementMessage(published, channels);
+          const delivered = (Number(result?.inApp) || 0) + (Number(result?.sent) || 0);
+          showToast(`${savedMessage} ${announcementDeliverySummary(result, channels)}`, delivered ? "success" : "info");
         } catch (error) {
-          showToast(`${savedMessage} Email failed: ${error?.message || "Email service unavailable."}`, "error");
+          showToast(`${savedMessage} Delivery failed: ${error?.message || "Messaging service unavailable."}`, "error");
         }
       } else {
         showToast(savedMessage, "success");
@@ -3388,6 +3431,7 @@
       if (document.getElementById("news-audience-grades")) document.getElementById("news-audience-grades").value = Array.isArray(ann.audienceGrades) ? ann.audienceGrades.join(",") : "";
       document.getElementById("news-urgent").checked = ann.urgent === true;
       if (document.getElementById("news-pinned")) document.getElementById("news-pinned").checked = ann.pinned === true;
+      if (document.getElementById("news-send-inapp")) document.getElementById("news-send-inapp").checked = true;
       if (document.getElementById("news-send-email")) document.getElementById("news-send-email").checked = false;
       document.getElementById("news-form-heading").textContent = "Edit Department Announcement";
       document.getElementById("btn-submit-news").textContent = "Save Announcement Changes";
@@ -3405,6 +3449,7 @@
       if (document.getElementById("news-publish-at")) document.getElementById("news-publish-at").value = "";
       document.querySelectorAll('input[name="news-audience-role"]').forEach(input => { input.checked = false; });
       if (document.getElementById("news-audience-grades")) document.getElementById("news-audience-grades").value = "";
+      if (document.getElementById("news-send-inapp")) document.getElementById("news-send-inapp").checked = true;
       if (document.getElementById("news-send-email")) document.getElementById("news-send-email").checked = false;
       if (document.getElementById("news-card-size")) document.getElementById("news-card-size").value = "standard";
       if (document.getElementById("news-urgent")) document.getElementById("news-urgent").checked = false;
@@ -3465,6 +3510,7 @@
             </select>
             <button type="button" data-ui-action="toggleAnnouncementPin" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold hover:bg-amber-200">${a.pinned ? "Unpin" : "Pin"}</button>
             <button type="button" data-ui-action="createPageFromAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 text-xs font-bold hover:bg-emerald-200">Create page</button>
+            <button type="button" onclick="sendAnnouncementInApp('${escapeHtml(a.id)}')" class="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 text-xs font-bold hover:bg-indigo-200">Send in-app</button>
             <button type="button" onclick="emailAnnouncement('${escapeHtml(a.id)}')" class="px-2.5 py-1 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold hover:bg-sky-200">Email audience</button>
             <button type="button" onclick="resendAnnouncementToUnacknowledged('${escapeHtml(a.id)}')" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold hover:bg-amber-200">Resend to non-acknowledgers</button>
             <button type="button" data-ui-action="startEditAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold hover:bg-sky-200">Edit</button>

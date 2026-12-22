@@ -2596,10 +2596,16 @@
             <input type="checkbox" id="news-pinned" class="w-4 h-4 rounded text-amber-600 border-amber-300" />
             <span>Pin to the top of the News section</span>
           </label>
+          <label class="flex items-start gap-2.5 p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-900 cursor-pointer">
+            <input type="checkbox" id="news-send-inapp" checked class="mt-0.5 w-4 h-4 rounded text-indigo-700 border-indigo-300" />
+            <span>Deliver this as an in-app message to the selected audience
+              <small class="block mt-0.5 text-[11px] font-semibold text-slate-600">Adds the announcement to each recipient's notification inbox inside the portal. No external email is sent.</small>
+            </span>
+          </label>
           <label class="flex items-start gap-2.5 p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-christwood-blue cursor-pointer">
             <input type="checkbox" id="news-send-email" class="mt-0.5 w-4 h-4 rounded text-christwood-blue border-sky-300" />
-            <span>Also email this announcement to the selected audience
-              <small class="block mt-0.5 text-[11px] font-semibold text-slate-600">Uses the school email service. In-app notifications are still sent even if email is unavailable.</small>
+            <span>Also send an external email to the selected audience
+              <small class="block mt-0.5 text-[11px] font-semibold text-slate-600">Uses the school email service. In-app delivery still happens separately when selected above.</small>
             </span>
           </label>
           <div class="flex flex-wrap justify-end gap-2">

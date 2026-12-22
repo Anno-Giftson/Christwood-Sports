@@ -199,7 +199,7 @@ test.describe("Admin fixes", () => {
   });
 });
 
-test("news announcements target multiple audiences and can send email", async ({ page }) => {
+test("news announcements target multiple audiences and deliver in-app plus email", async ({ page }) => {
   await signIn(page);
   await openTab(page, "news", { csw_announcement_acknowledgements: [] });
 
@@ -212,11 +212,12 @@ test("news announcements target multiple audiences and can send email", async ({
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ sent: 2, failed: 0, total: 2 })
+      body: JSON.stringify({ sent: 2, failed: 0, inApp: 2, total: 2 })
     });
   });
 
   await expect(page.locator('input[name="news-audience-role"][value="STUDENTS"]')).toBeVisible();
+  await expect(page.locator("#news-send-inapp")).toBeChecked();
   await page.locator('input[name="news-audience-role"][value="STUDENTS"]').check();
   await page.locator('input[name="news-audience-role"][value="COACHES"]').check();
   await page.fill("#news-title", "Student and coach update");
@@ -226,5 +227,7 @@ test("news announcements target multiple audiences and can send email", async ({
 
   await expect.poll(() => emailPayload).not.toBeNull();
   expect([...emailPayload.roles].sort()).toEqual(["COACHES", "STUDENTS"]);
-  await expect(page.getByText("Email sent to 2 recipients.")).toBeVisible();
+  expect([...emailPayload.channels].sort()).toEqual(["email", "inapp"]);
+  await expect(page.getByText(/In-app message delivered to 2 recipients/)).toBeVisible();
+  await expect(page.getByText(/Email sent to 2 recipients/)).toBeVisible();
 });

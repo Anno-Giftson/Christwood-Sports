@@ -274,6 +274,7 @@
     if (["volunteer_signup", "volunteer_reminder", "game_volunteer"].includes(value)) return "volunteers";
     if (["photo_submission"].includes(value)) return "photos";
     if (["award"].includes(value)) return "awards";
+    if (["inbox", "in_app_email", "announcement_email"].includes(value)) return "inbox";
     if (["announcement", "announcements"].includes(value)) return "announcements";
     return "other";
   }
@@ -294,6 +295,7 @@
       ["volunteers", "Volunteers"],
       ["photos", "Photos"],
       ["awards", "Awards"],
+      ["inbox", "Inbox"],
       ["announcements", "News"]
     ];
   }

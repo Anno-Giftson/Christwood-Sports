@@ -5,6 +5,7 @@ const vm = require("node:vm");
 
 const core = fs.readFileSync("js/core.js", "utf8");
 const portal = fs.readFileSync("js/public-portal.js", "utf8");
+const advancedCore = fs.readFileSync("js/advanced-core.js", "utf8");
 const index = fs.readFileSync("index.html", "utf8");
 const emailFunction = fs.readFileSync("supabase/functions/announcement-email/index.ts", "utf8");
 const migration = fs.readFileSync("supabase/migrations/20261231210000_announcement_audiences.sql", "utf8");
@@ -38,13 +39,20 @@ test("announcement composer exposes multiple audiences and email delivery", () =
   for (const audience of ["PUBLIC", "STUDENTS", "PARENTS", "COACHES", "STAFF", "ADMINS"]) {
     assert.match(index, new RegExp(`name="news-audience-role" value="${audience}"`));
   }
+  assert.match(index, /id="news-send-inapp" checked/);
   assert.match(index, /id="news-send-email"/);
   assert.match(portal, /selectedAnnouncementAudienceRoles/);
   assert.match(portal, /functions\.invoke\("announcement-email"/);
+  assert.match(portal, /channels: Array\.isArray\(channels\)/);
+  assert.match(portal, /onclick="sendAnnouncementInApp/);
   assert.match(portal, /onclick="emailAnnouncement/);
   assert.match(emailFunction, /COACHES/);
   assert.match(emailFunction, /ADMINS/);
   assert.match(emailFunction, /csw_parent_profiles/);
+  assert.match(emailFunction, /csw_user_notifications/);
+  assert.match(emailFunction, /kind: "inbox"/);
+  assert.match(emailFunction, /channels\.includes\("inapp"\)/);
+  assert.match(advancedCore, /\["inbox", "Inbox"\]/);
   assert.match(migration, /'COACHES' = ANY \(p_roles\)/);
   assert.match(migration, /'ADMINS' = ANY \(p_roles\)/);
 });
