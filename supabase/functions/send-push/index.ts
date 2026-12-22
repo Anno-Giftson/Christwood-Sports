@@ -228,7 +228,7 @@ async function pushChatMessage(body: Record<string, unknown>, user: { id: string
 }
 
 async function announcementRecipientEmails(roles: string[], grades: string[]) {
-  if (!roles.length || roles.includes("PUBLIC")) return null;
+  if (!roles.length || roles.includes("PUBLIC") || roles.includes("ALL")) return null;
   const emails = new Set<string>();
 
   if (roles.includes("STUDENTS")) {
@@ -239,6 +239,16 @@ async function announcementRecipientEmails(roles: string[], grades: string[]) {
     (data || []).forEach((row: { email?: string }) => { if (row.email) emails.add(row.email.toLowerCase()); });
   }
 
+  if (roles.includes("COACHES")) {
+    const { data, error } = await serviceClient!
+      .from("csw_profiles")
+      .select("email")
+      .eq("role", "COACH")
+      .limit(5000);
+    if (error) throw new Error("Could not load coach recipients.");
+    (data || []).forEach((row: { email?: string }) => { if (row.email) emails.add(row.email.toLowerCase()); });
+  }
+
   if (roles.includes("STAFF")) {
     const { data, error } = await serviceClient!
       .from("csw_profiles")
@@ -246,6 +256,16 @@ async function announcementRecipientEmails(roles: string[], grades: string[]) {
       .in("role", ["AD", "COACH", "NURSE", "SUPERVISOR"])
       .limit(5000);
     if (error) throw new Error("Could not load staff recipients.");
+    (data || []).forEach((row: { email?: string }) => { if (row.email) emails.add(row.email.toLowerCase()); });
+  }
+
+  if (roles.includes("ADMINS")) {
+    const { data, error } = await serviceClient!
+      .from("csw_profiles")
+      .select("email")
+      .eq("role", "AD")
+      .limit(5000);
+    if (error) throw new Error("Could not load athletic director recipients.");
     (data || []).forEach((row: { email?: string }) => { if (row.email) emails.add(row.email.toLowerCase()); });
   }
 
@@ -315,7 +335,7 @@ async function pushAnnouncement(body: Record<string, unknown>, profile: { role?:
   if (!title) return jsonResponse({ error: "Announcement title is required." }, 400);
 
   const roles = Array.isArray(body.audienceRoles)
-    ? body.audienceRoles.map(value => cleanText(value, 20).toUpperCase()).filter(Boolean).slice(0, 4)
+    ? body.audienceRoles.map(value => cleanText(value, 20).toUpperCase()).filter(Boolean).slice(0, 8)
     : [];
   const grades = Array.isArray(body.audienceGrades)
     ? body.audienceGrades.map(value => cleanText(value, 20)).filter(Boolean).slice(0, 20)

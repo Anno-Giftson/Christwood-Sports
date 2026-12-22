@@ -808,7 +808,9 @@
       linkText: $("news-link-text")?.value || "",
       expiresAt: $("news-expires-at")?.value || "",
       publishAt: $("news-publish-at")?.value || "",
-      audience: $("news-audience-roles")?.value || "",
+      audience: [...document.querySelectorAll('input[name="news-audience-role"]:checked')]
+        .map(input => input.value)
+        .join(","),
       grades: $("news-audience-grades")?.value || ""
     };
   }
@@ -832,12 +834,15 @@
       "news-link-text": draft.linkText,
       "news-expires-at": draft.expiresAt,
       "news-publish-at": draft.publishAt,
-      "news-audience-roles": draft.audience,
       "news-audience-grades": draft.grades
     };
     Object.entries(fields).forEach(([id, value]) => {
       const element = $(id);
       if (element) element.value = value || "";
+    });
+    const savedAudience = new Set(String(draft.audience || "").split(",").filter(Boolean));
+    document.querySelectorAll('input[name="news-audience-role"]').forEach(input => {
+      input.checked = savedAudience.has(input.value);
     });
     toast("Draft loaded. Review it before publishing.", "success");
   }

@@ -2567,15 +2567,19 @@
             <label class="block text-xs font-bold uppercase text-slate-600">Publish at (optional)
               <input type="datetime-local" id="news-publish-at" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" />
             </label>
-            <label class="block text-xs font-bold uppercase text-slate-600">Audience
-              <select id="news-audience-roles" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case">
-                <option value="">Everyone (public)</option>
-                <option value="STUDENTS">Students</option>
-                <option value="PARENTS">Parents</option>
-                <option value="STAFF">Staff</option>
-              </select>
-            </label>
-            <label class="block text-xs font-bold uppercase text-slate-600">Student grades (optional)
+            <fieldset class="block text-xs font-bold uppercase text-slate-600 sm:col-span-2">
+              <legend>Audience</legend>
+              <div class="mt-1 grid sm:grid-cols-2 gap-2 rounded-xl border border-slate-300 bg-white p-3 text-[11px] font-semibold normal-case">
+                <label class="flex items-center gap-2"><input type="checkbox" name="news-audience-role" value="PUBLIC" class="rounded" /> Everyone (public)</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="news-audience-role" value="STUDENTS" class="rounded" /> Students</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="news-audience-role" value="PARENTS" class="rounded" /> Parents</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="news-audience-role" value="COACHES" class="rounded" /> Coaches</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="news-audience-role" value="STAFF" class="rounded" /> All staff</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="news-audience-role" value="ADMINS" class="rounded" /> Athletic Directors</label>
+              </div>
+              <p class="mt-1 text-[11px] font-semibold normal-case text-slate-500">Leave all unchecked for everyone. Select more than one group to target several audiences.</p>
+            </fieldset>
+            <label class="block text-xs font-bold uppercase text-slate-600">Student grades (optional, students only)
               <input type="text" id="news-audience-grades" maxlength="80" placeholder="e.g. 9,10 (blank = all grades)" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-normal normal-case" />
             </label>
           </div>
@@ -2591,6 +2595,12 @@
           <label class="flex items-center gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer">
             <input type="checkbox" id="news-pinned" class="w-4 h-4 rounded text-amber-600 border-amber-300" />
             <span>Pin to the top of the News section</span>
+          </label>
+          <label class="flex items-start gap-2.5 p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-christwood-blue cursor-pointer">
+            <input type="checkbox" id="news-send-email" class="mt-0.5 w-4 h-4 rounded text-christwood-blue border-sky-300" />
+            <span>Also email this announcement to the selected audience
+              <small class="block mt-0.5 text-[11px] font-semibold text-slate-600">Uses the school email service. In-app notifications are still sent even if email is unavailable.</small>
+            </span>
           </label>
           <div class="flex flex-wrap justify-end gap-2">
             <button type="button" onclick="createPageFromNewsDraft()" class="px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-christwood-blue font-bold text-sm transition">

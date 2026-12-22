@@ -24,3 +24,6 @@ verify_jwt = false
 
 [functions.big-event-share]
 verify_jwt = true
+
+[functions.announcement-email]
+verify_jwt = true

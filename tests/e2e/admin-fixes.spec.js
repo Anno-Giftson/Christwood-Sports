@@ -198,3 +198,33 @@ test.describe("Admin fixes", () => {
     expect(uploads[0]).toContain("coach-certificates");
   });
 });
+
+test("news announcements target multiple audiences and can send email", async ({ page }) => {
+  await signIn(page);
+  await openTab(page, "news", { csw_announcement_acknowledgements: [] });
+
+  let emailPayload = null;
+  await page.route("**/functions/v1/send-push", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ sent: 0, failed: 0 }) })
+  );
+  await page.route("**/functions/v1/announcement-email", async (route) => {
+    emailPayload = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ sent: 2, failed: 0, total: 2 })
+    });
+  });
+
+  await expect(page.locator('input[name="news-audience-role"][value="STUDENTS"]')).toBeVisible();
+  await page.locator('input[name="news-audience-role"][value="STUDENTS"]').check();
+  await page.locator('input[name="news-audience-role"][value="COACHES"]').check();
+  await page.fill("#news-title", "Student and coach update");
+  await page.fill("#news-body", "This message is only for students and coaches.");
+  await page.check("#news-send-email");
+  await page.click("#btn-submit-news");
+
+  await expect.poll(() => emailPayload).not.toBeNull();
+  expect([...emailPayload.roles].sort()).toEqual(["COACHES", "STUDENTS"]);
+  await expect(page.getByText("Email sent to 2 recipients.")).toBeVisible();
+});

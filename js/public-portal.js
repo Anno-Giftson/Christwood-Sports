@@ -3179,6 +3179,59 @@
       state.announcements = [...pinned, ...rest];
     }
 
+    function selectedAnnouncementAudienceRoles() {
+      return [...document.querySelectorAll('input[name="news-audience-role"]:checked')]
+        .map(input => String(input.value || "").toUpperCase())
+        .filter(Boolean)
+        .filter((value, index, values) => values.indexOf(value) === index)
+        .slice(0, 8);
+    }
+
+    async function sendAnnouncementEmail(announcement) {
+      if (!supabaseClient) throw new Error("Connect to the cloud before sending email.");
+      const { data, error } = await supabaseClient.functions.invoke("announcement-email", {
+        body: {
+          announcement_id: announcement.id,
+          title: announcement.title || "",
+          body: announcement.body || "",
+          link: announcement.linkUrl || "",
+          roles: Array.isArray(announcement.audienceRoles) ? announcement.audienceRoles : [],
+          grades: Array.isArray(announcement.audienceGrades) ? announcement.audienceGrades : []
+        }
+      });
+      if (error) {
+        let message = data?.error || error.message || "The email service is not available.";
+        try {
+          const payload = await error.context?.json?.();
+          if (payload?.error) message = payload.error;
+        } catch {}
+        throw new Error(message);
+      }
+      if (data?.error) throw new Error(data.error);
+      return data || {};
+    }
+
+    async function emailAnnouncement(id) {
+      if (!currentSession || currentSession.role !== "AD") {
+        showToast("Only an Athletic Director can email announcements.", "error");
+        return;
+      }
+      const announcement = state.announcements.find(item => String(item.id) === String(id));
+      if (!announcement) {
+        showToast("Announcement not found.", "error");
+        return;
+      }
+      try {
+        const result = await sendAnnouncementEmail(announcement);
+        const sent = Number(result?.sent) || 0;
+        showToast(sent
+          ? `Email sent to ${sent} recipient${sent === 1 ? "" : "s"}.`
+          : "No email recipients matched this audience.", sent ? "success" : "info");
+      } catch (error) {
+        showToast("Could not email this announcement: " + (error?.message || "Email service unavailable."), "error");
+      }
+    }
+
     async function publishAnnouncement(e) {
       e.preventDefault();
       if (!currentSession || currentSession.role !== "AD") {
@@ -3195,12 +3248,13 @@
       const linkText = document.getElementById("news-link-text").value.trim();
       const expiresAt = document.getElementById("news-expires-at").value;
       const publishAt = document.getElementById("news-publish-at")?.value || "";
-      const audienceRole = document.getElementById("news-audience-roles")?.value || "";
+      const audienceRoles = selectedAnnouncementAudienceRoles();
       const audienceGrades = (document.getElementById("news-audience-grades")?.value || "")
         .split(",")
         .map(value => value.trim())
         .filter(Boolean)
         .slice(0, 20);
+      const sendEmail = document.getElementById("news-send-email")?.checked || false;
       const urgent = document.getElementById("news-urgent")?.checked || false;
       const pinned = document.getElementById("news-pinned")?.checked || false;
       const fileInput = document.getElementById("news-media-file");
@@ -3250,7 +3304,7 @@
         existing.linkText = linkText;
         existing.expiresAt = expiresAt;
         existing.publishAt = publishAt;
-        existing.audienceRoles = audienceRole ? [audienceRole] : [];
+        existing.audienceRoles = audienceRoles;
         existing.audienceGrades = audienceGrades;
         existing.urgent = urgent;
         existing.pinned = pinned;
@@ -3269,7 +3323,7 @@
           linkText,
           expiresAt,
           publishAt,
-          audienceRoles: audienceRole ? [audienceRole] : [],
+          audienceRoles,
           audienceGrades,
           urgent,
           pinned,
@@ -3298,7 +3352,21 @@
           urgent: published.urgent
         });
       }
-      showToast(existing ? "Announcement updated!" : "Announcement published!", "success");
+      const savedMessage = existing ? "Announcement updated!" : "Announcement published!";
+      if (sendEmail) {
+        showToast(`${savedMessage} Sending email…`, "info");
+        try {
+          const result = await sendAnnouncementEmail(published);
+          const sent = Number(result?.sent) || 0;
+          showToast(sent
+            ? `Email sent to ${sent} recipient${sent === 1 ? "" : "s"}.`
+            : "Announcement saved. No email recipients matched the audience.", sent ? "success" : "info");
+        } catch (error) {
+          showToast(`${savedMessage} Email failed: ${error?.message || "Email service unavailable."}`, "error");
+        }
+      } else {
+        showToast(savedMessage, "success");
+      }
     }
 
     function startEditAnnouncement(id) {
@@ -3313,10 +3381,14 @@
       document.getElementById("news-link-text").value = ann.linkText || "";
       document.getElementById("news-expires-at").value = ann.expiresAt || "";
       if (document.getElementById("news-publish-at")) document.getElementById("news-publish-at").value = ann.publishAt || "";
-      if (document.getElementById("news-audience-roles")) document.getElementById("news-audience-roles").value = Array.isArray(ann.audienceRoles) ? (ann.audienceRoles[0] || "") : "";
+      const audienceRoles = new Set(Array.isArray(ann.audienceRoles) ? ann.audienceRoles : []);
+      document.querySelectorAll('input[name="news-audience-role"]').forEach(input => {
+        input.checked = audienceRoles.has(input.value);
+      });
       if (document.getElementById("news-audience-grades")) document.getElementById("news-audience-grades").value = Array.isArray(ann.audienceGrades) ? ann.audienceGrades.join(",") : "";
       document.getElementById("news-urgent").checked = ann.urgent === true;
       if (document.getElementById("news-pinned")) document.getElementById("news-pinned").checked = ann.pinned === true;
+      if (document.getElementById("news-send-email")) document.getElementById("news-send-email").checked = false;
       document.getElementById("news-form-heading").textContent = "Edit Department Announcement";
       document.getElementById("btn-submit-news").textContent = "Save Announcement Changes";
       document.getElementById("btn-cancel-edit-news").classList.remove("hidden");
@@ -3331,8 +3403,9 @@
       document.getElementById("news-link-text").value = "";
       document.getElementById("news-expires-at").value = "";
       if (document.getElementById("news-publish-at")) document.getElementById("news-publish-at").value = "";
-      if (document.getElementById("news-audience-roles")) document.getElementById("news-audience-roles").value = "";
+      document.querySelectorAll('input[name="news-audience-role"]').forEach(input => { input.checked = false; });
       if (document.getElementById("news-audience-grades")) document.getElementById("news-audience-grades").value = "";
+      if (document.getElementById("news-send-email")) document.getElementById("news-send-email").checked = false;
       if (document.getElementById("news-card-size")) document.getElementById("news-card-size").value = "standard";
       if (document.getElementById("news-urgent")) document.getElementById("news-urgent").checked = false;
       if (document.getElementById("news-pinned")) document.getElementById("news-pinned").checked = false;
@@ -3357,6 +3430,15 @@
         list.innerHTML = `<p class="text-sm text-slate-500">No bulletins yet. Publish an update above to share information with families.</p>`;
         return;
       }
+      const audienceLabels = {
+        PUBLIC: "Everyone",
+        ALL: "Everyone",
+        STUDENTS: "Students",
+        PARENTS: "Parents",
+        COACHES: "Coaches",
+        STAFF: "All staff",
+        ADMINS: "Athletic Directors"
+      };
       list.innerHTML = state.announcements.map(a => `
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div class="flex-1 min-w-0">
@@ -3365,7 +3447,7 @@
               ${a.urgent ? `<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 text-[10px] font-extrabold uppercase">Urgent Pop-Up</span>` : ""}
               ${a.pinned ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold uppercase">Pinned</span>` : ""}
               ${isAnnouncementScheduled(a) ? `<span class="px-2 py-0.5 rounded bg-sky-100 text-christwood-blue text-[10px] font-extrabold uppercase">Scheduled ${escapeHtml(String(a.publishAt).slice(0, 16).replace("T", " "))}</span>` : ""}
-              ${Array.isArray(a.audienceRoles) && a.audienceRoles.length ? `<span class="px-2 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-extrabold uppercase">${escapeHtml(a.audienceRoles.join(", "))}</span>` : ""}
+              ${Array.isArray(a.audienceRoles) && a.audienceRoles.length ? `<span class="px-2 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-extrabold uppercase">${escapeHtml(a.audienceRoles.map(role => audienceLabels[role] || role).join(", "))}</span>` : ""}
               ${Array.isArray(a.audienceGrades) && a.audienceGrades.length ? `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-extrabold uppercase">Grades ${escapeHtml(a.audienceGrades.join(","))}</span>` : ""}
               ${isAnnouncementExpired(a) ? `<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-extrabold uppercase">Expired</span>` : ""}
             </div>
@@ -3375,7 +3457,7 @@
             ${a.expiresAt ? `<p class="text-xs text-slate-500 mt-1">Public through ${escapeHtml(a.expiresAt)}</p>` : ""}
             ${a.mediaUrl ? `<div class="max-w-xs">${renderAnnouncementMediaHtml(a)}</div>` : ""}
           </div>
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
             <select data-ui-event="change" data-ui-action="updateAnnouncementCardSize" data-announcement-id="${escapeHtml(a.id)}" title="Card Size" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
               <option value="standard" ${(a.cardSize || "standard") === "standard" ? "selected" : ""}>1 Col</option>
               <option value="wide" ${a.cardSize === "wide" ? "selected" : ""}>2 Cols</option>
@@ -3383,6 +3465,7 @@
             </select>
             <button type="button" data-ui-action="toggleAnnouncementPin" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold hover:bg-amber-200">${a.pinned ? "Unpin" : "Pin"}</button>
             <button type="button" data-ui-action="createPageFromAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 text-xs font-bold hover:bg-emerald-200">Create page</button>
+            <button type="button" onclick="emailAnnouncement('${escapeHtml(a.id)}')" class="px-2.5 py-1 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold hover:bg-sky-200">Email audience</button>
             <button type="button" onclick="resendAnnouncementToUnacknowledged('${escapeHtml(a.id)}')" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold hover:bg-amber-200">Resend to non-acknowledgers</button>
             <button type="button" data-ui-action="startEditAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-sky-100 text-christwood-blue text-xs font-bold hover:bg-sky-200">Edit</button>
             <button type="button" data-ui-action="deleteAnnouncement" data-announcement-id="${escapeHtml(a.id)}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100">Delete</button>

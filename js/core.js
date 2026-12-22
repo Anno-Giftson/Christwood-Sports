@@ -622,13 +622,17 @@
     function announcementAudienceMatches(announcement, session = currentSession) {
       const roles = Array.isArray(announcement?.audienceRoles) ? announcement.audienceRoles : [];
       if (!roles.length) return true;
-      if (!session) return roles.includes("PUBLIC");
-      const roleKey = session.role === "STUDENT"
-        ? "STUDENTS"
+      if (!session) return roles.includes("PUBLIC") || roles.includes("ALL");
+      const roleKeys = session.role === "STUDENT"
+        ? ["STUDENTS"]
         : session.role === "PARENT"
-          ? "PARENTS"
-          : ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(session.role) ? "STAFF" : "";
-      return roles.includes(roleKey) || roles.includes("PUBLIC");
+          ? ["PARENTS"]
+          : session.role === "COACH"
+            ? ["COACHES", "STAFF"]
+            : session.role === "AD"
+              ? ["ADMINS", "STAFF"]
+              : ["AD", "NURSE", "SUPERVISOR"].includes(session.role) ? ["STAFF"] : [];
+      return roles.includes("PUBLIC") || roles.includes("ALL") || roleKeys.some(role => roles.includes(role));
     }
 
     function announcementGradeMatches(announcement, session = currentSession) {
