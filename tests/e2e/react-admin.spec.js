@@ -51,7 +51,7 @@ const STATE = {
   },
 };
 const FIXTURES = {
-  csw_profiles: { id: USER.id, full_name: "Test AD", email: USER.email, role: "AD", is_administrator: true },
+  csw_profiles: { id: USER.id, full_name: "Test AD", email: USER.email, role: "AD", is_administrator: true, avatar_url: "/christwood-logo-192.png" },
   get_csw_public_games: [
     {
       id: "g1",
@@ -121,6 +121,34 @@ test.describe("React admin shell", () => {
     await expect(page.getByLabel("Email")).toBeVisible();
     await expect(page.getByRole("link", { name: /Back to the public portal/ })).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test("renders the staff avatar from the profile", async ({ page }) => {
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+
+    const avatar = page.locator(".user-chip .avatar img");
+    await expect(avatar).toHaveAttribute("src", "/christwood-logo-192.png");
+    await expect(avatar).toBeVisible();
+    await expect.poll(() => avatar.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+  });
+
+  test("refreshes the avatar after a classic settings update", async ({ page }) => {
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+
+    const avatar = page.locator(".user-chip .avatar img");
+    await expect(avatar).toHaveAttribute("src", "/christwood-logo-192.png");
+    const previous = FIXTURES.csw_profiles.avatar_url;
+    FIXTURES.csw_profiles.avatar_url = "/christwood-logo.png";
+    try {
+      await page.evaluate(() => window.postMessage({ type: "csw-profile-updated" }, window.location.origin));
+      await expect(avatar).toHaveAttribute("src", "/christwood-logo.png");
+    } finally {
+      FIXTURES.csw_profiles.avatar_url = previous;
+    }
   });
 
   test("loads the compatibility shell entry without the classic portal", async ({ page }) => {

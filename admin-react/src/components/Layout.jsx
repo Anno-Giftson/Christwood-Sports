@@ -34,6 +34,7 @@ function NavItem({ feature, active, compact = false, onSelect, index = 0 }) {
 export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRefresh, refreshing, onOpenSettings, children }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const role = profile?.role || (profile?.is_administrator ? "AD" : "COACH");
 
   const visibleFeatures = useMemo(() => featuresForRole(role), [role]);
@@ -81,6 +82,11 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
   }
 
   const displayName = profile?.full_name || user?.email || "Staff";
+  const avatarUrl = avatarFailed ? "" : String(profile?.avatar_url || "").trim();
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [profile?.avatar_url]);
 
   return (
     <div className="shell">
@@ -191,7 +197,13 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
               <span>{refreshing ? "Refreshing" : "Refresh"}</span>
             </button>
             <div className="user-chip">
-              <span className="avatar">{(displayName || "S").slice(0, 1).toUpperCase()}</span>
+              <span className={`avatar ${avatarUrl ? "has-image" : ""}`}>
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt="" onError={() => setAvatarFailed(true)} />
+                ) : (
+                  (displayName || "S").slice(0, 1).toUpperCase()
+                )}
+              </span>
               <span className="user-copy">
                 <strong>{displayName}</strong>
                 <small>{role}</small>

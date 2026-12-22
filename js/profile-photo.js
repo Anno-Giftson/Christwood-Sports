@@ -76,6 +76,11 @@
     try { window.persistCurrentSession?.(); } catch {}
     try { window.renderStaffDirectory?.(); } catch {}
     try { window.renderPublicPortal?.(); } catch {}
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "csw-profile-updated", avatarUrl: url || "" }, window.location.origin);
+      }
+    } catch {}
   }
 
   function openCropEditor(file) {

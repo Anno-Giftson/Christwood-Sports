@@ -108,6 +108,16 @@ export default function App() {
     function handleMessage(event) {
       if (event.origin !== window.location.origin) return;
       const payload = event.data;
+      if (payload?.type === "csw-profile-updated") {
+        const user = session?.user;
+        if (!user) return;
+        loadProfile(user)
+          .then((nextProfile) => {
+            if (nextProfile) setProfile(nextProfile);
+          })
+          .catch((error) => console.warn("Could not refresh the staff profile:", error?.message || error));
+        return;
+      }
       if (payload?.type !== "csw-toast" || !payload.message) return;
       const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       setToasts((current) => [...current.slice(-3), { id, message: String(payload.message), tone: payload.tone || "info" }]);
@@ -117,7 +127,7 @@ export default function App() {
     }
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, []);
+  }, [session?.user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -200,6 +210,18 @@ export default function App() {
     setTab(FALLBACK_FEATURE.id);
   }
 
+  async function closeSettings() {
+    setSettingsOpen(false);
+    const user = session?.user;
+    if (!user) return;
+    try {
+      const nextProfile = await loadProfile(user);
+      if (nextProfile) setProfile(nextProfile);
+    } catch (error) {
+      console.warn("Could not refresh the staff profile:", error?.message || error);
+    }
+  }
+
   async function refresh() {
     if (activeFeature.kind === "classic") {
       setRefreshing(true);
@@ -263,7 +285,7 @@ export default function App() {
           )}
         </div>
       </Layout>
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsModal open={settingsOpen} onClose={closeSettings} />
       <ToastStack toasts={toasts} />
     </>
   );
