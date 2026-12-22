@@ -14,6 +14,7 @@ import {
   clearClassicSession,
   loadAdminData,
   loadProfile,
+  loadUiPreferences,
   roleOf,
   syncClassicSession,
 } from "./lib/data";
@@ -81,6 +82,7 @@ export default function App() {
   const [frameNonce, setFrameNonce] = useState(0);
   const [tab, setTab] = useState(tabFromHash);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [uiPreferences, setUiPreferences] = useState({});
   const [toasts, setToasts] = useState([]);
 
   const role = roleOf(profile, session?.user);
@@ -108,6 +110,10 @@ export default function App() {
     function handleMessage(event) {
       if (event.origin !== window.location.origin) return;
       const payload = event.data;
+      if (payload?.type === "csw-workspace-prefs-updated" && payload.preferences && typeof payload.preferences === "object") {
+        setUiPreferences((current) => ({ ...current, ...payload.preferences }));
+        return;
+      }
       if (payload?.type === "csw-profile-updated") {
         const user = session?.user;
         if (!user) return;
@@ -135,6 +141,7 @@ export default function App() {
     if (!user) {
       setProfile(null);
       setData(null);
+      setUiPreferences({});
       setProfileLoading(false);
       setProfileError("");
       setDataError("");
@@ -160,6 +167,39 @@ export default function App() {
       active = false;
     };
   }, [session?.user?.id, session?.user?.email]);
+
+  useEffect(() => {
+    let active = true;
+    const user = session?.user;
+    if (!user) {
+      setUiPreferences({});
+      return undefined;
+    }
+    loadUiPreferences(user)
+      .then((nextPreferences) => {
+        if (active) setUiPreferences(nextPreferences);
+      })
+      .catch((error) => console.warn("Could not load workspace preferences:", error?.message || error));
+    return () => {
+      active = false;
+    };
+  }, [session?.user?.id]);
+
+  useEffect(() => {
+    function handleStorage(event) {
+      if (!event.key?.startsWith("christwood-workspace-prefs:")) return;
+      try {
+        const nextPreferences = JSON.parse(event.newValue || "{}");
+        if (nextPreferences && typeof nextPreferences === "object") {
+          setUiPreferences((current) => ({ ...current, ...nextPreferences }));
+        }
+      } catch {
+        // Ignore malformed preference payloads.
+      }
+    }
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
 
   useEffect(() => {
     if (profile && session?.user) syncClassicSession(profile, session.user);
@@ -215,8 +255,12 @@ export default function App() {
     const user = session?.user;
     if (!user) return;
     try {
-      const nextProfile = await loadProfile(user);
+      const [nextProfile, nextPreferences] = await Promise.all([
+        loadProfile(user),
+        loadUiPreferences(user),
+      ]);
       if (nextProfile) setProfile(nextProfile);
+      setUiPreferences(nextPreferences);
     } catch (error) {
       console.warn("Could not refresh the staff profile:", error?.message || error);
     }
@@ -261,6 +305,7 @@ export default function App() {
         onSignOut={signOut}
         onRefresh={refresh}
         refreshing={refreshing}
+        navGroupMode={uiPreferences.navGroupMode || "collapsed"}
         onOpenSettings={() => setSettingsOpen(true)}
       >
         <div className="page-enter" key={`${activeFeature.id}-${frameNonce}`}>

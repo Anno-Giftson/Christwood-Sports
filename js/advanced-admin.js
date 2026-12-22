@@ -4007,6 +4007,17 @@
         </div>
         <div id="workspace-settings-summary" data-workspace-summary class="mt-4"></div>
       </div>`;
+    const navigationCard = `
+      <div class="rounded-xl border border-slate-200 p-5">
+        <h3 class="font-display text-lg font-bold uppercase text-christwood-blue mb-2">Admin Sidebar Headings</h3>
+        <p class="text-xs text-slate-600">Choose how section headings such as Overview and People behave in the React admin sidebar. This only changes your own workspace.</p>
+        <label class="block mt-4 font-bold uppercase text-slate-600 text-xs">Section headings
+          <select id="af-nav-group-mode" onchange="AdvancedFeatures.setNavGroupMode(this)" class="block mt-1.5 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+            ${Object.entries(window.WorkspacePreferences?.NAV_GROUP_MODES || {}).map(([key, item]) => `<option value="${esc(key)}" ${window.WorkspacePreferences?.state?.navGroupMode === key ? "selected" : ""}>${esc(item.label)}</option>`).join("")}
+          </select>
+        </label>
+        <p data-nav-group-hint class="text-[11px] text-slate-500 mt-2">${esc(window.WorkspacePreferences?.NAV_GROUP_MODES?.[window.WorkspacePreferences?.state?.navGroupMode]?.hint || "Start with section headings collapsed and open only what you need.")}</p>
+      </div>`;
     const notificationsCard = `
       <div class="rounded-xl border border-slate-200 p-5">
         <h3 class="font-display text-lg font-bold uppercase text-christwood-blue mb-3">Notifications</h3>
@@ -4104,6 +4115,7 @@
         ${profileDetailsCard}
         ${passwordCard}
         ${commandCard}
+        ${navigationCard}
         <div class="grid lg:grid-cols-2 gap-5">
           ${notificationsCard}
           ${attendancePersonalCard}
@@ -4160,6 +4172,13 @@
     if (error) return toast("Could not update your profile: " + error.message, "error");
     toast("Profile updated.", "success");
     await renderSettingsPanel("personal", "personal-settings-modal-body");
+  };
+
+  AF.setNavGroupMode = function (select) {
+    const mode = select?.value;
+    window.WorkspacePreferences?.setNavGroupMode?.(mode);
+    const hint = document.querySelector("[data-nav-group-hint]");
+    if (hint) hint.textContent = window.WorkspacePreferences?.NAV_GROUP_MODES?.[mode]?.hint || "";
   };
 
   AF.saveSettings = async function () {

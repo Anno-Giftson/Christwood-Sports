@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { NATIVE_FEATURES, featuresForRole, visibleGroupsForRole } from "../lib/features";
 
@@ -31,7 +31,13 @@ function NavItem({ feature, active, compact = false, onSelect, index = 0 }) {
   );
 }
 
-export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRefresh, refreshing, onOpenSettings, children }) {
+function initialOpenGroups(groups, mode, activeGroup) {
+  if (mode === "expanded") return new Set(groups.map((group) => group.id));
+  if (mode === "active" && activeGroup) return new Set([activeGroup.id]);
+  return new Set();
+}
+
+export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRefresh, refreshing, navGroupMode = "collapsed", onOpenSettings, children }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -46,21 +52,23 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
   const activeFeature = visibleFeatures.find((feature) => feature.id === activeTab) || visibleFeatures[0] || NATIVE_FEATURES[0];
   const activeGroup = groups.find((group) => group.id === activeFeature?.group);
 
-  const [openGroups, setOpenGroups] = useState(() => new Set(groups.map((group) => group.id)));
+  const [openGroups, setOpenGroups] = useState(() => initialOpenGroups(groups, navGroupMode, activeGroup));
+  const navGroupModeRef = useRef(navGroupMode);
 
   useEffect(() => {
     setMenuOpen(false);
   }, [activeTab]);
 
   useEffect(() => {
-    if (!activeGroup) return;
-    setOpenGroups((current) => {
-      if (current.has(activeGroup.id)) return current;
-      const next = new Set(current);
-      next.add(activeGroup.id);
-      return next;
-    });
-  }, [activeGroup]);
+    if (navGroupModeRef.current === navGroupMode) return;
+    navGroupModeRef.current = navGroupMode;
+    setOpenGroups(initialOpenGroups(groups, navGroupMode, activeGroup));
+  }, [navGroupMode, groups, activeGroup]);
+
+  useEffect(() => {
+    if (navGroupMode !== "active" || !activeGroup) return;
+    setOpenGroups(new Set([activeGroup.id]));
+  }, [navGroupMode, activeGroup]);
 
   const normalizedQuery = query.trim().toLowerCase();
   const shownNative = nativeFeatures.filter((feature) => matches(feature, normalizedQuery));
@@ -74,8 +82,8 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
 
   function toggleGroup(groupId) {
     setOpenGroups((current) => {
-      const next = new Set(current);
-      if (next.has(groupId)) next.delete(groupId);
+      const next = new Set(navGroupMode === "active" ? [] : current);
+      if (current.has(groupId)) next.delete(groupId);
       else next.add(groupId);
       return next;
     });

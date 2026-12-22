@@ -52,6 +52,7 @@ const STATE = {
 };
 const FIXTURES = {
   csw_profiles: { id: USER.id, full_name: "Test AD", email: USER.email, role: "AD", is_administrator: true, avatar_url: "/christwood-logo-192.png" },
+  csw_user_preferences: { ui_preferences: { navGroupMode: "collapsed" } },
   get_csw_public_games: [
     {
       id: "g1",
@@ -104,6 +105,12 @@ async function mockSupabase(page) {
   });
 }
 
+async function openGroup(page, label) {
+  const toggle = page.getByRole("button", { name: new RegExp(`^${label}`) }).first();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 function watchErrors(page) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -151,6 +158,21 @@ test.describe("React admin shell", () => {
     }
   });
 
+  test("starts sidebar section headings collapsed", async ({ page }) => {
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+
+    const overview = page.getByRole("button", { name: /^Overview/ }).first();
+    await expect(overview).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("#nav-group-overview")).not.toHaveClass(/open/);
+
+    await overview.click();
+    await expect(overview).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#nav-group-overview")).toHaveClass(/open/);
+    await expect(page.getByRole("button", { name: "Dashboard" })).toBeVisible();
+  });
+
   test("loads the compatibility shell entry without the classic portal", async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto("/admin/shell.html");
@@ -192,6 +214,7 @@ test.describe("React admin shell", () => {
     await mockSupabase(page);
     await page.goto("/admin/");
 
+    await openGroup(page, "People");
     await page.getByRole("button", { name: /Volunteers & Transport/ }).click();
     await expect(page.locator(".topbar-title h1")).toHaveText("Volunteers & Transport");
     await expect(page.locator(".bridge-frame iframe")).toHaveAttribute("src", /adminTab=volunteers/);
@@ -231,9 +254,13 @@ test.describe("React admin shell", () => {
     const frame = page.frameLocator('iframe[title="My settings"]');
     await expect(frame.locator("#personal-settings-modal")).toBeVisible({ timeout: 15_000 });
     await expect(frame.getByRole("heading", { name: "Personal Settings" })).toBeVisible();
+    const navGroupMode = frame.locator("#af-nav-group-mode");
+    await expect(navGroupMode).toHaveValue("collapsed");
+    await navGroupMode.selectOption("expanded");
 
     await page.getByRole("button", { name: "Close my settings" }).click();
     await expect(page.getByRole("dialog", { name: "My settings" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^People/ }).first()).toHaveAttribute("aria-expanded", "true");
     expect(errors).toEqual([]);
   });
 
@@ -241,6 +268,7 @@ test.describe("React admin shell", () => {
     await signIn(page);
     await mockSupabase(page);
     await page.goto("/admin/");
+    await openGroup(page, "Schedule & Game Day");
     await page.getByRole("button", { name: /Games & Contests/ }).click();
 
     const frame = page.frameLocator(".bridge-frame iframe");
@@ -257,6 +285,7 @@ test.describe("React admin shell", () => {
     await signIn(page);
     await mockSupabase(page);
     await page.goto("/admin/");
+    await openGroup(page, "Schedule & Game Day");
     await page.getByRole("button", { name: /Games & Contests/ }).click();
 
     const frame = page.frameLocator(".bridge-frame iframe");
@@ -280,6 +309,7 @@ test.describe("React admin shell", () => {
     await signIn(page);
     await mockSupabase(page);
     await page.goto("/admin/");
+    await openGroup(page, "Schedule & Game Day");
     await page.getByRole("button", { name: /Games & Contests/ }).click();
 
     const link = page.getByRole("link", { name: "Open full screen" });

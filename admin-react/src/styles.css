@@ -1368,11 +1368,15 @@ select:focus {
 }
 
 .nav-group {
-  margin-top: 14px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(147, 197, 253, 0.12);
 }
 
 .nav-group:first-child {
   margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .nav-group-label {
@@ -1396,8 +1400,8 @@ select:focus {
   height: 20px;
   padding: 0 5px;
   border-radius: 999px;
-  color: #bfdbfe;
-  background: rgba(255, 255, 255, 0.08);
+  color: #60a5fa;
+  background: transparent;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0;
@@ -1406,12 +1410,12 @@ select:focus {
 .nav-group-toggle {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 6px 8px;
   border: 1px solid transparent;
-  border-radius: 10px;
-  color: #bfdbfe;
+  border-radius: 8px;
+  color: #7dd3fc;
   text-align: left;
   background: transparent;
   transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
@@ -1424,26 +1428,27 @@ select:focus {
 
 .nav-group-toggle.has-active {
   color: #fff;
-  border-color: rgba(147, 197, 253, 0.18);
-  background: rgba(255, 255, 255, 0.06);
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .nav-group-icon {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  color: #93c5fd;
-  background: rgba(255, 255, 255, 0.08);
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: #7dd3fc;
+  background: transparent;
 }
 
 .nav-group-copy {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 9.5px;
   font-weight: 800;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .nav-group-toggle .chevron {
@@ -1460,6 +1465,9 @@ select:focus {
   gap: 4px;
   max-height: 0;
   margin-top: 0;
+  margin-left: 14px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(147, 197, 253, 0.18);
   overflow: hidden;
   opacity: 0;
   transition: max-height 0.32s ease, opacity 0.2s ease, margin-top 0.2s ease;
@@ -1483,7 +1491,7 @@ select:focus {
 .nav-item.compact {
   gap: 9px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
 .nav-item.compact .nav-icon {
@@ -1493,7 +1501,7 @@ select:focus {
 }
 
 .nav-item.compact .nav-copy strong {
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .nav-copy {

@@ -9,10 +9,10 @@ require("../js/workspace-preferences.js");
 const prefs = globalThis.WorkspacePreferences;
 const workspace = globalThis.AdminWorkspace;
 
-test("workspace preferences keep supported layout, accent, density, and style", () => {
+test("workspace preferences keep supported layout, accent, density, style, and nav groups", () => {
   assert.deepEqual(
-    prefs.normalize({ viewMode: "browser", accent: "teal", density: "compact", style: "casual" }),
-    { viewMode: "browser", accent: "teal", density: "compact", style: "casual" }
+    prefs.normalize({ viewMode: "browser", accent: "teal", density: "compact", style: "casual", navGroupMode: "expanded" }),
+    { viewMode: "browser", accent: "teal", density: "compact", style: "casual", navGroupMode: "expanded" }
   );
 });
 
@@ -27,6 +27,11 @@ test("workspace preferences fall back to defaults for unknown values", () => {
 test("workspace preferences expose every command center layout", () => {
   assert.deepEqual(Object.keys(prefs.VIEW_MODES), ["classic", "browser", "focus", "launchpad"]);
   assert.equal(prefs.VIEW_MODES.classic.label, "Classic");
+});
+
+test("workspace preferences expose every sidebar heading mode", () => {
+  assert.deepEqual(Object.keys(prefs.NAV_GROUP_MODES), ["collapsed", "active", "expanded"]);
+  assert.equal(prefs.DEFAULTS.navGroupMode, "collapsed");
 });
 
 test("admin workspace opens tabs, navigates history, and closes tabs", () => {
@@ -87,6 +92,14 @@ test("admin workspace ignores sections the current user cannot access", () => {
 test("admin workspace normalizes unknown view modes to classic", () => {
   workspace.applyViewMode("unsupported");
   assert.equal(workspace.state.mode, "classic");
+});
+
+test("personal settings exposes the sidebar heading preference", () => {
+  const root = path.join(__dirname, "..");
+  const admin = fs.readFileSync(path.join(root, "js", "advanced-admin.js"), "utf8");
+
+  assert.match(admin, /id="af-nav-group-mode"/);
+  assert.match(admin, /WorkspacePreferences\?\.setNavGroupMode/);
 });
 
 test("customize view stacks above the My Settings dialog", () => {

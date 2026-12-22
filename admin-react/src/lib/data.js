@@ -28,6 +28,29 @@ export async function loadProfile(user) {
   );
 }
 
+const WORKSPACE_PREF_PREFIX = "christwood-workspace-prefs:";
+
+export function readLocalUiPreferences(user) {
+  if (!user?.id) return {};
+  try {
+    const value = JSON.parse(localStorage.getItem(`${WORKSPACE_PREF_PREFIX}${user.id}`) || "{}");
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function loadUiPreferences(user) {
+  if (!user?.id) return {};
+  const local = readLocalUiPreferences(user);
+  const row = await query(
+    supabase.from("csw_user_preferences").select("ui_preferences").eq("user_id", user.id).maybeSingle(),
+    null
+  );
+  const remote = Array.isArray(row) ? row[0]?.ui_preferences : row?.ui_preferences;
+  return { ...local, ...(remote && typeof remote === "object" ? remote : {}) };
+}
+
 export function roleOf(profile, user) {
   return (
     profile?.role ||

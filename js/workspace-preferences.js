@@ -6,7 +6,8 @@
     viewMode: "classic",
     accent: "blue",
     density: "comfortable",
-    style: "professional"
+    style: "professional",
+    navGroupMode: "collapsed"
   });
 
   const ACCENTS = {
@@ -40,6 +41,12 @@
     launchpad: { label: "Launchpad", hint: "Start from a searchable grid of every section." }
   };
 
+  const NAV_GROUP_MODES = {
+    collapsed: { label: "Collapsed by default", hint: "Start with every section heading closed. Open only what you need." },
+    active: { label: "Active section only", hint: "Open the heading for the section you are viewing and close the rest." },
+    expanded: { label: "Expanded", hint: "Show every section and its tabs at once." }
+  };
+
   let state = { ...DEFAULTS };
   const root = typeof window !== "undefined" ? window : globalThis;
   const $ = id => typeof document !== "undefined" ? document.getElementById(id) : null;
@@ -62,7 +69,8 @@
       viewMode: VIEW_MODES[source.viewMode] ? source.viewMode : DEFAULTS.viewMode,
       accent: ACCENTS[source.accent] ? source.accent : DEFAULTS.accent,
       density: DENSITIES[source.density] ? source.density : DEFAULTS.density,
-      style: STYLES[source.style] ? source.style : DEFAULTS.style
+      style: STYLES[source.style] ? source.style : DEFAULTS.style,
+      navGroupMode: NAV_GROUP_MODES[source.navGroupMode] ? source.navGroupMode : DEFAULTS.navGroupMode
     };
   }
 
@@ -92,6 +100,7 @@
     html.dataset.cswAccent = state.accent;
     html.dataset.cswDensity = state.density;
     html.dataset.cswStyle = state.style;
+    html.dataset.cswNavGroupMode = state.navGroupMode;
     html.style.setProperty("--csw-accent", accent.accent);
     html.style.setProperty("--csw-accent-strong", accent.strong);
     html.style.setProperty("--csw-accent-soft", accent.soft);
@@ -99,6 +108,13 @@
     html.style.setProperty("--csw-accent-light", accent.light);
     root.AdminWorkspace?.applyViewMode?.(state.viewMode);
     refreshSummaries();
+    try {
+      if (root.parent && root.parent !== root) {
+        root.parent.postMessage({ type: "csw-workspace-prefs-updated", preferences: { ...state } }, root.location.origin);
+      }
+    } catch {
+      // The shell can still read the saved preference from local storage.
+    }
   }
 
   function applyRemote(remote) {
@@ -138,6 +154,10 @@
 
   function setViewMode(viewMode) {
     return save({ viewMode });
+  }
+
+  function setNavGroupMode(navGroupMode) {
+    return save({ navGroupMode });
   }
 
   function ensureModal() {
@@ -238,6 +258,13 @@
         </div>
       </section>
       <section class="mt-5">
+        <h3 class="text-xs font-extrabold uppercase tracking-widest text-slate-500">Admin navigation groups</h3>
+        <p class="text-[11px] text-slate-500 mt-1">Section headings such as Overview and People are separate from the tabs inside them.</p>
+        <div class="grid sm:grid-cols-3 gap-2 mt-2">
+          ${Object.entries(NAV_GROUP_MODES).map(([key, item]) => optionButton("navGroupMode", key, item.label, item.hint, state.navGroupMode === key)).join("")}
+        </div>
+      </section>
+      <section class="mt-5">
         <h3 class="text-xs font-extrabold uppercase tracking-widest text-slate-500">Accent color</h3>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
           ${Object.entries(ACCENTS).map(([key, item]) => optionButton("accent", key, item.label, "Used for headings, buttons, and active navigation.", state.accent === key, item.accent)).join("")}
@@ -320,7 +347,7 @@
     if (!target) return;
     const accent = ACCENTS[state.accent] || ACCENTS.blue;
     target.innerHTML = `
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
           <div class="text-[10px] font-extrabold uppercase tracking-widest text-slate-500">Layout</div>
           <div class="text-sm font-bold text-christwood-blue mt-1">${VIEW_MODES[state.viewMode].label}</div>
@@ -336,6 +363,10 @@
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
           <div class="text-[10px] font-extrabold uppercase tracking-widest text-slate-500">Style</div>
           <div class="text-sm font-bold text-christwood-blue mt-1">${STYLES[state.style].label}</div>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div class="text-[10px] font-extrabold uppercase tracking-widest text-slate-500">Nav groups</div>
+          <div class="text-sm font-bold text-christwood-blue mt-1">${NAV_GROUP_MODES[state.navGroupMode].label}</div>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2 mt-3">
@@ -364,12 +395,14 @@
     DENSITIES,
     STYLES,
     VIEW_MODES,
+    NAV_GROUP_MODES,
     get state() { return { ...state }; },
     normalize,
     refresh,
     applyRemote,
     save,
     setViewMode,
+    setNavGroupMode,
     openSettings,
     closeSettings,
     reset,
