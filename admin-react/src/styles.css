@@ -1610,11 +1610,11 @@ select:focus {
 .bridge-frame {
   position: relative;
   min-height: 560px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: var(--shadow);
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .bridge-frame iframe {
@@ -1622,7 +1622,7 @@ select:focus {
   width: 100%;
   min-height: 560px;
   border: 0;
-  background: #fff;
+  background: transparent;
   opacity: 0;
   transition: opacity 0.3s ease;
 }
@@ -1641,6 +1641,7 @@ select:focus {
   align-content: center;
   gap: 10px;
   padding: 24px;
+  border-radius: 18px;
   text-align: center;
   color: var(--muted);
   font-size: 12px;

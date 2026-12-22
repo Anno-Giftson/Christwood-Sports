@@ -18,8 +18,9 @@ const BRIDGE_STYLE = `
   input[type="checkbox"], input[type="radio"] { accent-color: #1d6fa5 !important; }
   #app-loading-indicator, #privacy-storage-notice, #role-tutorial-modal,
   #whats-new-modal, .csw-whats-new { display: none !important; }
-  #admin-view { padding: 0 !important; }
-  #admin-panels { padding: 0 !important; }
+  html, html.dark, body, html.dark body { background: transparent !important; }
+  #admin-view { padding: 0 !important; background: transparent !important; }
+  #admin-panels { padding: 0 !important; background: transparent !important; }
   body { overflow-x: hidden; }
 `;
 
