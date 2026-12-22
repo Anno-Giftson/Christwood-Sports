@@ -10,6 +10,7 @@ export function readPreviewConfig() {
     teamName: params.get("previewTeamName") || "",
     name: params.get("previewName") || "Coach Preview",
     email: params.get("previewEmail") || "",
+    returnTo: params.get("previewReturn") || "",
   };
 }
 

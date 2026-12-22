@@ -622,6 +622,13 @@
     removeFetchGuard();
     updateBanner();
     close();
+    const search = String(root.location?.search || "");
+    const returnMatch = search.match(/[?&]previewReturn=([^&]*)/);
+    const returnTo = returnMatch ? decodeURIComponent(returnMatch[1]) : "";
+    if (!silent && returnTo) {
+      root.location.href = returnTo;
+      return;
+    }
     if (typeof switchMainView === "function") switchMainView("admin", true);
     if (typeof renderAll === "function") renderAll();
     if (!silent) toast("Preview ended. You are back in the AD portal.", "success");
@@ -665,13 +672,21 @@
 
   function autoStartFromQuery() {
     const params = new URLSearchParams(root.location.search || "");
-    if (params.get("previewRole") !== "COACH") return false;
+    const role = params.get("previewRole") || "";
+    if (!["COACH", "STUDENT", "PARENT"].includes(role)) return false;
     const teamId = params.get("previewTeam") || "";
     if (!teamId || isActive()) return false;
     const session = getSession();
     if (!session || session.role !== "AD") return false;
     if (!(getState().teams || []).some(team => String(team.id) === String(teamId))) return false;
-    start({ role: "COACH", teamId });
+    let student = null;
+    if (role === "STUDENT") {
+      const email = String(params.get("previewStudent") || "").trim().toLowerCase();
+      const students = studentsForTeam(teamId);
+      student = students.find(item => String(item.email || "").trim().toLowerCase() === email) || students[0] || null;
+      if (!student) return false;
+    }
+    start({ role, teamId, student });
     return true;
   }
 

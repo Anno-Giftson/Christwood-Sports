@@ -51,6 +51,21 @@ export async function loadUiPreferences(user) {
   return { ...local, ...(remote && typeof remote === "object" ? remote : {}) };
 }
 
+export async function saveUiPreferences(user, preferences) {
+  if (!user?.id) return false;
+  try {
+    localStorage.setItem(`${WORKSPACE_PREF_PREFIX}${user.id}`, JSON.stringify(preferences));
+  } catch {
+    // The shell still applies the preference for this session.
+  }
+  const { error } = await supabase.from("csw_user_preferences").upsert({
+    user_id: user.id,
+    ui_preferences: preferences,
+    updated_at: new Date().toISOString()
+  }, { onConflict: "user_id" });
+  return !error;
+}
+
 export function roleOf(profile, user) {
   return (
     profile?.role ||

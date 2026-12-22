@@ -278,12 +278,13 @@ test.describe("React admin shell", () => {
     await expect(shortcuts.getByRole("button", { name: "AD Guide" })).toBeVisible();
 
     await shortcuts.getByRole("button", { name: "View", exact: true }).click();
-    const frame = page.frameLocator('iframe[title="Command Center View"]');
-    await expect(frame.locator("#workspace-prefs-modal")).toBeVisible({ timeout: 15_000 });
-    await expect(frame.getByRole("heading", { name: "Command Center View" })).toBeVisible();
+    const viewDialog = page.getByRole("dialog", { name: "Command Center View" });
+    await expect(viewDialog).toBeVisible();
+    await expect(viewDialog.getByRole("heading", { name: "Command Center View" })).toBeVisible();
+    await expect(page.locator('iframe[title="Command Center View"]')).toHaveCount(0);
 
     await page.getByRole("button", { name: "Close Command Center View" }).click();
-    await expect(page.getByRole("dialog", { name: "Command Center View" })).toHaveCount(0);
+    await expect(viewDialog).toHaveCount(0);
 
     await shortcuts.getByRole("button", { name: "Growth Suite" }).click();
     const growthFrame = page.frameLocator('iframe[title="Growth Suite"]');
@@ -292,20 +293,24 @@ test.describe("React admin shell", () => {
     await expect(page.getByRole("dialog", { name: "Growth Suite" })).toHaveCount(0);
 
     await shortcuts.getByRole("button", { name: "Preview as" }).click();
-    const previewFrame = page.frameLocator('iframe[title="Preview as"]');
-    await expect(previewFrame.locator("#admin-preview-as-modal")).toBeVisible({ timeout: 15_000 });
-    await previewFrame.getByRole("button", { name: "Start preview" }).click();
-    await expect(previewFrame.getByRole("complementary", { name: "Admin navigation" })).toBeVisible({ timeout: 15_000 });
-    await expect(previewFrame.getByRole("button", { name: /^Today/ })).toBeVisible();
-    await expect(previewFrame.getByText("Read-only preview")).toBeVisible();
-    await previewFrame.getByRole("button", { name: /^People/ }).first().click();
-    await previewFrame.getByRole("button", { name: /Volunteers & Transport/ }).click();
-    const bridgeFrame = previewFrame.frameLocator(".bridge-frame iframe");
+    const previewDialog = page.getByRole("dialog", { name: "Preview as" });
+    await expect(previewDialog).toBeVisible();
+    await expect(page.locator('iframe[title="Preview as"]')).toHaveCount(0);
+    await expect(previewDialog.getByLabel("Sport")).not.toHaveValue("");
+    await previewDialog.getByRole("button", { name: "Start preview" }).click();
+    await page.waitForURL(/previewRole=COACH/);
+    await expect(page.locator('iframe[title="Preview as"]')).toHaveCount(0);
+    await expect(page.getByRole("complementary", { name: "Admin navigation" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Read-only preview")).toBeVisible();
+    await page.getByRole("button", { name: /^People/ }).first().click();
+    await page.getByRole("button", { name: /Volunteers & Transport/ }).click();
+    const bridgeFrame = page.frameLocator(".bridge-frame iframe");
     await expect(bridgeFrame.getByText("No volunteer events posted.")).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => bridgeFrame.locator("body").evaluate(() => Boolean(window.cswPreviewActive?.()))).toBe(true);
-    await expect(previewFrame.locator(".bridge-frame iframe")).toHaveAttribute("src", /previewRole=COACH/);
-    await previewFrame.getByRole("button", { name: "Exit preview" }).first().click();
-    await expect(page.getByRole("dialog", { name: "Preview as" })).toHaveCount(0);
+    await expect(page.locator(".bridge-frame iframe")).toHaveAttribute("src", /previewRole=COACH/);
+    await page.getByRole("button", { name: "Exit preview" }).first().click();
+    await page.waitForURL(/\/admin\/(#today)?$/);
+    await expect(shortcuts.getByRole("button", { name: "Preview as" })).toBeVisible();
 
     await shortcuts.getByRole("button", { name: "Open Team Chat" }).click();
     const chatFrame = page.frameLocator('iframe[title="Team Chat"]');
@@ -318,6 +323,46 @@ test.describe("React admin shell", () => {
     await expect(guideFrame.locator("#feature-guide-view")).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Close AD Guide" }).click();
     await expect(page.getByRole("dialog", { name: "AD Guide" })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("switches command center layouts and keeps browser tabs working", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+
+    const viewDialog = page.getByRole("dialog", { name: "Command Center View" });
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    await viewDialog.getByRole("button", { name: /Browser tabs/ }).click();
+    await page.getByRole("button", { name: "Close Command Center View" }).click();
+
+    await expect(page.locator(".shell")).toHaveClass(/view-browser/);
+    const browserBar = page.locator(".browser-bar");
+    await expect(browserBar).toBeVisible();
+    await expect(browserBar.getByRole("tab", { name: "Today" })).toBeVisible();
+
+    await page.getByLabel("Open a section in a new tab").selectOption("reports");
+    await expect(browserBar.getByRole("tab", { name: "Reports" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+    await browserBar.getByRole("tab", { name: "Today" }).click();
+    await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
+
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    await viewDialog.getByRole("button", { name: /Focus/ }).click();
+    await page.getByRole("button", { name: "Close Command Center View" }).click();
+    await expect(page.locator(".shell")).toHaveClass(/view-focus/);
+    await expect(page.getByRole("complementary", { name: "Admin navigation" })).toBeHidden();
+
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    await viewDialog.getByRole("button", { name: /Launchpad/ }).click();
+    await page.getByRole("button", { name: "Close Command Center View" }).click();
+    await expect(page.locator(".shell")).toHaveClass(/view-launchpad/);
+    await expect(page.getByRole("heading", { name: "Open a section" })).toBeVisible();
+    await page.locator(".launchpad-card", { hasText: "Today" }).first().click();
+    await expect(page.locator(".shell")).toHaveClass(/view-classic/);
+    await expect(page.getByRole("complementary", { name: "Admin navigation" })).toBeVisible();
+
     expect(errors).toEqual([]);
   });
 

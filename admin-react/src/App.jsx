@@ -16,10 +16,12 @@ import {
   loadProfile,
   loadUiPreferences,
   roleOf,
+  saveUiPreferences,
   syncClassicSession,
 } from "./lib/data";
 import { NATIVE_FEATURES, featureById, featuresForRole, groupById } from "./lib/features";
 import { filterDataForTeam, previewProfile, readPreviewConfig } from "./lib/preview";
+import { normalizeViewPreferences } from "./lib/view-preferences";
 
 const FALLBACK_FEATURE = NATIVE_FEATURES[0];
 
@@ -87,6 +89,7 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
 
   const preview = useMemo(() => readPreviewConfig(), []);
+  const viewPreferences = useMemo(() => normalizeViewPreferences(uiPreferences), [uiPreferences]);
   const displayProfile = preview ? previewProfile(preview) : profile;
   const role = preview ? preview.role : roleOf(profile, session?.user);
   const allowedFeatures = useMemo(() => featuresForRole(role), [role]);
@@ -270,6 +273,18 @@ export default function App() {
     }
   }
 
+  function updateViewPreferences(patch) {
+    const next = { ...viewPreferences, ...patch };
+    setUiPreferences(next);
+    if (session?.user) {
+      saveUiPreferences(session.user, next)
+        .then((ok) => {
+          if (!ok) console.warn("Workspace preferences were saved on this device only.");
+        })
+        .catch((error) => console.warn("Could not save workspace preferences:", error?.message || error));
+    }
+  }
+
   async function refresh() {
     if (activeFeature.kind === "classic") {
       setRefreshing(true);
@@ -299,6 +314,32 @@ export default function App() {
     return <AccessDenied profile={profile} user={session.user} onSignOut={signOut} />;
   }
 
+  function renderFeature(feature) {
+    return (
+      <div className="feature-content" key={`${feature.id}-${frameNonce}`}>
+        {feature.kind === "classic" ? (
+          <ClassicFeature feature={feature} nonce={frameNonce} preview={preview} />
+        ) : dataLoading && !data ? (
+          <NativeSkeleton feature={feature} />
+        ) : dataError && !data ? (
+          <DataError feature={feature} error={dataError} onRetry={refresh} onSignOut={signOut} />
+        ) : data ? (
+          <>
+            {feature.id === "today" ? <Today data={data} profile={displayProfile} /> : null}
+            {feature.id === "reports" ? <Reports data={data} /> : null}
+            {feature.id === "consent" ? <Consent data={data} /> : null}
+            {feature.id === "volunteer" ? <VolunteerProof data={data} profile={displayProfile} /> : null}
+          </>
+        ) : (
+          <div className="loading-block" role="status">
+            <span className="spinner" />
+            <span>Preparing {feature.label}…</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <>
       <Layout
@@ -309,32 +350,16 @@ export default function App() {
         onSignOut={signOut}
         onRefresh={refresh}
         refreshing={refreshing}
-        navGroupMode={uiPreferences.navGroupMode || "collapsed"}
+        navGroupMode={viewPreferences.navGroupMode}
         onOpenSettings={() => setSettingsOpen(true)}
         preview={preview}
-      >
-        <div className="page-enter" key={`${activeFeature.id}-${frameNonce}`}>
-          {activeFeature.kind === "classic" ? (
-            <ClassicFeature feature={activeFeature} group={activeGroup} nonce={frameNonce} preview={preview} />
-          ) : dataLoading && !data ? (
-            <NativeSkeleton feature={activeFeature} />
-          ) : dataError && !data ? (
-            <DataError feature={activeFeature} error={dataError} onRetry={refresh} onSignOut={signOut} />
-          ) : data ? (
-            <>
-              {activeFeature.id === "today" ? <Today data={data} profile={profile} /> : null}
-              {activeFeature.id === "reports" ? <Reports data={data} /> : null}
-              {activeFeature.id === "consent" ? <Consent data={data} /> : null}
-              {activeFeature.id === "volunteer" ? <VolunteerProof data={data} profile={profile} /> : null}
-            </>
-          ) : (
-            <div className="loading-block" role="status">
-              <span className="spinner" />
-              <span>Preparing {activeFeature.label}…</span>
-            </div>
-          )}
-        </div>
-      </Layout>
+        viewMode={viewPreferences.viewMode}
+        accent={viewPreferences.accent}
+        density={viewPreferences.density}
+        style={viewPreferences.style}
+        onViewPreferenceChange={updateViewPreferences}
+        renderFeature={renderFeature}
+      />
       {!preview ? <SettingsModal open={settingsOpen} onClose={closeSettings} /> : null}
       <ToastStack toasts={toasts} />
     </>

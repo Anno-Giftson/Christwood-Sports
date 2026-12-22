@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { ClassicActionModal } from "./ClassicActionModal";
+import { PreviewAsModal } from "./PreviewAsModal";
+import { ViewSettingsModal } from "./ViewSettingsModal";
 import { NATIVE_FEATURES, featuresForRole, visibleGroupsForRole } from "../lib/features";
+import { accentStyle } from "../lib/view-preferences";
 
 export const NAV_ITEMS = NATIVE_FEATURES;
 
@@ -38,11 +41,40 @@ function initialOpenGroups(groups, mode, activeGroup) {
   return new Set();
 }
 
-export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRefresh, refreshing, navGroupMode = "collapsed", onOpenSettings, preview = null, children }) {
+function classicFullHref(feature) {
+  return `../index.html?adminTab=${encodeURIComponent(feature.tab)}#view/admin`;
+}
+
+export function Layout({
+  activeTab,
+  onTabChange,
+  profile,
+  user,
+  onSignOut,
+  onRefresh,
+  refreshing,
+  navGroupMode = "collapsed",
+  onOpenSettings,
+  preview = null,
+  viewMode = "classic",
+  accent = "blue",
+  density = "comfortable",
+  style = "professional",
+  onViewPreferenceChange,
+  renderFeature,
+  children,
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [classicAction, setClassicAction] = useState("");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
+  const [launchQuery, setLaunchQuery] = useState("");
+  const [browserTabs, setBrowserTabs] = useState([activeTab]);
+  const browserHistoryRef = useRef([activeTab]);
+  const browserIndexRef = useRef(0);
+  const [, setBrowserVersion] = useState(0);
   const role = profile?.role || (profile?.is_administrator ? "AD" : "COACH");
 
   const visibleFeatures = useMemo(() => featuresForRole(role), [role]);
@@ -53,6 +85,9 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
   const groups = useMemo(() => visibleGroupsForRole(role), [role]);
   const activeFeature = visibleFeatures.find((feature) => feature.id === activeTab) || visibleFeatures[0] || NATIVE_FEATURES[0];
   const activeGroup = groups.find((group) => group.id === activeFeature?.group);
+  const topFeature = viewMode === "launchpad"
+    ? { label: "Launchpad", hint: "Every section you can access" }
+    : activeFeature;
 
   const [openGroups, setOpenGroups] = useState(() => initialOpenGroups(groups, navGroupMode, activeGroup));
   const navGroupModeRef = useRef(navGroupMode);
@@ -72,6 +107,17 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
     setOpenGroups(new Set([activeGroup.id]));
   }, [navGroupMode, activeGroup]);
 
+  useEffect(() => {
+    if (viewMode !== "browser") {
+      setBrowserTabs([activeTab]);
+      browserHistoryRef.current = [activeTab];
+      browserIndexRef.current = 0;
+      setBrowserVersion((value) => value + 1);
+      return;
+    }
+    setBrowserTabs((tabs) => tabs.includes(activeTab) ? tabs : [...tabs, activeTab]);
+  }, [activeTab, viewMode]);
+
   const normalizedQuery = query.trim().toLowerCase();
   const shownNative = nativeFeatures.filter((feature) => matches(feature, normalizedQuery));
   const shownGroups = groups
@@ -82,6 +128,15 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
     .filter((group) => group.features.length);
   const resultCount = shownNative.length + shownGroups.reduce((total, group) => total + group.features.length, 0);
 
+  const launchNeedle = launchQuery.trim().toLowerCase();
+  const launchGroups = groups
+    .map((group) => ({
+      ...group,
+      features: group.features.filter((feature) => matches(feature, launchNeedle)),
+    }))
+    .filter((group) => group.features.length);
+  const launchNative = nativeFeatures.filter((feature) => matches(feature, launchNeedle));
+
   function toggleGroup(groupId) {
     setOpenGroups((current) => {
       const next = new Set(navGroupMode === "active" ? [] : current);
@@ -89,6 +144,55 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
       else next.add(groupId);
       return next;
     });
+  }
+
+  function openFeature(id) {
+    onTabChange(id);
+    setMenuOpen(false);
+  }
+
+  function selectBrowserTab(id, push = true) {
+    if (!id) return;
+    setBrowserTabs((tabs) => tabs.includes(id) ? tabs : [...tabs, id]);
+    if (push) {
+      const next = browserHistoryRef.current.slice(0, browserIndexRef.current + 1);
+      if (next[next.length - 1] !== id) next.push(id);
+      browserHistoryRef.current = next;
+      browserIndexRef.current = next.length - 1;
+      setBrowserVersion((value) => value + 1);
+    }
+    onTabChange(id);
+  }
+
+  function browserBack() {
+    if (browserIndexRef.current <= 0) return;
+    browserIndexRef.current -= 1;
+    const id = browserHistoryRef.current[browserIndexRef.current];
+    setBrowserVersion((value) => value + 1);
+    if (id) onTabChange(id);
+  }
+
+  function browserForward() {
+    if (browserIndexRef.current >= browserHistoryRef.current.length - 1) return;
+    browserIndexRef.current += 1;
+    const id = browserHistoryRef.current[browserIndexRef.current];
+    setBrowserVersion((value) => value + 1);
+    if (id) onTabChange(id);
+  }
+
+  function closeBrowserTab(id) {
+    const remaining = browserTabs.filter((tab) => tab !== id);
+    if (!remaining.length) return;
+    setBrowserTabs(remaining);
+    if (id === activeTab) {
+      const index = browserTabs.indexOf(id);
+      selectBrowserTab(remaining[Math.max(0, index - 1)], false);
+    }
+  }
+
+  function openFromLaunchpad(id) {
+    onTabChange(id);
+    onViewPreferenceChange?.({ viewMode: "classic" });
   }
 
   const displayName = profile?.full_name || user?.email || "Staff";
@@ -103,11 +207,20 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
       window.parent.postMessage({ type: "csw-preview-exit" }, window.location.origin);
       return;
     }
-    window.location.href = "./shell.html";
+    window.location.href = preview?.returnTo || "./shell.html";
   }
 
+  const content = (feature) => (
+    <div className="page-enter" key={feature.id}>
+      {renderFeature ? renderFeature(feature) : children}
+    </div>
+  );
+
   return (
-    <div className="shell">
+    <div
+      className={`shell view-${viewMode} density-${density} style-${style} ${preview ? "is-preview" : ""}`}
+      style={accentStyle(accent)}
+    >
       <aside className={`sidebar ${menuOpen ? "sidebar-open" : ""}`} aria-label="Admin navigation">
         <div className="brand">
           <img src="../christwood-logo-192.png" alt="" width="42" height="42" />
@@ -144,7 +257,7 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
                   key={feature.id}
                   feature={feature}
                   active={activeFeature.id === feature.id}
-                  onSelect={onTabChange}
+                  onSelect={openFeature}
                   index={index}
                 />
               ))}
@@ -174,7 +287,7 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
                         feature={feature}
                         active={activeFeature.id === feature.id}
                         compact
-                        onSelect={onTabChange}
+                        onSelect={openFeature}
                         index={index}
                       />
                     ))}
@@ -202,14 +315,20 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
 
       <div className="shell-main">
         <header className="topbar">
-          <button className="icon-button mobile-menu" type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
+          <button className="icon-button mobile-menu focus-menu" type="button" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
             <Icon name="menu" size={20} />
           </button>
           <div className="topbar-title">
-            <span className="topbar-kicker">{activeFeature.hint || "Christwood School Athletics"}</span>
-            <h1>{activeFeature.label}</h1>
+            <span className="topbar-kicker">{topFeature.hint || "Christwood School Athletics"}</span>
+            <h1>{topFeature.label}</h1>
           </div>
           <div className="topbar-actions">
+            {activeFeature.kind === "classic" && !preview && viewMode !== "launchpad" ? (
+              <a className="button button-ghost" href={classicFullHref(activeFeature)} target="_blank" rel="noopener">
+                <Icon name="external" size={16} />
+                <span>Open full screen</span>
+              </a>
+            ) : null}
             <button className="button button-ghost" type="button" onClick={onRefresh} disabled={refreshing}>
               <Icon name="refresh" size={16} />
               <span>{refreshing ? "Refreshing" : "Refresh"}</span>
@@ -229,6 +348,9 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
             </div>
             {!preview ? (
               <>
+                <button className="icon-button" type="button" aria-label="Command Center View" title="Command Center View" onClick={() => setViewOpen(true)}>
+                  <Icon name="eye" size={18} />
+                </button>
                 <button className="icon-button" type="button" aria-label="My settings" title="My settings" onClick={onOpenSettings}>
                   <Icon name="settings" size={18} />
                 </button>
@@ -259,11 +381,11 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
                 Growth Suite
               </button>
               {role === "AD" ? (
-                <button className="admin-action action-violet" type="button" onClick={() => setClassicAction("preview")}>
+                <button className="admin-action action-violet" type="button" onClick={() => setPreviewOpen(true)}>
                   Preview as
                 </button>
               ) : null}
-              <button className="admin-action" type="button" onClick={() => setClassicAction("view")}>
+              <button className="admin-action" type="button" onClick={() => setViewOpen(true)}>
                 View
               </button>
               {["AD", "COACH", "SUPERVISOR"].includes(role) ? (
@@ -278,10 +400,124 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
               ) : null}
             </div>
           )}
-          {children}
+
+          {viewMode === "browser" ? (
+            <>
+              <div className="browser-bar" role="tablist" aria-label="Open command center pages">
+                <div className="browser-history">
+                  <button type="button" className="icon-button" aria-label="Back" onClick={browserBack} disabled={browserIndexRef.current <= 0}>
+                    <Icon name="chevron" size={16} className="flip" />
+                  </button>
+                  <button type="button" className="icon-button" aria-label="Forward" onClick={browserForward} disabled={browserIndexRef.current >= browserHistoryRef.current.length - 1}>
+                    <Icon name="chevron" size={16} />
+                  </button>
+                </div>
+                <div className="browser-tabs">
+                  {browserTabs.map((id) => {
+                    const feature = visibleFeatures.find((item) => item.id === id);
+                    if (!feature) return null;
+                    return (
+                      <div className={`browser-tab ${id === activeTab ? "is-active" : ""}`} key={id}>
+                        <button type="button" role="tab" aria-selected={id === activeTab} onClick={() => selectBrowserTab(id)}>
+                          <Icon name={feature.icon} size={14} />
+                          <span>{feature.label}</span>
+                        </button>
+                        <button type="button" className="browser-tab-close" aria-label={`Close ${feature.label}`} onClick={() => closeBrowserTab(id)}>
+                          <Icon name="close" size={12} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+                <select
+                  className="browser-new-tab"
+                  aria-label="Open a section in a new tab"
+                  value=""
+                  onChange={(event) => selectBrowserTab(event.target.value)}
+                >
+                  <option value="">New tab…</option>
+                  {visibleFeatures.filter((feature) => !browserTabs.includes(feature.id)).map((feature) => (
+                    <option key={feature.id} value={feature.id}>{feature.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="browser-pages">
+                {browserTabs.map((id) => {
+                  const feature = visibleFeatures.find((item) => item.id === id);
+                  if (!feature) return null;
+                  return (
+                    <div className={`browser-page ${id === activeTab ? "is-active" : ""}`} key={id}>
+                      {content(feature)}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : viewMode === "launchpad" ? (
+            <section className="launchpad">
+              <div className="launchpad-head">
+                <div>
+                  <p className="eyebrow">Launchpad</p>
+                  <h2>Open a section</h2>
+                  <p>Search every page you can access, then jump straight into it.</p>
+                </div>
+                <button className="button button-ghost" type="button" onClick={() => setViewOpen(true)}>View settings</button>
+              </div>
+              <label className="launchpad-search">
+                <Icon name="search" size={16} />
+                <input
+                  type="search"
+                  value={launchQuery}
+                  onChange={(event) => setLaunchQuery(event.target.value)}
+                  placeholder="Search pages, e.g. rosters, game day, forms…"
+                  aria-label="Search pages"
+                />
+              </label>
+              {launchNative.length ? (
+                <section className="launchpad-group">
+                  <h3>Quick access</h3>
+                  <div className="launchpad-grid">
+                    {launchNative.map((feature) => (
+                      <button type="button" className="launchpad-card" key={feature.id} onClick={() => openFromLaunchpad(feature.id)}>
+                        <span>{feature.hint || "Quick access"}</span>
+                        <strong>{feature.label}</strong>
+                        <small>Open section →</small>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+              {launchGroups.map((group) => (
+                <section className="launchpad-group" key={group.id}>
+                  <h3>{group.label}</h3>
+                  <div className="launchpad-grid">
+                    {group.features.map((feature) => (
+                      <button type="button" className="launchpad-card" key={feature.id} onClick={() => openFromLaunchpad(feature.id)}>
+                        <span>{group.label}</span>
+                        <strong>{feature.label}</strong>
+                        <small>Open section →</small>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ))}
+              {!launchNative.length && !launchGroups.length ? (
+                <div className="launchpad-empty">No sections match that search.</div>
+              ) : null}
+            </section>
+          ) : (
+            content(activeFeature)
+          )}
         </main>
       </div>
       <ClassicActionModal action={classicAction} role={role} onClose={() => setClassicAction("")} />
+      <PreviewAsModal open={previewOpen} onClose={() => setPreviewOpen(false)} />
+      <ViewSettingsModal
+        open={viewOpen}
+        preferences={{ viewMode, accent, density, style, navGroupMode }}
+        onChange={(patch) => onViewPreferenceChange?.(patch)}
+        onClose={() => setViewOpen(false)}
+      />
     </div>
   );
 }

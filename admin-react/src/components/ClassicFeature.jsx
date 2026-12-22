@@ -24,7 +24,7 @@ const BRIDGE_STYLE = `
   body { overflow-x: hidden; }
 `;
 
-export function ClassicFeature({ feature, group, nonce = 0, preview = null }) {
+export function ClassicFeature({ feature, nonce = 0, preview = null }) {
   const frameRef = useRef(null);
   const cleanupRef = useRef(() => {});
   const [loaded, setLoaded] = useState(false);
@@ -229,18 +229,6 @@ export function ClassicFeature({ feature, group, nonce = 0, preview = null }) {
 
   return (
     <div className="bridge">
-      <div className="bridge-head">
-        <div>
-          <p className="eyebrow">{group?.label || "Live module"}</p>
-          <h2>{feature.label}</h2>
-          <p>{feature.description}</p>
-        </div>
-        <a className="button button-ghost" href={fullSrc} target="_blank" rel="noopener">
-          <Icon name="external" size={16} />
-          <span>Open full screen</span>
-        </a>
-      </div>
-
       <div className={`bridge-frame ${loaded ? "is-ready" : ""}`}>
         {!loaded && !error ? (
           <div className="frame-loading" role="status">

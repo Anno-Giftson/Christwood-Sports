@@ -6,12 +6,6 @@ const ACTION_STYLE = `
   html, html.dark, body, html.dark body { background: #f8fafc !important; }
   #app-loading-indicator, #privacy-storage-notice, #role-tutorial-modal,
   #whats-new-modal, .csw-whats-new { display: none !important; }
-  html.csw-action-preview body > header,
-  html.csw-action-preview body > footer,
-  html.csw-action-preview #top-utility-bar,
-  html.csw-action-preview #urgent-weather-banner,
-  html.csw-action-preview #session-email-banner { display: none !important; }
-  html.csw-action-preview #admin-view { max-width: none !important; padding: 0 16px !important; }
   body { overflow-x: hidden; }
 `;
 
@@ -23,22 +17,6 @@ const ACTIONS = {
     src: "../index.html?pane=1",
     ready: (win) => typeof win.AthleticsGrowth?.open === "function",
     open: (win) => win.AthleticsGrowth.open(),
-  },
-  preview: {
-    eyebrow: "Read-only",
-    title: "Preview as",
-    description: "Open a sport and role portal exactly as a coach, student, or parent sees it.",
-    src: "../index.html",
-    ready: (win) => typeof win.AdminPreview?.open === "function",
-    open: (win) => win.AdminPreview.open(),
-  },
-  view: {
-    eyebrow: "Personal view",
-    title: "Command Center View",
-    description: "Choose your workspace layout, accent, density, and sidebar heading behavior.",
-    src: "../index.html?pane=1",
-    ready: (win) => typeof win.WorkspacePreferences?.openSettings === "function",
-    open: (win) => win.WorkspacePreferences.openSettings(),
   },
   chat: {
     eyebrow: "Team messaging",
@@ -89,30 +67,6 @@ export function ClassicActionModal({ action, role, onClose }) {
     };
   }, [action]);
 
-  useEffect(() => {
-    if (action !== "preview") return undefined;
-    function handleMessage(event) {
-      if (event.origin !== window.location.origin) return;
-      const payload = event.data;
-      if (payload?.type === "csw-preview-exit") {
-        onCloseRef.current();
-        return;
-      }
-      if (payload?.type !== "csw-preview-coach-shell" || !payload.teamId) return;
-      const params = new URLSearchParams({
-        previewRole: "COACH",
-        previewTeam: String(payload.teamId),
-        previewTeamName: String(payload.teamName || ""),
-        previewName: String(payload.coachName || ""),
-        previewEmail: String(payload.coachEmail || ""),
-      });
-      setReady(false);
-      setFrameSrc(`../admin/shell.html?${params.toString()}`);
-    }
-    window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, [action]);
-
   if (!action || !config) return null;
 
   function attach() {
@@ -125,17 +79,11 @@ export function ClassicActionModal({ action, role, onClose }) {
     style.dataset.cswActionBridge = "true";
     style.textContent = ACTION_STYLE;
     doc.head?.appendChild(style);
-    if (action === "preview") doc.documentElement.classList.add("csw-action-preview");
 
     if (config.route) {
       setReady(true);
       return;
     }
-    if (frameSrc.includes("previewRole=")) {
-      setReady(true);
-      return;
-    }
-
     let attempts = 0;
     window.clearInterval(timerRef.current);
     timerRef.current = window.setInterval(() => {
