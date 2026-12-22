@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 
 const SESSION_KEY = "sb-abzaisrkoqexyxupxbzm-auth-token";
+const CLASSIC_SESSION_KEY = "christwood_session_v4";
 const USER = {
   id: "00000000-0000-0000-0000-000000000001",
   aud: "authenticated",
@@ -92,6 +93,21 @@ async function signIn(page) {
   await page.addInitScript(
     ({ key, session }) => localStorage.setItem(key, JSON.stringify(session)),
     { key: SESSION_KEY, session: SESSION }
+  );
+}
+
+async function signInClassic(page) {
+  await page.addInitScript(
+    ({ key, userId, email }) => localStorage.setItem(key, JSON.stringify({
+      id: userId,
+      role: "AD",
+      name: "Test AD",
+      email,
+      assignedTeamIds: [],
+      avatarUrl: "",
+      mustChangePassword: false,
+    })),
+    { key: CLASSIC_SESSION_KEY, userId: USER.id, email: USER.email }
   );
 }
 
@@ -438,5 +454,46 @@ test.describe("React admin shell", () => {
 
     await page.getByRole("button", { name: "Open menu" }).click();
     await expect(page.getByRole("button", { name: /Reports/ }).first()).toBeVisible();
+  });
+});
+
+test.describe("Admin entry routing", () => {
+  test("public admin buttons open the React shell", async ({ page }) => {
+    await signIn(page);
+    await signInClassic(page);
+    await mockSupabase(page);
+    await page.goto("/");
+    await expect(page.locator("#nav-admin-btn")).toBeVisible();
+    const skipTutorial = page.locator("#role-tutorial-skip");
+    if (await skipTutorial.isVisible().catch(() => false)) await skipTutorial.click();
+    await page.locator("#nav-admin-btn").click();
+    await expect(page).toHaveURL(/\/admin\/shell\.html/);
+    await expect(page.getByRole("heading", { name: "Today at Christwood Athletics" })).toBeVisible();
+  });
+
+  test("sport page manage opens the matching React team editor", async ({ page }) => {
+    await signIn(page);
+    await signInClassic(page);
+    await mockSupabase(page);
+    await page.goto("/#team/fall-fb-b");
+    await expect(page.locator("#sport-page-title")).toHaveText("Boys Football");
+    const skipTutorial = page.locator("#role-tutorial-skip");
+    if (await skipTutorial.isVisible().catch(() => false)) await skipTutorial.click();
+    await page.locator("#sport-page-manage-btn").click();
+    await expect(page).toHaveURL(/\/admin\/shell\.html\?tab=teams&team=fall-fb-b/);
+    await expect(page.locator(".topbar-title h1")).toHaveText("Programs");
+    await expect(page.frameLocator(".bridge-frame iframe").locator("#admin-team-selector")).toHaveValue("fall-fb-b");
+  });
+
+  test("classic tab deep links open inside the React shell", async ({ page }) => {
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/shell.html?tab=teams&team=fall-fb-b");
+    await expect(page.locator(".topbar-title h1")).toHaveText("Programs");
+    const frame = page.locator(".bridge-frame iframe");
+    await expect(frame).toHaveAttribute("src", /adminTab=teams/);
+    await expect(frame).toHaveAttribute("src", /team=fall-fb-b/);
+    await expect(page.frameLocator(".bridge-frame iframe").locator("#admin-team-selector")).toHaveValue("fall-fb-b");
+    await expect(page.getByRole("link", { name: /Open classic admin/ })).toBeVisible();
   });
 });

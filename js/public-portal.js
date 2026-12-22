@@ -469,8 +469,7 @@
 
     function openAttendanceEditor() {
       if (currentSession?.role !== "AD") return;
-      switchMainView("admin");
-      switchAdminTab("practices");
+      if (window.openAdminWorkspace?.("practices")) return;
       window.setTimeout(() => {
         document.getElementById("admin-practices-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 180);
@@ -1644,8 +1643,7 @@
 
     function jumpToManageCurrentSport() {
       if (!activeSportPageId) return;
-      switchMainView("admin");
-      switchAdminTab("teams");
+      if (window.openAdminWorkspace?.("teams", { teamId: activeSportPageId })) return;
       const sel = document.getElementById("admin-team-selector");
       if (sel) {
         sel.value = activeSportPageId;
@@ -3166,8 +3164,7 @@
         showToast("Only an Athletic Director can edit official quick links.", "error");
         return;
       }
-      switchMainView("admin");
-      switchAdminTab("news");
+      if (window.openAdminWorkspace?.("news")) return;
       setTimeout(() => {
         const field = document.getElementById("family-official-links");
         field?.scrollIntoView({ behavior: "smooth", block: "center" });

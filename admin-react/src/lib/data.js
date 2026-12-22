@@ -77,7 +77,7 @@ export function roleOf(profile, user) {
 
 export function canUseAdminShell(profile, user) {
   const role = String(roleOf(profile, user)).toUpperCase();
-  return role === "AD" || role === "COACH" || Boolean(profile?.is_administrator);
+  return ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(role) || Boolean(profile?.is_administrator);
 }
 
 export function syncClassicSession(profile, user) {

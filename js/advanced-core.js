@@ -457,6 +457,10 @@
   };
 
   function openStaffNotificationTab(tab) {
+    if (typeof openAdminWorkspace === "function") {
+      openAdminWorkspace(tab);
+      return;
+    }
     if (typeof switchMainView === "function") switchMainView("admin");
     if (typeof switchAdminTab === "function") switchAdminTab(tab);
   }

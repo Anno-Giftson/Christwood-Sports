@@ -767,6 +767,14 @@ export function featureById(id) {
   return allFeatures().find((feature) => feature.id === id) || null;
 }
 
+export function featureByTab(tab) {
+  const aliases = { privacy: "consent", teamops: "sportpages", honors: "awards" };
+  const wanted = aliases[String(tab || "").toLowerCase()] || String(tab || "").toLowerCase();
+  return allFeatures().find((feature) =>
+    String(feature.tab || "").toLowerCase() === wanted || String(feature.id || "").toLowerCase() === wanted
+  ) || null;
+}
+
 export function groupById(id) {
   return CLASSIC_GROUPS.find((group) => group.id === id) || null;
 }

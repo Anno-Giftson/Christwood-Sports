@@ -352,29 +352,50 @@ function handlePushAction(action, channelId = "") {
     switchMainView("public");
     setTimeout(() => scrollToSection("schedules-section"), 100);
   } else if (action === "forms" && staff) {
-    switchMainView("admin");
-    switchAdminTab("forms");
+    if (typeof openAdminWorkspace === "function") openAdminWorkspace("forms");
+    else {
+      switchMainView("admin");
+      switchAdminTab("forms");
+    }
   } else if (action === "photos" && staff) {
-    switchMainView("admin");
-    switchAdminTab("photos");
+    if (typeof openAdminWorkspace === "function") openAdminWorkspace("photos");
+    else {
+      switchMainView("admin");
+      switchAdminTab("photos");
+    }
   } else if (action === "pages" && staff) {
-    switchMainView("admin");
-    switchAdminTab("pages");
+    if (typeof openAdminWorkspace === "function") openAdminWorkspace("pages");
+    else {
+      switchMainView("admin");
+      switchAdminTab("pages");
+    }
   } else if (action === "volunteer" && staff) {
-    switchMainView("admin");
-    switchAdminTab("volunteers");
+    if (typeof openAdminWorkspace === "function") openAdminWorkspace("volunteers");
+    else {
+      switchMainView("admin");
+      switchAdminTab("volunteers");
+    }
   } else if (action === "volunteer") {
     switchMainView("public");
     setTimeout(() => scrollToSection("volunteer-section"), 100);
   } else if (action === "equipment" && staff) {
-    switchMainView("admin");
-    switchAdminTab("sportpages");
+    if (typeof openAdminWorkspace === "function") openAdminWorkspace("sportpages");
+    else {
+      switchMainView("admin");
+      switchAdminTab("sportpages");
+    }
   } else if (action === "travel" && staff) {
-    switchMainView("admin");
-    switchAdminTab("gameday");
+    if (typeof openAdminWorkspace === "function") openAdminWorkspace("gameday");
+    else {
+      switchMainView("admin");
+      switchAdminTab("gameday");
+    }
   } else if (action === "award" && staff) {
-    switchMainView("admin");
-    switchAdminTab("awards");
+    if (typeof openAdminWorkspace === "function") openAdminWorkspace("awards");
+    else {
+      switchMainView("admin");
+      switchAdminTab("awards");
+    }
   } else if (action === "digest") {
     switchMainView("public");
   }

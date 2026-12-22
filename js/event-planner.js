@@ -726,13 +726,12 @@
     plannerState.customTeamEditorIndex = null;
     plannerState.openTimelineIndex = null;
     plannerState.activeProgramId = null;
-    if (typeof switchMainView === "function") {
-      if (currentSession?.role === "STUDENT") switchMainView("student", true);
-      else if (currentSession?.role === "PARENT") switchMainView("parent", true);
-      else switchMainView("admin", true);
-    }
-    if (currentSession?.role !== "STUDENT" && currentSession?.role !== "PARENT" && typeof switchAdminTab === "function") {
-      switchAdminTab("bigevents", { scroll: false });
+    if (currentSession?.role === "STUDENT") switchMainView("student", true);
+    else if (currentSession?.role === "PARENT") switchMainView("parent", true);
+    else if (typeof openAdminWorkspace === "function") openAdminWorkspace("bigevents", { preserveScroll: true, switchOptions: { scroll: false } });
+    else if (typeof switchMainView === "function") {
+      switchMainView("admin", true);
+      if (typeof switchAdminTab === "function") switchAdminTab("bigevents", { scroll: false });
     }
   }
 

@@ -143,7 +143,7 @@
           Student Login
         </button>
         <span id="student-nav-divider" class="max-sm:hidden text-slate-500">|</span>
-        <button id="btn-open-login" onclick="openLoginModal()" class="text-white hover:text-sky-200 font-semibold transition flex items-center gap-1">
+        <button id="btn-open-login" onclick="openStaffAccess()" class="text-white hover:text-sky-200 font-semibold transition flex items-center gap-1">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
           Staff Login
         </button>
@@ -225,11 +225,11 @@
           </button>
 
           <!-- Staff Admin Tab -->
-          <button id="nav-admin-btn" onclick="switchMainView('admin')" aria-label="Admin Center" title="Admin Center" class="hidden ml-1 px-2.5 py-2 rounded-xl text-sm font-bold bg-christwood-blue text-white hover:bg-christwood-royal transition shadow-sm items-center gap-1.5">
+          <button id="nav-admin-btn" onclick="openAdminWorkspace()" aria-label="Admin Center" title="Admin Center" class="hidden ml-1 px-2.5 py-2 rounded-xl text-sm font-bold bg-christwood-blue text-white hover:bg-christwood-royal transition shadow-sm items-center gap-1.5">
             <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6l7-3z"/></svg>
             <span id="nav-admin-label" class="hidden">Admin Center</span>
           </button>
-          <button id="nav-supervisor-btn" onclick="switchMainView('admin')" aria-label="Supervisor Workspace" title="Supervisor Workspace" class="hidden ml-1 px-2.5 py-2 rounded-xl text-sm font-bold bg-emerald-700 text-white hover:bg-emerald-600 transition shadow-sm items-center gap-1.5">
+          <button id="nav-supervisor-btn" onclick="openAdminWorkspace()" aria-label="Supervisor Workspace" title="Supervisor Workspace" class="hidden ml-1 px-2.5 py-2 rounded-xl text-sm font-bold bg-emerald-700 text-white hover:bg-emerald-600 transition shadow-sm items-center gap-1.5">
             <svg class="w-4 h-4 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.6 2A8.6 8.6 0 1112 3.4 8.6 8.6 0 0120.6 12z"/></svg>
             <span class="hidden">Supervisor</span>
           </button>
@@ -244,10 +244,10 @@
           <button id="mobile-student-btn" onclick="switchMainView('student')" class="hidden whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-50 text-christwood-blue border border-sky-200">
             My Sports
           </button>
-          <button id="mobile-admin-btn" onclick="switchMainView('admin')" class="hidden whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold bg-christwood-blue text-white">
+          <button id="mobile-admin-btn" onclick="openAdminWorkspace()" class="hidden whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold bg-christwood-blue text-white">
             Portal
           </button>
-          <button id="mobile-supervisor-btn" onclick="switchMainView('admin')" class="hidden whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white">
+          <button id="mobile-supervisor-btn" onclick="openAdminWorkspace()" class="hidden whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white">
             Supervisor
           </button>
           <button id="mobile-personal-settings-btn" onclick="openPersonalSettings()" class="hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="My settings" title="My settings">
@@ -1371,8 +1371,8 @@
         <button id="staff-guide-btn" onclick="openFeatureGuide()" class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-christwood-blue border border-sky-200 text-sm font-bold shadow-sm transition">
           Feature Guide
         </button>
-        <a href="admin/shell.html" target="_blank" rel="noopener" class="px-4 py-2.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 text-sm font-bold shadow-sm transition">
-          New Admin Shell →
+        <a id="classic-react-admin-link" href="admin/shell.html" target="_blank" rel="noopener" class="px-4 py-2.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 text-sm font-bold shadow-sm transition">
+          React Admin →
         </a>
         <button onclick="switchMainView('public')" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">
           ← Back to Public Portal

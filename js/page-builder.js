@@ -562,8 +562,11 @@ function closePageBuilder({ clearDraft = false } = {}) {
   pageDraftDirty = false;
   setPageAutosaveStatus("");
   document.getElementById("page-editor-view")?.classList.add("hidden");
-  if (typeof switchMainView === "function") switchMainView("admin", true);
-  if (typeof switchAdminTab === "function") switchAdminTab("pages", { scroll: false });
+  if (typeof openAdminWorkspace === "function") openAdminWorkspace("pages", { preserveScroll: true, switchOptions: { scroll: false } });
+  else {
+    if (typeof switchMainView === "function") switchMainView("admin", true);
+    if (typeof switchAdminTab === "function") switchAdminTab("pages", { scroll: false });
+  }
 }
 
 function openPageBuilderFromCard(event, pageId) {

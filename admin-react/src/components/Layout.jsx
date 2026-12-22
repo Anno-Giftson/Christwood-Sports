@@ -307,6 +307,12 @@ export function Layout({
             <Icon name="arrow" size={16} />
             Open public portal
           </a>
+          {!preview ? (
+            <a className="portal-link" href={activeFeature.kind === "classic" ? classicFullHref(activeFeature) : "../index.html?adminTab=today#view/admin"}>
+              <Icon name="external" size={16} />
+              Open classic admin
+            </a>
+          ) : null}
           <p>All admin modules · React shell</p>
         </div>
       </aside>

@@ -2698,6 +2698,27 @@
       }
     }
 
+    function openAdminWorkspace(tab = "", options = {}) {
+      const adminView = document.getElementById("admin-view");
+      const classicAdminVisible = Boolean(adminView && !adminView.classList.contains("hidden"));
+      const embedded = window.parent !== window;
+      if (classicAdminVisible || embedded) {
+        switchMainView("admin", options.preserveScroll === true);
+        if (tab && typeof window.switchAdminTab === "function") {
+          window.switchAdminTab(tab, options.switchOptions || {});
+        }
+        return false;
+      }
+      const url = new URL("admin/shell.html", window.location.href);
+      if (tab) url.searchParams.set("tab", tab);
+      if (options.teamId) url.searchParams.set("team", options.teamId);
+      if (options.studentEmail) url.searchParams.set("student", options.studentEmail);
+      window.location.assign(url.toString());
+      return true;
+    }
+    window.openAdminWorkspace = openAdminWorkspace;
+    window.openReactAdmin = openAdminWorkspace;
+
     function switchMainView(view, preserveScroll = false) {
       if (requiresFirstLoginPasswordChange(currentSession?.role) && currentSession.mustChangePassword) {
         openMandatoryStudentPasswordModal();
@@ -2841,6 +2862,15 @@
       resetStaffLoginModal();
       document.getElementById("login-modal").classList.remove("hidden");
     }
+
+    function openStaffAccess() {
+      if (currentSession && ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(currentSession.role)) {
+        openAdminWorkspace();
+        return;
+      }
+      openLoginModal();
+    }
+    window.openStaffAccess = openStaffAccess;
 
     let activeMfaFactorId = null;
     let mfaFailedAttempts = 0;
@@ -3157,6 +3187,11 @@
         showToast(emailVerified
           ? "Email verified. Set a new password before using the staff portal."
           : "Signed in with your password only. Set a new password before using the staff portal.", "info");
+        return;
+      }
+      if (!currentSession.recruiterAccess && ["AD", "COACH", "NURSE", "SUPERVISOR"].includes(currentSession.role)
+          && typeof window.openAdminWorkspace === "function") {
+        window.openAdminWorkspace();
         return;
       }
       finishPortalView("admin");

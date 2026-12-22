@@ -381,6 +381,9 @@ function openChatArchives() {
     showToast("Only an Athletic Director can open chat archives.", "error");
     return;
   }
-  switchMainView("admin");
-  switchAdminTab("archives");
+  if (typeof openAdminWorkspace === "function") openAdminWorkspace("archives");
+  else {
+    switchMainView("admin");
+    switchAdminTab("archives");
+  }
 }

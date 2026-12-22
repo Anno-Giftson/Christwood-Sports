@@ -530,6 +530,19 @@
       } else if (!workspaceSplitActive && !restoreLastAdminTab()) {
         switchAdminTab("today", { scroll: false, persist: false });
       }
+      const requestedTeam = new URLSearchParams(window.location.search).get("team") || "";
+      if (requestedTeam) {
+        const teamSelect = document.getElementById("admin-team-selector");
+        const rosterSelect = document.getElementById("admin-roster-team-selector");
+        if (teamSelect) {
+          teamSelect.value = requestedTeam;
+          loadAdminTeamEditor();
+        }
+        if (rosterSelect) {
+          rosterSelect.value = requestedTeam;
+          loadAdminRosterEditor();
+        }
+      }
       window.AdminWorkspace?.refresh?.();
     }
 
@@ -594,6 +607,8 @@
           window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? "auto" : "smooth" });
         }
       }
+      const reactAdminLink = document.getElementById("classic-react-admin-link");
+      if (reactAdminLink) reactAdminLink.href = `admin/shell.html?tab=${encodeURIComponent(tab)}`;
       window.AdminWorkspace?.onAdminTabChanged?.(tab, options);
       notifyParentTabChange(tab);
     }

@@ -19,15 +19,21 @@ import {
   saveUiPreferences,
   syncClassicSession,
 } from "./lib/data";
-import { NATIVE_FEATURES, featureById, featuresForRole, groupById } from "./lib/features";
+import { NATIVE_FEATURES, featureById, featureByTab, featuresForRole, groupById } from "./lib/features";
 import { filterDataForTeam, previewProfile, readPreviewConfig } from "./lib/preview";
 import { normalizeViewPreferences } from "./lib/view-preferences";
 
 const FALLBACK_FEATURE = NATIVE_FEATURES[0];
 
-function tabFromHash() {
-  const value = window.location.hash.replace("#", "");
-  return featureById(value) ? value : FALLBACK_FEATURE.id;
+function tabFromLocation() {
+  const params = new URLSearchParams(window.location.search);
+  const requested = params.get("tab") || params.get("adminTab") || "";
+  const byTab = featureByTab(requested);
+  if (byTab) return byTab.id;
+  const byId = featureById(requested);
+  if (byId) return byId.id;
+  const hash = window.location.hash.replace("#", "");
+  return featureById(hash) ? hash : FALLBACK_FEATURE.id;
 }
 
 function NativeSkeleton({ feature }) {
@@ -83,7 +89,7 @@ export default function App() {
   const [dataError, setDataError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [frameNonce, setFrameNonce] = useState(0);
-  const [tab, setTab] = useState(tabFromHash);
+  const [tab, setTab] = useState(tabFromLocation);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [uiPreferences, setUiPreferences] = useState({});
   const [toasts, setToasts] = useState([]);

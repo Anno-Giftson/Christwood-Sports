@@ -157,6 +157,10 @@
   }
 
   function navigateToTab(tab) {
+    if (typeof openAdminWorkspace === "function") {
+      openAdminWorkspace(tab || "");
+      return;
+    }
     if (typeof switchMainView === "function") switchMainView("admin");
     if (tab && typeof switchAdminTab === "function") switchAdminTab(tab);
   }

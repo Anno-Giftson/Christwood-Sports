@@ -35,8 +35,10 @@ export function ClassicFeature({ feature, nonce = 0, preview = null }) {
   const previewParams = preview
     ? `&previewRole=COACH&previewTeam=${encodeURIComponent(preview.teamId)}&previewName=${encodeURIComponent(preview.name || "")}&previewEmail=${encodeURIComponent(preview.email || "")}`
     : "";
-  const src = `../index.html?pane=1&adminTab=${encodeURIComponent(feature.tab)}${previewParams}&v=${nonce}`;
-  const fullSrc = `../index.html?adminTab=${encodeURIComponent(feature.tab)}${previewParams}#view/admin`;
+  const teamParam = new URLSearchParams(window.location.search).get("team") || "";
+  const teamParams = teamParam ? `&team=${encodeURIComponent(teamParam)}` : "";
+  const src = `../index.html?pane=1&adminTab=${encodeURIComponent(feature.tab)}${previewParams}${teamParams}&v=${nonce}`;
+  const fullSrc = `../index.html?adminTab=${encodeURIComponent(feature.tab)}${previewParams}${teamParams}#view/admin`;
 
   useEffect(() => {
     setLoaded(false);
