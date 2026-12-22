@@ -411,11 +411,29 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
   const rawAdminTitle = typeof body.adminTitle === "string" ? body.adminTitle.trim() : "";
   const adminTitle = role === "AD" ? requiredText(body.adminTitle, 120) : "";
   const nurseAccess = role === "AD" && body.nurseAccess === true;
+  const recruiterAccess = role === "SUPERVISOR" && body.recruiterAccess === true;
   if (!validEmail(email) || !fullName || !isAccountRole(role)) {
     return jsonResponse({ error: "Enter a valid email, name, and account role." }, 400);
   }
   if (body.nurseAccess === true && role !== "AD") {
     return jsonResponse({ error: "Only Athletic Director accounts can also receive nurse access." }, 400);
+  }
+  if (body.recruiterAccess === true && role !== "SUPERVISOR") {
+    return jsonResponse({ error: "Only Supervisor accounts can be marked as recruiters." }, 400);
+  }
+  const rawRecruiterStudentEmails = body.recruiterStudentEmails ?? [];
+  if (!Array.isArray(rawRecruiterStudentEmails) || rawRecruiterStudentEmails.some(email => !validEmail(email))) {
+    return jsonResponse({ error: "Choose valid student emails for recruiter access." }, 400);
+  }
+  const recruiterStudentEmails = [...new Set(rawRecruiterStudentEmails.map(email => String(email).trim().toLowerCase()))];
+  if (recruiterStudentEmails.length > 200) {
+    return jsonResponse({ error: "Share no more than 200 recruiting profiles with one recruiter." }, 400);
+  }
+  if (recruiterAccess && recruiterStudentEmails.length === 0) {
+    return jsonResponse({ error: "Choose at least one student for this recruiter." }, 400);
+  }
+  if (!recruiterAccess && recruiterStudentEmails.length > 0) {
+    return jsonResponse({ error: "Only recruiter accounts can receive recruiting profile access." }, 400);
   }
 
   const rawTeamIds = body.teamIds ?? [];
@@ -559,6 +577,37 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     }
   }
 
+  if (role === "SUPERVISOR" && accountId) {
+    const { error: recruiterFlagError } = await serviceClient!
+      .from("csw_profiles")
+      .update({ recruiter_access: recruiterAccess })
+      .eq("id", accountId);
+    if (recruiterFlagError) {
+      if (recruiterFlagError.code === "42703" && !recruiterAccess) {
+        // Older deployments may not yet have the recruiter migration; normal supervisors still work.
+      } else {
+        return jsonResponse({ error: "The account was created, but recruiter access could not be saved: " + recruiterFlagError.message }, 400);
+      }
+    }
+    if (recruiterAccess && recruiterStudentEmails.length) {
+      const { error: accessError } = await serviceClient!
+        .from("csw_recruiting_access")
+        .upsert(
+          recruiterStudentEmails.map(studentEmail => ({
+            user_id: accountId,
+            student_email: studentEmail,
+            created_by: userData.user.id
+          })),
+          { onConflict: "user_id,student_email" }
+        );
+      if (accessError) {
+        return jsonResponse({ error: "The recruiter account was created, but the student access list could not be saved: " + accessError.message }, 400);
+      }
+    } else if (!recruiterAccess) {
+      await serviceClient!.from("csw_recruiting_access").delete().eq("user_id", accountId);
+    }
+  }
+
   const parentAccounts: Array<{
     accountId: string;
     email: string;
@@ -634,7 +683,7 @@ async function provisionAccount(request: Request, body: Record<string, unknown>)
     resetError = resetResult.error;
     passwordSetupRequested = !resetResult.error;
   }
-  const accountLabel = role === "AD" ? "Athletic Director" : role === "COACH" ? "coach" : role === "NURSE" ? "school nurse" : role === "SUPERVISOR" ? "supervisor" : "student";
+  const accountLabel = role === "AD" ? "Athletic Director" : role === "COACH" ? "coach" : role === "NURSE" ? "school nurse" : role === "SUPERVISOR" ? (recruiterAccess ? "recruiter" : "supervisor") : "student";
   let message: string;
   if (role === "PARENT") {
     message = issuedPassword

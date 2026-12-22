@@ -60,6 +60,8 @@
           ? settings.divisionName : DEFAULT_SCHOOL_SETTINGS.divisionName,
         attendanceUnmarkedStatus: ["Present", "Tardy", "Excused", "Absent"].includes(settings.attendanceUnmarkedStatus)
           ? settings.attendanceUnmarkedStatus : DEFAULT_SCHOOL_SETTINGS.attendanceUnmarkedStatus,
+        recruitingDefaultVisibility: ["admins", "staff", "student", "recruiters", "all"].includes(settings.recruitingDefaultVisibility)
+          ? settings.recruitingDefaultVisibility : DEFAULT_SCHOOL_SETTINGS.recruitingDefaultVisibility,
         schoolYearStart: /^\d{4}-\d{2}-\d{2}$/.test(String(settings.schoolYearStart || "")) ? String(settings.schoolYearStart) : "",
         schoolYearEnd: /^\d{4}-\d{2}-\d{2}$/.test(String(settings.schoolYearEnd || "")) ? String(settings.schoolYearEnd) : "",
         seasonEndDates,
@@ -253,6 +255,8 @@
       setValue("edit-school-division", division);
       setValue("edit-school-year-start", settings.schoolYearStart);
       setValue("edit-school-year-end", settings.schoolYearEnd);
+      const recruitingVisibility = document.getElementById("edit-recruiting-visibility");
+      if (recruitingVisibility) recruitingVisibility.value = settings.recruitingDefaultVisibility;
       const timezoneSelect = document.getElementById("edit-automation-timezone");
       if (timezoneSelect) {
         const selectedZone = settings.automationTimeZone || browserAutomationTimeZone() || "Asia/Kolkata";
@@ -277,11 +281,20 @@
 
     async function loadSchoolSettings() {
       if (!supabaseClient) return false;
-      const { data, error } = await supabaseClient
+      const columns = "conference_name, division_name, attendance_unmarked_status, recruiting_default_visibility, school_year_start, school_year_end, season_end_dates, season_rollover_settings, automation_timezone, automation_enabled, auto_archive_sports, auto_promote_students, last_promotion_academic_year, archived_season_keys, last_automation_run_at";
+      const legacyColumns = columns.replace("recruiting_default_visibility, ", "");
+      let { data, error } = await supabaseClient
         .from("csw_school_settings")
-        .select("conference_name, division_name, attendance_unmarked_status, school_year_start, school_year_end, season_end_dates, season_rollover_settings, automation_timezone, automation_enabled, auto_archive_sports, auto_promote_students, last_promotion_academic_year, archived_season_keys, last_automation_run_at")
+        .select(columns)
         .eq("id", "primary")
         .maybeSingle();
+      if (error && /recruiting_default_visibility/.test(error.message || "")) {
+        ({ data, error } = await supabaseClient
+          .from("csw_school_settings")
+          .select(legacyColumns)
+          .eq("id", "primary")
+          .maybeSingle());
+      }
       if (error) {
         console.error("Could not load school settings:", error.message);
         return false;
@@ -291,6 +304,7 @@
           conferenceName: data.conference_name,
           divisionName: data.division_name,
           attendanceUnmarkedStatus: data.attendance_unmarked_status,
+          recruitingDefaultVisibility: data.recruiting_default_visibility,
           schoolYearStart: data.school_year_start,
           schoolYearEnd: data.school_year_end,
           seasonEndDates: data.season_end_dates,
@@ -1722,6 +1736,7 @@
         grade: sessionObj.grade,
         avatarUrl: sessionObj.avatarUrl || "",
         nurseAccess: sessionObj.nurseAccess === true,
+        recruiterAccess: sessionObj.recruiterAccess === true,
         supervisorActive: sessionObj.supervisorActive === true,
         supervisorFeatures: Array.isArray(sessionObj.supervisorFeatures) ? [...sessionObj.supervisorFeatures] : [],
         supervisorVerification: sessionObj.supervisorVerification || null,
@@ -2005,11 +2020,20 @@
         }
         let profileEmail = "";
         if (["AD", "COACH", "NURSE", "STUDENT", "SUPERVISOR"].includes(currentSession.role)) {
-          const { data: profile, error: profileError } = await supabaseClient
+          const verifyColumns = "role,grade,full_name,email,avatar_url,nurse_access,recruiter_access";
+          let verifyResult = await supabaseClient
             .from("csw_profiles")
-            .select("role,grade,full_name,email,avatar_url,nurse_access")
+            .select(verifyColumns)
             .eq("id", currentSession.id)
             .maybeSingle();
+          if (verifyResult.error && /recruiter_access/.test(verifyResult.error.message || "")) {
+            verifyResult = await supabaseClient
+              .from("csw_profiles")
+              .select(verifyColumns.replace(",recruiter_access", ""))
+              .eq("id", currentSession.id)
+              .maybeSingle();
+          }
+          const { data: profile, error: profileError } = verifyResult;
           if (profileError) {
             showToast("Could not verify the account role: " + profileError.message, "error");
             return;
@@ -2026,6 +2050,7 @@
           }
           currentSession.avatarUrl = profile.avatar_url || "";
           currentSession.nurseAccess = profile.nurse_access === true;
+          currentSession.recruiterAccess = profile.recruiter_access === true;
           profileEmail = typeof profile.email === "string" ? profile.email.trim().toLowerCase() : "";
           if (profileEmail && storedSessionEmail && profileEmail !== storedSessionEmail) {
             if (currentSession.role === "STUDENT") {
@@ -2412,7 +2437,11 @@
         if (navStudentLabel) navStudentLabel.textContent = "My Sports";
         if (mobStudent) mobStudent.textContent = "My Sports";
       } else if (currentSession.role === "SUPERVISOR") {
-        if (roleLabel) roleLabel.textContent = `Supervisor: ${currentSession.name}`;
+        if (roleLabel) roleLabel.textContent = `${currentSession.recruiterAccess ? "Recruiter" : "Supervisor"}: ${currentSession.name}`;
+        const supervisorLabel = currentSession.recruiterAccess ? "Recruiter" : "Supervisor";
+        const supervisorSpan = navSupervisor?.querySelector("span");
+        if (supervisorSpan) supervisorSpan.textContent = supervisorLabel;
+        if (mobSupervisor) mobSupervisor.textContent = supervisorLabel;
         navAdmin.classList.add("hidden");
         navAdmin.classList.remove("inline-flex");
         mobAdmin.classList.add("hidden");
@@ -2769,7 +2798,7 @@
         adm.classList.remove("hidden");
         renderAdminPortal();
         setViewRoute("admin");
-        setPortalDocumentTitle(currentSession.role === "AD" ? "AD Admin Center" : currentSession.role === "NURSE" ? "Nurse Portal" : currentSession.role === "SUPERVISOR" || currentSession.supervisorActive ? "Supervisor Workspace" : "Coach Portal");
+        setPortalDocumentTitle(currentSession.recruiterAccess ? "Recruiter Portal" : currentSession.role === "AD" ? "AD Admin Center" : currentSession.role === "NURSE" ? "Nurse Portal" : currentSession.role === "SUPERVISOR" || currentSession.supervisorActive ? "Supervisor Workspace" : "Coach Portal");
       } else if (view === "guide") {
         if (!currentSession || !["AD", "COACH", "STUDENT"].includes(currentSession.role)) {
           pub.classList.remove("hidden");
@@ -2953,11 +2982,20 @@
 
         // 2. Verify staff role in csw_profiles
         let found = null;
-        const { data: profileRow, error: profileErr } = await supabaseClient
+        const profileColumns = "id,email,full_name,role,phone,team_id,assigned_team_ids,avatar_url,admin_title,is_administrator,directory_visible,nurse_access,recruiter_access";
+        let profileResult = await supabaseClient
           .from("csw_profiles")
-          .select("id,email,full_name,role,phone,team_id,assigned_team_ids,avatar_url,admin_title,is_administrator,directory_visible,nurse_access")
+          .select(profileColumns)
           .eq("id", data.user.id)
           .maybeSingle();
+        if (profileResult.error && /recruiter_access/.test(profileResult.error.message || "")) {
+          profileResult = await supabaseClient
+            .from("csw_profiles")
+            .select(profileColumns.replace(",recruiter_access", ""))
+            .eq("id", data.user.id)
+            .maybeSingle();
+        }
+        const { data: profileRow, error: profileErr } = profileResult;
 
         if (profileErr) {
           passwordOnlyRequested = false;
@@ -2977,6 +3015,7 @@
             isAdministrator: profileRow.is_administrator === true,
             directoryVisible: profileRow.directory_visible !== false,
             nurseAccess: profileRow.nurse_access === true,
+            recruiterAccess: profileRow.recruiter_access === true,
             mustChangePassword: data.user.user_metadata?.must_change_password === true
           };
           state.staffUsers = state.staffUsers.filter(u => u.id !== found.id);
@@ -3098,6 +3137,8 @@
         name: user.name,
         email: user.email,
         assignedTeamIds: getCoachTeamIds(user),
+        nurseAccess: user.nurseAccess === true,
+        recruiterAccess: user.recruiterAccess === true,
         mustChangePassword: user.mustChangePassword === true
       }, staySignedIn);
       await initSupabaseCloudSync();
@@ -3114,7 +3155,7 @@
         return;
       }
       finishPortalView("admin");
-      window.maybeShowRoleTutorial?.(currentSession.role);
+      if (!currentSession.recruiterAccess) window.maybeShowRoleTutorial?.(currentSession.role);
       if (emailVerified) {
         showToast(`Email verified! Welcome back, ${currentSession.name}.`, "success");
       } else {
@@ -3401,6 +3442,6 @@
           ? "admin"
           : "student";
       finishPortalView(targetView);
-      window.maybeShowRoleTutorial?.(currentSession.role);
+      if (!currentSession.recruiterAccess) window.maybeShowRoleTutorial?.(currentSession.role);
       showToast(`Password updated. Welcome to the ${targetView === "parent" ? "family" : targetView === "admin" ? "staff" : "student"} portal.`, "success");
     }

@@ -179,11 +179,12 @@
       return;
     }
     const supervisorAllowed = supervisorAllowsTab(tab);
-    if (!supervisorAllowed && config?.adOnly && !isAd()) {
+    const recruiterAllowed = currentSession?.recruiterAccess === true && tab === "recruiting";
+    if (!supervisorAllowed && !recruiterAllowed && config?.adOnly && !isAd()) {
       toast("Only an Athletic Director can access this section.", "error");
       return;
     }
-    if (!supervisorAllowed && Array.isArray(config?.roles) && !config.roles.includes(currentSession?.role)) {
+    if (!supervisorAllowed && !recruiterAllowed && Array.isArray(config?.roles) && !config.roles.includes(currentSession?.role)) {
       toast("This section is not available for your role.", "error");
       return;
     }
@@ -3934,6 +3935,19 @@
           <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
             <p id="school-automation-status" class="text-[11px] text-slate-500">Automation has not run yet.</p>
             <button type="button" onclick="runSchoolAutomation({force:true})" class="px-3 py-2 rounded-xl bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold">Run due automation now</button>
+          </div>
+          <div class="sm:col-span-2 border-t border-slate-200 pt-4">
+            <h3 class="font-display text-lg font-bold uppercase text-christwood-blue">Recruiting Privacy</h3>
+            <p class="text-xs text-slate-500 mt-1">Choose the default audience for new recruiting profiles. Each profile can override this on the Recruiting page.</p>
+            <label class="block mt-3 text-xs font-bold uppercase text-slate-600">Default recruiting profile visibility
+              <select id="edit-recruiting-visibility" class="mt-1 block w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+                <option value="admins">Athletic Directors only</option>
+                <option value="staff">Athletic Directors and Coaches</option>
+                <option value="student">Athletic Directors, Coaches, and the student</option>
+                <option value="recruiters">Athletic Directors and assigned recruiters</option>
+                <option value="all">Everyone listed above</option>
+              </select>
+            </label>
           </div>
           <div class="sm:col-span-2 flex justify-end">
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-christwood-blue hover:bg-christwood-royal text-white font-bold text-sm">Save School Settings</button>

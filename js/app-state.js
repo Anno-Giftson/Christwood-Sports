@@ -52,6 +52,7 @@ window.cswPreviewCanWrite = () => !window.cswPreviewActive();
       conferenceName: "Chennai District",
       divisionName: "Senior School",
       attendanceUnmarkedStatus: "Absent",
+      recruitingDefaultVisibility: "staff",
       schoolYearStart: "",
       schoolYearEnd: "",
       seasonEndDates: {},

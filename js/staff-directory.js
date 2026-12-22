@@ -35,6 +35,7 @@
       adminTitle: profile.admin_title || "",
       isAdministrator: profile.is_administrator === true,
       nurseAccess: profile.nurse_access === true,
+      recruiterAccess: profile.recruiter_access === true,
       directoryVisible: profile.directory_visible !== false
     };
   }

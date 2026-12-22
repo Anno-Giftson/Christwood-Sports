@@ -189,6 +189,7 @@
     function isAdminTabAllowed(tab, isAd) {
       const meta = ADMIN_TAB_META[tab];
       if (!meta) return false;
+      if (currentSession?.recruiterAccess) return tab === "recruiting";
       const supervisorFeatures = window.SupervisorOps?.featuresForTab?.(tab) || [];
       const hasSupervisorFeature = supervisorFeatures.some(feature => currentSession?.supervisorFeatures?.includes(feature));
       if (currentSession?.role === "SUPERVISOR") {
@@ -395,6 +396,20 @@
       window.AdvancedFeatures?.injectAdminTabs?.();
       window.WorkspacePreferences?.refresh?.();
       window.AdminWorkspace?.init?.();
+      if (currentSession.recruiterAccess) {
+        renderSchoolIdentity();
+        document.getElementById("admin-role-pill").textContent = "Recruiter";
+        document.getElementById("admin-portal-heading").textContent = "Recruiter Portal";
+        document.getElementById("admin-scope-subtitle").textContent = "Read-only access to shared recruiting profiles";
+        document.getElementById("admin-preview-as-btn")?.classList.add("hidden");
+        document.getElementById("staff-guide-btn")?.classList.add("hidden");
+        document.querySelector('#admin-view button[onclick="switchMainView(\'chat\')"]')?.classList.add("hidden");
+        renderAdminNav();
+        switchAdminTab("recruiting", { scroll: false, persist: false });
+        window.AdminWorkspace?.refresh?.();
+        window.ProfilePhoto?.renderStaffCard?.();
+        return;
+      }
       if (currentSession.role === "SUPERVISOR") {
         renderSchoolIdentity();
         document.getElementById("admin-role-pill").textContent = "Supervisor";
@@ -3768,6 +3783,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       const autoArchiveSports = document.getElementById("edit-auto-archive").checked;
       const autoPromoteStudents = document.getElementById("edit-auto-promote").checked;
       const automationTimeZone = document.getElementById("edit-automation-timezone")?.value || "Asia/Kolkata";
+      const recruitingVisibility = document.getElementById("edit-recruiting-visibility")?.value || "staff";
       if (!conferenceName || conferenceName.length > 120 || !divisionName || divisionName.length > 80) {
         showToast("Enter a conference name (120 characters or fewer) and division (80 characters or fewer).", "error");
         return;
@@ -3814,22 +3830,33 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         return;
       }
 
-      const { error } = await supabaseClient
+      const payload = {
+        id: "primary",
+        conference_name: conferenceName,
+        division_name: divisionName,
+        school_year_start: schoolYearStart || null,
+        school_year_end: schoolYearEnd || null,
+        season_end_dates: {},
+        season_rollover_settings: seasonRolloverSettings,
+        recruiting_default_visibility: ["admins", "staff", "student", "recruiters", "all"].includes(recruitingVisibility) ? recruitingVisibility : "staff",
+        automation_timezone: automationTimeZone,
+        automation_enabled: automationEnabled,
+        auto_archive_sports: autoArchiveSports,
+        auto_promote_students: autoPromoteStudents,
+        updated_at: new Date().toISOString()
+      };
+      let { error } = await supabaseClient
         .from("csw_school_settings")
-        .upsert({
-          id: "primary",
-          conference_name: conferenceName,
-          division_name: divisionName,
-          school_year_start: schoolYearStart || null,
-          school_year_end: schoolYearEnd || null,
-          season_end_dates: {},
-          season_rollover_settings: seasonRolloverSettings,
-          automation_timezone: automationTimeZone,
-          automation_enabled: automationEnabled,
-          auto_archive_sports: autoArchiveSports,
-          auto_promote_students: autoPromoteStudents,
-          updated_at: new Date().toISOString()
-        }, { onConflict: "id" });
+        .upsert(payload, { onConflict: "id" });
+      let recruitingVisibilitySaved = true;
+      if (error && /recruiting_default_visibility/.test(error.message || "")) {
+        const legacyPayload = { ...payload };
+        delete legacyPayload.recruiting_default_visibility;
+        recruitingVisibilitySaved = false;
+        ({ error } = await supabaseClient
+          .from("csw_school_settings")
+          .upsert(legacyPayload, { onConflict: "id" }));
+      }
       if (error) {
         console.error("Could not save school settings:", error.message);
         showToast("Could not save school settings: " + error.message, "error");
@@ -3844,6 +3871,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         schoolYearEnd,
         seasonEndDates: {},
         seasonRolloverSettings,
+        recruitingDefaultVisibility: recruitingVisibility,
         automationTimeZone,
         automationEnabled,
         autoArchiveSports,
@@ -3851,7 +3879,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       });
       renderSchoolIdentity();
       renderPublicPortal();
-      showToast("School settings saved.", "success");
+      showToast(recruitingVisibilitySaved ? "School settings saved." : "School settings saved. Recruiting privacy will be available after the database update.", recruitingVisibilitySaved ? "success" : "info");
       if (automationEnabled) window.setTimeout(() => void runSchoolAutomation({ silent: false }), 500);
     }
 
@@ -5158,6 +5186,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       user.role = nextRole;
       if (nextRole !== "AD") user.nurseAccess = false;
       if (nextRole !== "COACH") user.assignedTeamIds = [];
+      if (nextRole !== "SUPERVISOR") user.recruiterAccess = false;
       persistState();
       renderStaffDirectory();
       renderPublicPortal();
@@ -6101,11 +6130,29 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       `).join("");
       updateSelectedSportsCount();
 
+      const recruiterWrap = document.getElementById("staff-new-recruiter-students");
+      if (recruiterWrap) {
+        const students = (state.studentDirectory || [])
+          .filter(student => String(student.email || "").includes("@"))
+          .slice()
+          .sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
+        recruiterWrap.innerHTML = students.length
+          ? students.map(student => `
+            <label class="flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium cursor-pointer">
+              <input type="checkbox" name="staff-new-recruiter-student" value="${escapeHtml(String(student.email).toLowerCase())}" onchange="updateSelectedRecruiterStudentsCount()" class="w-3.5 h-3.5 rounded text-christwood-blue" />
+              <span class="truncate">${escapeHtml(student.name || student.email)}${student.grade ? ` · Grade ${escapeHtml(student.grade)}` : ""}</span>
+            </label>`).join("")
+          : `<p class="text-xs text-slate-500">No student accounts loaded yet. Add students in the Student Directory first.</p>`;
+        updateSelectedRecruiterStudentsCount();
+      }
+
       document.getElementById("admin-staff-tbody").innerHTML = state.staffUsers.map(u => {
         const ids = getCoachTeamIds(u);
-        const sportNames = u.role === "AD"
-          ? "All Sports Programs (Full Department)"
-          : state.teams.filter(t => ids.includes(t.id)).map(t => t.name).join(", ") || "None Assigned";
+        const sportNames = u.recruiterAccess
+          ? "Selected recruiting profiles (read-only)"
+          : u.role === "AD"
+            ? "All Sports Programs (Full Department)"
+            : state.teams.filter(t => ids.includes(t.id)).map(t => t.name).join(", ") || "None Assigned";
         return `
           <tr data-staff-id="${escapeHtml(u.id)}">
             <td class="py-3 px-4"><input type="checkbox" class="staff-select-checkbox rounded" value="${escapeHtml(u.id)}" onchange="updateStaffSelectionCount()" aria-label="Select ${escapeHtml(u.name)}" /></td>
@@ -6113,7 +6160,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
             <td class="py-3 px-4">
               ${currentSession.role === "AD" && u.id !== currentSession.id ? `<select data-staff-role-select onchange="changeStaffRole('${escapeHtml(u.id)}', this.value)" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700">
                 ${["AD", "COACH", "NURSE", "SUPERVISOR"].map(role => `<option value="${role}" ${role === u.role ? "selected" : ""}>${role === "AD" ? "AD" : role === "COACH" ? "Coach" : role === "NURSE" ? "Nurse" : "Supervisor"}</option>`).join("")}
-              </select>${u.role === "AD" && u.nurseAccess ? `<div class="mt-1 text-[10px] font-bold text-emerald-700">+ Physicals</div>` : ""}` : `<span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-christwood-blue"}">${escapeHtml(u.role === "AD" && u.nurseAccess ? "AD + NURSE" : u.role)}</span>`}
+              </select>${u.role === "AD" && u.nurseAccess ? `<div class="mt-1 text-[10px] font-bold text-emerald-700">+ Physicals</div>` : ""}${u.recruiterAccess ? `<div class="mt-1 text-[10px] font-bold text-sky-700">Recruiter access</div>` : ""}` : `<span class="px-2 py-0.5 rounded text-xs font-bold ${u.role === "AD" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-christwood-blue"}">${escapeHtml(u.recruiterAccess ? "RECRUITER" : u.role === "AD" && u.nurseAccess ? "AD + NURSE" : u.role)}</span>`}
             </td>
             <td class="py-3 px-4 text-xs text-slate-600">
               <div>${escapeHtml(u.email)}</div>
@@ -6133,6 +6180,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }).join("");
       updateStaffSelectionCount();
       refreshCoachAssignmentControls();
+      toggleStaffSportField();
     }
 
     function getSelectedStaffIds() {
@@ -6323,9 +6371,18 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
     function toggleStaffSportField() {
       const role = document.getElementById("staff-new-role").value;
       const isAdRole = role === "AD" || role === "AD_NURSE";
-      document.getElementById("staff-sport-assign-wrapper").classList.toggle("hidden", isAdRole || role === "NURSE" || role === "SUPERVISOR");
+      const isRecruiter = role === "RECRUITER";
+      document.getElementById("staff-sport-assign-wrapper").classList.toggle("hidden", isAdRole || role === "NURSE" || role === "SUPERVISOR" || isRecruiter);
       document.getElementById("staff-admin-title-wrapper").classList.toggle("hidden", !isAdRole);
+      document.getElementById("staff-recruiter-access-wrapper")?.classList.toggle("hidden", !isRecruiter);
     }
+
+    function updateSelectedRecruiterStudentsCount() {
+      const count = document.querySelectorAll('input[name="staff-new-recruiter-student"]:checked').length;
+      const label = document.getElementById("staff-selected-recruiter-students-count");
+      if (label) label.textContent = `${count} selected`;
+    }
+    window.updateSelectedRecruiterStudentsCount = updateSelectedRecruiterStudentsCount;
 
     function updateSelectedSportsCount() {
       const count = document.querySelectorAll('input[name="staff-new-sport"]:checked').length;
@@ -6340,13 +6397,17 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       }
       const selectedRole = document.getElementById("staff-new-role").value;
       const nurseAccess = selectedRole === "AD_NURSE";
-      const role = nurseAccess ? "AD" : selectedRole;
+      const recruiterAccess = selectedRole === "RECRUITER";
+      const role = nurseAccess ? "AD" : recruiterAccess ? "SUPERVISOR" : selectedRole;
       const name = document.getElementById("staff-new-name").value.trim();
       const email = document.getElementById("staff-new-email").value.trim().toLowerCase();
       const phone = document.getElementById("staff-new-phone").value.trim();
       const adminTitle = role === "AD" ? document.getElementById("staff-new-title").value.trim() : "";
       const assignedTeamIds = role === "COACH"
         ? [...document.querySelectorAll('input[name="staff-new-sport"]:checked')].map(b => b.value)
+        : [];
+      const recruiterStudentEmails = recruiterAccess
+        ? [...document.querySelectorAll('input[name="staff-new-recruiter-student"]:checked')].map(b => b.value)
         : [];
 
       if (state.staffUsers.some(u => u.email.toLowerCase() === email)) {
@@ -6356,6 +6417,10 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
 
       if (role === "COACH" && assignedTeamIds.length === 0) {
         showToast("Please select at least one sport for this Head Coach.", "error");
+        return;
+      }
+      if (recruiterAccess && recruiterStudentEmails.length === 0) {
+        showToast("Select at least one student this recruiter can see.", "error");
         return;
       }
       if (adminTitle.length > 120) {
@@ -6373,7 +6438,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
       );
       try {
         const { data, error } = await supabaseClient.functions.invoke("admin-provision-account", {
-          body: { role, fullName: name, email, phone, teamIds: assignedTeamIds, adminTitle, nurseAccess }
+          body: { role, fullName: name, email, phone, teamIds: assignedTeamIds, adminTitle, nurseAccess, recruiterAccess, recruiterStudentEmails }
         });
         if (error) {
           showToast("Could not provision the staff account: " +
@@ -6397,6 +6462,7 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
           adminTitle,
           isAdministrator: role === "AD" && Boolean(adminTitle),
           nurseAccess,
+          recruiterAccess,
           directoryVisible: true
         });
         if (role === "COACH") {
@@ -6409,6 +6475,8 @@ const coachesListEl = document.getElementById("admin-program-coaches-list");
         renderStaffDirectory();
         renderPublicPortal();
         e.target.reset();
+        updateSelectedSportsCount();
+        updateSelectedRecruiterStudentsCount();
         toggleStaffSportField();
         if (data.temporaryPassword) {
           showStudentCredentialsModal({

@@ -91,7 +91,7 @@ async function signIn(page) {
   );
 }
 
-async function openTab(page, tab, fixtures = {}) {
+async function openTab(page, tab, fixtures = {}, options = {}) {
   const requests = [];
   await page.route("**/rest/v1/**", async (route) => {
     const request = route.request();
@@ -102,7 +102,7 @@ async function openTab(page, tab, fixtures = {}) {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(STATE.payload) });
     }
     let body = fixtures[table] ?? [];
-    if (table === "csw_profiles") body = wantsObject ? PROFILE : [PROFILE, COACH];
+    if (table === "csw_profiles") body = wantsObject ? (options.profile ?? PROFILE) : (options.profiles ?? [PROFILE, COACH]);
     if (table === "csw_forces_state") body = STATE;
     if (request.method() !== "GET") {
       const payload = request.postDataJSON?.() ?? null;
@@ -118,7 +118,7 @@ async function openTab(page, tab, fixtures = {}) {
     });
   });
   await page.route("**/auth/v1/**", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(USER) })
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(options.user ?? USER) })
   );
   await page.goto(`/index.html?pane=1&adminTab=${tab}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => typeof window.switchAdminTab === "function");
@@ -134,12 +134,17 @@ test.describe("Admin fixes", () => {
     await signIn(page);
     const requests = await openTab(page, "recruiting", {
       csw_recruiting_profiles: [RECRUITING_PROFILE],
+      csw_school_settings: { recruiting_default_visibility: "recruiters" },
     });
     const panel = page.locator("#admin-panel-recruiting");
     await expect(panel.getByRole("heading", { name: "Recruiting" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Open" })).toBeVisible();
     await panel.getByRole("button", { name: "New profile" }).click();
     await expect(panel.getByRole("button", { name: "Save profile" })).toBeVisible();
+    await expect(panel.locator('select[name="visibility"]')).toHaveValue("recruiters");
+    await panel.locator('select[name="student_email"]').selectOption("zach@example.com");
+    await page.waitForTimeout(900);
+    expect(requests.filter((row) => row.table === "csw_recruiting_profiles")).toEqual([]);
 
     await panel.getByRole("button", { name: "Open" }).click();
     await expect(panel).toBeVisible();
@@ -158,7 +163,50 @@ test.describe("Admin fixes", () => {
       student_name: "Zach",
       status: "committed",
       target_schools: "Stanford, Duke",
+      visibility: "recruiters",
     });
+  });
+
+  test("recruiter accounts land in a read-only recruiting portal", async ({ page }) => {
+    await page.addInitScript(
+      ({ key, session }) => {
+        const recruiter = {
+          id: "00000000-0000-0000-0000-000000000003",
+          role: "SUPERVISOR",
+          name: "Recruiter Reed",
+          email: "recruiter@example.com",
+          assignedTeamIds: [],
+          nurseAccess: false,
+          recruiterAccess: true,
+        };
+        localStorage.setItem(key, JSON.stringify(session));
+        localStorage.setItem("christwood_session_v4", JSON.stringify(recruiter));
+        localStorage.setItem(`csw_role_tutorial_seen_v1_SUPERVISOR_${recruiter.id}`, "true");
+        localStorage.setItem(`csw_whats_new_seen:2026-12-10:${recruiter.id}`, "1");
+      },
+      { key: SESSION_KEY, session: SESSION }
+    );
+    await openTab(page, "recruiting", {
+      csw_recruiting_profiles: [{ ...RECRUITING_PROFILE, visibility: "recruiters" }],
+      csw_recruiting_access: [{ id: "access-1", user_id: "00000000-0000-0000-0000-000000000003", student_email: "zach@example.com" }],
+      csw_school_settings: { recruiting_default_visibility: "recruiters" },
+    }, {
+      profile: {
+        id: "00000000-0000-0000-0000-000000000003",
+        full_name: "Recruiter Reed",
+        email: "recruiter@example.com",
+        role: "SUPERVISOR",
+        recruiter_access: true,
+      },
+      user: { ...USER, id: "00000000-0000-0000-0000-000000000003", email: "recruiter@example.com" },
+    });
+    const panel = page.locator("#admin-panel-recruiting");
+    await expect(panel.getByRole("heading", { name: "Recruiting" })).toBeVisible();
+    await expect(page.locator("#admin-role-pill")).toHaveText("Recruiter");
+    await expect(panel.getByText("Read-only college recruiter view.")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Update profile" })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "Save profile" })).toHaveCount(0);
+    await expect(page.locator("#admin-panel-dashboard")).toBeHidden();
   });
 
   test("coach certification uploads a private file and allows a blank number", async ({ page }) => {

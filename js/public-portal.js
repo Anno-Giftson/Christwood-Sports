@@ -497,6 +497,7 @@
       emptyBox.classList.toggle("hidden", myTeams.length !== 0);
       contentBox.classList.remove("hidden");
       void loadStudentEventPlans();
+      void loadStudentRecruitingProfile();
 
       document.getElementById("student-my-teams-grid").innerHTML = myTeams.map(t => {
         const me = (t.roster || []).find(r => (r.email || "").toLowerCase() === currentSession.email.toLowerCase())
@@ -591,6 +592,65 @@
       void loadStudentAttendanceSessions(myPractices, myGames);
       renderStudentDirectoryForStudents();
       void window.ProfilePhoto?.renderStudentCard?.();
+    }
+
+    async function loadStudentRecruitingProfile() {
+      const section = document.getElementById("student-recruiting-section");
+      const box = document.getElementById("student-recruiting-content");
+      if (!section || !box || currentSession?.role !== "STUDENT" || !supabaseClient) return;
+      section.classList.add("hidden");
+      box.innerHTML = "";
+      const { data: profile, error } = await supabaseClient
+        .from("csw_recruiting_profiles")
+        .select("id,student_name,graduation_year,gpa,sat,act,eligibility_center,ncaa_id,profile_url,highlight_url,transcript_url,target_schools,notes,status,visibility")
+        .ilike("student_email", currentSession.email || "")
+        .maybeSingle();
+      if (error || !profile) return;
+      const { data: checklist } = await supabaseClient
+        .from("csw_recruiting_checklist")
+        .select("id,item,completed,due_date")
+        .eq("profile_id", profile.id)
+        .order("sort_order", { ascending: true });
+      const items = checklist || [];
+      const done = items.filter(item => item.completed).length;
+      const percent = items.length ? Math.round((done / items.length) * 100) : 0;
+      const link = (url, label) => url
+        ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-christwood-royal hover:underline">${label} ↗</a>`
+        : "";
+      box.innerHTML = `
+        <article class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">${escapeHtml(profile.student_name || currentSession.name || "My profile")}</h3>
+              <p class="text-xs text-slate-500">${escapeHtml(profile.graduation_year ? `Class of ${profile.graduation_year}` : "Graduation year not set")}</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-md bg-sky-100 text-christwood-blue text-[10px] font-bold uppercase">${escapeHtml(profile.status || "active")}</span>
+          </div>
+          <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
+            <div class="rounded-lg bg-slate-50 p-2"><div class="text-[10px] font-bold uppercase text-slate-500">GPA</div><div class="font-bold">${profile.gpa != null ? escapeHtml(profile.gpa) : "—"}</div></div>
+            <div class="rounded-lg bg-slate-50 p-2"><div class="text-[10px] font-bold uppercase text-slate-500">SAT / ACT</div><div class="font-bold">${profile.sat ? escapeHtml(profile.sat) : "—"} / ${profile.act ? escapeHtml(profile.act) : "—"}</div></div>
+            <div class="rounded-lg bg-slate-50 p-2"><div class="text-[10px] font-bold uppercase text-slate-500">Eligibility</div><div class="font-bold uppercase">${escapeHtml(profile.eligibility_center || "none")}</div></div>
+            <div class="rounded-lg bg-slate-50 p-2"><div class="text-[10px] font-bold uppercase text-slate-500">NCAA / NAIA ID</div><div class="font-bold">${escapeHtml(profile.ncaa_id || "—")}</div></div>
+          </div>
+          ${profile.target_schools ? `<p class="mt-3 text-xs text-slate-600"><span class="font-bold text-slate-800">Target schools:</span> ${escapeHtml(profile.target_schools)}</p>` : ""}
+          ${profile.notes ? `<p class="mt-2 text-xs text-slate-600 whitespace-pre-line">${escapeHtml(profile.notes)}</p>` : ""}
+          <div class="mt-3 flex flex-wrap gap-3">
+            ${link(profile.profile_url, "Profile")}
+            ${link(profile.highlight_url, "Highlights")}
+            ${link(profile.transcript_url, "Transcript")}
+          </div>
+        </article>
+        <article class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm sm:col-span-2 lg:col-span-2">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Recruiting checklist</h3>
+            <span class="text-xs font-bold text-slate-600">${done}/${items.length} · ${percent}%</span>
+          </div>
+          <div class="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-christwood-blue" style="width:${percent}%"></div></div>
+          <div class="mt-3 space-y-2">
+            ${items.length ? items.map(item => `<div class="flex items-start gap-2 rounded-lg border border-slate-200 p-2 text-xs"><span class="mt-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full ${item.completed ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-400"} text-[10px] font-bold">${item.completed ? "✓" : "•"}</span><div><div class="${item.completed ? "line-through text-slate-400" : "font-semibold text-slate-800"}">${escapeHtml(item.item)}</div><div class="text-[10px] text-slate-500">${item.due_date ? `Due ${escapeHtml(new Date(item.due_date).toLocaleDateString())}` : "No due date"}</div></div></div>`).join("") : `<p class="text-xs text-slate-500">No checklist items shared yet.</p>`}
+          </div>
+        </article>`;
+      section.classList.remove("hidden");
     }
 
     function renderStudentDirectoryForStudents() {

@@ -1291,6 +1291,16 @@
         <div id="student-my-teams-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       </div>
 
+      <div id="student-recruiting-section" class="hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">My Recruiting Profile</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Shared with you by the Athletic Department.</p>
+          </div>
+        </div>
+        <div id="student-recruiting-content" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
       <div id="student-event-plans-section" class="hidden">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
@@ -2800,7 +2810,7 @@
       <!-- Create New AD or Multi-Sport Head Coach Account -->
       <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
         <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Add Staff Account</h2>
-        <p class="text-xs text-slate-500 mb-4">Create a Head Coach, School Nurse, Athletic Director, or a Nurse + Athletic Director account. All staff accounts enforce 2FA verification.</p>
+        <p class="text-xs text-slate-500 mb-4">Create a Head Coach, School Nurse, Athletic Director, Nurse + Athletic Director, or a Recruiter / College Coach account with read-only access to selected recruiting profiles. All staff accounts enforce 2FA verification.</p>
 
         <form onsubmit="createStaffAccount(event)" class="space-y-4">
           <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -2811,6 +2821,7 @@
                 <option value="NURSE">School Nurse (Physicals only)</option>
                 <option value="AD">Athletic Director (Full Access)</option>
                 <option value="AD_NURSE">Nurse + Athletic Director (Full Access + Physicals)</option>
+                <option value="RECRUITER">Recruiter / College Coach (selected recruiting profiles only)</option>
               </select>
             </div>
             <div>
@@ -2839,6 +2850,15 @@
               <span id="staff-selected-sports-count" class="text-xs font-bold text-slate-500">0 selected</span>
             </div>
             <div id="staff-new-sports-checkboxes" class="grid sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-48 overflow-y-auto p-1"></div>
+          </div>
+
+          <div id="staff-recruiter-access-wrapper" class="hidden bg-sky-50 p-4 rounded-xl border border-sky-200">
+            <div class="flex items-center justify-between mb-2">
+              <label class="block text-xs font-bold uppercase text-christwood-blue">Recruiting profiles this recruiter can see</label>
+              <span id="staff-selected-recruiter-students-count" class="text-xs font-bold text-slate-500">0 selected</span>
+            </div>
+            <p class="text-[11px] text-slate-600 mb-2">Recruiters are read-only. They can see only the students checked here, and only when each profile's visibility includes recruiters.</p>
+            <div id="staff-new-recruiter-students" class="grid sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-48 overflow-y-auto p-1"></div>
           </div>
 
           <div class="flex justify-end">

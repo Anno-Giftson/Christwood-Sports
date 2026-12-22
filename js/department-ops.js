@@ -66,6 +66,17 @@
     return appConfirm({ title, message, confirmLabel });
   };
   const targetFor = id => $(id);
+  const isRecruiter = () => session()?.recruiterAccess === true;
+  const canEditRecruiting = () => isAd() || (session()?.role === "COACH" && !isRecruiter());
+  const RECRUITING_VISIBILITY = [
+    ["admins", "ADs only"],
+    ["staff", "ADs and Coaches"],
+    ["student", "ADs, Coaches, and student"],
+    ["recruiters", "ADs and assigned recruiters"],
+    ["all", "Everyone listed above"]
+  ];
+  const visibilityLabel = value => (RECRUITING_VISIBILITY.find(([key]) => key === value) || RECRUITING_VISIBILITY[1])[1];
+  const visibilityTone = value => value === "admins" ? "red" : value === "staff" ? "sky" : value === "student" ? "green" : value === "recruiters" ? "violet" : "slate";
 
   D._state = {
     officials: [],
@@ -77,6 +88,9 @@
     recruitingProfiles: [],
     recruitingChecklist: [],
     recruitingContacts: [],
+    recruitingAccess: [],
+    recruitingRecruiters: [],
+    recruitingDefaultVisibility: "staff",
     filmSessions: [],
     filmClips: [],
     alumni: [],
@@ -92,7 +106,11 @@
 
   async function loadStaff() {
     if (!sb()) return [];
-    const { data, error } = await sb().from("csw_profiles").select("id,full_name,email,role,team_id,assigned_team_ids").in("role", ["AD", "COACH", "NURSE", "SUPERVISOR"]).order("full_name");
+    const columns = "id,full_name,email,role,team_id,assigned_team_ids,recruiter_access";
+    let { data, error } = await sb().from("csw_profiles").select(columns).in("role", ["AD", "COACH", "NURSE", "SUPERVISOR"]).order("full_name");
+    if (error && /recruiter_access/.test(error.message || "")) {
+      ({ data, error } = await sb().from("csw_profiles").select(columns.replace(",recruiter_access", "")).in("role", ["AD", "COACH", "NURSE", "SUPERVISOR"]).order("full_name"));
+    }
     if (error) throw new Error(error.message);
     D._staff = (data || []).filter(row => isAd() || String(row.id) === String(session()?.id));
     return D._staff;
@@ -543,10 +561,13 @@
     if (!target || !sb()) return;
     target.innerHTML = panel("Recruiting", "Build college-recruiting profiles, checklists, and coach contact logs.", `<p class="text-sm text-slate-500">Loading recruiting records...</p>`);
     try {
-      const [profiles, checklist, contacts] = await Promise.all([
+      const [profiles, checklist, contacts, schoolSettings, accessRows, recruiterRows] = await Promise.all([
         sb().from("csw_recruiting_profiles").select("*").order("graduation_year", { ascending: false }).limit(300),
         sb().from("csw_recruiting_checklist").select("*").order("sort_order", { ascending: true }).limit(1000),
-        sb().from("csw_recruiting_contacts").select("*").order("contact_date", { ascending: false }).limit(500)
+        sb().from("csw_recruiting_contacts").select("*").order("contact_date", { ascending: false }).limit(500),
+        sb().from("csw_school_settings").select("recruiting_default_visibility").eq("id", "primary").maybeSingle(),
+        isAd() ? sb().from("csw_recruiting_access").select("id,user_id,student_email") : Promise.resolve({ data: [] }),
+        isAd() ? sb().from("csw_profiles").select("id,full_name,email,recruiter_access").eq("recruiter_access", true) : Promise.resolve({ data: [] })
       ]);
       if (profiles.error) throw new Error(profiles.error.message);
       if (checklist.error) throw new Error(checklist.error.message);
@@ -554,6 +575,11 @@
       D._state.recruitingProfiles = profiles.data || [];
       D._state.recruitingChecklist = checklist.data || [];
       D._state.recruitingContacts = contacts.data || [];
+      D._state.recruitingDefaultVisibility = ["admins", "staff", "student", "recruiters", "all"].includes(schoolSettings.data?.recruiting_default_visibility)
+        ? schoolSettings.data.recruiting_default_visibility
+        : "staff";
+      D._state.recruitingAccess = accessRows.data || [];
+      D._state.recruitingRecruiters = recruiterRows.data || [];
       const requested = D._state.selectedRecruitingProfile;
       const selected = requested === "new"
         ? null
@@ -561,19 +587,25 @@
       if (requested !== "new") D._state.selectedRecruitingProfile = selected?.id || "";
       const progress = selected ? T.recruitingChecklistProgress(D._state.recruitingChecklist.filter(row => String(row.profile_id) === String(selected.id))) : { done: 0, total: 0, percent: 0 };
       const students = studentOptions();
-      target.innerHTML = panel("Recruiting", "Build college-recruiting profiles, checklists, and coach contact logs.", `
+      const canEdit = canEditRecruiting();
+      const selectedVisibility = selected?.visibility || D._state.recruitingDefaultVisibility;
+      const selectedRecruiterAccess = selected
+        ? D._state.recruitingAccess.filter(row => String(row.student_email || "").toLowerCase() === String(selected.student_email || "").toLowerCase())
+        : [];
+      target.innerHTML = panel("Recruiting", canEdit ? "Build college-recruiting profiles, checklists, and coach contact logs." : "Read-only profiles shared with your recruiter account.", `
         <div class="grid sm:grid-cols-4 gap-3 mb-4">
           <div class="rounded-xl bg-sky-50 border border-sky-200 p-3"><div class="text-2xl font-bold text-sky-800">${D._state.recruitingProfiles.length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Profiles</div></div>
           <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3"><div class="text-2xl font-bold text-emerald-800">${D._state.recruitingContacts.filter(row => row.status === "offer").length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Offers</div></div>
           <div class="rounded-xl bg-amber-50 border border-amber-200 p-3"><div class="text-2xl font-bold text-amber-800">${D._state.recruitingContacts.filter(row => row.status === "interested").length}</div><div class="text-[10px] font-bold uppercase text-slate-500">Interested</div></div>
           <div class="rounded-xl bg-violet-50 border border-violet-200 p-3"><div class="text-2xl font-bold text-violet-800">${progress.percent}%</div><div class="text-[10px] font-bold uppercase text-slate-500">Selected checklist</div></div>
         </div>
-        <div class="rounded-xl border border-slate-200 p-4 mb-4">
+        ${!canEdit ? `<div class="rounded-xl border border-sky-200 bg-sky-50 p-3 mb-4 text-xs font-semibold text-sky-900">Read-only college recruiter view. You can see only the student profiles shared with your account.</div>` : ""}
+        ${canEdit ? `<div class="rounded-xl border border-slate-200 p-4 mb-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-display text-sm font-bold uppercase text-christwood-blue">${selected ? "Update profile" : "Add profile"}</h3>
             ${selected ? `<button type="button" onclick="DepartmentOps.clearRecruitingProfile()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold">New profile</button>` : ""}
           </div>
-          <form onsubmit="DepartmentOps.saveRecruitingProfile(event)" class="grid sm:grid-cols-4 gap-2 mt-3">
+          <form data-autosave="off" onsubmit="DepartmentOps.saveRecruitingProfile(event)" class="grid sm:grid-cols-4 gap-2 mt-3">
             <select name="student_email" required class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">Choose athlete</option>${students.map(row => `<option value="${esc(row.email)}" ${selected && String(selected.student_email || "").toLowerCase() === row.email ? "selected" : ""}>${esc(row.name)}${row.grade ? ` · Grade ${esc(row.grade)}` : ""}</option>`).join("")}</select>
             <select name="team_id" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${teamOptions(selected?.team_id || "", true)}</select>
             <input name="graduation_year" type="number" min="2000" max="2100" value="${esc(selected?.graduation_year ?? "")}" placeholder="Graduation year" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -581,6 +613,7 @@
             <input name="sat" type="number" min="400" max="1600" value="${esc(selected?.sat ?? "")}" placeholder="SAT" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="act" type="number" min="1" max="36" value="${esc(selected?.act ?? "")}" placeholder="ACT" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <select name="eligibility_center" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${[["none", "No eligibility center"], ["ncaa", "NCAA"], ["naia", "NAIA"]].map(([value, label]) => `<option value="${value}" ${String(selected?.eligibility_center || "none") === value ? "selected" : ""}>${label}</option>`).join("")}</select>
+            <select name="visibility" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${RECRUITING_VISIBILITY.map(([value, label]) => `<option value="${value}" ${selectedVisibility === value ? "selected" : ""}>${label}</option>`).join("")}</select>
             <input name="ncaa_id" maxlength="80" value="${esc(selected?.ncaa_id || "")}" placeholder="NCAA / NAIA ID" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="profile_url" type="url" maxlength="2000" value="${esc(selected?.profile_url || "")}" placeholder="Profile URL" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="highlight_url" type="url" maxlength="2000" value="${esc(selected?.highlight_url || "")}" placeholder="Highlight video URL" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -590,22 +623,33 @@
             <textarea name="notes" rows="2" maxlength="4000" placeholder="Notes" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs">${esc(selected?.notes || "")}</textarea>
             <button type="submit" class="sm:col-span-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">${selected ? "Update profile" : "Save profile"}</button>
           </form>
-        </div>
+        </div>` : ""}
+        ${isAd() && selected ? `<div class="rounded-xl border border-slate-200 p-4 mb-4">
+          <h3 class="font-display text-sm font-bold uppercase text-christwood-blue">Recruiter access</h3>
+          <p class="text-xs text-slate-500 mt-1">Choose which Recruiter / College Coach accounts can see this student. Recruiters are read-only and see only the students you share.</p>
+          <div class="mt-3 grid sm:grid-cols-2 gap-2">
+            ${D._state.recruitingRecruiters.length ? D._state.recruitingRecruiters.map(recruiter => {
+              const checked = selectedRecruiterAccess.some(row => String(row.user_id) === String(recruiter.id));
+              return `<label class="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs font-semibold text-slate-700"><input type="checkbox" ${checked ? "checked" : ""} onchange="DepartmentOps.toggleRecruitingAccess('${esc(selected.student_email)}', '${esc(recruiter.id)}', this.checked)" class="mt-0.5 rounded" /><span>${esc(recruiter.full_name || recruiter.email)}<small class="block text-[10px] font-normal text-slate-500">${esc(recruiter.email)}</small></span></label>`;
+            }).join("") : `<p class="text-xs text-slate-500">Create a Recruiter / College Coach account in Staff Accounts to share recruiting profiles.</p>`}
+          </div>
+          ${!["recruiters", "all"].includes(selectedVisibility) ? `<p class="mt-2 text-[11px] font-semibold text-amber-700">This profile is set to ${esc(visibilityLabel(selectedVisibility))}. Assigned recruiters will not see it until visibility includes recruiters.</p>` : ""}
+        </div>` : ""}
         <div class="overflow-x-auto border border-slate-200 rounded-xl mb-4">
-          <table class="w-full text-left text-xs"><thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Athlete</th><th class="p-2">Sport</th><th class="p-2">Class</th><th class="p-2">GPA / tests</th><th class="p-2">Eligibility</th><th class="p-2">Status</th><th class="p-2">Action</th></tr></thead><tbody class="divide-y divide-slate-200">
-            ${D._state.recruitingProfiles.length ? D._state.recruitingProfiles.map(row => `<tr class="${String(row.id) === String(D._state.selectedRecruitingProfile) ? "bg-sky-50" : ""}"><td class="p-2"><div class="font-bold">${esc(row.student_name || row.student_email)}</div><div class="text-[10px] text-slate-500">${esc(row.student_email)}</div></td><td class="p-2 text-[11px]">${esc(row.team_id ? teamName(row.team_id) : "—")}</td><td class="p-2 text-[11px]">${esc(row.graduation_year || "—")}</td><td class="p-2 text-[11px]">${row.gpa != null ? `GPA ${esc(row.gpa)}` : "GPA —"}${row.sat ? ` · SAT ${esc(row.sat)}` : ""}${row.act ? ` · ACT ${esc(row.act)}` : ""}</td><td class="p-2 text-[11px]">${esc(String(row.eligibility_center || "none").toUpperCase())}</td><td class="p-2">${chip(row.status, row.status === "committed" ? "green" : row.status === "paused" ? "amber" : row.status === "closed" ? "red" : "sky")}</td><td class="p-2"><div class="flex flex-wrap gap-1"><button type="button" onclick="DepartmentOps.selectRecruitingProfile('${esc(row.id)}')" class="text-[10px] font-bold text-sky-700">Open</button><button type="button" onclick="DepartmentOps.deleteRecruitingProfile('${esc(row.id)}')" class="text-[10px] font-bold text-rose-600">Delete</button></div></td></tr>`).join("") : `<tr><td colspan="7" class="p-6 text-center text-slate-500">No recruiting profiles yet.</td></tr>`}
+          <table class="w-full text-left text-xs"><thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Athlete</th><th class="p-2">Sport</th><th class="p-2">Class</th><th class="p-2">GPA / tests</th><th class="p-2">Eligibility</th><th class="p-2">Visible to</th><th class="p-2">Status</th><th class="p-2">Action</th></tr></thead><tbody class="divide-y divide-slate-200">
+            ${D._state.recruitingProfiles.length ? D._state.recruitingProfiles.map(row => `<tr class="${String(row.id) === String(D._state.selectedRecruitingProfile) ? "bg-sky-50" : ""}"><td class="p-2"><div class="font-bold">${esc(row.student_name || row.student_email)}</div><div class="text-[10px] text-slate-500">${esc(row.student_email)}</div></td><td class="p-2 text-[11px]">${esc(row.team_id ? teamName(row.team_id) : "—")}</td><td class="p-2 text-[11px]">${esc(row.graduation_year || "—")}</td><td class="p-2 text-[11px]">${row.gpa != null ? `GPA ${esc(row.gpa)}` : "GPA —"}${row.sat ? ` · SAT ${esc(row.sat)}` : ""}${row.act ? ` · ACT ${esc(row.act)}` : ""}</td><td class="p-2 text-[11px]">${esc(String(row.eligibility_center || "none").toUpperCase())}</td><td class="p-2">${chip(visibilityLabel(row.visibility), visibilityTone(row.visibility))}</td><td class="p-2">${chip(row.status, row.status === "committed" ? "green" : row.status === "paused" ? "amber" : row.status === "closed" ? "red" : "sky")}</td><td class="p-2"><div class="flex flex-wrap gap-1"><button type="button" onclick="DepartmentOps.selectRecruitingProfile('${esc(row.id)}')" class="text-[10px] font-bold text-sky-700">Open</button>${canEdit ? `<button type="button" onclick="DepartmentOps.deleteRecruitingProfile('${esc(row.id)}')" class="text-[10px] font-bold text-rose-600">Delete</button>` : ""}</div></td></tr>`).join("") : `<tr><td colspan="8" class="p-6 text-center text-slate-500">No recruiting profiles yet.</td></tr>`}
           </tbody></table>
         </div>
         ${selected ? `<div class="grid lg:grid-cols-2 gap-4">
           <div class="rounded-xl border border-slate-200 p-4">
             <h3 class="font-display text-sm font-bold uppercase text-christwood-blue">${esc(selected.student_name || selected.student_email)} checklist</h3>
-            <form onsubmit="DepartmentOps.addRecruitingChecklist(event)" class="flex flex-wrap gap-2 mt-3"><input type="hidden" name="profile_id" value="${esc(selected.id)}" /><input name="item" required maxlength="240" placeholder="Checklist item" class="min-w-0 flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs" /><input name="due_date" type="date" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" /><button type="submit" class="px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add</button></form>
-            <div class="mt-3 space-y-2">${D._state.recruitingChecklist.filter(row => String(row.profile_id) === String(selected.id)).map(row => `<div class="flex items-start gap-2 rounded-lg border border-slate-200 p-2 text-xs"><input type="checkbox" ${row.completed ? "checked" : ""} onchange="DepartmentOps.toggleRecruitingChecklist('${esc(row.id)}', this.checked)" class="mt-0.5 rounded" /><div class="min-w-0 flex-1"><div class="${row.completed ? "line-through text-slate-400" : "font-semibold text-slate-800"}">${esc(row.item)}</div><div class="text-[10px] text-slate-500">${row.due_date ? `Due ${esc(fmtDate(row.due_date))}` : "No due date"}</div></div><button type="button" onclick="DepartmentOps.deleteRecruitingChecklist('${esc(row.id)}')" class="text-[10px] font-bold text-rose-600">Delete</button></div>`).join("") || `<p class="text-xs text-slate-500">No checklist items yet.</p>`}</div>
+            ${canEdit ? `<form onsubmit="DepartmentOps.addRecruitingChecklist(event)" class="flex flex-wrap gap-2 mt-3"><input type="hidden" name="profile_id" value="${esc(selected.id)}" /><input name="item" required maxlength="240" placeholder="Checklist item" class="min-w-0 flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs" /><input name="due_date" type="date" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" /><button type="submit" class="px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add</button></form>` : ""}
+            <div class="mt-3 space-y-2">${D._state.recruitingChecklist.filter(row => String(row.profile_id) === String(selected.id)).map(row => `<div class="flex items-start gap-2 rounded-lg border border-slate-200 p-2 text-xs"><input type="checkbox" ${row.completed ? "checked" : ""} ${canEdit ? `onchange="DepartmentOps.toggleRecruitingChecklist('${esc(row.id)}', this.checked)"` : "disabled"} class="mt-0.5 rounded" /><div class="min-w-0 flex-1"><div class="${row.completed ? "line-through text-slate-400" : "font-semibold text-slate-800"}">${esc(row.item)}</div><div class="text-[10px] text-slate-500">${row.due_date ? `Due ${esc(fmtDate(row.due_date))}` : "No due date"}</div></div>${canEdit ? `<button type="button" onclick="DepartmentOps.deleteRecruitingChecklist('${esc(row.id)}')" class="text-[10px] font-bold text-rose-600">Delete</button>` : ""}</div>`).join("") || `<p class="text-xs text-slate-500">No checklist items yet.</p>`}</div>
           </div>
           <div class="rounded-xl border border-slate-200 p-4">
             <h3 class="font-display text-sm font-bold uppercase text-christwood-blue">College contacts</h3>
-            <form onsubmit="DepartmentOps.addRecruitingContact(event)" class="grid grid-cols-2 gap-2 mt-3"><input type="hidden" name="profile_id" value="${esc(selected.id)}" /><input name="school_name" required maxlength="240" placeholder="School" class="col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" /><input name="coach_name" maxlength="200" placeholder="Coach" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" /><input name="email" type="email" maxlength="320" placeholder="Email" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" /><input name="phone" maxlength="100" placeholder="Phone" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" /><input name="contact_date" type="date" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" /><select name="status" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="planned">Planned</option><option value="contacted">Contacted</option><option value="interested">Interested</option><option value="offer">Offer</option><option value="declined">Declined</option></select><input name="notes" maxlength="2000" placeholder="Notes" class="col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" /><button type="submit" class="col-span-2 px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add contact</button></form>
-            <div class="mt-3 space-y-2">${D._state.recruitingContacts.filter(row => String(row.profile_id) === String(selected.id)).map(row => `<div class="rounded-lg border border-slate-200 p-2 text-xs"><div class="flex items-start justify-between gap-2"><div><div class="font-bold">${esc(row.school_name)}</div><div class="text-[10px] text-slate-500">${esc(row.coach_name || "")}${row.email ? ` · ${esc(row.email)}` : ""}${row.contact_date ? ` · ${esc(fmtDate(row.contact_date))}` : ""}</div></div>${chip(row.status, row.status === "offer" ? "green" : row.status === "interested" ? "sky" : row.status === "declined" ? "red" : "slate")}</div>${row.notes ? `<div class="text-[10px] text-slate-500 mt-1">${esc(row.notes)}</div>` : ""}<button type="button" onclick="DepartmentOps.deleteRecruitingContact('${esc(row.id)}')" class="mt-1 text-[10px] font-bold text-rose-600">Delete</button></div>`).join("") || `<p class="text-xs text-slate-500">No contacts logged yet.</p>`}</div>
+            ${canEdit ? `<form onsubmit="DepartmentOps.addRecruitingContact(event)" class="grid grid-cols-2 gap-2 mt-3"><input type="hidden" name="profile_id" value="${esc(selected.id)}" /><input name="school_name" required maxlength="240" placeholder="School" class="col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" /><input name="coach_name" maxlength="200" placeholder="Coach" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" /><input name="email" type="email" maxlength="320" placeholder="Email" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" /><input name="phone" maxlength="100" placeholder="Phone" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" /><input name="contact_date" type="date" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" /><select name="status" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="planned">Planned</option><option value="contacted">Contacted</option><option value="interested">Interested</option><option value="offer">Offer</option><option value="declined">Declined</option></select><input name="notes" maxlength="2000" placeholder="Notes" class="col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" /><button type="submit" class="col-span-2 px-3 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add contact</button></form>` : ""}
+            <div class="mt-3 space-y-2">${D._state.recruitingContacts.filter(row => String(row.profile_id) === String(selected.id)).map(row => `<div class="rounded-lg border border-slate-200 p-2 text-xs"><div class="flex items-start justify-between gap-2"><div><div class="font-bold">${esc(row.school_name)}</div><div class="text-[10px] text-slate-500">${esc(row.coach_name || "")}${row.email ? ` · ${esc(row.email)}` : ""}${row.contact_date ? ` · ${esc(fmtDate(row.contact_date))}` : ""}</div></div>${chip(row.status, row.status === "offer" ? "green" : row.status === "interested" ? "sky" : row.status === "declined" ? "red" : "slate")}</div>${row.notes ? `<div class="text-[10px] text-slate-500 mt-1">${esc(row.notes)}</div>` : ""}${canEdit ? `<button type="button" onclick="DepartmentOps.deleteRecruitingContact('${esc(row.id)}')" class="mt-1 text-[10px] font-bold text-rose-600">Delete</button>` : ""}</div>`).join("") || `<p class="text-xs text-slate-500">No contacts logged yet.</p>`}</div>
           </div>
         </div>` : ""}
       `);
@@ -616,6 +660,7 @@
 
   D.saveRecruitingProfile = async function (event) {
     event.preventDefault();
+    if (!canEditRecruiting()) return toast("Recruiter accounts have read-only recruiting access.", "error");
     const form = event.target;
     const email = form.elements.student_email.value.trim().toLowerCase();
     const student = studentOptions().find(row => row.email === email);
@@ -636,9 +681,15 @@
       target_schools: form.elements.target_schools.value.trim().slice(0, 2000),
       notes: form.elements.notes.value.trim().slice(0, 4000),
       status: form.elements.profile_status.value,
+      visibility: ["admins", "staff", "student", "recruiters", "all"].includes(form.elements.visibility.value) ? form.elements.visibility.value : "staff",
       created_by: session()?.id || null
     };
-    const { data, error } = await sb().from("csw_recruiting_profiles").upsert(payload, { onConflict: "student_email" }).select("id").single();
+    let { data, error } = await sb().from("csw_recruiting_profiles").upsert(payload, { onConflict: "student_email" }).select("id").single();
+    if (error && /visibility/.test(error.message || "")) {
+      const legacyPayload = { ...payload };
+      delete legacyPayload.visibility;
+      ({ data, error } = await sb().from("csw_recruiting_profiles").upsert(legacyPayload, { onConflict: "student_email" }).select("id").single());
+    }
     if (error) return toast("Could not save the recruiting profile: " + error.message, "error");
     if (data?.id) D._state.selectedRecruitingProfile = data.id;
     toast("Recruiting profile saved.", "success");
@@ -656,6 +707,7 @@
   };
 
   D.deleteRecruitingProfile = async function (id) {
+    if (!canEditRecruiting()) return toast("Recruiter accounts have read-only recruiting access.", "error");
     if (!(await confirmAction("Delete recruiting profile?", "This also removes checklist items and contacts.", "Delete"))) return;
     const { error } = await sb().from("csw_recruiting_profiles").delete().eq("id", id);
     if (error) return toast("Could not delete the profile: " + error.message, "error");
@@ -665,6 +717,7 @@
 
   D.addRecruitingChecklist = async function (event) {
     event.preventDefault();
+    if (!canEditRecruiting()) return toast("Recruiter accounts have read-only recruiting access.", "error");
     const form = event.target;
     const payload = {
       profile_id: form.elements.profile_id.value,
@@ -678,12 +731,14 @@
   };
 
   D.toggleRecruitingChecklist = async function (id, completed) {
+    if (!canEditRecruiting()) return toast("Recruiter accounts have read-only recruiting access.", "error");
     const { error } = await sb().from("csw_recruiting_checklist").update({ completed: Boolean(completed) }).eq("id", id);
     if (error) return toast("Could not update the checklist: " + error.message, "error");
     renderRecruiting();
   };
 
   D.deleteRecruitingChecklist = async function (id) {
+    if (!canEditRecruiting()) return toast("Recruiter accounts have read-only recruiting access.", "error");
     const { error } = await sb().from("csw_recruiting_checklist").delete().eq("id", id);
     if (error) return toast("Could not delete the checklist item: " + error.message, "error");
     renderRecruiting();
@@ -691,6 +746,7 @@
 
   D.addRecruitingContact = async function (event) {
     event.preventDefault();
+    if (!canEditRecruiting()) return toast("Recruiter accounts have read-only recruiting access.", "error");
     const form = event.target;
     const payload = {
       profile_id: form.elements.profile_id.value,
@@ -709,8 +765,28 @@
   };
 
   D.deleteRecruitingContact = async function (id) {
+    if (!canEditRecruiting()) return toast("Recruiter accounts have read-only recruiting access.", "error");
     const { error } = await sb().from("csw_recruiting_contacts").delete().eq("id", id);
     if (error) return toast("Could not delete the contact: " + error.message, "error");
+    renderRecruiting();
+  };
+
+  D.toggleRecruitingAccess = async function (studentEmail, userId, granted) {
+    if (!isAd()) return toast("Only an Athletic Director can manage recruiter access.", "error");
+    if (!studentEmail || !userId) return;
+    const email = String(studentEmail).trim().toLowerCase();
+    if (granted) {
+      const { error } = await sb().from("csw_recruiting_access").upsert({
+        user_id: userId,
+        student_email: email,
+        created_by: session()?.id || null
+      }, { onConflict: "user_id,student_email" });
+      if (error) return toast("Could not share this profile: " + error.message, "error");
+    } else {
+      const { error } = await sb().from("csw_recruiting_access").delete().eq("user_id", userId).eq("student_email", email);
+      if (error) return toast("Could not remove recruiter access: " + error.message, "error");
+    }
+    toast(granted ? "Recruiter access granted." : "Recruiter access removed.", granted ? "success" : "info");
     renderRecruiting();
   };
 
