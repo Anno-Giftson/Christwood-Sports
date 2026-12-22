@@ -2698,22 +2698,85 @@
       }
     }
 
-    function openAdminWorkspace(tab = "", options = {}) {
+    function isClassicAdminContext() {
+      const params = new URLSearchParams(window.location.search);
+      return params.get("classic") === "1" ||
+        params.get("pane") === "1" ||
+        document.documentElement.classList.contains("admin-pane-embed") ||
+        window.parent !== window;
+    }
+    window.isClassicAdminContext = isClassicAdminContext;
+
+    function reactAdminFrame() {
+      return document.getElementById("react-admin-frame");
+    }
+
+    function reactAdminUrl(tab = "", options = {}) {
+      const url = new URL("react-admin/shell.html", window.location.href);
+      if (tab) url.searchParams.set("tab", tab);
+      if (options.teamId) url.searchParams.set("team", options.teamId);
+      if (options.studentEmail) url.searchParams.set("student", options.studentEmail);
+      url.searchParams.set("embedded", "1");
+      return url;
+    }
+
+    function syncReactAdminLocation(tab = "", options = {}) {
+      const url = new URL(window.location.href);
+      if (tab) url.searchParams.set("adminTab", tab);
+      else url.searchParams.delete("adminTab");
+      if (options.teamId) url.searchParams.set("team", options.teamId);
+      else url.searchParams.delete("team");
+      if (options.studentEmail) url.searchParams.set("student", options.studentEmail);
+      else url.searchParams.delete("student");
+      url.hash = "#view/admin";
+      history.replaceState({ ...(history.state || {}), christwoodView: "admin" }, "", url.toString());
+    }
+
+    function renderReactAdminShell() {
       const adminView = document.getElementById("admin-view");
-      const classicAdminVisible = Boolean(adminView && !adminView.classList.contains("hidden"));
-      const embedded = window.parent !== window;
-      if (classicAdminVisible || embedded) {
+      if (!adminView || !reactAdminFrame()) return;
+      adminView.classList.add("admin-react-embed");
+      document.body.classList.add("react-admin-active");
+    }
+    window.renderReactAdminShell = renderReactAdminShell;
+
+    function closeReactAdminShell() {
+      document.getElementById("admin-view")?.classList.remove("admin-react-embed");
+      document.body.classList.remove("react-admin-active");
+    }
+    window.closeReactAdminShell = closeReactAdminShell;
+
+    function openReactAdminTab(tab = "", options = {}) {
+      const frame = reactAdminFrame();
+      if (!frame) return false;
+      renderReactAdminShell();
+      const query = new URLSearchParams(window.location.search);
+      const requested = tab || query.get("adminTab") || "";
+      const teamId = options.teamId || (!tab ? query.get("team") || "" : "");
+      const studentEmail = options.studentEmail || (!tab ? query.get("student") || "" : "");
+      const needsReload = !frame.dataset.loaded || Boolean(teamId) || Boolean(studentEmail);
+      if (needsReload) {
+        const nextSrc = reactAdminUrl(requested, { teamId, studentEmail }).toString();
+        delete frame.dataset.loaded;
+        if (frame.getAttribute("src") !== nextSrc) frame.src = nextSrc;
+      } else if (requested && frame.contentWindow) {
+        frame.contentWindow.postMessage({ type: "csw-admin-navigate", tab: requested }, window.location.origin);
+      }
+      syncReactAdminLocation(requested, { teamId, studentEmail });
+      return true;
+    }
+    window.openReactAdminTab = openReactAdminTab;
+
+    function openAdminWorkspace(tab = "", options = {}) {
+      if (isClassicAdminContext()) {
         switchMainView("admin", options.preserveScroll === true);
         if (tab && typeof window.switchAdminTab === "function") {
           window.switchAdminTab(tab, options.switchOptions || {});
         }
         return false;
       }
-      const url = new URL("admin/shell.html", window.location.href);
-      if (tab) url.searchParams.set("tab", tab);
-      if (options.teamId) url.searchParams.set("team", options.teamId);
-      if (options.studentEmail) url.searchParams.set("student", options.studentEmail);
-      window.location.assign(url.toString());
+      switchMainView("admin", options.preserveScroll === true);
+      openReactAdminTab(tab, options);
       return true;
     }
     window.openAdminWorkspace = openAdminWorkspace;
@@ -2749,6 +2812,7 @@
       const attendance = document.getElementById("attendance-checkin-view");
       const viewElements = [pub, sportView, customView, bigEventView, pageEditorView, bigEventEditorView, chat, stu, parent, adm, guide, attendance];
       const activeViewBefore = viewElements.find(element => element && !element.classList.contains("hidden"));
+      if (view !== "admin") closeReactAdminShell();
 
       if (activeCustomPageSlug) {
         activeCustomPageSlug = null;
@@ -2822,7 +2886,12 @@
           return;
         }
         adm.classList.remove("hidden");
-        renderAdminPortal();
+        if (isClassicAdminContext()) {
+          renderAdminPortal();
+        } else {
+          renderReactAdminShell();
+          openReactAdminTab();
+        }
         setViewRoute("admin");
         setPortalDocumentTitle(currentSession.recruiterAccess ? "Recruiter Portal" : currentSession.role === "AD" ? "AD Admin Center" : currentSession.role === "NURSE" ? "Nurse Portal" : currentSession.role === "SUPERVISOR" || currentSession.supervisorActive ? "Supervisor Workspace" : "Coach Portal");
       } else if (view === "guide") {

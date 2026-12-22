@@ -1,19 +1,29 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0B2341" />
-    <meta name="robots" content="noindex, nofollow" />
-    <title>Christwood Athletics Admin</title>
-    <link rel="icon" type="image/png" href="./assets/christwood-favicon-gpCLn7YN.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet" />
-    <script type="module" crossorigin src="./assets/main-BOQHVuYj.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/main-BfeT54x0.css">
-  </head>
-  <body>
-    <div id="root"></div>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Classic Admin · Christwood Athletics</title>
+  <style>
+    html, body { height: 100%; margin: 0; background: #f8fafc; }
+    iframe { display: block; width: 100%; height: 100%; border: 0; }
+  </style>
+</head>
+<body>
+  <iframe id="classic-admin-frame" title="Classic Christwood Athletics Admin" src="about:blank" allow="clipboard-write"></iframe>
+  <script>
+    (() => {
+      const target = new URL("../index.html", window.location.href);
+      const incoming = new URLSearchParams(window.location.search);
+      target.searchParams.set("classic", "1");
+      ["adminTab", "team", "student", "previewRole", "previewTeam", "previewName", "previewEmail"].forEach((key) => {
+        if (incoming.has(key)) target.searchParams.set(key, incoming.get(key));
+      });
+      if (incoming.has("tab") && !incoming.has("adminTab")) target.searchParams.set("adminTab", incoming.get("tab"));
+      target.hash = "#view/admin";
+      document.getElementById("classic-admin-frame").src = target.toString();
+    })();
+  </script>
+</body>
 </html>

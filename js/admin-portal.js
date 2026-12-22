@@ -558,6 +558,11 @@
     function switchAdminTab(tab, options = {}) {
       if (tab === "honors") tab = "awards";
       if (tab === "teamops") tab = "sportpages";
+      if (typeof window.isClassicAdminContext === "function" && !window.isClassicAdminContext() &&
+          typeof window.openAdminWorkspace === "function") {
+        window.openAdminWorkspace(tab, { switchOptions: options });
+        return;
+      }
       if (!isAdminTabAllowed(tab, currentSession?.role === "AD")) {
         showToast("This section is not available for your role.", "error");
         return;
@@ -608,7 +613,7 @@
         }
       }
       const reactAdminLink = document.getElementById("classic-react-admin-link");
-      if (reactAdminLink) reactAdminLink.href = `admin/shell.html?tab=${encodeURIComponent(tab)}`;
+      if (reactAdminLink) reactAdminLink.href = `react-admin/shell.html?tab=${encodeURIComponent(tab)}`;
       window.AdminWorkspace?.onAdminTabChanged?.(tab, options);
       notifyParentTabChange(tab);
     }

@@ -22,7 +22,10 @@
             typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.renderParentPortal) {
           AdvancedFeatures.renderParentPortal();
         }
-        if (!document.getElementById("admin-view").classList.contains("hidden")) renderAdminPortal();
+        if (!document.getElementById("admin-view").classList.contains("hidden")) {
+          if (window.isClassicAdminContext?.()) renderAdminPortal();
+          else window.renderReactAdminShell?.();
+        }
       }
       if (typeof AdvancedFeatures !== "undefined" && AdvancedFeatures.renderAll) AdvancedFeatures.renderAll();
     }

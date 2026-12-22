@@ -48,9 +48,9 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/lib/chromium/chromium npm run test:e2e
 
 The suite mocks Supabase REST calls, so it does not need credentials. It covers the public page, volunteer proof PDF generation/download, Season Reports CSV, Consent register CSV, Today cockpit rendering, the React admin shell, and mobile overflow. CI runs the same suite in `.github/workflows/e2e.yml`.
 
-## React admin shell (Phase 1)
+## React admin shell
 
-The new admin shell lives at `/admin/`. The portal button uses `/admin/shell.html`, a compatibility entry for browsers still controlled by an older root service worker. Its source is in `admin-react/` and the built output is committed in `admin/` because GitHub Pages serves the repository root without a build step.
+The React admin shell is embedded in the main portal. Clicking **Admin Center**, **Supervisor**, or signing in as staff opens `react-admin/shell.html` inside `index.html#view/admin`, so the admin experience no longer navigates to a separate site. Its source is in `admin-react/` and the built output is committed in `react-admin/` because GitHub Pages serves the repository root without a build step. The classic admin is still available as a separate fallback at `/admin/`.
 
 Build it locally with:
 
@@ -59,9 +59,9 @@ npm ci --prefix admin-react
 npm run build:admin
 ```
 
-Open `http://localhost:8000/admin/` (or `http://localhost:8000/admin/shell.html`) after serving the repository root. The shell uses the same Supabase Auth accounts as the main portal and allows AD and coach profiles. Phase 1 covers Today, Reports, Consent, and Volunteer proof. The public site and the classic admin remain the existing vanilla-JS app; the React shell is intentionally a separate, incremental migration.
+Open `http://localhost:8000/` after serving the repository root, then use the staff/admin entry. The shell uses the same Supabase Auth accounts as the main portal and allows AD and coach profiles. Standalone React debugging is still possible at `/react-admin/` (or `/react-admin/shell.html`), while `/admin/` loads the classic admin in a separate full-page wrapper.
 
-The Vite build uses relative asset paths (`base: './'`), so it works both at `/admin/` locally and under the GitHub Pages project path. `admin-react/package-lock.json` is committed, and the Validate workflow builds the React app on every push.
+The Vite build uses relative asset paths (`base: './'`), so it works both at `/react-admin/` locally and under the GitHub Pages project path. `admin-react/package-lock.json` is committed, and the Validate workflow builds the React app on every push.
 
 ## Sports coverage
 

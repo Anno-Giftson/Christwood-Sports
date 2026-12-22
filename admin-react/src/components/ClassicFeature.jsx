@@ -37,8 +37,8 @@ export function ClassicFeature({ feature, nonce = 0, preview = null }) {
     : "";
   const teamParam = new URLSearchParams(window.location.search).get("team") || "";
   const teamParams = teamParam ? `&team=${encodeURIComponent(teamParam)}` : "";
-  const src = `../index.html?pane=1&adminTab=${encodeURIComponent(feature.tab)}${previewParams}${teamParams}&v=${nonce}`;
-  const fullSrc = `../index.html?adminTab=${encodeURIComponent(feature.tab)}${previewParams}${teamParams}#view/admin`;
+  const src = `../index.html?pane=1&classic=1&adminTab=${encodeURIComponent(feature.tab)}${previewParams}${teamParams}&v=${nonce}`;
+  const fullSrc = `../admin/?adminTab=${encodeURIComponent(feature.tab)}${previewParams}${teamParams}`;
 
   useEffect(() => {
     setLoaded(false);

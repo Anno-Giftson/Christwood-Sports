@@ -9,7 +9,7 @@ export default defineConfig({
     fs: { allow: [".."] },
   },
   build: {
-    outDir: resolve(import.meta.dirname, "../admin"),
+    outDir: resolve(import.meta.dirname, "../react-admin"),
     emptyOutDir: true,
     rollupOptions: {
       input: {

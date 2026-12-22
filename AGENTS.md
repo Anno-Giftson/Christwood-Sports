@@ -93,13 +93,14 @@ When adding a tab, update `ADMIN_TAB_META`, `ADMIN_NAV_GROUPS`, the panel host i
 
 ## React admin shell
 
-- Source: `admin-react/` (Vite + React + Supabase JS). Built output: `admin/`, committed because GitHub Pages serves the repo root.
+- Source: `admin-react/` (Vite + React + Supabase JS). Built output: `react-admin/`, committed because GitHub Pages serves the repo root.
 - Phase 1 tabs: Today, Reports, Consent, Volunteer proof. It uses the same Supabase Auth and `csw_profiles` roles as the classic portal.
 - Build: `npm ci --prefix admin-react && npm run build:admin`.
 - The public site and classic admin stay vanilla JS. Do not remove the classic admin until the React shell covers every workflow.
-- Vite uses `base: './'` so the same build works at `/admin/` and under the GitHub Pages project path.
-- The React shell is the primary admin entry. Public "Admin Center", "Supervisor", and signed-in "Staff Login" actions call `openAdminWorkspace()` in `js/core.js`, which opens `admin/shell.html` and passes `?tab=<classic tab>` (and `?team=<id>` when editing a program). Classic admin remains available as a fallback at `index.html#view/admin`, linked from the React sidebar.
-- `sw.js` only treats the exact root and `/index.html` as portal shell pages. Do not go back to `endsWith("/")`; it makes `/admin/` return the classic portal. The portal links to `admin/shell.html` so clients with the old worker can still open the React app.
+- Vite uses `base: './'` so the same build works at `/react-admin/` and under the GitHub Pages project path.
+- The React shell is embedded in the main portal. Public "Admin Center", "Supervisor", and signed-in "Staff Login" actions call `openAdminWorkspace()` in `js/core.js`, which shows `#react-admin-frame` and navigates it to `react-admin/shell.html?tab=<classic tab>` (plus `?team=<id>` when editing a program). The root URL stays `index.html#view/admin` (with matching `adminTab`/`team` query params).
+- The classic admin is now the separate fallback page at `/admin/`. Its wrapper loads the root portal in `?classic=1#view/admin` mode. React classic-feature panes use `?pane=1&classic=1` so they render without the site chrome, while `/admin/shell.html` redirects old links to the React build.
+- `sw.js` only treats the exact root and `/index.html` as portal shell pages. Do not go back to `endsWith("/")`; it makes `/admin/` return the classic wrapper. The portal embeds `react-admin/shell.html` so clients with an old root worker still reach the current React build.
 - E2E coverage: `tests/e2e/react-admin.spec.js` mocks Supabase REST and checks login, tabs, CSV/PDF downloads, and mobile overflow.
 - Volunteer signups are authenticated-only. Do not grant `anon` SELECT on `csw_volunteer_signups`; use an authenticated admin session with the existing RLS policies.
 

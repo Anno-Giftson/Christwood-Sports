@@ -990,6 +990,35 @@ html.dark .admin-floating-header { background: #172033; border-color: #334155; }
 html.dark .admin-floating-header strong { color: #e2e8f0; }
 html.dark .admin-floating-actions button { background: #0f172a; border-color: #334155; color: #cbd5e1; }
 
+/* React admin shell embedded in the portal */
+#react-admin-embed {
+  display: none;
+}
+#admin-view.admin-react-embed {
+  max-width: none !important;
+  padding: 0 !important;
+}
+#admin-view.admin-react-embed > :not(#react-admin-embed) {
+  display: none !important;
+}
+#admin-view.admin-react-embed #react-admin-embed {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: #f8fafc;
+}
+#react-admin-embed iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #f8fafc;
+}
+body.react-admin-active {
+  overflow: hidden;
+}
+
 /* Embedded pane used by split view */
 html.admin-pane-embed body > header,
 html.admin-pane-embed body > footer,
@@ -1007,7 +1036,7 @@ html.admin-pane-embed #page-editor-view {
 html.admin-pane-embed body { background: #f8fafc; }
 html.admin-pane-embed #admin-view { max-width: none !important; padding: 0 !important; }
 html.admin-pane-embed #admin-view:not(.hidden) { display: block !important; }
-html.admin-pane-embed #admin-view > div:first-child,
+html.admin-pane-embed #classic-admin-header,
 html.admin-pane-embed #admin-browser-bar,
 html.admin-pane-embed #admin-browser-view,
 html.admin-pane-embed #admin-focus-bar,

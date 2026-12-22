@@ -42,7 +42,7 @@ function initialOpenGroups(groups, mode, activeGroup) {
 }
 
 function classicFullHref(feature) {
-  return `../index.html?adminTab=${encodeURIComponent(feature.tab)}#view/admin`;
+  return `../admin/?adminTab=${encodeURIComponent(feature.tab)}`;
 }
 
 export function Layout({
@@ -303,12 +303,12 @@ export function Layout({
         </div>
 
         <div className="sidebar-footer">
-          <a className="portal-link" href="../index.html">
+          <a className="portal-link" href="../index.html" target="_top">
             <Icon name="arrow" size={16} />
             Open public portal
           </a>
           {!preview ? (
-            <a className="portal-link" href={activeFeature.kind === "classic" ? classicFullHref(activeFeature) : "../index.html?adminTab=today#view/admin"}>
+            <a className="portal-link" href={activeFeature.kind === "classic" ? classicFullHref(activeFeature) : "../admin/?adminTab=today"} target="_top">
               <Icon name="external" size={16} />
               Open classic admin
             </a>
@@ -552,7 +552,7 @@ export function AccessDenied({ profile, user, onSignOut }) {
           <strong>{profile?.full_name || user?.email}</strong>, but that account does not have an admin role.
         </p>
         <div className="login-actions">
-          <a className="button button-primary" href="../index.html">Open the public portal</a>
+          <a className="button button-primary" href="../index.html" target="_top">Open the public portal</a>
           <button className="button button-ghost" type="button" onClick={onSignOut}>Sign out</button>
         </div>
       </div>

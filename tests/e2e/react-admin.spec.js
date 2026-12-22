@@ -139,7 +139,7 @@ function watchErrors(page) {
 test.describe("React admin shell", () => {
   test("renders the staff login without console errors", async ({ page }) => {
     const errors = watchErrors(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await expect(page.getByLabel("Email")).toBeVisible();
     await expect(page.getByRole("link", { name: /Back to the public portal/ })).toBeVisible();
@@ -149,7 +149,7 @@ test.describe("React admin shell", () => {
   test("renders the staff avatar from the profile", async ({ page }) => {
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
 
     const avatar = page.locator(".user-chip .avatar img");
     await expect(avatar).toHaveAttribute("src", "/christwood-logo-192.png");
@@ -160,7 +160,7 @@ test.describe("React admin shell", () => {
   test("refreshes the avatar after a classic settings update", async ({ page }) => {
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
 
     const avatar = page.locator(".user-chip .avatar img");
     await expect(avatar).toHaveAttribute("src", "/christwood-logo-192.png");
@@ -177,7 +177,7 @@ test.describe("React admin shell", () => {
   test("starts sidebar section headings collapsed", async ({ page }) => {
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
 
     const overview = page.getByRole("button", { name: /^Overview/ }).first();
     await expect(overview).toHaveAttribute("aria-expanded", "false");
@@ -191,7 +191,7 @@ test.describe("React admin shell", () => {
 
   test("loads the compatibility shell entry without the classic portal", async ({ page }) => {
     const errors = watchErrors(page);
-    await page.goto("/admin/shell.html");
+    await page.goto("/react-admin/shell.html");
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Back to the public portal/ })).toBeVisible();
     await expect(page.getByText("Skip to main content")).toHaveCount(0);
@@ -202,7 +202,7 @@ test.describe("React admin shell", () => {
     const errors = watchErrors(page);
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
 
     await expect(page.getByRole("heading", { name: "Today at Christwood Athletics" })).toBeVisible();
     await expect(page.getByText("Weather watch")).toBeVisible();
@@ -228,7 +228,7 @@ test.describe("React admin shell", () => {
   test("exposes the classic volunteers module in the new shell", async ({ page }) => {
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
 
     await openGroup(page, "People");
     await page.getByRole("button", { name: /Volunteers & Transport/ }).click();
@@ -239,7 +239,7 @@ test.describe("React admin shell", () => {
   test("downloads the season CSV and volunteer PDF", async ({ page }) => {
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
     await page.getByRole("button", { name: /Reports/ }).first().click();
 
     const csvDownload = page.waitForEvent("download");
@@ -263,7 +263,7 @@ test.describe("React admin shell", () => {
     const errors = watchErrors(page);
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
 
     await page.getByRole("button", { name: "My settings" }).click();
     await expect(page.getByRole("dialog", { name: "My settings" })).toBeVisible();
@@ -284,7 +284,7 @@ test.describe("React admin shell", () => {
     const errors = watchErrors(page);
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
 
     const shortcuts = page.getByRole("group", { name: "Admin shortcuts" });
     await expect(shortcuts.getByRole("button", { name: "Growth Suite" })).toBeVisible();
@@ -325,7 +325,7 @@ test.describe("React admin shell", () => {
     await expect.poll(() => bridgeFrame.locator("body").evaluate(() => Boolean(window.cswPreviewActive?.()))).toBe(true);
     await expect(page.locator(".bridge-frame iframe")).toHaveAttribute("src", /previewRole=COACH/);
     await page.getByRole("button", { name: "Exit preview" }).first().click();
-    await page.waitForURL(/\/admin\/(#today)?$/);
+    await page.waitForURL(/\/react-admin\/(#today)?$/);
     await expect(shortcuts.getByRole("button", { name: "Preview as" })).toBeVisible();
 
     await shortcuts.getByRole("button", { name: "Open Team Chat" }).click();
@@ -346,7 +346,7 @@ test.describe("React admin shell", () => {
     const errors = watchErrors(page);
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
 
     const viewDialog = page.getByRole("dialog", { name: "Command Center View" });
     await page.getByRole("button", { name: "View", exact: true }).click();
@@ -385,7 +385,7 @@ test.describe("React admin shell", () => {
   test("forwards classic toasts into the shell", async ({ page }) => {
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
     await openGroup(page, "Schedule & Game Day");
     await page.getByRole("button", { name: /Games & Contests/ }).click();
 
@@ -402,7 +402,7 @@ test.describe("React admin shell", () => {
   test("expands a classic modal to cover the whole shell", async ({ page }) => {
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
     await openGroup(page, "Schedule & Game Day");
     await page.getByRole("button", { name: /Games & Contests/ }).click();
 
@@ -423,28 +423,28 @@ test.describe("React admin shell", () => {
     await expect(iframe).not.toHaveClass(/is-modal/);
   });
 
-  test("opens classic full-screen tabs instead of a blank pane", async ({ page }) => {
+  test("opens classic full-screen tabs on the separate classic page", async ({ page }) => {
     await signIn(page);
+    await signInClassic(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
     await openGroup(page, "Schedule & Game Day");
     await page.getByRole("button", { name: /Games & Contests/ }).click();
 
     const link = page.getByRole("link", { name: "Open full screen" });
     const href = await link.getAttribute("href");
-    expect(href).toContain("adminTab=games");
-    expect(href).toContain("#view/admin");
+    expect(href).toContain("/admin/?adminTab=games");
     expect(href).not.toContain("pane=1");
 
-    await page.goto("/index.html?adminTab=games#view/admin");
-    await expect(page.locator("#admin-panel-games")).toBeVisible({ timeout: 15_000 });
+    await page.goto(href);
+    await expect(page.frameLocator("#classic-admin-frame").locator("#admin-panel-games")).toBeVisible({ timeout: 15_000 });
   });
 
   test("fits a mobile viewport without horizontal overflow", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/");
+    await page.goto("/react-admin/");
 
     await expect(page.getByRole("heading", { name: "Today at Christwood Athletics" })).toBeVisible();
     const overflows = await page.evaluate(
@@ -467,8 +467,9 @@ test.describe("Admin entry routing", () => {
     const skipTutorial = page.locator("#role-tutorial-skip");
     if (await skipTutorial.isVisible().catch(() => false)) await skipTutorial.click();
     await page.locator("#nav-admin-btn").click();
-    await expect(page).toHaveURL(/\/admin\/shell\.html/);
-    await expect(page.getByRole("heading", { name: "Today at Christwood Athletics" })).toBeVisible();
+    await expect(page).toHaveURL(/#view\/admin/);
+    const frame = page.frameLocator("#react-admin-frame");
+    await expect(frame.getByRole("heading", { name: "Today at Christwood Athletics" })).toBeVisible();
   });
 
   test("sport page manage opens the matching React team editor", async ({ page }) => {
@@ -480,15 +481,16 @@ test.describe("Admin entry routing", () => {
     const skipTutorial = page.locator("#role-tutorial-skip");
     if (await skipTutorial.isVisible().catch(() => false)) await skipTutorial.click();
     await page.locator("#sport-page-manage-btn").click();
-    await expect(page).toHaveURL(/\/admin\/shell\.html\?tab=teams&team=fall-fb-b/);
-    await expect(page.locator(".topbar-title h1")).toHaveText("Programs");
-    await expect(page.frameLocator(".bridge-frame iframe").locator("#admin-team-selector")).toHaveValue("fall-fb-b");
+    await expect(page).toHaveURL(/adminTab=teams&team=fall-fb-b/);
+    const frame = page.frameLocator("#react-admin-frame");
+    await expect(frame.locator(".topbar-title h1")).toHaveText("Programs");
+    await expect(frame.frameLocator(".bridge-frame iframe").locator("#admin-team-selector")).toHaveValue("fall-fb-b");
   });
 
   test("classic tab deep links open inside the React shell", async ({ page }) => {
     await signIn(page);
     await mockSupabase(page);
-    await page.goto("/admin/shell.html?tab=teams&team=fall-fb-b");
+    await page.goto("/react-admin/shell.html?tab=teams&team=fall-fb-b");
     await expect(page.locator(".topbar-title h1")).toHaveText("Programs");
     const frame = page.locator(".bridge-frame iframe");
     await expect(frame).toHaveAttribute("src", /adminTab=teams/);
@@ -496,4 +498,17 @@ test.describe("Admin entry routing", () => {
     await expect(page.frameLocator(".bridge-frame iframe").locator("#admin-team-selector")).toHaveValue("fall-fb-b");
     await expect(page.getByRole("link", { name: /Open classic admin/ })).toBeVisible();
   });
+});
+
+test("root admin deep links open the embedded shell without leaving the site", async ({ page }) => {
+  await signIn(page);
+  await signInClassic(page);
+  await mockSupabase(page);
+  await page.goto("/?adminTab=teams&team=fall-fb-b#view/admin");
+
+  await expect(page.locator("#admin-view")).toHaveClass(/admin-react-embed/);
+  const frame = page.frameLocator("#react-admin-frame");
+  await expect(frame.locator(".topbar-title h1")).toHaveText("Programs");
+  await expect(frame.frameLocator(".bridge-frame iframe").locator("#admin-team-selector")).toHaveValue("fall-fb-b");
+  await expect(page).toHaveURL(/adminTab=teams&team=fall-fb-b/);
 });

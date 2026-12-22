@@ -121,7 +121,9 @@ export function PreviewAsModal({ open, onClose }) {
       params.set("previewEmail", "preview.parent@christwood.local");
     }
     const target = role === "COACH" ? "./shell.html" : "../index.html";
-    window.location.href = `${target}?${params.toString()}`;
+    const url = `${target}?${params.toString()}`;
+    if (role !== "COACH" && window.parent !== window) window.top.location.assign(url);
+    else window.location.href = url;
   }
 
   return (

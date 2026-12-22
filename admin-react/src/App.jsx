@@ -136,6 +136,11 @@ export default function App() {
           .catch((error) => console.warn("Could not refresh the staff profile:", error?.message || error));
         return;
       }
+      if (payload?.type === "csw-admin-navigate" && payload.tab) {
+        const next = featureByTab(String(payload.tab)) || featureById(String(payload.tab));
+        if (next) setTab(next.id);
+        return;
+      }
       if (payload?.type !== "csw-toast" || !payload.message) return;
       const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       setToasts((current) => [...current.slice(-3), { id, message: String(payload.message), tone: payload.tone || "info" }]);
