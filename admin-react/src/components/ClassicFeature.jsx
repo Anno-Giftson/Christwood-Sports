@@ -32,6 +32,7 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
   const [height, setHeight] = useState(620);
 
   const src = `../index.html?pane=1&adminTab=${encodeURIComponent(feature.tab)}&v=${nonce}`;
+  const fullSrc = `../index.html?adminTab=${encodeURIComponent(feature.tab)}#view/admin`;
 
   useEffect(() => {
     setLoaded(false);
@@ -52,6 +53,17 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
     let cancelled = false;
     let resizeObserver = null;
     let themeObserver = null;
+
+    const bridgeToasts = () => {
+      if (typeof win.showToast !== "function" || win.__cswToastBridge) return;
+      win.__cswToastBridge = true;
+      win.showToast = (message, tone = "info") => {
+        try {
+          window.parent.postMessage({ type: "csw-toast", message: String(message || ""), tone }, window.location.origin);
+        } catch (error) {}
+      };
+    };
+
     const style = doc.createElement("style");
     style.dataset.christwoodBridge = "true";
     style.textContent = BRIDGE_STYLE;
@@ -95,6 +107,7 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
       if (cancelled) return;
       ensureStyle();
       forceLight();
+      bridgeToasts();
       const adminView = doc.getElementById("admin-view");
       if (typeof win.switchMainView === "function") {
         win.switchMainView("admin", true);
@@ -147,7 +160,7 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
           <h2>{feature.label}</h2>
           <p>{feature.description}</p>
         </div>
-        <a className="button button-ghost" href={src} target="_blank" rel="noopener">
+        <a className="button button-ghost" href={fullSrc} target="_blank" rel="noopener">
           <Icon name="external" size={16} />
           <span>Open full screen</span>
         </a>
@@ -164,7 +177,7 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
           <div className="frame-error">
             <Icon name="alert" size={18} />
             <span>{error}</span>
-            <a className="text-link" href={src} target="_blank" rel="noopener">Open full screen</a>
+            <a className="text-link" href={fullSrc} target="_blank" rel="noopener">Open full screen</a>
           </div>
         ) : null}
         <iframe

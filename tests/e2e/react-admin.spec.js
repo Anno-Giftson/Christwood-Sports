@@ -178,6 +178,55 @@ test.describe("React admin shell", () => {
     expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
   });
 
+  test("opens personal settings from the shell", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+
+    await page.getByRole("button", { name: "My settings" }).click();
+    await expect(page.getByRole("dialog", { name: "My settings" })).toBeVisible();
+    const frame = page.frameLocator('iframe[title="My settings"]');
+    await expect(frame.locator("#personal-settings-modal")).toBeVisible({ timeout: 15_000 });
+    await expect(frame.getByRole("heading", { name: "Personal Settings" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Close my settings" }).click();
+    await expect(page.getByRole("dialog", { name: "My settings" })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("forwards classic toasts into the shell", async ({ page }) => {
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+    await page.getByRole("button", { name: /Games & Contests/ }).click();
+
+    const frame = page.frameLocator(".bridge-frame iframe");
+    await expect(frame.locator("#admin-panel-games")).toBeVisible({ timeout: 15_000 });
+    await expect
+      .poll(() => frame.locator("body").evaluate(() => window.__cswToastBridge === true), { timeout: 15_000 })
+      .toBe(true);
+
+    await frame.locator("body").evaluate(() => window.showToast("Contest added to schedule!", "success"));
+    await expect(page.locator(".shell-toast", { hasText: "Contest added to schedule!" })).toBeVisible();
+  });
+
+  test("opens classic full-screen tabs instead of a blank pane", async ({ page }) => {
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+    await page.getByRole("button", { name: /Games & Contests/ }).click();
+
+    const link = page.getByRole("link", { name: "Open full screen" });
+    const href = await link.getAttribute("href");
+    expect(href).toContain("adminTab=games");
+    expect(href).toContain("#view/admin");
+    expect(href).not.toContain("pane=1");
+
+    await page.goto("/index.html?adminTab=games#view/admin");
+    await expect(page.locator("#admin-panel-games")).toBeVisible({ timeout: 15_000 });
+  });
+
   test("fits a mobile viewport without horizontal overflow", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signIn(page);

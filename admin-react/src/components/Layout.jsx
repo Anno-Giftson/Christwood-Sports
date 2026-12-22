@@ -31,7 +31,7 @@ function NavItem({ feature, active, compact = false, onSelect, index = 0 }) {
   );
 }
 
-export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRefresh, refreshing, children }) {
+export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRefresh, refreshing, onOpenSettings, children }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const role = profile?.role || (profile?.is_administrator ? "AD" : "COACH");
@@ -197,6 +197,9 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
                 <small>{role}</small>
               </span>
             </div>
+            <button className="icon-button" type="button" aria-label="My settings" title="My settings" onClick={onOpenSettings}>
+              <Icon name="settings" size={18} />
+            </button>
             <button className="icon-button" type="button" aria-label="Sign out" title="Sign out" onClick={onSignOut}>
               <Icon name="logout" size={18} />
             </button>

@@ -1711,9 +1711,141 @@ select:focus {
   100% { background-position: -100% 0; }
 }
 
+.settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(11, 35, 65, 0.58);
+  backdrop-filter: blur(3px);
+}
+
+.settings-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(1120px, 100%);
+  height: min(88vh, 920px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #f8fafc;
+  box-shadow: 0 30px 80px rgba(11, 35, 65, 0.3);
+  animation: popIn 0.18s ease both;
+}
+
+.settings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+
+.settings-head h2 {
+  margin-top: 2px;
+  font-size: 24px;
+  color: var(--navy);
+}
+
+.settings-head p:not(.eyebrow) {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-body iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #f8fafc;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.settings-body.is-ready iframe {
+  opacity: 1;
+}
+
+.settings-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  background: #f8fafc;
+}
+
+.toast-stack {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.shell-toast {
+  padding: 12px 15px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 12px 28px rgba(11, 35, 65, 0.24);
+  animation: fadeUp 0.18s ease both;
+}
+
+.shell-toast-success {
+  background: #047857;
+}
+
+.shell-toast-error {
+  background: #be123c;
+}
+
+.shell-toast-info {
+  background: var(--navy);
+}
+
 @media (max-width: 780px) {
   .sidebar {
     height: 100dvh;
+  }
+
+  .settings-overlay {
+    padding: 0;
+  }
+
+  .settings-dialog {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+  }
+
+  .settings-head {
+    padding: 14px 16px;
+  }
+
+  .settings-head h2 {
+    font-size: 21px;
   }
 
   .nav-search {

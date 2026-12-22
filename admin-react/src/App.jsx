@@ -6,6 +6,8 @@ import { Reports } from "./components/Reports";
 import { Consent } from "./components/Consent";
 import { VolunteerProof } from "./components/VolunteerProof";
 import { ClassicFeature } from "./components/ClassicFeature";
+import { SettingsModal } from "./components/SettingsModal";
+import { ToastStack } from "./components/ToastStack";
 import { supabase } from "./lib/supabase";
 import {
   canUseAdminShell,
@@ -78,6 +80,8 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [frameNonce, setFrameNonce] = useState(0);
   const [tab, setTab] = useState(tabFromHash);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [toasts, setToasts] = useState([]);
 
   const role = roleOf(profile, session?.user);
   const allowedFeatures = useMemo(() => featuresForRole(role), [role]);
@@ -98,6 +102,21 @@ export default function App() {
       active = false;
       listener.subscription.unsubscribe();
     };
+  }, []);
+
+  useEffect(() => {
+    function handleMessage(event) {
+      if (event.origin !== window.location.origin) return;
+      const payload = event.data;
+      if (payload?.type !== "csw-toast" || !payload.message) return;
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      setToasts((current) => [...current.slice(-3), { id, message: String(payload.message), tone: payload.tone || "info" }]);
+      window.setTimeout(() => {
+        setToasts((current) => current.filter((toast) => toast.id !== id));
+      }, 4200);
+    }
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
   }, []);
 
   useEffect(() => {
@@ -176,6 +195,8 @@ export default function App() {
     setData(null);
     setProfileError("");
     setDataError("");
+    setSettingsOpen(false);
+    setToasts([]);
     setTab(FALLBACK_FEATURE.id);
   }
 
@@ -209,36 +230,41 @@ export default function App() {
   }
 
   return (
-    <Layout
-      activeTab={activeFeature.id}
-      onTabChange={setTab}
-      profile={profile}
-      user={session.user}
-      onSignOut={signOut}
-      onRefresh={refresh}
-      refreshing={refreshing}
-    >
-      <div className="page-enter" key={`${activeFeature.id}-${frameNonce}`}>
-        {activeFeature.kind === "classic" ? (
-          <ClassicFeature feature={activeFeature} group={activeGroup} nonce={frameNonce} />
-        ) : dataLoading && !data ? (
-          <NativeSkeleton feature={activeFeature} />
-        ) : dataError && !data ? (
-          <DataError feature={activeFeature} error={dataError} onRetry={refresh} onSignOut={signOut} />
-        ) : data ? (
-          <>
-            {activeFeature.id === "today" ? <Today data={data} profile={profile} /> : null}
-            {activeFeature.id === "reports" ? <Reports data={data} /> : null}
-            {activeFeature.id === "consent" ? <Consent data={data} /> : null}
-            {activeFeature.id === "volunteer" ? <VolunteerProof data={data} profile={profile} /> : null}
-          </>
-        ) : (
-          <div className="loading-block" role="status">
-            <span className="spinner" />
-            <span>Preparing {activeFeature.label}…</span>
-          </div>
-        )}
-      </div>
-    </Layout>
+    <>
+      <Layout
+        activeTab={activeFeature.id}
+        onTabChange={setTab}
+        profile={profile}
+        user={session.user}
+        onSignOut={signOut}
+        onRefresh={refresh}
+        refreshing={refreshing}
+        onOpenSettings={() => setSettingsOpen(true)}
+      >
+        <div className="page-enter" key={`${activeFeature.id}-${frameNonce}`}>
+          {activeFeature.kind === "classic" ? (
+            <ClassicFeature feature={activeFeature} group={activeGroup} nonce={frameNonce} />
+          ) : dataLoading && !data ? (
+            <NativeSkeleton feature={activeFeature} />
+          ) : dataError && !data ? (
+            <DataError feature={activeFeature} error={dataError} onRetry={refresh} onSignOut={signOut} />
+          ) : data ? (
+            <>
+              {activeFeature.id === "today" ? <Today data={data} profile={profile} /> : null}
+              {activeFeature.id === "reports" ? <Reports data={data} /> : null}
+              {activeFeature.id === "consent" ? <Consent data={data} /> : null}
+              {activeFeature.id === "volunteer" ? <VolunteerProof data={data} profile={profile} /> : null}
+            </>
+          ) : (
+            <div className="loading-block" role="status">
+              <span className="spinner" />
+              <span>Preparing {activeFeature.label}…</span>
+            </div>
+          )}
+        </div>
+      </Layout>
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <ToastStack toasts={toasts} />
+    </>
   );
 }

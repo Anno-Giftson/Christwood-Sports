@@ -508,11 +508,10 @@
       }
       loadPrivateCoachNotes();
       loadPracticeOperations();
-      const paneParams = new URLSearchParams(window.location.search);
-      const paneTab = paneParams.get("pane") === "1" ? (paneParams.get("adminTab") || "") : "";
+      const requestedTab = new URLSearchParams(window.location.search).get("adminTab") || "";
       const workspaceSplitActive = window.AdminWorkspace?.state?.splitActive === true;
-      if (paneTab && ADMIN_TAB_META[paneTab] && isAdminTabAllowed(paneTab, isAd)) {
-        switchAdminTab(paneTab, { scroll: false, persist: false });
+      if (requestedTab && ADMIN_TAB_META[requestedTab] && isAdminTabAllowed(requestedTab, isAd)) {
+        switchAdminTab(requestedTab, { scroll: false, persist: false });
       } else if (!workspaceSplitActive && !restoreLastAdminTab()) {
         switchAdminTab("today", { scroll: false, persist: false });
       }
