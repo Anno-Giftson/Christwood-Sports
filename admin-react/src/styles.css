@@ -362,6 +362,48 @@ h2 {
   background: #f0f9ff;
 }
 
+.preview-shell-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 14px 18px;
+  border: 1px solid #ddd6fe;
+  border-radius: 16px;
+  color: #4c1d95;
+  background: #f5f3ff;
+}
+
+.preview-shell-banner > div {
+  display: grid;
+  gap: 3px;
+}
+
+.preview-shell-banner strong {
+  font-size: 14px;
+}
+
+.preview-shell-banner > span {
+  color: #6d28d9;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.preview-shell-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.preview-exit {
+  color: #5b21b6;
+  border-color: #ddd6fe;
+  background: #f5f3ff;
+}
+
 .stack {
   display: grid;
   gap: 20px;

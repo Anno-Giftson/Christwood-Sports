@@ -506,23 +506,23 @@
     current.parentTeamIds = clone(originalParentTeamIds || []);
   }
 
-  function start() {
+  function start(options = {}) {
     const session = getSession();
     if (!isActive() && session?.role !== "AD") {
       toast("Only the Athletic Director can preview another portal.", "error");
       return;
     }
-    const teamId = $("admin-preview-sport")?.value || "";
-    const role = $("admin-preview-role")?.value || "COACH";
+    const teamId = options.teamId || $("admin-preview-sport")?.value || "";
+    const role = options.role || $("admin-preview-role")?.value || "COACH";
     const team = teamFor(teamId);
     if (!team) {
       toast("Choose a sport to preview.", "error");
       return;
     }
-    let student = null;
+    let student = options.student || null;
     let studentTeamIds = [];
     if (role === "STUDENT") {
-      student = selectedStudent(teamId);
+      student = student || selectedStudent(teamId);
       if (!student) {
         toast("Choose an athlete on this roster to preview the student portal.", "error");
         return;
@@ -535,6 +535,18 @@
         email: "sample.athlete@preview.christwood.local",
         grade: "10"
       };
+    }
+    if (role === "COACH" && root.parent && root.parent !== root) {
+      try {
+        root.parent.postMessage({
+          type: "csw-preview-coach-shell",
+          role,
+          teamId: team.id,
+          teamName: team.name || "",
+          coachName: team.coach || "Coach Preview",
+          coachEmail: team.email || ""
+        }, root.location.origin);
+      } catch (error) {}
     }
     if (isActive()) {
       restoreState();
@@ -649,6 +661,26 @@
 
   function escapeAttr(value) {
     return escapeHtml(value);
+  }
+
+  function autoStartFromQuery() {
+    const params = new URLSearchParams(root.location.search || "");
+    if (params.get("previewRole") !== "COACH") return false;
+    const teamId = params.get("previewTeam") || "";
+    if (!teamId || isActive()) return false;
+    const session = getSession();
+    if (!session || session.role !== "AD") return false;
+    if (!(getState().teams || []).some(team => String(team.id) === String(teamId))) return false;
+    start({ role: "COACH", teamId });
+    return true;
+  }
+
+  if (root.location?.search) {
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts += 1;
+      if (autoStartFromQuery() || attempts > 120) clearInterval(timer);
+    }, 250);
   }
 
   root.AdminPreview = {

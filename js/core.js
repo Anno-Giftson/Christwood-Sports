@@ -1987,6 +1987,7 @@
     // Keep the app session valid on refresh (supports Email OTP / AAL1 and AAL2 sessions).
     async function validateRestoredSession() {
       if (!currentSession) return;
+      if (currentSession.preview || window.cswPreviewActive?.()) return;
       if (requiresFirstLoginPasswordChange(currentSession.role) && currentSession.mustChangePassword) {
         openMandatoryStudentPasswordModal();
       }
@@ -1994,6 +1995,7 @@
       const storedSessionEmail = String(currentSession.email || "").toLowerCase();
       try {
         const { data: sessData, error: sessErr } = await supabaseClient.auth.getSession();
+        if (currentSession.preview || window.cswPreviewActive?.()) return;
         if (sessErr) return; // network hiccup: don't log people out for that
         if (!sessData || !sessData.session) {
           logoutUser("Your session expired. Please sign in again.");
@@ -2034,6 +2036,7 @@
               .maybeSingle();
           }
           const { data: profile, error: profileError } = verifyResult;
+          if (currentSession.preview || window.cswPreviewActive?.()) return;
           if (profileError) {
             showToast("Could not verify the account role: " + profileError.message, "error");
             return;
@@ -2172,6 +2175,7 @@
 
     async function signOutIfSessionEmailChanged() {
       if (!currentSession || !supabaseClient) return;
+      if (currentSession.preview || window.cswPreviewActive?.()) return;
       if (!["AD", "COACH", "NURSE", "STUDENT", "SUPERVISOR"].includes(currentSession.role)) return;
       if (Date.now() - lastSessionEmailCheckAt < 30000) return;
       lastSessionEmailCheckAt = Date.now();
@@ -2181,6 +2185,7 @@
           .select("email")
           .eq("id", currentSession.id)
           .maybeSingle();
+        if (currentSession.preview || window.cswPreviewActive?.()) return;
         if (error || !profile?.email) return;
         const profileEmail = profile.email.trim().toLowerCase();
         if (profileEmail === String(currentSession.email || "").toLowerCase()) return;

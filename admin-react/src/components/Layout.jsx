@@ -38,7 +38,7 @@ function initialOpenGroups(groups, mode, activeGroup) {
   return new Set();
 }
 
-export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRefresh, refreshing, navGroupMode = "collapsed", onOpenSettings, children }) {
+export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRefresh, refreshing, navGroupMode = "collapsed", onOpenSettings, preview = null, children }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -97,6 +97,14 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
   useEffect(() => {
     setAvatarFailed(false);
   }, [profile?.avatar_url]);
+
+  function exitPreview() {
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: "csw-preview-exit" }, window.location.origin);
+      return;
+    }
+    window.location.href = "./shell.html";
+  }
 
   return (
     <div className="shell">
@@ -219,39 +227,57 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
                 <small>{role}</small>
               </span>
             </div>
-            <button className="icon-button" type="button" aria-label="My settings" title="My settings" onClick={onOpenSettings}>
-              <Icon name="settings" size={18} />
-            </button>
-            <button className="icon-button" type="button" aria-label="Sign out" title="Sign out" onClick={onSignOut}>
-              <Icon name="logout" size={18} />
-            </button>
+            {!preview ? (
+              <>
+                <button className="icon-button" type="button" aria-label="My settings" title="My settings" onClick={onOpenSettings}>
+                  <Icon name="settings" size={18} />
+                </button>
+                <button className="icon-button" type="button" aria-label="Sign out" title="Sign out" onClick={onSignOut}>
+                  <Icon name="logout" size={18} />
+                </button>
+              </>
+            ) : (
+              <button className="button button-ghost preview-exit" type="button" onClick={exitPreview}>
+                Exit preview
+              </button>
+            )}
           </div>
         </header>
 
         <main className="content">
-          <div className="admin-actions" role="group" aria-label="Admin shortcuts">
-            <button className="admin-action action-indigo" type="button" onClick={() => setClassicAction("growth")}>
-              Growth Suite
-            </button>
-            {role === "AD" ? (
-              <button className="admin-action action-violet" type="button" onClick={() => setClassicAction("preview")}>
-                Preview as
+          {preview ? (
+            <div className="preview-shell-banner" role="status">
+              <div>
+                <span className="preview-shell-kicker">Read-only preview</span>
+                <strong>Coach view · {preview.teamName || "Sport"}</strong>
+              </div>
+              <span>Changes are discarded when you exit.</span>
+            </div>
+          ) : (
+            <div className="admin-actions" role="group" aria-label="Admin shortcuts">
+              <button className="admin-action action-indigo" type="button" onClick={() => setClassicAction("growth")}>
+                Growth Suite
               </button>
-            ) : null}
-            <button className="admin-action" type="button" onClick={() => setClassicAction("view")}>
-              View
-            </button>
-            {["AD", "COACH", "SUPERVISOR"].includes(role) ? (
-              <button className="admin-action action-sky" type="button" onClick={() => setClassicAction("chat")}>
-                Open Team Chat
+              {role === "AD" ? (
+                <button className="admin-action action-violet" type="button" onClick={() => setClassicAction("preview")}>
+                  Preview as
+                </button>
+              ) : null}
+              <button className="admin-action" type="button" onClick={() => setClassicAction("view")}>
+                View
               </button>
-            ) : null}
-            {["AD", "COACH"].includes(role) ? (
-              <button className="admin-action action-sky" type="button" onClick={() => setClassicAction("guide")}>
-                {role === "AD" ? "AD Guide" : "Coach Guide"}
-              </button>
-            ) : null}
-          </div>
+              {["AD", "COACH", "SUPERVISOR"].includes(role) ? (
+                <button className="admin-action action-sky" type="button" onClick={() => setClassicAction("chat")}>
+                  Open Team Chat
+                </button>
+              ) : null}
+              {["AD", "COACH"].includes(role) ? (
+                <button className="admin-action action-sky" type="button" onClick={() => setClassicAction("guide")}>
+                  {role === "AD" ? "AD Guide" : "Coach Guide"}
+                </button>
+              ) : null}
+            </div>
+          )}
           {children}
         </main>
       </div>

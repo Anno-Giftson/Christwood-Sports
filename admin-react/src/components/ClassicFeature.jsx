@@ -17,14 +17,14 @@ const BRIDGE_STYLE = `
   input::placeholder, textarea::placeholder { color: #94a3b8 !important; }
   input[type="checkbox"], input[type="radio"] { accent-color: #1d6fa5 !important; }
   #app-loading-indicator, #privacy-storage-notice, #role-tutorial-modal,
-  #whats-new-modal, .csw-whats-new { display: none !important; }
+  #whats-new-modal, .csw-whats-new, #admin-preview-banner { display: none !important; }
   html, html.dark, body, html.dark body { background: transparent !important; }
   #admin-view { padding: 0 !important; background: transparent !important; }
   #admin-panels { padding: 0 !important; background: transparent !important; }
   body { overflow-x: hidden; }
 `;
 
-export function ClassicFeature({ feature, group, nonce = 0 }) {
+export function ClassicFeature({ feature, group, nonce = 0, preview = null }) {
   const frameRef = useRef(null);
   const cleanupRef = useRef(() => {});
   const [loaded, setLoaded] = useState(false);
@@ -32,8 +32,11 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
   const [height, setHeight] = useState(620);
   const [modalOpen, setModalOpen] = useState(false);
 
-  const src = `../index.html?pane=1&adminTab=${encodeURIComponent(feature.tab)}&v=${nonce}`;
-  const fullSrc = `../index.html?adminTab=${encodeURIComponent(feature.tab)}#view/admin`;
+  const previewParams = preview
+    ? `&previewRole=COACH&previewTeam=${encodeURIComponent(preview.teamId)}&previewName=${encodeURIComponent(preview.name || "")}&previewEmail=${encodeURIComponent(preview.email || "")}`
+    : "";
+  const src = `../index.html?pane=1&adminTab=${encodeURIComponent(feature.tab)}${previewParams}&v=${nonce}`;
+  const fullSrc = `../index.html?adminTab=${encodeURIComponent(feature.tab)}${previewParams}#view/admin`;
 
   useEffect(() => {
     setLoaded(false);
@@ -77,6 +80,7 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
     let themeObserver = null;
     let modalInterval = 0;
     let modalState = false;
+    let previewStarted = false;
 
     const classicModalOpen = () => {
       const candidates = doc.querySelectorAll('[aria-modal="true"], [role="dialog"], .fixed.inset-0');
@@ -154,6 +158,31 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
       const adminView = doc.getElementById("admin-view");
       if (typeof win.switchMainView === "function") {
         win.switchMainView("admin", true);
+      }
+      if (preview && win.AdminPreview?.isActive?.()) previewStarted = true;
+      if (preview && !previewStarted) {
+        const hasTeam = (win.state?.teams || []).some((team) => String(team.id) === String(preview.teamId));
+        if (typeof win.AdminPreview?.start === "function" && hasTeam) {
+          try {
+            win.AdminPreview.start({ role: "COACH", teamId: preview.teamId });
+            previewStarted = true;
+          } catch (previewError) {
+            setError("This coach preview could not start. Open it full screen instead.");
+            cancelled = true;
+            window.clearInterval(interval);
+            return;
+          }
+        } else {
+          attempts += 1;
+          if (attempts > 120) {
+            cancelled = true;
+            window.clearInterval(interval);
+            resizeObserver?.disconnect();
+            themeObserver?.disconnect();
+            setError("This coach preview did not finish loading. Open it full screen or refresh.");
+          }
+          return;
+        }
       }
       if (
         adminView &&

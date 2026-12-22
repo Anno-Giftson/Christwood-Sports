@@ -19,6 +19,7 @@ import {
   syncClassicSession,
 } from "./lib/data";
 import { NATIVE_FEATURES, featureById, featuresForRole, groupById } from "./lib/features";
+import { filterDataForTeam, previewProfile, readPreviewConfig } from "./lib/preview";
 
 const FALLBACK_FEATURE = NATIVE_FEATURES[0];
 
@@ -85,7 +86,9 @@ export default function App() {
   const [uiPreferences, setUiPreferences] = useState({});
   const [toasts, setToasts] = useState([]);
 
-  const role = roleOf(profile, session?.user);
+  const preview = useMemo(() => readPreviewConfig(), []);
+  const displayProfile = preview ? previewProfile(preview) : profile;
+  const role = preview ? preview.role : roleOf(profile, session?.user);
   const allowedFeatures = useMemo(() => featuresForRole(role), [role]);
   const activeFeature =
     allowedFeatures.find((feature) => feature.id === tab) || allowedFeatures[0] || FALLBACK_FEATURE;
@@ -217,14 +220,15 @@ export default function App() {
   }, [activeFeature.id]);
 
   useEffect(() => {
-    if (!needsNativeData || !profile || !session?.user) return undefined;
-    if (!canUseAdminShell(profile, session.user) || data) return undefined;
+    if (!needsNativeData || !session?.user || (!profile && !preview)) return undefined;
+    if (!preview && !canUseAdminShell(profile, session.user)) return undefined;
+    if (data) return undefined;
     let active = true;
     setDataLoading(true);
     setDataError("");
     loadAdminData()
       .then((nextData) => {
-        if (active) setData(nextData);
+        if (active) setData(preview ? filterDataForTeam(nextData, preview.teamId) : nextData);
       })
       .catch((loadError) => {
         if (active) setDataError(loadError?.message || String(loadError));
@@ -235,7 +239,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [needsNativeData, profile, session?.user?.id, data]);
+  }, [needsNativeData, profile, preview, session?.user?.id, data]);
 
   async function signOut() {
     await supabase.auth.signOut();
@@ -287,11 +291,11 @@ export default function App() {
 
   if (session === undefined) return <Splash label="Checking your session" />;
   if (!session) return <Login />;
-  if (profileLoading && !profile) return <Splash label="Loading your staff profile" />;
+  if (profileLoading && !profile && !preview) return <Splash label="Loading your staff profile" />;
   if (profileError) {
     return <DataError feature={{ label: "your profile" }} error={profileError} onRetry={() => window.location.reload()} onSignOut={signOut} />;
   }
-  if (!profile || !canUseAdminShell(profile, session.user)) {
+  if (!preview && (!profile || !canUseAdminShell(profile, session.user))) {
     return <AccessDenied profile={profile} user={session.user} onSignOut={signOut} />;
   }
 
@@ -300,17 +304,18 @@ export default function App() {
       <Layout
         activeTab={activeFeature.id}
         onTabChange={setTab}
-        profile={profile}
+        profile={displayProfile}
         user={session.user}
         onSignOut={signOut}
         onRefresh={refresh}
         refreshing={refreshing}
         navGroupMode={uiPreferences.navGroupMode || "collapsed"}
         onOpenSettings={() => setSettingsOpen(true)}
+        preview={preview}
       >
         <div className="page-enter" key={`${activeFeature.id}-${frameNonce}`}>
           {activeFeature.kind === "classic" ? (
-            <ClassicFeature feature={activeFeature} group={activeGroup} nonce={frameNonce} />
+            <ClassicFeature feature={activeFeature} group={activeGroup} nonce={frameNonce} preview={preview} />
           ) : dataLoading && !data ? (
             <NativeSkeleton feature={activeFeature} />
           ) : dataError && !data ? (
@@ -330,7 +335,7 @@ export default function App() {
           )}
         </div>
       </Layout>
-      <SettingsModal open={settingsOpen} onClose={closeSettings} />
+      {!preview ? <SettingsModal open={settingsOpen} onClose={closeSettings} /> : null}
       <ToastStack toasts={toasts} />
     </>
   );

@@ -6,6 +6,12 @@ const ACTION_STYLE = `
   html, html.dark, body, html.dark body { background: #f8fafc !important; }
   #app-loading-indicator, #privacy-storage-notice, #role-tutorial-modal,
   #whats-new-modal, .csw-whats-new { display: none !important; }
+  html.csw-action-preview body > header,
+  html.csw-action-preview body > footer,
+  html.csw-action-preview #top-utility-bar,
+  html.csw-action-preview #urgent-weather-banner,
+  html.csw-action-preview #session-email-banner { display: none !important; }
+  html.csw-action-preview #admin-view { max-width: none !important; padding: 0 16px !important; }
   body { overflow-x: hidden; }
 `;
 
@@ -22,7 +28,7 @@ const ACTIONS = {
     eyebrow: "Read-only",
     title: "Preview as",
     description: "Open a sport and role portal exactly as a coach, student, or parent sees it.",
-    src: "../index.html?pane=1",
+    src: "../index.html",
     ready: (win) => typeof win.AdminPreview?.open === "function",
     open: (win) => win.AdminPreview.open(),
   },
@@ -59,7 +65,12 @@ export function ClassicActionModal({ action, role, onClose }) {
   onCloseRef.current = onClose;
   const config = action ? ACTIONS[action] : null;
   const title = typeof config?.title === "function" ? config.title(role) : config?.title;
-  const src = typeof config?.src === "function" ? config.src(role) : config?.src;
+  const initialSrc = typeof config?.src === "function" ? config.src(role) : config?.src;
+  const [frameSrc, setFrameSrc] = useState(initialSrc || "");
+
+  useEffect(() => {
+    setFrameSrc(initialSrc || "");
+  }, [initialSrc]);
 
   useEffect(() => {
     if (!action) return undefined;
@@ -78,6 +89,30 @@ export function ClassicActionModal({ action, role, onClose }) {
     };
   }, [action]);
 
+  useEffect(() => {
+    if (action !== "preview") return undefined;
+    function handleMessage(event) {
+      if (event.origin !== window.location.origin) return;
+      const payload = event.data;
+      if (payload?.type === "csw-preview-exit") {
+        onCloseRef.current();
+        return;
+      }
+      if (payload?.type !== "csw-preview-coach-shell" || !payload.teamId) return;
+      const params = new URLSearchParams({
+        previewRole: "COACH",
+        previewTeam: String(payload.teamId),
+        previewTeamName: String(payload.teamName || ""),
+        previewName: String(payload.coachName || ""),
+        previewEmail: String(payload.coachEmail || ""),
+      });
+      setReady(false);
+      setFrameSrc(`../admin/shell.html?${params.toString()}`);
+    }
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [action]);
+
   if (!action || !config) return null;
 
   function attach() {
@@ -90,8 +125,13 @@ export function ClassicActionModal({ action, role, onClose }) {
     style.dataset.cswActionBridge = "true";
     style.textContent = ACTION_STYLE;
     doc.head?.appendChild(style);
+    if (action === "preview") doc.documentElement.classList.add("csw-action-preview");
 
     if (config.route) {
+      setReady(true);
+      return;
+    }
+    if (frameSrc.includes("previewRole=")) {
       setReady(true);
       return;
     }
@@ -133,7 +173,7 @@ export function ClassicActionModal({ action, role, onClose }) {
             <p>{config.description}</p>
           </div>
           <div className="classic-action-head-actions">
-            <a className="button button-ghost" href={src} target="_blank" rel="noopener">
+            <a className="button button-ghost" href={frameSrc} target="_blank" rel="noopener">
               <Icon name="external" size={16} />
               <span>Open full screen</span>
             </a>
@@ -153,10 +193,10 @@ export function ClassicActionModal({ action, role, onClose }) {
             <div className="frame-error">
               <Icon name="alert" size={18} />
               <span>{error}</span>
-              <a className="text-link" href={src} target="_blank" rel="noopener">Open full screen</a>
+              <a className="text-link" href={frameSrc} target="_blank" rel="noopener">Open full screen</a>
             </div>
           ) : null}
-          <iframe ref={frameRef} src={src} title={title} onLoad={attach} allow="clipboard-write" />
+          <iframe ref={frameRef} src={frameSrc} title={title} onLoad={attach} allow="clipboard-write" />
         </div>
       </div>
     </div>

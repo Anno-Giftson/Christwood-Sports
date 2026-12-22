@@ -294,7 +294,17 @@ test.describe("React admin shell", () => {
     await shortcuts.getByRole("button", { name: "Preview as" }).click();
     const previewFrame = page.frameLocator('iframe[title="Preview as"]');
     await expect(previewFrame.locator("#admin-preview-as-modal")).toBeVisible({ timeout: 15_000 });
-    await page.getByRole("button", { name: "Close Preview as" }).click();
+    await previewFrame.getByRole("button", { name: "Start preview" }).click();
+    await expect(previewFrame.getByRole("complementary", { name: "Admin navigation" })).toBeVisible({ timeout: 15_000 });
+    await expect(previewFrame.getByRole("button", { name: /^Today/ })).toBeVisible();
+    await expect(previewFrame.getByText("Read-only preview")).toBeVisible();
+    await previewFrame.getByRole("button", { name: /^People/ }).first().click();
+    await previewFrame.getByRole("button", { name: /Volunteers & Transport/ }).click();
+    const bridgeFrame = previewFrame.frameLocator(".bridge-frame iframe");
+    await expect(bridgeFrame.getByText("No volunteer events posted.")).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => bridgeFrame.locator("body").evaluate(() => Boolean(window.cswPreviewActive?.()))).toBe(true);
+    await expect(previewFrame.locator(".bridge-frame iframe")).toHaveAttribute("src", /previewRole=COACH/);
+    await previewFrame.getByRole("button", { name: "Exit preview" }).first().click();
     await expect(page.getByRole("dialog", { name: "Preview as" })).toHaveCount(0);
 
     await shortcuts.getByRole("button", { name: "Open Team Chat" }).click();
