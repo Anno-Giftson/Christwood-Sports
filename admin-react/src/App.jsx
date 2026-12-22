@@ -1,28 +1,90 @@
-import { useEffect, useState } from "react";
-import { AccessDenied, Layout, NAV_ITEMS, Splash } from "./components/Layout";
+import { useEffect, useMemo, useState } from "react";
+import { AccessDenied, Layout, Splash } from "./components/Layout";
 import { Login } from "./components/Login";
 import { Today } from "./components/Today";
 import { Reports } from "./components/Reports";
 import { Consent } from "./components/Consent";
 import { VolunteerProof } from "./components/VolunteerProof";
+import { ClassicFeature } from "./components/ClassicFeature";
 import { supabase } from "./lib/supabase";
-import { canUseAdminShell, loadAdminData, loadProfile } from "./lib/data";
+import {
+  canUseAdminShell,
+  clearClassicSession,
+  loadAdminData,
+  loadProfile,
+  roleOf,
+  syncClassicSession,
+} from "./lib/data";
+import { NATIVE_FEATURES, featureById, featuresForRole, groupById } from "./lib/features";
 
-const VALID_TABS = new Set(NAV_ITEMS.map((item) => item.id));
+const FALLBACK_FEATURE = NATIVE_FEATURES[0];
 
 function tabFromHash() {
   const value = window.location.hash.replace("#", "");
-  return VALID_TABS.has(value) ? value : "today";
+  return featureById(value) ? value : FALLBACK_FEATURE.id;
+}
+
+function NativeSkeleton({ feature }) {
+  return (
+    <div className="stack">
+      <section className="hero skeleton-hero">
+        <div>
+          <p className="eyebrow">Loading live data</p>
+          <h2>{feature.label}</h2>
+          <p>Connecting to the Christwood athletics database.</p>
+        </div>
+      </section>
+      <div className="stats-grid">
+        {[0, 1, 2, 3].map((item) => (
+          <div className="stat skeleton-card" key={item}>
+            <span className="skeleton-line short" />
+            <span className="skeleton-line tall" />
+            <span className="skeleton-line" />
+          </div>
+        ))}
+      </div>
+      <div className="split-grid">
+        <div className="card skeleton-card"><span className="skeleton-line tall" /><span className="skeleton-line" /><span className="skeleton-line" /><span className="skeleton-line short" /></div>
+        <div className="card skeleton-card"><span className="skeleton-line tall" /><span className="skeleton-line" /><span className="skeleton-line short" /></div>
+      </div>
+    </div>
+  );
+}
+
+function DataError({ feature, error, onRetry, onSignOut }) {
+  return (
+    <div className="centered-page">
+      <div className="login-card">
+        <span className="badge badge-rose">Could not load {feature.label}</span>
+        <h1>Something went wrong</h1>
+        <p>{error}</p>
+        <div className="login-actions">
+          <button className="button button-primary" type="button" onClick={onRetry}>Try again</button>
+          <button className="button button-ghost" type="button" onClick={onSignOut}>Sign out</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
   const [session, setSession] = useState(undefined);
   const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState("");
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [dataError, setDataError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
+  const [frameNonce, setFrameNonce] = useState(0);
   const [tab, setTab] = useState(tabFromHash);
+
+  const role = roleOf(profile, session?.user);
+  const allowedFeatures = useMemo(() => featuresForRole(role), [role]);
+  const activeFeature =
+    allowedFeatures.find((feature) => feature.id === tab) || allowedFeatures[0] || FALLBACK_FEATURE;
+  const activeGroup = activeFeature.group ? groupById(activeFeature.group) : null;
+  const needsNativeData = activeFeature.kind === "native";
 
   useEffect(() => {
     let active = true;
@@ -44,30 +106,24 @@ export default function App() {
     if (!user) {
       setProfile(null);
       setData(null);
-      setLoading(false);
-      setError("");
+      setProfileLoading(false);
+      setProfileError("");
+      setDataError("");
       return () => {
         active = false;
       };
     }
 
-    setLoading(true);
-    setError("");
+    setProfileLoading(true);
+    setProfileError("");
     (async () => {
       try {
         const nextProfile = await loadProfile(user);
-        if (!active) return;
-        setProfile(nextProfile);
-        if (!canUseAdminShell(nextProfile, user)) {
-          setData(null);
-          return;
-        }
-        const nextData = await loadAdminData();
-        if (active) setData(nextData);
+        if (active) setProfile(nextProfile);
       } catch (loadError) {
-        if (active) setError(loadError?.message || String(loadError));
+        if (active) setProfileError(loadError?.message || String(loadError));
       } finally {
-        if (active) setLoading(false);
+        if (active) setProfileLoading(false);
       }
     })();
 
@@ -77,25 +133,66 @@ export default function App() {
   }, [session?.user?.id, session?.user?.email]);
 
   useEffect(() => {
-    window.location.hash = tab;
-  }, [tab]);
+    if (profile && session?.user) syncClassicSession(profile, session.user);
+  }, [profile, session?.user?.id]);
+
+  useEffect(() => {
+    if (!profile || !session?.user) return;
+    if (!allowedFeatures.some((feature) => feature.id === tab)) {
+      setTab(allowedFeatures[0]?.id || FALLBACK_FEATURE.id);
+    }
+  }, [allowedFeatures, profile, session?.user?.id, tab]);
+
+  useEffect(() => {
+    window.location.hash = activeFeature.id;
+  }, [activeFeature.id]);
+
+  useEffect(() => {
+    if (!needsNativeData || !profile || !session?.user) return undefined;
+    if (!canUseAdminShell(profile, session.user) || data) return undefined;
+    let active = true;
+    setDataLoading(true);
+    setDataError("");
+    loadAdminData()
+      .then((nextData) => {
+        if (active) setData(nextData);
+      })
+      .catch((loadError) => {
+        if (active) setDataError(loadError?.message || String(loadError));
+      })
+      .finally(() => {
+        if (active) setDataLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [needsNativeData, profile, session?.user?.id, data]);
 
   async function signOut() {
     await supabase.auth.signOut();
+    clearClassicSession();
     setSession(null);
     setProfile(null);
     setData(null);
-    setTab("today");
+    setProfileError("");
+    setDataError("");
+    setTab(FALLBACK_FEATURE.id);
   }
 
   async function refresh() {
+    if (activeFeature.kind === "classic") {
+      setRefreshing(true);
+      setFrameNonce((value) => value + 1);
+      window.setTimeout(() => setRefreshing(false), 800);
+      return;
+    }
     setRefreshing(true);
-    setError("");
+    setDataError("");
     try {
       const nextData = await loadAdminData();
       setData(nextData);
     } catch (refreshError) {
-      setError(refreshError?.message || String(refreshError));
+      setDataError(refreshError?.message || String(refreshError));
     } finally {
       setRefreshing(false);
     }
@@ -103,34 +200,17 @@ export default function App() {
 
   if (session === undefined) return <Splash label="Checking your session" />;
   if (!session) return <Login />;
-  if (loading) return <Splash label="Loading live admin data" />;
-  if (error) {
-    return (
-      <div className="centered-page">
-        <div className="login-card">
-          <span className="badge badge-rose">Could not load admin data</span>
-          <h1>Something went wrong</h1>
-          <p>{error}</p>
-          <div className="login-actions">
-            <button className="button button-primary" type="button" onClick={refresh}>
-              Try again
-            </button>
-            <button className="button button-ghost" type="button" onClick={signOut}>
-              Sign out
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+  if (profileLoading && !profile) return <Splash label="Loading your staff profile" />;
+  if (profileError) {
+    return <DataError feature={{ label: "your profile" }} error={profileError} onRetry={() => window.location.reload()} onSignOut={signOut} />;
   }
   if (!profile || !canUseAdminShell(profile, session.user)) {
     return <AccessDenied profile={profile} user={session.user} onSignOut={signOut} />;
   }
-  if (!data) return <Splash label="Loading live admin data" />;
 
   return (
     <Layout
-      activeTab={tab}
+      activeTab={activeFeature.id}
       onTabChange={setTab}
       profile={profile}
       user={session.user}
@@ -138,10 +218,27 @@ export default function App() {
       onRefresh={refresh}
       refreshing={refreshing}
     >
-      {tab === "today" ? <Today data={data} profile={profile} /> : null}
-      {tab === "reports" ? <Reports data={data} /> : null}
-      {tab === "consent" ? <Consent data={data} /> : null}
-      {tab === "volunteer" ? <VolunteerProof data={data} profile={profile} /> : null}
+      <div className="page-enter" key={`${activeFeature.id}-${frameNonce}`}>
+        {activeFeature.kind === "classic" ? (
+          <ClassicFeature feature={activeFeature} group={activeGroup} nonce={frameNonce} />
+        ) : dataLoading && !data ? (
+          <NativeSkeleton feature={activeFeature} />
+        ) : dataError && !data ? (
+          <DataError feature={activeFeature} error={dataError} onRetry={refresh} onSignOut={signOut} />
+        ) : data ? (
+          <>
+            {activeFeature.id === "today" ? <Today data={data} profile={profile} /> : null}
+            {activeFeature.id === "reports" ? <Reports data={data} /> : null}
+            {activeFeature.id === "consent" ? <Consent data={data} /> : null}
+            {activeFeature.id === "volunteer" ? <VolunteerProof data={data} profile={profile} /> : null}
+          </>
+        ) : (
+          <div className="loading-block" role="status">
+            <span className="spinner" />
+            <span>Preparing {activeFeature.label}…</span>
+          </div>
+        )}
+      </div>
     </Layout>
   );
 }

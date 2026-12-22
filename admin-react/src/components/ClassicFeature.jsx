@@ -1,0 +1,180 @@
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
+
+const BRIDGE_STYLE = `
+  html, html.dark { color-scheme: light !important; }
+  html.dark body { background: #f8fafc !important; color: #0f172a !important; }
+  html.dark input:not([type="checkbox"]):not([type="radio"]),
+  html.dark textarea,
+  html.dark select,
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    color: #0f172a !important;
+    background-color: #fff !important;
+    border-color: #cbd5e1 !important;
+  }
+  input::placeholder, textarea::placeholder { color: #94a3b8 !important; }
+  input[type="checkbox"], input[type="radio"] { accent-color: #1d6fa5 !important; }
+  #app-loading-indicator, #privacy-storage-notice, #role-tutorial-modal,
+  #whats-new-modal, .csw-whats-new { display: none !important; }
+  #admin-view { padding: 0 !important; }
+  #admin-panels { padding: 0 !important; }
+  body { overflow-x: hidden; }
+`;
+
+export function ClassicFeature({ feature, group, nonce = 0 }) {
+  const frameRef = useRef(null);
+  const cleanupRef = useRef(() => {});
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState("");
+  const [height, setHeight] = useState(620);
+
+  const src = `../index.html?pane=1&adminTab=${encodeURIComponent(feature.tab)}&v=${nonce}`;
+
+  useEffect(() => {
+    setLoaded(false);
+    setError("");
+    setHeight(620);
+    return () => cleanupRef.current();
+  }, [src]);
+
+  function attach() {
+    cleanupRef.current();
+    const frame = frameRef.current;
+    const doc = frame?.contentDocument;
+    const win = frame?.contentWindow;
+    if (!doc || !win) return;
+
+    let attempts = 0;
+    let interval = 0;
+    let cancelled = false;
+    let resizeObserver = null;
+    let themeObserver = null;
+    const style = doc.createElement("style");
+    style.dataset.christwoodBridge = "true";
+    style.textContent = BRIDGE_STYLE;
+
+    const ensureStyle = () => {
+      if (doc.head && !doc.head.contains(style)) doc.head.appendChild(style);
+    };
+    const forceLight = () => {
+      if (doc.documentElement.classList.contains("dark")) {
+        doc.documentElement.classList.remove("dark");
+      }
+      if (doc.documentElement.style.colorScheme !== "light") {
+        doc.documentElement.style.colorScheme = "light";
+      }
+      if (doc.body && doc.body.style.colorScheme !== "light") {
+        doc.body.style.colorScheme = "light";
+      }
+    };
+    const measure = () => {
+      const next = Math.max(
+        560,
+        doc.documentElement?.scrollHeight || 0,
+        doc.body?.scrollHeight || 0
+      );
+      setHeight(Math.min(next, 24000));
+    };
+    const resize = () => {
+      if (!cancelled) measure();
+    };
+    const finish = () => {
+      if (cancelled) return;
+      window.clearInterval(interval);
+      resizeObserver?.disconnect();
+      themeObserver?.disconnect();
+      measure();
+      cancelled = true;
+      setLoaded(true);
+    };
+
+    const tick = () => {
+      if (cancelled) return;
+      ensureStyle();
+      forceLight();
+      const adminView = doc.getElementById("admin-view");
+      if (typeof win.switchMainView === "function") {
+        win.switchMainView("admin", true);
+      }
+      if (
+        adminView &&
+        !adminView.classList.contains("hidden") &&
+        typeof win.switchAdminTab === "function"
+      ) {
+        win.switchAdminTab(feature.tab, { scroll: false, persist: false });
+        finish();
+        return;
+      }
+      attempts += 1;
+      if (attempts > 120) {
+        cancelled = true;
+        window.clearInterval(interval);
+        resizeObserver?.disconnect();
+        themeObserver?.disconnect();
+        setError("This module did not finish loading. Open it full screen or refresh.");
+      }
+    };
+
+    ensureStyle();
+    forceLight();
+    interval = window.setInterval(tick, 250);
+    themeObserver = new MutationObserver(forceLight);
+    themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+    if (doc.body) {
+      resizeObserver = new ResizeObserver(resize);
+      resizeObserver.observe(doc.body);
+      resizeObserver.observe(doc.documentElement);
+    }
+    resize();
+    tick();
+
+    cleanupRef.current = () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      resizeObserver?.disconnect();
+      themeObserver?.disconnect();
+    };
+  }
+
+  return (
+    <div className="bridge">
+      <div className="bridge-head">
+        <div>
+          <p className="eyebrow">{group?.label || "Live module"}</p>
+          <h2>{feature.label}</h2>
+          <p>{feature.description}</p>
+        </div>
+        <a className="button button-ghost" href={src} target="_blank" rel="noopener">
+          <Icon name="external" size={16} />
+          <span>Open full screen</span>
+        </a>
+      </div>
+
+      <div className={`bridge-frame ${loaded ? "is-ready" : ""}`}>
+        {!loaded && !error ? (
+          <div className="frame-loading" role="status">
+            <span className="spinner" />
+            <span>Loading {feature.label}…</span>
+          </div>
+        ) : null}
+        {error ? (
+          <div className="frame-error">
+            <Icon name="alert" size={18} />
+            <span>{error}</span>
+            <a className="text-link" href={src} target="_blank" rel="noopener">Open full screen</a>
+          </div>
+        ) : null}
+        <iframe
+          ref={frameRef}
+          src={src}
+          title={feature.label}
+          onLoad={attach}
+          style={{ height: loaded ? height : 560 }}
+          allow="clipboard-write"
+        />
+      </div>
+    </div>
+  );
+}

@@ -63,7 +63,7 @@ export function Login() {
         </form>
         <div className="login-footer">
           <a href="../index.html">← Back to the public portal</a>
-          <span>Phase 1 preview · Today, Reports, Consent, Volunteer proof</span>
+          <span>All admin modules · Live Supabase data</span>
         </div>
       </div>
     </div>

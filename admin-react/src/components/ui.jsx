@@ -1,4 +1,36 @@
+import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
+
+function AnimatedNumber({ value }) {
+  const target = Number(value);
+  const decimals = typeof value === "string" && value.includes(".") ? value.split(".")[1].length : 0;
+  const [display, setDisplay] = useState(Number.isFinite(target) ? 0 : value);
+
+  useEffect(() => {
+    if (!Number.isFinite(target)) {
+      setDisplay(value);
+      return undefined;
+    }
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+      setDisplay(target);
+      return undefined;
+    }
+    let frame = 0;
+    const started = performance.now();
+    const duration = 700;
+    const tick = (now) => {
+      const progress = Math.min(1, (now - started) / duration);
+      const eased = 1 - (1 - progress) ** 3;
+      setDisplay(target * eased);
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, value]);
+
+  if (!Number.isFinite(target)) return <>{value}</>;
+  return <>{Number(display).toFixed(decimals)}</>;
+}
 
 export function Card({ children, className = "" }) {
   return <section className={`card ${className}`.trim()}>{children}</section>;
@@ -24,7 +56,7 @@ export function StatCard({ label, value, detail, tone = "blue", icon }) {
         <span>{label}</span>
         {icon ? <Icon name={icon} size={18} /> : null}
       </div>
-      <strong>{value}</strong>
+      <strong><AnimatedNumber value={value} /></strong>
       {detail ? <p>{detail}</p> : null}
     </article>
   );

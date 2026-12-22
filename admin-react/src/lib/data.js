@@ -42,6 +42,39 @@ export function canUseAdminShell(profile, user) {
   return role === "AD" || role === "COACH" || Boolean(profile?.is_administrator);
 }
 
+export function syncClassicSession(profile, user) {
+  if (!user) return;
+  const role = String(roleOf(profile, user)).toUpperCase();
+  if (!["AD", "COACH", "NURSE", "SUPERVISOR"].includes(role)) return;
+  const session = {
+    id: user.id,
+    role,
+    name: profile?.full_name || user.email || "",
+    email: profile?.email || user.email || "",
+    assignedTeamIds: profile?.assigned_team_ids || (profile?.team_id ? [profile.team_id] : []),
+    grade: profile?.grade,
+    avatarUrl: profile?.avatar_url || "",
+    nurseAccess: profile?.nurse_access === true,
+    supervisorActive: profile?.supervisor_active === true,
+    supervisorFeatures: profile?.supervisor_features || [],
+    supervisorVerification: profile?.supervisor_verification || null,
+    mustChangePassword: user.user_metadata?.must_change_password === true,
+  };
+  try {
+    localStorage.setItem("christwood_session_v4", JSON.stringify(session));
+  } catch (error) {
+    console.warn("Could not sync the classic admin session:", error?.message || error);
+  }
+}
+
+export function clearClassicSession() {
+  try {
+    localStorage.removeItem("christwood_session_v4");
+  } catch (error) {
+    console.warn("Could not clear the classic admin session:", error?.message || error);
+  }
+}
+
 export async function loadAdminData() {
   const [state, eligibility, travel, alumni, signups, events, forms, injuries, awards, budgets, budgetEntries, practiceAttendance, gameAttendance] =
     await Promise.all([

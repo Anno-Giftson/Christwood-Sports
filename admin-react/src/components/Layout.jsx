@@ -1,23 +1,86 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Icon } from "./Icon";
-import { Badge } from "./ui";
+import { NATIVE_FEATURES, featuresForRole, visibleGroupsForRole } from "../lib/features";
 
-export const NAV_ITEMS = [
-  { id: "today", label: "Today", icon: "today", hint: "What needs attention" },
-  { id: "reports", label: "Reports", icon: "reports", hint: "Season and program reports" },
-  { id: "consent", label: "Consent", icon: "consent", hint: "Medical and media readiness" },
-  { id: "volunteer", label: "Volunteer proof", icon: "volunteer", hint: "Verified service letters" },
-];
+export const NAV_ITEMS = NATIVE_FEATURES;
+
+function matches(feature, query) {
+  if (!query) return true;
+  return `${feature.label} ${feature.hint || ""} ${feature.description || ""}`
+    .toLowerCase()
+    .includes(query);
+}
+
+function NavItem({ feature, active, compact = false, onSelect, index = 0 }) {
+  return (
+    <button
+      type="button"
+      className={`nav-item ${compact ? "compact" : ""} ${active ? "active" : ""}`}
+      onClick={() => onSelect(feature.id)}
+      aria-current={active ? "page" : undefined}
+      title={feature.description || feature.label}
+      style={{ "--nav-delay": `${Math.min(index, 12) * 18}ms` }}
+    >
+      <span className="nav-icon"><Icon name={feature.icon} size={compact ? 16 : 19} /></span>
+      <span className="nav-copy">
+        <strong>{feature.label}</strong>
+        {!compact && feature.hint ? <small>{feature.hint}</small> : null}
+      </span>
+      {active ? <span className="nav-active-dot" aria-hidden="true" /> : null}
+    </button>
+  );
+}
 
 export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRefresh, refreshing, children }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const role = profile?.role || (profile?.is_administrator ? "AD" : "COACH");
+
+  const visibleFeatures = useMemo(() => featuresForRole(role), [role]);
+  const nativeFeatures = useMemo(
+    () => visibleFeatures.filter((feature) => feature.kind === "native"),
+    [visibleFeatures]
+  );
+  const groups = useMemo(() => visibleGroupsForRole(role), [role]);
+  const activeFeature = visibleFeatures.find((feature) => feature.id === activeTab) || visibleFeatures[0] || NATIVE_FEATURES[0];
+  const activeGroup = groups.find((group) => group.id === activeFeature?.group);
+
+  const [openGroups, setOpenGroups] = useState(() => new Set(groups.map((group) => group.id)));
 
   useEffect(() => {
     setMenuOpen(false);
   }, [activeTab]);
 
+  useEffect(() => {
+    if (!activeGroup) return;
+    setOpenGroups((current) => {
+      if (current.has(activeGroup.id)) return current;
+      const next = new Set(current);
+      next.add(activeGroup.id);
+      return next;
+    });
+  }, [activeGroup]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const shownNative = nativeFeatures.filter((feature) => matches(feature, normalizedQuery));
+  const shownGroups = groups
+    .map((group) => ({
+      ...group,
+      features: group.features.filter((feature) => matches(feature, normalizedQuery)),
+    }))
+    .filter((group) => group.features.length);
+  const resultCount = shownNative.length + shownGroups.reduce((total, group) => total + group.features.length, 0);
+
+  function toggleGroup(groupId) {
+    setOpenGroups((current) => {
+      const next = new Set(current);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+  }
+
   const displayName = profile?.full_name || user?.email || "Staff";
-  const role = profile?.role || (profile?.is_administrator ? "AD" : "Staff");
 
   return (
     <div className="shell">
@@ -30,30 +93,84 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
           </div>
         </div>
 
-        <nav className="nav">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`nav-item ${activeTab === item.id ? "active" : ""}`}
-              onClick={() => onTabChange(item.id)}
-              aria-current={activeTab === item.id ? "page" : undefined}
-            >
-              <span className="nav-icon"><Icon name={item.icon} size={19} /></span>
-              <span>
-                <strong>{item.label}</strong>
-                <small>{item.hint}</small>
-              </span>
+        <label className="nav-search">
+          <Icon name="search" size={15} />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Find a tool"
+            aria-label="Search admin tools"
+          />
+          {query ? (
+            <button type="button" className="nav-search-clear" aria-label="Clear search" onClick={() => setQuery("")}>
+              <Icon name="close" size={13} />
             </button>
-          ))}
-        </nav>
+          ) : null}
+        </label>
+
+        <div className="nav-scroll">
+          <nav className="nav" aria-label="Admin tools">
+            <section className="nav-group" aria-label="Quick access">
+              <div className="nav-group-label">
+                <span>Quick access</span>
+                <small>{shownNative.length}</small>
+              </div>
+              {shownNative.map((feature, index) => (
+                <NavItem
+                  key={feature.id}
+                  feature={feature}
+                  active={activeFeature.id === feature.id}
+                  onSelect={onTabChange}
+                  index={index}
+                />
+              ))}
+            </section>
+
+            {shownGroups.map((group) => {
+              const open = Boolean(normalizedQuery) || openGroups.has(group.id);
+              const isActiveGroup = activeGroup?.id === group.id;
+              return (
+                <section className={`nav-group ${isActiveGroup ? "has-active" : ""}`} key={group.id}>
+                  <button
+                    type="button"
+                    className={`nav-group-toggle ${isActiveGroup ? "has-active" : ""}`}
+                    onClick={() => toggleGroup(group.id)}
+                    aria-expanded={open}
+                    aria-controls={`nav-group-${group.id}`}
+                  >
+                    <span className="nav-group-icon"><Icon name={group.icon} size={15} /></span>
+                    <span className="nav-group-copy">{group.label}</span>
+                    <small>{group.features.length}</small>
+                    <Icon name="chevron" size={14} className={`chevron ${open ? "open" : ""}`} />
+                  </button>
+                  <div id={`nav-group-${group.id}`} className={`nav-group-items ${open ? "open" : ""}`}>
+                    {group.features.map((feature, index) => (
+                      <NavItem
+                        key={feature.id}
+                        feature={feature}
+                        active={activeFeature.id === feature.id}
+                        compact
+                        onSelect={onTabChange}
+                        index={index}
+                      />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+
+            {!resultCount ? (
+              <p className="nav-empty">No tools match “{query}”. Try a shorter search.</p>
+            ) : null}
+          </nav>
+        </div>
 
         <div className="sidebar-footer">
           <a className="portal-link" href="../index.html">
             <Icon name="arrow" size={16} />
             Open public portal
           </a>
-          <p>React admin preview · Phase 1</p>
+          <p>All admin modules · React shell</p>
         </div>
       </aside>
 
@@ -65,8 +182,8 @@ export function Layout({ activeTab, onTabChange, profile, user, onSignOut, onRef
             <Icon name="menu" size={20} />
           </button>
           <div className="topbar-title">
-            <span className="topbar-kicker">Christwood School Athletics</span>
-            <h1>{NAV_ITEMS.find((item) => item.id === activeTab)?.label || "Admin"}</h1>
+            <span className="topbar-kicker">{activeFeature.hint || "Christwood School Athletics"}</span>
+            <h1>{activeFeature.label}</h1>
           </div>
           <div className="topbar-actions">
             <button className="button button-ghost" type="button" onClick={onRefresh} disabled={refreshing}>
@@ -109,7 +226,7 @@ export function AccessDenied({ profile, user, onSignOut }) {
   return (
     <div className="centered-page">
       <div className="login-card">
-        <Badge tone="amber">Access limited</Badge>
+        <span className="badge badge-amber">Access limited</span>
         <h1>Admin access required</h1>
         <p>
           This shell is available to Athletic Directors and coaches. You are signed in as{" "}
