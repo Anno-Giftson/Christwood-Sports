@@ -1,5 +1,5 @@
 import { Badge, Button, Card, DataTable, SectionHeading, StatCard } from "./ui";
-import { formatDate, isOpenSafetyCase, isPendingForm, seasonLabel, teamName } from "../lib/format";
+import { formatDate, isOpenSafetyCase, isPendingForm, seasonLabel, teamName, uniqueAthletes } from "../lib/format";
 import { downloadCsv } from "../lib/csv";
 
 function score(row) {
@@ -39,7 +39,7 @@ export function Reports({ data }) {
   const openSafety = data.injuries.filter(isOpenSafetyCase);
   const pendingForms = data.forms.filter(isPendingForm);
   const volunteerHours = data.signups.reduce((sum, row) => sum + Number(row.hours || 0), 0);
-  const rosterCount = teams.reduce((sum, team) => sum + (team.roster || []).length, 0);
+  const rosterCount = uniqueAthletes(data.payload).length;
   const budget = totalBudget(data);
 
   function downloadSeasonReport() {

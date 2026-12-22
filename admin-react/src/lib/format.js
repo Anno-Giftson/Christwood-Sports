@@ -33,6 +33,22 @@ export function teamName(payload, teamId) {
   return (payload?.teams || []).find((team) => team.id === teamId)?.name || teamId || "Program";
 }
 
+export function uniqueAthletes(payload) {
+  const seen = new Set();
+  const athletes = [];
+  for (const team of payload?.teams || []) {
+    for (const athlete of team.roster || []) {
+      const email = String(athlete.email || athlete.student_email || "").trim().toLowerCase();
+      const name = String(athlete.name || athlete.student_name || "").trim().toLowerCase();
+      const key = email || (name ? `${name}|${athlete.grade || ""}` : "");
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      athletes.push(athlete);
+    }
+  }
+  return athletes;
+}
+
 export function seasonLabel(value) {
   const labels = { Fall: "Fall", Winter: "Winter", Spring: "Spring" };
   return labels[value] || value || "Season";

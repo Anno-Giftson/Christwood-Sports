@@ -1,6 +1,6 @@
 import { Badge, Card, DataTable, EmptyState, SectionHeading, StatCard } from "./ui";
 import { Icon } from "./Icon";
-import { nextEvents, formatDate, isOpenSafetyCase, isPendingForm } from "../lib/format";
+import { nextEvents, formatDate, isOpenSafetyCase, isPendingForm, uniqueAthletes } from "../lib/format";
 import { mediaAllowed, physicalState } from "../lib/consent";
 
 function greeting() {
@@ -23,7 +23,7 @@ export function Today({ data, profile }) {
   const urgentText = typeof urgent === "string" ? urgent : urgent?.message || urgent?.text || "";
   const urgentTitle = typeof urgent === "string" ? "Urgent alert" : urgent?.title || "Urgent alert";
   const announcements = (data.payload.announcements || []).slice(0, 3);
-  const athleteCount = (data.payload.teams || []).reduce((sum, team) => sum + (team.roster || []).length, 0);
+  const athleteCount = uniqueAthletes(data.payload).length;
 
   const actions = [
     { label: "Forms waiting for review", count: pendingForms.length, tone: "amber", href: "#reports" },

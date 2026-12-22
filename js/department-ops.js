@@ -440,22 +440,27 @@
             <select name="profile_id" required class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">Choose staff member</option>${staffOptions()}</select>
             <select name="certification_type" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="cpr">CPR</option><option value="first_aid">First aid</option><option value="background_check">Background check</option><option value="coaching_license">Coaching license</option><option value="concussion">Concussion training</option><option value="other">Other</option></select>
             <input name="issuer" maxlength="200" placeholder="Issuer" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <input name="certificate_number" maxlength="120" placeholder="Certificate number" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="certificate_number" maxlength="120" placeholder="Certificate number (optional)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="issued_on" type="date" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="expires_on" type="date" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <select name="status" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="current">Current</option><option value="pending">Pending</option><option value="expired">Expired</option><option value="waived">Waived</option></select>
-            <input name="document_url" type="url" maxlength="2000" placeholder="Document link (optional)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <label class="sm:col-span-2 text-[10px] font-bold uppercase text-slate-600">Certificate file (optional)
+              <input name="certificate_file" type="file" accept=".pdf,image/jpeg,image/png,image/webp" class="mt-1 block w-full text-[11px] font-normal normal-case text-slate-600" />
+            </label>
+            <input name="document_url" type="url" maxlength="2000" placeholder="Or paste a document link (optional)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             <input name="notes" maxlength="2000" placeholder="Notes" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <p class="sm:col-span-4 text-[10px] text-slate-500">Certificate number is optional. Upload a PDF or image, or paste a document link. Files are private to the Athletic Director and the staff member.</p>
             <button type="submit" class="sm:col-span-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Add certification</button>
           </form>
         </div>` : ""}
         <div class="overflow-x-auto border border-slate-200 rounded-xl">
-          <table class="w-full text-left text-xs"><thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Staff</th><th class="p-2">Certification</th><th class="p-2">Issuer</th><th class="p-2">Issued</th><th class="p-2">Expires</th><th class="p-2">Status</th><th class="p-2">Action</th></tr></thead><tbody class="divide-y divide-slate-200">
+          <table class="w-full text-left text-xs"><thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Staff</th><th class="p-2">Certification</th><th class="p-2">Issuer</th><th class="p-2">Certificate</th><th class="p-2">Issued</th><th class="p-2">Expires</th><th class="p-2">Status</th><th class="p-2">Action</th></tr></thead><tbody class="divide-y divide-slate-200">
             ${D._state.certifications.length ? D._state.certifications.map(row => {
               const person = (D._staff || []).find(item => String(item.id) === String(row.profile_id));
               const state = T.certificationState(row);
-              return `<tr><td class="p-2"><div class="font-bold">${esc(person?.full_name || person?.email || "Staff")}</div><div class="text-[10px] text-slate-500">${esc(person?.role || "")}</div></td><td class="p-2 text-[11px]">${esc(String(row.certification_type || "").replace(/_/g, " "))}</td><td class="p-2 text-[11px]">${esc(row.issuer || "—")}</td><td class="p-2 text-[11px]">${esc(fmtDate(row.issued_on))}</td><td class="p-2 text-[11px]">${esc(fmtDate(row.expires_on))}</td><td class="p-2">${chip(T.certificationLabel(state), state === "current" ? "green" : state === "expiring" || state === "pending" ? "amber" : state === "waived" ? "slate" : "red")}</td><td class="p-2">${isAd() ? `<button type="button" onclick="DepartmentOps.deleteCertification('${esc(row.id)}')" class="text-[10px] font-bold text-rose-600">Delete</button>` : "—"}</td></tr>`;
-            }).join("") : `<tr><td colspan="7" class="p-6 text-center text-slate-500">No certifications recorded yet.</td></tr>`}
+              const hasFile = Boolean(row.certificate_path || row.document_url);
+              return `<tr><td class="p-2"><div class="font-bold">${esc(person?.full_name || person?.email || "Staff")}</div><div class="text-[10px] text-slate-500">${esc(person?.role || "")}</div></td><td class="p-2 text-[11px]">${esc(String(row.certification_type || "").replace(/_/g, " "))}</td><td class="p-2 text-[11px]">${esc(row.issuer || "—")}</td><td class="p-2 text-[11px]"><div>${esc(row.certificate_number || "No number")}</div>${hasFile ? `<button type="button" onclick="DepartmentOps.openCertificationDocument('${esc(row.id)}')" class="text-[10px] font-bold text-sky-700">View file</button>` : `<span class="text-[10px] text-slate-400">No file</span>`}</td><td class="p-2 text-[11px]">${esc(fmtDate(row.issued_on))}</td><td class="p-2 text-[11px]">${esc(fmtDate(row.expires_on))}</td><td class="p-2">${chip(T.certificationLabel(state), state === "current" ? "green" : state === "expiring" || state === "pending" ? "amber" : state === "waived" ? "slate" : "red")}</td><td class="p-2">${isAd() ? `<button type="button" onclick="DepartmentOps.deleteCertification('${esc(row.id)}')" class="text-[10px] font-bold text-rose-600">Delete</button>` : "—"}</td></tr>`;
+            }).join("") : `<tr><td colspan="8" class="p-6 text-center text-slate-500">No certifications recorded yet.</td></tr>`}
           </tbody></table>
         </div>
       `);
@@ -478,20 +483,58 @@
       status: form.elements.status.value,
       document_url: form.elements.document_url.value.trim().slice(0, 2000),
       notes: form.elements.notes.value.trim().slice(0, 2000),
+      certificate_path: "",
+      certificate_file_name: "",
+      certificate_mime: "",
       created_by: session()?.id || null
     };
     if (!payload.profile_id) return toast("Choose a staff member.", "error");
+
+    const file = form.elements.certificate_file?.files?.[0] || null;
+    if (file) {
+      const allowed = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+      if (!allowed.includes(file.type)) return toast("Upload a PDF, JPEG, PNG, or WebP certificate.", "error");
+      if (file.size > 10 * 1024 * 1024) return toast("Choose a certificate file smaller than 10 MB.", "error");
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100) || "certificate";
+      const path = `${payload.profile_id}/${Date.now()}-${safeName}`;
+      const upload = await sb().storage.from("coach-certificates").upload(path, file, {
+        contentType: file.type,
+        upsert: false
+      });
+      if (upload.error) return toast("Could not upload the certificate: " + upload.error.message, "error");
+      payload.certificate_path = path;
+      payload.certificate_file_name = file.name.slice(0, 255);
+      payload.certificate_mime = file.type;
+    }
+
     const { error } = await sb().from("csw_staff_certifications").insert(payload);
-    if (error) return toast("Could not add the certification: " + error.message, "error");
+    if (error) {
+      if (payload.certificate_path) await sb().storage.from("coach-certificates").remove([payload.certificate_path]);
+      return toast("Could not add the certification: " + error.message, "error");
+    }
     toast("Certification added.", "success");
     renderCertifications();
+  };
+
+  D.openCertificationDocument = async function (id) {
+    const row = D._state.certifications.find(item => String(item.id) === String(id));
+    if (!row) return;
+    if (row.certificate_path) {
+      const { data, error } = await sb().storage.from("coach-certificates").createSignedUrl(row.certificate_path, 300);
+      if (error || !data?.signedUrl) return toast("Could not open the certificate: " + (error?.message || "permission denied."), "error");
+      window.open(data.signedUrl, "_blank", "noopener");
+      return;
+    }
+    if (row.document_url) window.open(row.document_url, "_blank", "noopener");
   };
 
   D.deleteCertification = async function (id) {
     if (!isAd()) return;
     if (!(await confirmAction("Delete certification?", "Remove this certification record?", "Delete"))) return;
+    const row = D._state.certifications.find(item => String(item.id) === String(id));
     const { error } = await sb().from("csw_staff_certifications").delete().eq("id", id);
     if (error) return toast("Could not delete the certification: " + error.message, "error");
+    if (row?.certificate_path) await sb().storage.from("coach-certificates").remove([row.certificate_path]);
     renderCertifications();
   };
 
@@ -511,8 +554,11 @@
       D._state.recruitingProfiles = profiles.data || [];
       D._state.recruitingChecklist = checklist.data || [];
       D._state.recruitingContacts = contacts.data || [];
-      const selected = D._state.recruitingProfiles.find(row => String(row.id) === String(D._state.selectedRecruitingProfile)) || D._state.recruitingProfiles[0];
-      D._state.selectedRecruitingProfile = selected?.id || "";
+      const requested = D._state.selectedRecruitingProfile;
+      const selected = requested === "new"
+        ? null
+        : (D._state.recruitingProfiles.find(row => String(row.id) === String(requested)) || D._state.recruitingProfiles[0]);
+      if (requested !== "new") D._state.selectedRecruitingProfile = selected?.id || "";
       const progress = selected ? T.recruitingChecklistProgress(D._state.recruitingChecklist.filter(row => String(row.profile_id) === String(selected.id))) : { done: 0, total: 0, percent: 0 };
       const students = studentOptions();
       target.innerHTML = panel("Recruiting", "Build college-recruiting profiles, checklists, and coach contact logs.", `
@@ -523,22 +569,26 @@
           <div class="rounded-xl bg-violet-50 border border-violet-200 p-3"><div class="text-2xl font-bold text-violet-800">${progress.percent}%</div><div class="text-[10px] font-bold uppercase text-slate-500">Selected checklist</div></div>
         </div>
         <div class="rounded-xl border border-slate-200 p-4 mb-4">
-          <h3 class="font-display text-sm font-bold uppercase text-christwood-blue">Add or update profile</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-display text-sm font-bold uppercase text-christwood-blue">${selected ? "Update profile" : "Add profile"}</h3>
+            ${selected ? `<button type="button" onclick="DepartmentOps.clearRecruitingProfile()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold">New profile</button>` : ""}
+          </div>
           <form onsubmit="DepartmentOps.saveRecruitingProfile(event)" class="grid sm:grid-cols-4 gap-2 mt-3">
-            <select name="student_email" required class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">Choose athlete</option>${students.map(row => `<option value="${esc(row.email)}">${esc(row.name)}${row.grade ? ` · Grade ${esc(row.grade)}` : ""}</option>`).join("")}</select>
-            <select name="team_id" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${teamOptions("", true)}</select>
-            <input name="graduation_year" type="number" min="2000" max="2100" placeholder="Graduation year" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <input name="gpa" type="number" min="0" max="10" step="0.01" placeholder="GPA" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <input name="sat" type="number" min="400" max="1600" placeholder="SAT" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <input name="act" type="number" min="1" max="36" placeholder="ACT" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <select name="eligibility_center" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="none">No eligibility center</option><option value="ncaa">NCAA</option><option value="naia">NAIA</option></select>
-            <input name="ncaa_id" maxlength="80" placeholder="NCAA / NAIA ID" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <input name="profile_url" type="url" maxlength="2000" placeholder="Profile URL" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <input name="highlight_url" type="url" maxlength="2000" placeholder="Highlight video URL" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <input name="transcript_url" type="url" maxlength="2000" placeholder="Transcript link" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <input name="target_schools" maxlength="2000" placeholder="Target schools (comma separated)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-            <textarea name="notes" rows="2" maxlength="4000" placeholder="Notes" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
-            <button type="submit" class="sm:col-span-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">Save profile</button>
+            <select name="student_email" required class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"><option value="">Choose athlete</option>${students.map(row => `<option value="${esc(row.email)}" ${selected && String(selected.student_email || "").toLowerCase() === row.email ? "selected" : ""}>${esc(row.name)}${row.grade ? ` · Grade ${esc(row.grade)}` : ""}</option>`).join("")}</select>
+            <select name="team_id" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${teamOptions(selected?.team_id || "", true)}</select>
+            <input name="graduation_year" type="number" min="2000" max="2100" value="${esc(selected?.graduation_year ?? "")}" placeholder="Graduation year" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="gpa" type="number" min="0" max="10" step="0.01" value="${esc(selected?.gpa ?? "")}" placeholder="GPA" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="sat" type="number" min="400" max="1600" value="${esc(selected?.sat ?? "")}" placeholder="SAT" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="act" type="number" min="1" max="36" value="${esc(selected?.act ?? "")}" placeholder="ACT" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <select name="eligibility_center" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${[["none", "No eligibility center"], ["ncaa", "NCAA"], ["naia", "NAIA"]].map(([value, label]) => `<option value="${value}" ${String(selected?.eligibility_center || "none") === value ? "selected" : ""}>${label}</option>`).join("")}</select>
+            <input name="ncaa_id" maxlength="80" value="${esc(selected?.ncaa_id || "")}" placeholder="NCAA / NAIA ID" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="profile_url" type="url" maxlength="2000" value="${esc(selected?.profile_url || "")}" placeholder="Profile URL" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="highlight_url" type="url" maxlength="2000" value="${esc(selected?.highlight_url || "")}" placeholder="Highlight video URL" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <input name="transcript_url" type="url" maxlength="2000" value="${esc(selected?.transcript_url || "")}" placeholder="Transcript link" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <select name="profile_status" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">${[["active", "Active"], ["paused", "Paused"], ["committed", "Committed"], ["closed", "Closed"]].map(([value, label]) => `<option value="${value}" ${String(selected?.status || "active") === value ? "selected" : ""}>${label}</option>`).join("")}</select>
+            <input name="target_schools" maxlength="2000" value="${esc(selected?.target_schools || "")}" placeholder="Target schools (comma separated)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <textarea name="notes" rows="2" maxlength="4000" placeholder="Notes" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs">${esc(selected?.notes || "")}</textarea>
+            <button type="submit" class="sm:col-span-4 px-4 py-2 rounded-xl bg-christwood-blue text-white text-xs font-bold">${selected ? "Update profile" : "Save profile"}</button>
           </form>
         </div>
         <div class="overflow-x-auto border border-slate-200 rounded-xl mb-4">
@@ -585,16 +635,23 @@
       transcript_url: form.elements.transcript_url.value.trim().slice(0, 2000),
       target_schools: form.elements.target_schools.value.trim().slice(0, 2000),
       notes: form.elements.notes.value.trim().slice(0, 4000),
+      status: form.elements.profile_status.value,
       created_by: session()?.id || null
     };
-    const { error } = await sb().from("csw_recruiting_profiles").upsert(payload, { onConflict: "student_email" });
+    const { data, error } = await sb().from("csw_recruiting_profiles").upsert(payload, { onConflict: "student_email" }).select("id").single();
     if (error) return toast("Could not save the recruiting profile: " + error.message, "error");
+    if (data?.id) D._state.selectedRecruitingProfile = data.id;
     toast("Recruiting profile saved.", "success");
     renderRecruiting();
   };
 
   D.selectRecruitingProfile = function (id) {
     D._state.selectedRecruitingProfile = id;
+    renderRecruiting();
+  };
+
+  D.clearRecruitingProfile = function () {
+    D._state.selectedRecruitingProfile = "new";
     renderRecruiting();
   };
 

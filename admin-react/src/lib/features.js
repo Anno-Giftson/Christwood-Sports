@@ -163,6 +163,18 @@ export const CLASSIC_GROUPS = [
         "roles": null
       },
       {
+        "id": "classic-volunteers",
+        "tab": "volunteers",
+        "label": "Volunteers & Transport",
+        "icon": "volunteer",
+        "kind": "classic",
+        "hint": "People",
+        "group": "people",
+        "description": "Post volunteer events, confirm signups, record hours, and manage transport needs.",
+        "adOnly": false,
+        "roles": null
+      },
+      {
         "id": "classic-safety",
         "tab": "safety",
         "label": "Safety & Eligibility",

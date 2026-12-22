@@ -29,7 +29,7 @@ const STATE = {
   payload: {
     teams: [
       { id: "fall-fb-b", name: "Boys Football", season: "Fall", coach: "Stabak", record: "2-1", roster: [{ name: "A" }, { name: "B" }] },
-      { id: "win-bball-g", name: "Girls Basketball", season: "Winter", coach: "", record: "0-0", roster: [] },
+      { id: "win-bball-g", name: "Girls Basketball", season: "Winter", coach: "", record: "0-0", roster: [{ name: "A" }] },
     ],
     games: [
       {
@@ -127,6 +127,7 @@ test.describe("React admin shell", () => {
     await expect(page.getByRole("heading", { name: "Today at Christwood Athletics" })).toBeVisible();
     await expect(page.getByText("Weather watch")).toBeVisible();
     await expect(page.locator("body")).not.toContainText("Coach TBD");
+    await expect(page.locator(".stat", { hasText: "Athletes on rosters" }).locator("strong")).toHaveText("2");
 
     await page.getByRole("button", { name: /Reports/ }).first().click();
     await expect(page.locator(".topbar-title h1")).toHaveText("Reports");
@@ -142,6 +143,16 @@ test.describe("React admin shell", () => {
     await expect(page.locator(".topbar-title h1")).toHaveText("Volunteer proof");
     await expect(page.getByText("Meera Iyer").first()).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test("exposes the classic volunteers module in the new shell", async ({ page }) => {
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+
+    await page.getByRole("button", { name: /Volunteers & Transport/ }).click();
+    await expect(page.locator(".topbar-title h1")).toHaveText("Volunteers & Transport");
+    await expect(page.locator(".bridge-frame iframe")).toHaveAttribute("src", /adminTab=volunteers/);
   });
 
   test("downloads the season CSV and volunteer PDF", async ({ page }) => {
