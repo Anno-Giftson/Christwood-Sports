@@ -1631,6 +1631,17 @@ select:focus {
   opacity: 1;
 }
 
+.bridge-frame iframe.is-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100vw;
+  height: 100vh !important;
+  min-height: 0 !important;
+  border-radius: 0;
+  background: #0f172a;
+}
+
 .frame-loading,
 .frame-error {
   position: absolute;
@@ -1794,7 +1805,7 @@ select:focus {
   position: fixed;
   right: 20px;
   bottom: 20px;
-  z-index: 300;
+  z-index: 1100;
   display: flex;
   flex-direction: column;
   gap: 8px;

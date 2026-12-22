@@ -909,7 +909,7 @@
           <div class="grid sm:grid-cols-2 lg:grid-cols-7 gap-2 rounded-lg border border-violet-200 bg-white p-3" data-archive-game="${escapeHtml(game.id)}">
             <label class="text-[11px] font-bold text-slate-600">Date<input data-field="date" type="date" value="${escapeHtml(game.date || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
             <label class="text-[11px] font-bold text-slate-600">Opponent<input data-field="opponent" value="${escapeHtml(game.opponent || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
-            <label class="text-[11px] font-bold text-slate-600">Status<select data-field="status" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs"><option ${game.status === "Final" ? "selected" : ""}>Final</option><option ${game.status === "Upcoming" ? "selected" : ""}>Upcoming</option><option ${game.status === "Cancelled" ? "selected" : ""}>Cancelled</option><option ${game.status === "Postponed" ? "selected" : ""}>Postponed</option></select></label>
+            <label class="text-[11px] font-bold text-slate-600">Status<select data-field="status" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs"><option ${game.status === "Final" ? "selected" : ""}>Final</option><option ${game.status === "Upcoming" ? "selected" : ""}>Upcoming</option><option ${game.status === "Live" ? "selected" : ""}>Live</option><option ${game.status === "Cancelled" ? "selected" : ""}>Cancelled</option><option ${game.status === "Postponed" ? "selected" : ""}>Postponed</option></select></label>
             <label class="text-[11px] font-bold text-slate-600">Christwood score<input data-field="cswScore" type="number" value="${escapeHtml(game.cswScore ?? "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
             <label class="text-[11px] font-bold text-slate-600">Opponent score<input data-field="oppScore" type="number" value="${escapeHtml(game.oppScore ?? "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
             <label class="text-[11px] font-bold text-slate-600">Time<input data-field="time" value="${escapeHtml(game.time || "")}" class="block mt-1 w-full px-2 py-1.5 border rounded text-xs" /></label>
@@ -2359,6 +2359,7 @@
             <td class="py-3 px-4">
               <select id="game-status-${g.id}" onchange="saveGameScore('${escapeHtml(g.id)}')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white">
                 <option value="Upcoming" ${g.status === "Upcoming" ? "selected" : ""}>Upcoming</option>
+                <option value="Live" ${g.status === "Live" ? "selected" : ""}>Live</option>
                 <option value="Final" ${g.status === "Final" ? "selected" : ""}>Final</option>
                 <option value="Postponed" ${g.status === "Postponed" ? "selected" : ""}>Postponed</option>
                 <option value="Cancelled" ${g.status === "Cancelled" ? "selected" : ""}>Cancelled</option>

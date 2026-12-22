@@ -30,6 +30,7 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [height, setHeight] = useState(620);
+  const [modalOpen, setModalOpen] = useState(false);
 
   const src = `../index.html?pane=1&adminTab=${encodeURIComponent(feature.tab)}&v=${nonce}`;
   const fullSrc = `../index.html?adminTab=${encodeURIComponent(feature.tab)}#view/admin`;
@@ -38,8 +39,29 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
     setLoaded(false);
     setError("");
     setHeight(620);
+    setModalOpen(false);
     return () => cleanupRef.current();
   }, [src]);
+
+  useEffect(() => {
+    if (!modalOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const page = frameRef.current?.closest(".page-enter");
+    const previousAnimation = page?.style.animation || "";
+    const previousTransform = page?.style.transform || "";
+    document.body.style.overflow = "hidden";
+    if (page) {
+      page.style.animation = "none";
+      page.style.transform = "none";
+    }
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      if (page) {
+        page.style.animation = previousAnimation;
+        page.style.transform = previousTransform;
+      }
+    };
+  }, [modalOpen]);
 
   function attach() {
     cleanupRef.current();
@@ -53,6 +75,27 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
     let cancelled = false;
     let resizeObserver = null;
     let themeObserver = null;
+    let modalInterval = 0;
+    let modalState = false;
+
+    const classicModalOpen = () => {
+      const candidates = doc.querySelectorAll('[aria-modal="true"], [role="dialog"], .fixed.inset-0');
+      for (const node of candidates) {
+        if (!node || node.classList.contains("hidden")) continue;
+        const style = win.getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.width >= win.innerWidth * 0.8 && rect.height >= win.innerHeight * 0.8) return true;
+      }
+      return false;
+    };
+
+    const syncModalState = () => {
+      const next = classicModalOpen();
+      if (next === modalState) return;
+      modalState = next;
+      setModalOpen(next);
+    };
 
     const bridgeToasts = () => {
       if (typeof win.showToast !== "function" || win.__cswToastBridge) return;
@@ -134,6 +177,8 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
     ensureStyle();
     forceLight();
     interval = window.setInterval(tick, 250);
+    modalInterval = window.setInterval(syncModalState, 200);
+    syncModalState();
     themeObserver = new MutationObserver(forceLight);
     themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
     if (doc.body) {
@@ -147,6 +192,7 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
     cleanupRef.current = () => {
       cancelled = true;
       window.clearInterval(interval);
+      window.clearInterval(modalInterval);
       resizeObserver?.disconnect();
       themeObserver?.disconnect();
     };
@@ -184,8 +230,9 @@ export function ClassicFeature({ feature, group, nonce = 0 }) {
           ref={frameRef}
           src={src}
           title={feature.label}
+          className={modalOpen ? "is-modal" : ""}
           onLoad={attach}
-          style={{ height: loaded ? height : 560 }}
+          style={modalOpen ? undefined : { height: loaded ? height : 560 }}
           allow="clipboard-write"
         />
       </div>

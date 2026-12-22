@@ -52,6 +52,20 @@ const STATE = {
 };
 const FIXTURES = {
   csw_profiles: { id: USER.id, full_name: "Test AD", email: USER.email, role: "AD", is_administrator: true },
+  get_csw_public_games: [
+    {
+      id: "g1",
+      teamId: "fall-fb-b",
+      date: "2026-12-20",
+      time: "3:30 PM",
+      opponent: "St. Joseph",
+      homeAway: "Home",
+      location: "CSW Main Field",
+      status: "Upcoming",
+      cswScore: null,
+      oppScore: null,
+    },
+  ],
   csw_forces_state: STATE,
   csw_athlete_eligibility: [
     { id: "e1", student_name: "Ananya Rao", student_email: "ananya@example.com", team_id: "fall-fb-b", physical_status: "Pending", media_consent: false },
@@ -209,6 +223,29 @@ test.describe("React admin shell", () => {
 
     await frame.locator("body").evaluate(() => window.showToast("Contest added to schedule!", "success"));
     await expect(page.locator(".shell-toast", { hasText: "Contest added to schedule!" })).toBeVisible();
+  });
+
+  test("expands a classic modal to cover the whole shell", async ({ page }) => {
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/admin/");
+    await page.getByRole("button", { name: /Games & Contests/ }).click();
+
+    const frame = page.frameLocator(".bridge-frame iframe");
+    await expect(frame.locator("#admin-panel-games")).toBeVisible({ timeout: 15_000 });
+    await frame.getByRole("button", { name: "Edit" }).first().click();
+    await expect(frame.locator("#edit-game-modal")).toBeVisible();
+
+    const iframe = page.locator(".bridge-frame iframe");
+    await expect(iframe).toHaveClass(/is-modal/);
+    const box = await iframe.boundingBox();
+    expect(box.x).toBeLessThan(2);
+    expect(box.y).toBeLessThan(2);
+    expect(box.width).toBeGreaterThan(1260);
+    expect(box.height).toBeGreaterThan(880);
+
+    await frame.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(iframe).not.toHaveClass(/is-modal/);
   });
 
   test("opens classic full-screen tabs instead of a blank pane", async ({ page }) => {

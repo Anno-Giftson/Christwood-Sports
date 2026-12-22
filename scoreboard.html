@@ -69,16 +69,42 @@
     .card { position: relative; border: 1px solid var(--line); border-radius: 22px; padding: 20px; background: var(--panel); box-shadow: 0 18px 50px rgba(2, 6, 23, 0.28); backdrop-filter: blur(14px); }
     .card h2 { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; color: #e0f2fe; font-family: "Barlow Condensed", "Inter", sans-serif; font-size: 19px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
     .card h2::before { content: ""; width: 4px; height: 18px; border-radius: 999px; background: linear-gradient(180deg, var(--sky), #2563eb); }
-    .game { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+    .game { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 14px 0; border: 0; border-top: 1px solid var(--line); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 12px; transition: background 0.15s ease; }
+    .game:hover { background: rgba(125, 211, 252, 0.06); }
+    .game:focus-visible { outline: 2px solid var(--sky); outline-offset: 3px; }
     .game:first-of-type { border-top: 0; padding-top: 0; }
-    .game-main { min-width: 0; }
-    .team { color: #f8fafc; font-family: "Barlow Condensed", "Inter", sans-serif; font-size: 20px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.2; }
+    .game-main { display: block; min-width: 0; }
+    .team { display: block; color: #f8fafc; font-family: "Barlow Condensed", "Inter", sans-serif; font-size: 20px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.2; }
     .vs { color: #64748b; font-family: "Inter", sans-serif; font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
-    .meta { margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .meta { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.45; }
     .badge { display: inline-flex; margin-top: 7px; border: 1px solid rgba(125, 211, 252, 0.2); border-radius: 999px; padding: 3px 8px; background: rgba(14, 116, 144, 0.18); color: #bae6fd; font-size: 9px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
     .score { flex: 0 0 auto; color: var(--sky); font-family: "Barlow Condensed", "Inter", sans-serif; font-size: 34px; font-weight: 800; line-height: 1; white-space: nowrap; text-shadow: 0 0 24px rgba(56, 189, 248, 0.24); }
     .score.final { color: var(--amber); text-shadow: 0 0 24px rgba(251, 191, 36, 0.18); }
+    .score.live { color: var(--emerald); text-shadow: 0 0 24px rgba(52, 211, 153, 0.2); }
+    .badge.live { border-color: rgba(52, 211, 153, 0.3); background: rgba(6, 78, 59, 0.4); color: #a7f3d0; }
     .empty { margin: 0; padding: 10px 0; color: var(--muted); font-size: 13px; }
+    body.modal-open { overflow: hidden; }
+    .game-modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(10px); }
+    .game-modal[hidden] { display: none; }
+    .game-modal-card { position: relative; width: min(720px, 100%); overflow: hidden; border: 1px solid rgba(125, 211, 252, 0.24); border-radius: 28px; padding: 28px; background: linear-gradient(135deg, rgba(8, 20, 40, 0.98), rgba(11, 35, 65, 0.96) 55%, rgba(12, 60, 105, 0.94)); box-shadow: 0 30px 90px rgba(2, 6, 23, 0.65); }
+    .game-modal-close { position: absolute; z-index: 2; top: 14px; right: 14px; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 10px; background: rgba(15, 23, 42, 0.7); color: #e2e8f0; font-size: 22px; line-height: 1; cursor: pointer; }
+    .game-modal-close:hover { border-color: rgba(125, 211, 252, 0.55); color: #fff; }
+    .game-modal h2 { margin: 8px 0 0; font-family: "Barlow Condensed", "Inter", sans-serif; font-size: clamp(30px, 5vw, 52px); font-weight: 800; line-height: 0.98; text-transform: uppercase; }
+    .game-scoreline { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; margin: 26px 0 20px; }
+    .game-team { min-width: 0; text-align: center; }
+    .game-team span { display: block; color: #cbd5e1; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+    .game-team strong { display: block; margin-top: 8px; color: var(--sky); font-family: "Barlow Condensed", "Inter", sans-serif; font-size: clamp(52px, 11vw, 92px); font-weight: 800; line-height: 0.9; }
+    .game-team.home strong { color: var(--amber); }
+    .game-scoreline .dash { color: #64748b; font-size: 28px; font-weight: 800; }
+    .game-modal-meta { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .game-modal-status { display: inline-flex; margin-top: 12px; border: 1px solid rgba(125, 211, 252, 0.2); border-radius: 999px; padding: 4px 10px; background: rgba(14, 116, 144, 0.18); color: #bae6fd; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+    .game-modal-status.live { border-color: rgba(52, 211, 153, 0.3); background: rgba(6, 78, 59, 0.4); color: #a7f3d0; }
+    @media (max-width: 620px) {
+      .game-modal { padding: 12px; }
+      .game-modal-card { padding: 22px 18px; border-radius: 22px; }
+      .game-scoreline { gap: 8px; }
+      .game-team strong { font-size: clamp(42px, 16vw, 68px); }
+    }
     .sponsors { margin-top: 18px; }
     .sponsor-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
     .sponsor { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 16px; padding: 13px; background: rgba(15, 23, 42, 0.6); text-decoration: none; transition: border-color 0.15s ease, transform 0.15s ease; }
@@ -140,7 +166,7 @@
     <section class="hero" aria-labelledby="scoreboard-title">
       <p class="eyebrow">Christwood School Athletics</p>
       <h1 id="scoreboard-title">Christwood Scoreboard</h1>
-      <p class="subtitle" id="scoreboard-subtitle">Recent finals and upcoming contests</p>
+      <p class="subtitle" id="scoreboard-subtitle">Recent finals, live scores, and upcoming contests</p>
       <div class="status"><span class="dot" aria-hidden="true"></span><span id="scoreboard-status">Loading live feed…</span></div>
     </section>
 
@@ -150,9 +176,30 @@
         <div id="recent-list"><p class="empty">Loading…</p></div>
       </section>
       <section class="card" aria-labelledby="upcoming-title">
-        <h2 id="upcoming-title">Upcoming contests</h2>
+        <h2 id="upcoming-title">Live &amp; upcoming contests</h2>
         <div id="upcoming-list"><p class="empty">Loading…</p></div>
       </section>
+    </div>
+
+    <div id="game-modal" class="game-modal" role="dialog" aria-modal="true" aria-labelledby="game-modal-title" hidden>
+      <div class="game-modal-card">
+        <button id="game-modal-close" class="game-modal-close" type="button" aria-label="Close game scoreboard">&times;</button>
+        <p class="eyebrow" id="game-modal-kicker">Contest scoreboard</p>
+        <h2 id="game-modal-title">Contest</h2>
+        <div class="game-scoreline" aria-live="polite">
+          <div class="game-team home">
+            <span id="game-modal-home-name">Home</span>
+            <strong id="game-modal-home-score">–</strong>
+          </div>
+          <span class="dash" aria-hidden="true">–</span>
+          <div class="game-team away">
+            <span id="game-modal-away-name">Away</span>
+            <strong id="game-modal-away-score">–</strong>
+          </div>
+        </div>
+        <p class="game-modal-meta" id="game-modal-detail"></p>
+        <span class="game-modal-status" id="game-modal-status">Scheduled</span>
+      </div>
     </div>
 
     <section class="card sponsors" id="sponsor-section" aria-labelledby="sponsor-title" hidden>
@@ -171,6 +218,7 @@
       const isKiosk = new URLSearchParams(location.search).get("kiosk") === "1";
       if (isKiosk) document.body.classList.add("kiosk");
       let sponsorRotation = { list: [], index: 0, timer: null };
+      const gameById = new Map();
       const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
       const dateText = value => {
         if (!value) return "Date TBD";
@@ -184,11 +232,50 @@
         } catch { return ""; }
       };
       function gameRow(game, final) {
+        const id = String(game.id);
+        gameById.set(id, { game, final });
         const home = game.home_away === "Away" ? "@" : "vs";
-        const score = final && game.score_us != null && game.score_them != null
-          ? `<div class="score final">${esc(game.score_us)}–${esc(game.score_them)}</div>`
+        const hasScore = game.score_us != null && game.score_them != null;
+        const isLive = !final && hasScore && !["Final", "Cancelled", "Postponed"].includes(game.status || "Upcoming");
+        const status = isLive ? "Live" : (game.status || (final ? "Final" : "Scheduled"));
+        const score = hasScore
+          ? `<div class="score ${final ? "final" : "live"}">${esc(game.score_us)}–${esc(game.score_them)}</div>`
           : `<div class="score">${esc(game.game_time || "TBD")}</div>`;
-        return `<div class="game"><div class="game-main"><div class="team">${esc(game.team_name || game.team_id)} <span class="vs">${esc(home)}</span> ${esc(game.opponent || "Opponent")}</div><div class="meta">${esc(dateText(game.game_date))}${game.location ? ` · ${esc(game.location)}` : ""}</div><span class="badge">${esc(game.status || (final ? "Final" : "Scheduled"))}</span></div>${score}</div>`;
+        const label = `${game.team_name || game.team_id} ${home} ${game.opponent || "Opponent"}`;
+        return `<button type="button" class="game" data-game-id="${esc(id)}" aria-label="Open scoreboard for ${esc(label)}"><span class="game-main"><span class="team">${esc(game.team_name || game.team_id)} <span class="vs">${esc(home)}</span> ${esc(game.opponent || "Opponent")}</span><span class="meta">${esc(dateText(game.game_date))}${game.location ? ` · ${esc(game.location)}` : ""}</span><span class="badge ${status === "Live" ? "live" : ""}">${esc(status)}</span></span>${score}</button>`;
+      }
+
+      function openGame(gameId) {
+        const entry = gameById.get(String(gameId));
+        if (!entry) return;
+        const { game, final } = entry;
+        const hasScore = game.score_us != null && game.score_them != null;
+        const isLive = !final && hasScore && !["Final", "Cancelled", "Postponed"].includes(game.status || "Upcoming");
+        const christwoodHome = game.home_away !== "Away";
+        const christwoodName = game.team_name || game.team_id || "Christwood";
+        const opponentName = game.opponent || "Opponent";
+        const homeName = christwoodHome ? christwoodName : opponentName;
+        const awayName = christwoodHome ? opponentName : christwoodName;
+        const homeScore = hasScore ? (christwoodHome ? game.score_us : game.score_them) : "–";
+        const awayScore = hasScore ? (christwoodHome ? game.score_them : game.score_us) : "–";
+        const status = isLive ? "Live" : (game.status || (final ? "Final" : "Scheduled"));
+        $("game-modal-title").textContent = `${homeName} vs ${awayName}`;
+        $("game-modal-home-name").textContent = homeName;
+        $("game-modal-away-name").textContent = awayName;
+        $("game-modal-home-score").textContent = homeScore;
+        $("game-modal-away-score").textContent = awayScore;
+        $("game-modal-detail").textContent = `${dateText(game.game_date)} · ${game.game_time || "Time TBD"}${game.location ? ` · ${game.location}` : ""}`;
+        $("game-modal-status").textContent = status;
+        $("game-modal-status").classList.toggle("live", status === "Live");
+        const modal = $("game-modal");
+        modal.hidden = false;
+        document.body.classList.add("modal-open");
+        $("game-modal-close").focus();
+      }
+
+      function closeGame() {
+        $("game-modal").hidden = true;
+        document.body.classList.remove("modal-open");
       }
       function sponsorCard(sponsor) {
         const link = safeUrl(sponsor.link_url);
@@ -220,8 +307,9 @@
       }
       function render(data) {
         const settings = data?.settings || {};
+        gameById.clear();
         $("scoreboard-title").textContent = settings.headline || "Christwood Scoreboard";
-        $("scoreboard-subtitle").textContent = settings.subtitle || "Recent finals and upcoming contests";
+        $("scoreboard-subtitle").textContent = settings.subtitle || "Recent finals, live scores, and upcoming contests";
         const recent = Array.isArray(data?.recent) ? data.recent : [];
         const upcoming = Array.isArray(data?.upcoming) ? data.upcoming : [];
         $("recent-list").innerHTML = settings.show_recent_finals === false
@@ -236,24 +324,57 @@
       }
       async function load() {
         try {
+          const headers = {
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+            "Content-Type": "application/json"
+          };
+          const gamesRequest = fetch(`${SUPABASE_URL}/rest/v1/rpc/get_csw_public_games`, {
+            method: "POST",
+            headers,
+            body: "{}",
+            cache: "no-store"
+          }).then(response => (response.ok ? response.json() : null)).catch(() => null);
           const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_csw_public_scoreboard`, {
             method: "POST",
-            headers: {
-              apikey: SUPABASE_ANON_KEY,
-              Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-              "Content-Type": "application/json"
-            },
+            headers,
             body: "{}",
             cache: "no-store"
           });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          render(await response.json());
+          const data = await response.json();
+          const games = await gamesRequest;
+          if (Array.isArray(games)) {
+            const scoresById = new Map(games.map(game => [String(game.id), game]));
+            for (const bucket of ["recent", "upcoming"]) {
+              for (const game of Array.isArray(data?.[bucket]) ? data[bucket] : []) {
+                const publicGame = scoresById.get(String(game.id));
+                if (!publicGame) continue;
+                if (game.score_us == null && publicGame.cswScore != null) game.score_us = publicGame.cswScore;
+                if (game.score_them == null && publicGame.oppScore != null) game.score_them = publicGame.oppScore;
+                if (!game.status && publicGame.status) game.status = publicGame.status;
+              }
+            }
+          }
+          render(data);
         } catch (error) {
           $("scoreboard-status").textContent = "Live feed unavailable. Retrying…";
           $("recent-list").innerHTML = `<p class="empty">Could not load scores right now.</p>`;
           $("upcoming-list").innerHTML = `<p class="empty">Could not load schedules right now.</p>`;
         }
       }
+      document.addEventListener("click", event => {
+        const row = event.target.closest("[data-game-id]");
+        if (row) openGame(row.dataset.gameId);
+      });
+      $("game-modal-close").addEventListener("click", closeGame);
+      $("game-modal").addEventListener("click", event => {
+        if (event.target === event.currentTarget) closeGame();
+      });
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !$("game-modal").hidden) closeGame();
+      });
+
       load();
       setInterval(load, isKiosk ? 30000 : 60000);
     })();
