@@ -2120,6 +2120,39 @@ select:focus {
 .browser-page { display: none; }
 .browser-page.is-active { display: block; }
 
+.browser-tab > button[draggable="true"] { cursor: grab; }
+.browser-tab > button.is-dragging { opacity: 0.45; cursor: grabbing; }
+
+.tab-dropzones {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  padding: 22px;
+  pointer-events: none;
+}
+.tab-dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed color-mix(in srgb, var(--blue) 40%, white);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--sky) 82%, transparent);
+  color: var(--navy);
+  font-size: clamp(16px, 2vw, 22px);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  pointer-events: auto;
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+.tab-dropzone.is-over {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--sky) 62%, white);
+  transform: scale(0.995);
+}
+
 .launchpad {
   display: grid;
   gap: 18px;
@@ -2424,16 +2457,34 @@ select:focus {
 }
 .browser-split-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+  grid-template-columns: var(--split-left, 50%) 12px minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
 }
 .browser-split-pane {
   min-width: 0;
 }
 .browser-split-pane + .browser-split-pane {
   padding-left: 16px;
-  border-left: 1px solid var(--line);
+}
+.browser-split-divider {
+  position: relative;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 82%, var(--blue));
+  cursor: col-resize;
+  touch-action: none;
+}
+.browser-split-divider::after {
+  content: "";
+  position: absolute;
+  inset: 0 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.browser-split-divider:hover,
+.browser-split-divider:focus-visible {
+  background: var(--blue);
+  outline: none;
 }
 .newtab-page {
   display: flex;
@@ -2495,11 +2546,11 @@ select:focus {
 }
 @media (max-width: 1050px) {
   .browser-split-grid { grid-template-columns: 1fr; }
+  .browser-split-divider { display: none; }
   .browser-split-pane + .browser-split-pane {
     padding-top: 16px;
     padding-left: 0;
     border-top: 1px solid var(--line);
-    border-left: 0;
   }
 }
 @media (max-width: 780px) {

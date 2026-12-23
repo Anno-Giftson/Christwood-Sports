@@ -9,6 +9,7 @@ import { accentStyle } from "../lib/view-preferences";
 export const NAV_ITEMS = NATIVE_FEATURES;
 
 const NEW_TAB_ID = "__newtab";
+const NEW_TAB_TAB_PREFIX = "__newtab:";
 const NEW_TAB_FEATURE = {
   id: NEW_TAB_ID,
   label: "New tab",
@@ -77,12 +78,20 @@ export function Layout({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
   const [launchQuery, setLaunchQuery] = useState("");
-  const [browserTabs, setBrowserTabs] = useState([activeTab]);
+  const [browserTabs, setBrowserTabs] = useState(() => [{ id: activeTab, featureId: activeTab }]);
   const [browserActiveId, setBrowserActiveId] = useState(activeTab);
   const [splitTab, setSplitTab] = useState("");
-  const [newTabQuery, setNewTabQuery] = useState("");
+  const [newTabQueries, setNewTabQueries] = useState({});
+  const [draggingTabId, setDraggingTabId] = useState("");
+  const [dropSide, setDropSide] = useState("");
+  const [splitPercent, setSplitPercent] = useState(50);
+  const splitGridRef = useRef(null);
   const browserHistoryRef = useRef([activeTab]);
   const browserIndexRef = useRef(0);
+  const browserTabsRef = useRef(browserTabs);
+  const lastActiveTabRef = useRef(activeTab);
+  const lastViewModeRef = useRef(viewMode);
+  const tabSeqRef = useRef(0);
   const [, setBrowserVersion] = useState(0);
   const role = profile?.role || (profile?.is_administrator ? "AD" : "COACH");
 
@@ -92,12 +101,16 @@ export function Layout({
     [visibleFeatures]
   );
   const groups = useMemo(() => visibleGroupsForRole(role), [role]);
-  const displayedId = viewMode === "browser" ? browserActiveId : activeTab;
-  const activeFeature = displayedId === NEW_TAB_ID
+  const activeEntry = browserTabs.find((tab) => tab.id === browserActiveId) || browserTabs[0] || { id: activeTab, featureId: activeTab };
+  const displayedFeatureId = viewMode === "browser" ? activeEntry.featureId : activeTab;
+  const activeFeature = displayedFeatureId === NEW_TAB_ID
     ? NEW_TAB_FEATURE
-    : visibleFeatures.find((feature) => feature.id === displayedId) || visibleFeatures[0] || NATIVE_FEATURES[0];
+    : visibleFeatures.find((feature) => feature.id === displayedFeatureId) || visibleFeatures[0] || NATIVE_FEATURES[0];
   const activeGroup = groups.find((group) => group.id === activeFeature?.group);
-  const splitFeature = visibleFeatures.find((feature) => feature.id === splitTab) || null;
+  const splitEntry = browserTabs.find((tab) => tab.id === splitTab) || null;
+  const splitFeature = splitEntry && splitEntry.id !== activeEntry.id
+    ? (splitEntry.featureId === NEW_TAB_ID ? NEW_TAB_FEATURE : visibleFeatures.find((feature) => feature.id === splitEntry.featureId) || null)
+    : null;
   const topFeature = viewMode === "launchpad"
     ? { label: "Launchpad", hint: "Every section you can access" }
     : splitFeature
@@ -123,23 +136,51 @@ export function Layout({
   }, [navGroupMode, activeGroup]);
 
   useEffect(() => {
-    setBrowserActiveId(activeTab);
+    browserTabsRef.current = browserTabs;
+  }, [browserTabs]);
+
+  useEffect(() => {
+    const enteredBrowser = viewMode === "browser" && lastViewModeRef.current !== "browser";
+    lastViewModeRef.current = viewMode;
     if (viewMode !== "browser") {
-      setBrowserTabs([activeTab]);
+      const entry = { id: activeTab, featureId: activeTab };
+      setBrowserTabs([entry]);
+      setBrowserActiveId(entry.id);
       setSplitTab("");
-      browserHistoryRef.current = [activeTab];
+      setNewTabQueries({});
+      setDraggingTabId("");
+      setDropSide("");
+      browserHistoryRef.current = [entry.id];
       browserIndexRef.current = 0;
+      lastActiveTabRef.current = activeTab;
       setBrowserVersion((value) => value + 1);
       return;
     }
-    setBrowserTabs((tabs) => tabs.includes(activeTab) ? tabs : [...tabs, activeTab]);
+    if (!enteredBrowser && lastActiveTabRef.current === activeTab) return;
+    lastActiveTabRef.current = activeTab;
+    const existing = browserTabsRef.current.find((tab) => tab.featureId === activeTab);
+    if (existing) {
+      setBrowserActiveId(existing.id);
+      return;
+    }
+    const entry = { id: activeTab, featureId: activeTab };
+    setBrowserTabs((tabs) => [...tabs, entry]);
+    setBrowserActiveId(entry.id);
   }, [activeTab, viewMode]);
 
   useEffect(() => {
-    if (!splitTab || splitTab !== browserActiveId) return;
-    const next = visibleFeatures.find((feature) => feature.id !== browserActiveId);
-    setSplitTab(next?.id || "");
-  }, [browserActiveId, splitTab, visibleFeatures]);
+    if (!splitTab) setSplitPercent(50);
+  }, [splitTab]);
+
+  useEffect(() => {
+    if (!splitTab) return;
+    if (splitTab === browserActiveId) {
+      const next = browserTabs.find((tab) => tab.id !== browserActiveId);
+      setSplitTab(next?.id || "");
+      return;
+    }
+    if (!browserTabs.some((tab) => tab.id === splitTab)) setSplitTab("");
+  }, [browserActiveId, browserTabs, splitTab]);
 
   const normalizedQuery = query.trim().toLowerCase();
   const shownNative = nativeFeatures.filter((feature) => matches(feature, normalizedQuery));
@@ -159,15 +200,6 @@ export function Layout({
     }))
     .filter((group) => group.features.length);
   const launchNative = nativeFeatures.filter((feature) => matches(feature, launchNeedle));
-  const newTabNeedle = newTabQuery.trim().toLowerCase();
-  const newTabNative = nativeFeatures.filter((feature) => matches(feature, newTabNeedle));
-  const newTabGroups = groups
-    .map((group) => ({
-      ...group,
-      features: group.features.filter((feature) => matches(feature, newTabNeedle)),
-    }))
-    .filter((group) => group.features.length);
-
   function toggleGroup(groupId) {
     setOpenGroups((current) => {
       const next = new Set(navGroupMode === "active" ? [] : current);
@@ -177,7 +209,29 @@ export function Layout({
     });
   }
 
+  function featureForTab(tab) {
+    if (!tab) return null;
+    if (tab.featureId === NEW_TAB_ID) return NEW_TAB_FEATURE;
+    return visibleFeatures.find((feature) => feature.id === tab.featureId) || null;
+  }
+
+  function recordBrowserHistory(id) {
+    const next = browserHistoryRef.current.slice(0, browserIndexRef.current + 1);
+    if (next[next.length - 1] !== id) next.push(id);
+    browserHistoryRef.current = next;
+    browserIndexRef.current = next.length - 1;
+    setBrowserVersion((value) => value + 1);
+  }
+
   function openFeature(id) {
+    if (viewMode === "browser") {
+      const existing = browserTabs.find((tab) => tab.featureId === id);
+      if (existing) {
+        selectBrowserTab(existing.id);
+        setMenuOpen(false);
+        return;
+      }
+    }
     setBrowserActiveId(id);
     onTabChange(id);
     setMenuOpen(false);
@@ -192,47 +246,170 @@ export function Layout({
     window.location.href = "../index.html";
   }
 
-  function selectBrowserTab(id, push = true) {
-    if (!id) return;
-    setBrowserTabs((tabs) => tabs.includes(id) ? tabs : [...tabs, id]);
+  function selectBrowserTab(id, push = true, options = {}) {
+    const entry = browserTabs.find((tab) => tab.id === id);
+    if (!entry) return;
+    if (!options.keepSplit) setSplitTab("");
     setBrowserActiveId(id);
-    if (push) {
-      const next = browserHistoryRef.current.slice(0, browserIndexRef.current + 1);
-      if (next[next.length - 1] !== id) next.push(id);
-      browserHistoryRef.current = next;
-      browserIndexRef.current = next.length - 1;
-      setBrowserVersion((value) => value + 1);
+    if (push) recordBrowserHistory(id);
+    if (entry.featureId !== NEW_TAB_ID) {
+      lastActiveTabRef.current = entry.featureId;
+      onTabChange(entry.featureId);
     }
-    if (id !== NEW_TAB_ID) onTabChange(id);
+  }
+
+  function ensureTabEntry(featureId) {
+    const existing = browserTabs.find((tab) => tab.featureId === featureId);
+    if (existing) return existing;
+    const entry = { id: featureId, featureId };
+    setBrowserTabs((tabs) => [...tabs, entry]);
+    return entry;
+  }
+
+  function activateFeatureInBrowser(featureId, options = {}) {
+    const existing = browserTabs.find((tab) => tab.featureId === featureId);
+    if (existing) {
+      selectBrowserTab(existing.id, true, options);
+      return;
+    }
+    const entry = { id: featureId, featureId };
+    setBrowserTabs((tabs) => [...tabs, entry]);
+    if (!options.keepSplit) setSplitTab("");
+    setBrowserActiveId(entry.id);
+    lastActiveTabRef.current = featureId;
+    recordBrowserHistory(entry.id);
+    onTabChange(featureId);
   }
 
   function openNewTab() {
-    setBrowserTabs((tabs) => tabs.includes(NEW_TAB_ID) ? tabs : [...tabs, NEW_TAB_ID]);
-    setBrowserActiveId(NEW_TAB_ID);
-    setNewTabQuery("");
+    const entry = { id: `${NEW_TAB_TAB_PREFIX}${++tabSeqRef.current}`, featureId: NEW_TAB_ID };
+    setBrowserTabs((tabs) => [...tabs, entry]);
+    setBrowserActiveId(entry.id);
+    setNewTabQueries((queries) => ({ ...queries, [entry.id]: "" }));
+    setSplitTab("");
   }
 
-  function chooseNewTabSection(id) {
-    if (!id) return;
-    setBrowserTabs((tabs) => tabs.map((tab) => tab === NEW_TAB_ID ? id : tab));
-    setNewTabQuery("");
-    setBrowserActiveId(id);
-    onTabChange(id);
+  function chooseNewTabSection(tabId, featureId) {
+    if (!tabId || !featureId) return;
+    const existing = browserTabs.find((tab) => tab.id !== tabId && tab.featureId === featureId);
+    if (existing) {
+      setBrowserTabs((tabs) => tabs.filter((tab) => tab.id !== tabId));
+      setNewTabQueries((queries) => {
+        const next = { ...queries };
+        delete next[tabId];
+        return next;
+      });
+      selectBrowserTab(existing.id);
+      return;
+    }
+    setBrowserTabs((tabs) => tabs.map((tab) => tab.id === tabId ? { ...tab, featureId } : tab));
+    setNewTabQueries((queries) => {
+      const next = { ...queries };
+      delete next[tabId];
+      return next;
+    });
+    setBrowserActiveId(tabId);
+    lastActiveTabRef.current = featureId;
+    onTabChange(featureId);
   }
 
   function toggleSplitView() {
-    if (splitTab) {
+    if (splitFeature) {
       setSplitTab("");
       return;
     }
-    const leftId = activeFeature.id === NEW_TAB_ID ? visibleFeatures[0]?.id : activeFeature.id;
-    if (!leftId) return;
-    if (activeFeature.id === NEW_TAB_ID) {
-      setBrowserActiveId(leftId);
-      onTabChange(leftId);
+    let leftFeature = activeFeature;
+    if (leftFeature.id === NEW_TAB_ID) {
+      const fallback = visibleFeatures[0];
+      if (!fallback) return;
+      activateFeatureInBrowser(fallback.id, { keepSplit: true });
+      leftFeature = fallback;
     }
-    const next = visibleFeatures.find((feature) => feature.id !== leftId);
-    if (next) setSplitTab(next.id);
+    const next = visibleFeatures.find((feature) => feature.id !== leftFeature.id);
+    if (!next) return;
+    const nextEntry = ensureTabEntry(next.id);
+    setSplitTab(nextEntry.id);
+  }
+
+  function splitWithTab(tabId, side) {
+    const entry = browserTabs.find((tab) => tab.id === tabId);
+    if (!entry || !featureForTab(entry)) return;
+    const targetSide = side === "left" ? "left" : "right";
+    if (targetSide === "right") {
+      if (entry.id === browserActiveId) {
+        if (splitEntry) {
+          selectBrowserTab(splitEntry.id, true, { keepSplit: true });
+          setSplitTab(entry.id);
+        } else {
+          const next = browserTabs.find((tab) => tab.id !== browserActiveId);
+          setSplitTab(next?.id || "");
+        }
+      } else {
+        setSplitTab(entry.id);
+      }
+      return;
+    }
+    const previous = activeEntry;
+    if (previous.id !== entry.id) {
+      setSplitTab(previous.id);
+    } else if (!splitEntry) {
+      const next = browserTabs.find((tab) => tab.id !== entry.id);
+      if (next) setSplitTab(next.id);
+    }
+    selectBrowserTab(entry.id, true, { keepSplit: true });
+  }
+
+  function chooseSplitLeft(featureId) {
+    activateFeatureInBrowser(featureId, { keepSplit: true });
+  }
+
+  function chooseSplitRight(featureId) {
+    const entry = ensureTabEntry(featureId);
+    setSplitTab(entry.id);
+  }
+
+  function startSplitDrag(event) {
+    const grid = splitGridRef.current;
+    if (!grid) return;
+    event.preventDefault();
+    const rect = grid.getBoundingClientRect();
+    const move = (moveEvent) => {
+      if (!rect.width) return;
+      const percent = Math.min(75, Math.max(25, ((moveEvent.clientX - rect.left) / rect.width) * 100));
+      setSplitPercent(percent);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  }
+
+  function resizeSplitBy(delta) {
+    setSplitPercent((current) => Math.min(75, Math.max(25, current + delta)));
+  }
+
+  function startTabDrag(event, tabId) {
+    setDraggingTabId(tabId);
+    setDropSide("");
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "copyMove";
+      event.dataTransfer.setData("text/plain", tabId);
+    }
+  }
+
+  function endTabDrag() {
+    setDraggingTabId("");
+    setDropSide("");
+  }
+
+  function dropTabOnSide(side) {
+    if (draggingTabId) splitWithTab(draggingTabId, side);
+    setDraggingTabId("");
+    setDropSide("");
   }
 
   function browserBack() {
@@ -251,13 +428,22 @@ export function Layout({
     if (id) selectBrowserTab(id, false);
   }
 
-  function closeBrowserTab(id) {
-    const remaining = browserTabs.filter((tab) => tab !== id);
+  function closeBrowserTab(tabId) {
+    const index = browserTabs.findIndex((tab) => tab.id === tabId);
+    if (index < 0) return;
+    const closing = browserTabs[index];
+    const remaining = browserTabs.filter((tab) => tab.id !== tabId);
     if (!remaining.length) return;
     setBrowserTabs(remaining);
-    if (id === browserActiveId) {
-      const index = browserTabs.indexOf(id);
-      selectBrowserTab(remaining[Math.max(0, index - 1)], false);
+    setNewTabQueries((queries) => {
+      const next = { ...queries };
+      delete next[tabId];
+      return next;
+    });
+    if (splitTab === tabId) setSplitTab("");
+    if (tabId === browserActiveId) {
+      const next = remaining[Math.max(0, index - 1)];
+      if (next) selectBrowserTab(next.id, false);
     }
   }
 
@@ -281,10 +467,19 @@ export function Layout({
     window.location.href = preview?.returnTo || "./shell.html";
   }
 
-  const content = (feature) => {
+  const content = (feature, tabId = feature.id) => {
     if (feature.id === NEW_TAB_ID) {
+      const queryValue = newTabQueries[tabId] || "";
+      const needle = queryValue.trim().toLowerCase();
+      const tabNative = nativeFeatures.filter((item) => matches(item, needle));
+      const tabGroups = groups
+        .map((group) => ({
+          ...group,
+          features: group.features.filter((item) => matches(item, needle)),
+        }))
+        .filter((group) => group.features.length);
       return (
-        <div className="page-enter newtab-page" key={NEW_TAB_ID}>
+        <div className="page-enter newtab-page" key={tabId}>
           <section className="newtab-card">
             <p className="eyebrow">Command center</p>
             <h2>New tab</h2>
@@ -293,19 +488,19 @@ export function Layout({
               <Icon name="search" size={17} />
               <input
                 type="search"
-                value={newTabQuery}
-                onChange={(event) => setNewTabQuery(event.target.value)}
+                value={queryValue}
+                onChange={(event) => setNewTabQueries((queries) => ({ ...queries, [tabId]: event.target.value }))}
                 placeholder="Search pages, e.g. sports pages, rosters, game day…"
                 aria-label="Search pages for the new tab"
-                autoFocus
+                autoFocus={tabId === browserActiveId}
               />
             </label>
-            {newTabNative.length ? (
+            {tabNative.length ? (
               <section className="newtab-group">
                 <h3>Quick access</h3>
                 <div className="launchpad-grid">
-                  {newTabNative.map((item) => (
-                    <button type="button" className="launchpad-card" key={item.id} onClick={() => chooseNewTabSection(item.id)}>
+                  {tabNative.map((item) => (
+                    <button type="button" className="launchpad-card" key={item.id} onClick={() => chooseNewTabSection(tabId, item.id)}>
                       <span>{item.hint || "Quick access"}</span>
                       <strong>{item.label}</strong>
                       <small>Open in this tab →</small>
@@ -314,12 +509,12 @@ export function Layout({
                 </div>
               </section>
             ) : null}
-            {newTabGroups.map((group) => (
+            {tabGroups.map((group) => (
               <section className="newtab-group" key={group.id}>
                 <h3>{group.label}</h3>
                 <div className="launchpad-grid">
                   {group.features.map((item) => (
-                    <button type="button" className="launchpad-card" key={item.id} onClick={() => chooseNewTabSection(item.id)}>
+                    <button type="button" className="launchpad-card" key={item.id} onClick={() => chooseNewTabSection(tabId, item.id)}>
                       <span>{group.label}</span>
                       <strong>{item.label}</strong>
                       <small>Open in this tab →</small>
@@ -328,15 +523,15 @@ export function Layout({
                 </div>
               </section>
             ))}
-            {!newTabNative.length && !newTabGroups.length ? (
-              <div className="launchpad-empty">No pages match “{newTabQuery}”.</div>
+            {!tabNative.length && !tabGroups.length ? (
+              <div className="launchpad-empty">No pages match “{queryValue}”.</div>
             ) : null}
           </section>
         </div>
       );
     }
     return (
-      <div className="page-enter" key={feature.id}>
+      <div className="page-enter" key={tabId}>
         {renderFeature ? renderFeature(feature) : children}
       </div>
     );
@@ -539,16 +734,27 @@ export function Layout({
                   </button>
                 </div>
                 <div className="browser-tabs">
-                  {browserTabs.map((id) => {
-                    const feature = id === NEW_TAB_ID ? NEW_TAB_FEATURE : visibleFeatures.find((item) => item.id === id);
+                  {browserTabs.map((tab) => {
+                    const feature = featureForTab(tab);
                     if (!feature) return null;
+                    const isActive = tab.id === browserActiveId;
                     return (
-                      <div className={`browser-tab ${id === browserActiveId ? "is-active" : ""}`} key={id}>
-                        <button type="button" role="tab" aria-selected={id === browserActiveId} onClick={() => selectBrowserTab(id)}>
+                      <div className={`browser-tab ${isActive ? "is-active" : ""}`} key={tab.id}>
+                        <button
+                          type="button"
+                          role="tab"
+                          draggable
+                          aria-selected={isActive}
+                          className={draggingTabId === tab.id ? "is-dragging" : undefined}
+                          title="Drag to split left or right"
+                          onDragStart={(event) => startTabDrag(event, tab.id)}
+                          onDragEnd={endTabDrag}
+                          onClick={() => selectBrowserTab(tab.id)}
+                        >
                           <Icon name={feature.icon} size={14} />
                           <span>{feature.label}</span>
                         </button>
-                        <button type="button" className="browser-tab-close" aria-label={`Close ${feature.label}`} onClick={() => closeBrowserTab(id)}>
+                        <button type="button" className="browser-tab-close" aria-label={`Close ${feature.label}`} onClick={() => closeBrowserTab(tab.id)}>
                           <Icon name="close" size={12} />
                         </button>
                       </div>
@@ -578,14 +784,16 @@ export function Layout({
                     <span className="browser-split-kicker">Split view</span>
                     <label>
                       <span>Left</span>
-                      <select value={activeFeature.id} onChange={(event) => selectBrowserTab(event.target.value)}>
+                      <select value={activeFeature.id} onChange={(event) => chooseSplitLeft(event.target.value)}>
+                        {activeFeature.id === NEW_TAB_ID ? <option value={NEW_TAB_ID}>New tab</option> : null}
                         {visibleFeatures.map((feature) => <option key={feature.id} value={feature.id}>{feature.label}</option>)}
                       </select>
                     </label>
                     <span className="browser-split-plus">+</span>
                     <label>
                       <span>Right</span>
-                      <select value={splitFeature.id} onChange={(event) => setSplitTab(event.target.value)}>
+                      <select value={splitFeature.id} onChange={(event) => chooseSplitRight(event.target.value)}>
+                        {splitFeature.id === NEW_TAB_ID ? <option value={NEW_TAB_ID}>New tab</option> : null}
                         {visibleFeatures.filter((feature) => feature.id !== activeFeature.id).map((feature) => (
                           <option key={feature.id} value={feature.id}>{feature.label}</option>
                         ))}
@@ -593,23 +801,40 @@ export function Layout({
                     </label>
                     <button type="button" className="button button-ghost" onClick={() => setSplitTab("")}>Exit split</button>
                   </div>
-                  <div className="browser-split-grid">
+                  <div className="browser-split-grid" ref={splitGridRef} style={{ "--split-left": `${splitPercent}%` }}>
                     <div className="browser-split-pane" aria-label={`${activeFeature.label} pane`}>
-                      {content(activeFeature)}
+                      {content(activeFeature, activeEntry.id)}
                     </div>
+                    <div
+                      className="browser-split-divider"
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label="Resize split panes"
+                      aria-valuemin={25}
+                      aria-valuemax={75}
+                      aria-valuenow={Math.round(splitPercent)}
+                      tabIndex={0}
+                      onPointerDown={startSplitDrag}
+                      onDoubleClick={() => setSplitPercent(50)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                        event.preventDefault();
+                        resizeSplitBy(event.key === "ArrowLeft" ? -2 : 2);
+                      }}
+                    />
                     <div className="browser-split-pane" aria-label={`${splitFeature.label} pane`}>
-                      {content(splitFeature)}
+                      {content(splitFeature, splitEntry.id)}
                     </div>
                   </div>
                 </div>
               ) : (
                 <div className="browser-pages">
-                  {browserTabs.map((id) => {
-                    const feature = id === NEW_TAB_ID ? NEW_TAB_FEATURE : visibleFeatures.find((item) => item.id === id);
+                  {browserTabs.map((tab) => {
+                    const feature = featureForTab(tab);
                     if (!feature) return null;
                     return (
-                      <div className={`browser-page ${id === browserActiveId ? "is-active" : ""}`} key={id}>
-                        {content(feature)}
+                      <div className={`browser-page ${tab.id === browserActiveId ? "is-active" : ""}`} key={tab.id}>
+                        {content(feature, tab.id)}
                       </div>
                     );
                   })}
@@ -673,6 +898,40 @@ export function Layout({
           )}
         </main>
       </div>
+      {draggingTabId && viewMode === "browser" ? (
+        <div className="tab-dropzones" aria-hidden="true">
+          <div
+            className={`tab-dropzone tab-dropzone-left ${dropSide === "left" ? "is-over" : ""}`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+              setDropSide("left");
+            }}
+            onDragLeave={() => setDropSide("")}
+            onDrop={(event) => {
+              event.preventDefault();
+              dropTabOnSide("left");
+            }}
+          >
+            <span>← Split left</span>
+          </div>
+          <div
+            className={`tab-dropzone tab-dropzone-right ${dropSide === "right" ? "is-over" : ""}`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+              setDropSide("right");
+            }}
+            onDragLeave={() => setDropSide("")}
+            onDrop={(event) => {
+              event.preventDefault();
+              dropTabOnSide("right");
+            }}
+          >
+            <span>Split right →</span>
+          </div>
+        </div>
+      ) : null}
       <ClassicActionModal action={classicAction} role={role} onClose={() => setClassicAction("")} />
       <PreviewAsModal open={previewOpen} onClose={() => setPreviewOpen(false)} />
       <ViewSettingsModal

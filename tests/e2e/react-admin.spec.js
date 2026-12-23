@@ -450,6 +450,63 @@ test.describe("React admin shell", () => {
     await expect(page.frameLocator(".bridge-frame iframe").locator("#admin-panel-games")).toBeVisible({ timeout: 15_000 });
   });
 
+  test("keeps multiple New tabs and supports drag-to-split", async ({ page }) => {
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/react-admin/");
+
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    await page.getByRole("dialog", { name: "Command Center View" }).getByRole("button", { name: /Browser tabs/ }).click();
+    await page.getByRole("button", { name: "Close Command Center View" }).click();
+
+    const browserBar = page.locator(".browser-bar");
+    await browserBar.locator(".browser-new-tab").click();
+    await browserBar.locator(".browser-new-tab").click();
+    await expect(browserBar.getByRole("tab", { name: "New tab" })).toHaveCount(2);
+
+    const activePage = page.locator(".browser-page.is-active");
+    await activePage.getByLabel("Search pages for the new tab").fill("reports");
+    await activePage.locator(".newtab-card .launchpad-card", { hasText: "Reports" }).click();
+    await expect(browserBar.getByRole("tab", { name: "Reports" })).toBeVisible();
+    await expect(browserBar.getByRole("tab", { name: "New tab" })).toHaveCount(1);
+
+    async function dragTabToSide(name, side) {
+      const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+      await browserBar.getByRole("tab", { name }).dispatchEvent("dragstart", { dataTransfer });
+      await expect(page.locator(".tab-dropzones")).toBeVisible();
+      const zone = page.locator(`.tab-dropzone-${side}`);
+      await zone.dispatchEvent("dragover", { dataTransfer });
+      await zone.dispatchEvent("drop", { dataTransfer });
+      await expect(page.locator(".tab-dropzones")).toHaveCount(0);
+    }
+
+    await dragTabToSide("Today", "right");
+    await expect(page.locator(".browser-split")).toBeVisible();
+    await expect(page.getByLabel("Reports pane")).toBeVisible();
+    await expect(page.getByLabel("Today pane")).toBeVisible();
+
+    const divider = page.getByRole("separator", { name: "Resize split panes" });
+    const dividerBox = await divider.boundingBox();
+    const dividerY = dividerBox.y + 40;
+    await page.mouse.move(dividerBox.x + dividerBox.width / 2, dividerY);
+    await page.mouse.down();
+    await page.mouse.move(dividerBox.x + 180, dividerY, { steps: 5 });
+    await page.mouse.up();
+    const draggedPercent = Number(await divider.getAttribute("aria-valuenow"));
+    expect(draggedPercent).toBeGreaterThan(50);
+    await divider.focus();
+    await page.keyboard.press("ArrowLeft");
+    expect(Number(await divider.getAttribute("aria-valuenow"))).toBeLessThan(draggedPercent);
+
+    await dragTabToSide("New tab", "left");
+    await expect(page.getByLabel("New tab pane")).toBeVisible();
+    await expect(page.getByLabel("Reports pane")).toBeVisible();
+
+    await dragTabToSide("Today", "left");
+    await expect(page.getByLabel("Today pane")).toBeVisible();
+    await expect(page.getByLabel("New tab pane")).toBeVisible();
+  });
+
   test("fits a mobile viewport without horizontal overflow", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signIn(page);
