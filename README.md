@@ -230,7 +230,7 @@ Signed-in users can turn on **Alerts** in the top bar. The browser subscribes to
 
 - New team-chat messages to the channel's members.
 - New department announcements to the audience selected on the announcement (public, students, parents, staff, and optional grades).
-- New contests, schedule changes, and final scores to the team's roster, staff, and linked parents.
+- New contests, schedule changes, final scores, and newly added practices to the team's roster, staff, and linked parents.
 - New photo, team-form, page-form, and volunteer submissions to the staff who manage that sport.
 - Volunteer reminders to the volunteer's portal account and browser subscription.
 

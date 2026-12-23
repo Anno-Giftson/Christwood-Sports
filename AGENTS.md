@@ -36,7 +36,7 @@ The E2E suite uses mocked Supabase REST responses and does not require credentia
 - `index.html` — all public, student, parent, and admin markup. Large by design; avoid adding another top-level view unless necessary.
 - `js/app-state.js` — Supabase URL/publishable key, default teams, shared state shape.
 - `js/core.js` — auth/session, public rendering, schedule loading, shared UI.
-- `js/public-portal.js` — public portal rendering and navigation.
+- `js/public-portal.js` — public portal rendering and navigation, including the signed-in Team Hub on normal sport pages.
 - `js/admin-portal.js` — admin shell, tab registry (`ADMIN_TAB_META`), tab switching, core admin workflows.
 - `js/admin-workspace.js` — tab/browser/workspace behavior; default tab is `today`.
 - `js/today-center.js`, `js/report-center.js`, `js/consent-center.js`, `js/volunteer-proof.js` — newer admin centers.

@@ -6,6 +6,7 @@
     let publicStaffRows = [];
     let publicStaffLoaded = false;
     let publicStaffLoading = false;
+    let privateTeamPageState = { teamId: "", loading: false, data: null, error: "", requestId: 0 };
 
     const FORM_UPLOAD_BUCKET = "form-uploads";
     const FORM_FILE_ACCEPT = "image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv";
@@ -502,7 +503,7 @@
         const me = (t.roster || []).find(r => (r.email || "").toLowerCase() === currentSession.email.toLowerCase())
           || (state.studentRosters || []).find(r => r.teamId === t.id);
         return `
-          <article role="button" tabindex="0" onclick="StudentTeamPage.open('${escapeHtml(t.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();StudentTeamPage.open('${escapeHtml(t.id)}')}" class="cursor-pointer bg-white rounded-2xl border border-slate-200 p-5 shadow-sm transition hover:border-sky-300 hover:shadow-md">
+          <article role="button" tabindex="0" onclick="openSportPage('${escapeHtml(t.id)}', 'team')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openSportPage('${escapeHtml(t.id)}', 'team')}" class="cursor-pointer bg-white rounded-2xl border border-slate-200 p-5 shadow-sm transition hover:border-sky-300 hover:shadow-md">
             <div class="flex items-center justify-between">
               <span class="px-2.5 py-0.5 rounded-md bg-sky-50 text-christwood-blue text-xs font-bold uppercase">${escapeHtml(PortalTools.formatSeason(t.season))}</span>
               <span class="text-xs font-bold text-slate-500">Record: ${escapeHtml(t.record)}</span>
@@ -513,7 +514,7 @@
             <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
               <span class="font-bold text-slate-700">#${escapeHtml(me?.number || "-")} • ${escapeHtml(me?.position || "Athlete")}</span>
               <div class="flex items-center gap-3">
-                <span class="font-bold text-christwood-royal">Open team page →</span>
+                <span class="font-bold text-christwood-royal">Open team hub →</span>
                 <button type="button" onclick="event.stopPropagation(); openTeamChatDirect('${escapeHtml(t.id)}')" class="font-bold text-christwood-royal hover:underline">Team Chat →</button>
               </div>
             </div>
@@ -1586,6 +1587,7 @@
     }
 
     function returnToTeamsCatalog() {
+      privateTeamPageState = { teamId: "", loading: false, data: null, error: "", requestId: privateTeamPageState.requestId + 1 };
       if (history.state?.christwoodTeamPage && getSportPageRouteTeamId() === activeSportPageId) {
         history.back();
         return;
@@ -1637,6 +1639,7 @@
       document.getElementById("btn-sport-create-form").classList.toggle("hidden", !canManage);
 
       renderSportPageContent(team);
+      void loadPrivateTeamPage(team);
       switchSportSubTab(initialTab);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -1657,10 +1660,16 @@
     }
 
     function switchSportSubTab(tab) {
-      ["overview", "schedule", "roster", "stats", "photos", "forms"].forEach(t => {
+      const team = state.teams.find(item => item.id === activeSportPageId);
+      ["overview", "team", "schedule", "roster", "stats", "photos", "forms"].forEach(t => {
         const btn = document.getElementById(`sport-subtab-${t}`);
         const panel = document.getElementById(`sport-panel-${t}`);
         if (!btn || !panel) return;
+        if (t === "team" && !canViewPrivateTeam(team)) {
+          btn.classList.add("hidden");
+          panel.classList.add("hidden");
+          return;
+        }
         if (t === tab) {
           btn.className = "px-4 py-3.5 text-sm whitespace-nowrap tab-active transition";
           panel.classList.remove("hidden");
@@ -1724,6 +1733,259 @@
           `).join("");
     }
 
+    function canViewPrivateTeam(team) {
+      if (!team || !currentSession) return false;
+      if (currentSession.role === "AD") return true;
+      if (currentSession.role === "COACH") {
+        return typeof canStaffManageTeam === "function" && canStaffManageTeam(currentSession, team.id);
+      }
+      if (currentSession.role === "STUDENT") {
+        return getStudentTeamIds(currentSession.email).includes(team.id);
+      }
+      return false;
+    }
+
+    function formatPrivateTeamDate(value) {
+      if (!value) return "";
+      const date = new Date(String(value).length === 10 ? `${value}T12:00:00` : value);
+      return Number.isNaN(date.getTime())
+        ? String(value)
+        : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    }
+
+    function privateTeamUpcoming(data) {
+      const todayKey = PortalTools.toDateKey(new Date());
+      const items = [
+        ...(data?.practices || []).map(practice => ({
+          date: practice.date,
+          time: practice.time,
+          location: practice.location,
+          title: "Practice"
+        })),
+        ...(data?.games || [])
+          .filter(game => String(game.status || "").toLowerCase() !== "final")
+          .map(game => ({
+            date: game.date,
+            time: game.time,
+            location: game.location,
+            title: `${game.homeAway === "Away" ? "@" : "vs"} ${game.opponent || "Opponent"}`
+          }))
+      ];
+      return items
+        .filter(item => String(item.date || "") >= todayKey)
+        .sort((left, right) => String(left.date || "").localeCompare(String(right.date || ""))
+          || String(left.time || "").localeCompare(String(right.time || "")));
+    }
+
+    function privateTeamEventMarkup(item) {
+      return `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+        <div class="font-bold text-slate-900">${escapeHtml(item.title)}</div>
+        <div class="text-slate-600">${escapeHtml(formatPrivateTeamDate(item.date))}${item.time ? ` · ${escapeHtml(item.time)}` : ""}${item.location ? ` · ${escapeHtml(item.location)}` : ""}</div>
+      </div>`;
+    }
+
+    function renderPrivateTeamPage() {
+      const team = state.teams.find(item => item.id === privateTeamPageState.teamId);
+      const allowed = canViewPrivateTeam(team);
+      document.getElementById("sport-subtab-team")?.classList.toggle("hidden", !allowed);
+      document.getElementById("sport-private-overview-card")?.classList.toggle("hidden", !allowed);
+      if (!allowed) return;
+
+      const overview = document.getElementById("sport-private-overview-content");
+      const announcementsEl = document.getElementById("sport-team-announcements");
+      const nextEl = document.getElementById("sport-team-next");
+      const statsEl = document.getElementById("sport-team-stats");
+      if (!overview || !announcementsEl || !nextEl || !statsEl) return;
+
+      if (privateTeamPageState.loading) {
+        overview.innerHTML = `<p class="text-xs text-slate-500">Loading team updates...</p>`;
+        announcementsEl.innerHTML = `<p class="text-xs text-slate-500">Loading announcements...</p>`;
+        nextEl.innerHTML = `<p class="text-xs text-slate-500">Loading schedule...</p>`;
+        statsEl.innerHTML = `<p class="text-xs text-slate-500">Loading team stats...</p>`;
+        return;
+      }
+
+      const data = privateTeamPageState.data;
+      if (!data) {
+        const message = privateTeamPageState.error || "Team updates are unavailable right now.";
+        overview.innerHTML = `<p class="text-xs text-rose-700">${escapeHtml(message)}</p>`;
+        announcementsEl.innerHTML = `<p class="text-xs text-slate-500">${escapeHtml(message)}</p>`;
+        nextEl.innerHTML = `<p class="text-xs text-slate-500">${escapeHtml(message)}</p>`;
+        statsEl.innerHTML = `<p class="text-xs text-slate-500">${escapeHtml(message)}</p>`;
+        return;
+      }
+
+      const settings = data.settings || {};
+      const announcements = settings.showAnnouncements ? (data.announcements || []) : [];
+      const upcoming = settings.showSchedule ? privateTeamUpcoming(data) : [];
+      const stats = settings.showStats ? (data.stats || []) : [];
+      const intro = data.intro || "";
+      const introCard = document.getElementById("sport-team-intro-card");
+      introCard?.classList.toggle("hidden", !intro);
+      if (introCard) document.getElementById("sport-team-intro").textContent = intro;
+      document.getElementById("sport-team-announcements-card")?.classList.toggle("hidden", !settings.showAnnouncements);
+      document.getElementById("sport-team-next-card")?.classList.toggle("hidden", !settings.showSchedule);
+      document.getElementById("sport-team-stats-card")?.classList.toggle("hidden", !settings.showStats);
+
+      const latest = announcements[0];
+      const overviewItems = upcoming.slice(0, 2);
+      overview.innerHTML = [
+        intro ? `<p class="text-xs text-slate-700 whitespace-pre-line">${escapeHtml(intro)}</p>` : "",
+        latest ? `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3">
+          <div class="flex flex-wrap items-center gap-2">
+            ${latest.pinned ? `<span class="rounded bg-amber-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-900">Pinned</span>` : ""}
+            <span class="text-[10px] font-bold uppercase tracking-wide text-amber-900">Latest announcement</span>
+          </div>
+          <div class="mt-1 text-sm font-bold text-slate-900">${escapeHtml(latest.title)}</div>
+          <p class="mt-1 text-xs text-slate-700 whitespace-pre-line">${escapeHtml(latest.body)}</p>
+          <div class="mt-1 text-[10px] text-slate-500">${escapeHtml(latest.postedByName || "Coach")} · ${escapeHtml(formatPrivateTeamDate(latest.publishedAt))}</div>
+        </div>` : "",
+        overviewItems.length ? `<div class="space-y-2">${overviewItems.map(privateTeamEventMarkup).join("")}</div>` : "",
+        !latest && !overviewItems.length ? `<p class="text-xs text-slate-500">No coach updates yet.</p>` : ""
+      ].join("");
+
+      announcementsEl.innerHTML = announcements.length
+        ? announcements.map(item => `<article class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="flex items-center gap-2">
+                ${item.pinned ? `<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-800">Pinned</span>` : ""}
+                <h3 class="font-display text-lg font-bold text-christwood-blue">${escapeHtml(item.title)}</h3>
+              </div>
+              <span class="text-[10px] text-slate-500">${escapeHtml(formatPrivateTeamDate(item.publishedAt))}</span>
+            </div>
+            <p class="mt-2 text-xs text-slate-600 whitespace-pre-line">${escapeHtml(item.body)}</p>
+            <div class="mt-2 text-[10px] font-semibold text-slate-500">Posted by ${escapeHtml(item.postedByName || "Coach")}</div>
+          </article>`).join("")
+        : `<p class="text-xs text-slate-500">No team announcements yet.</p>`;
+
+      nextEl.innerHTML = upcoming.length
+        ? upcoming.slice(0, 10).map(privateTeamEventMarkup).join("")
+        : `<p class="text-xs text-slate-500">Nothing scheduled yet.</p>`;
+
+      const labels = (data.statLabels || []).filter(item => item && item.key);
+      const keys = labels.length
+        ? labels
+        : Object.keys(stats[0]?.stats || {}).slice(0, 6).map(key => ({ key, label: key }));
+      statsEl.innerHTML = stats.length && keys.length
+        ? `<table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-3">Athlete</th>${keys.map(item => `<th class="p-3">${escapeHtml(item.label || item.key)}</th>`).join("")}</tr></thead>
+            <tbody class="divide-y divide-slate-200">
+              ${stats.map(row => `<tr><td class="p-3 font-bold text-slate-900">${escapeHtml(row.studentName || "Athlete")}</td>${keys.map(item => `<td class="p-3 text-slate-700">${escapeHtml(row.stats?.[item.key] ?? "-")}</td>`).join("")}</tr>`).join("")}
+            </tbody>
+          </table>`
+        : `<p class="text-xs text-slate-500">No team stats have been posted yet.</p>`;
+    }
+
+    async function loadStaffPrivateTeamPage(team) {
+      const [settingsResult, announcementsResult, statsResult] = await Promise.all([
+        supabaseClient.from("csw_team_pages")
+          .select("intro,show_roster,show_announcements,show_schedule,show_stats")
+          .eq("team_id", team.id)
+          .maybeSingle(),
+        supabaseClient.from("csw_team_announcements")
+          .select("id,title,body,pinned,posted_by_name,published_at")
+          .eq("team_id", team.id)
+          .order("pinned", { ascending: false })
+          .order("published_at", { ascending: false }),
+        supabaseClient.from("csw_player_stats")
+          .select("student_name,stats,updated_at")
+          .eq("team_id", team.id)
+          .order("student_name", { ascending: true })
+      ]);
+      const error = settingsResult.error || announcementsResult.error || statsResult.error;
+      if (error) throw error;
+      const settings = settingsResult.data || {};
+      const currentData = getCurrentSeasonData();
+      return {
+        team: {
+          id: team.id,
+          name: team.name,
+          coach: team.coach,
+          season: team.season,
+          record: team.record,
+          level: team.level
+        },
+        intro: settings.intro || "",
+        settings: {
+          showRoster: settings.show_roster !== false,
+          showAnnouncements: settings.show_announcements !== false,
+          showSchedule: settings.show_schedule !== false,
+          showStats: settings.show_stats !== false
+        },
+        roster: team.roster || [],
+        announcements: (announcementsResult.data || []).map(row => ({
+          id: row.id,
+          title: row.title,
+          body: row.body,
+          pinned: row.pinned,
+          postedByName: row.posted_by_name,
+          publishedAt: row.published_at
+        })),
+        practices: (currentData.practices || []).filter(item => item.teamId === team.id),
+        games: (currentData.games || []).filter(item => item.teamId === team.id),
+        stats: (statsResult.data || []).map(row => ({
+          studentName: row.student_name,
+          stats: row.stats,
+          updatedAt: row.updated_at
+        })),
+        statLabels: team.statLabels || []
+      };
+    }
+
+    async function loadPrivateTeamPage(team) {
+      const allowed = canViewPrivateTeam(team);
+      document.getElementById("sport-subtab-team")?.classList.toggle("hidden", !allowed);
+      document.getElementById("sport-private-overview-card")?.classList.toggle("hidden", !allowed);
+      if (!allowed) {
+        privateTeamPageState = { teamId: "", loading: false, data: null, error: "", requestId: privateTeamPageState.requestId + 1 };
+        return;
+      }
+      if (privateTeamPageState.teamId === team.id && privateTeamPageState.data) {
+        renderPrivateTeamPage();
+        return;
+      }
+
+      const requestId = privateTeamPageState.requestId + 1;
+      privateTeamPageState = { teamId: team.id, loading: true, data: null, error: "", requestId };
+      renderPrivateTeamPage();
+      if (!supabaseClient) {
+        privateTeamPageState = { ...privateTeamPageState, loading: false, error: "The cloud connection is not ready." };
+        renderPrivateTeamPage();
+        return;
+      }
+
+      let data = null;
+      let error = null;
+      try {
+        const args = { p_team_id: team.id };
+        if (window.cswPreviewState?.active && currentSession?.email) args.p_student_email = currentSession.email;
+        const result = await supabaseClient.rpc("get_csw_student_team_page", args);
+        if (!result.error && result.data) data = result.data;
+        else error = result.error;
+      } catch (caught) {
+        error = caught;
+      }
+
+      if (!data && ["COACH", "AD"].includes(currentSession.role)) {
+        try {
+          data = await loadStaffPrivateTeamPage(team);
+          error = null;
+        } catch (caught) {
+          error = caught;
+        }
+      }
+
+      if (privateTeamPageState.requestId !== requestId || privateTeamPageState.teamId !== team.id) return;
+      privateTeamPageState = {
+        teamId: team.id,
+        loading: false,
+        data,
+        error: data ? "" : (error?.message || "Team updates are unavailable right now."),
+        requestId
+      };
+      renderPrivateTeamPage();
+    }
+
     function renderSportPageContent(team) {
       const currentData = getCurrentSeasonData();
       const teamGames = currentData.games.filter(g => g.teamId === team.id);
@@ -1776,9 +2038,14 @@
           </div>
         `).join("");
 
-      document.getElementById("sport-overview-games").innerHTML = teamGames.length === 0
-        ? `<p class="text-xs text-slate-500">No contests scheduled yet.</p>`
-        : teamGames.slice(0, 4).map(g => `
+      const todayKey = PortalTools.toDateKey(new Date());
+      const upcomingTeamGames = teamGames
+        .filter(game => String(game.status || "").toLowerCase() !== "final" && String(game.date || "") >= todayKey)
+        .sort((left, right) => String(left.date || "").localeCompare(String(right.date || ""))
+          || String(left.time || "").localeCompare(String(right.time || "")));
+      document.getElementById("sport-overview-games").innerHTML = upcomingTeamGames.length === 0
+        ? `<p class="text-xs text-slate-500">No upcoming contests scheduled.</p>`
+        : upcomingTeamGames.slice(0, 4).map(g => `
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
               <div>
                 <div class="font-bold text-slate-900">${escapeHtml(g.date)} • ${escapeHtml(g.time)}</div>
@@ -1905,6 +2172,8 @@
               ? `<div class="col-span-full text-center pt-2"><button type="button" onclick="loadMoreGalleryVideos()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-christwood-blue hover:border-christwood-royal">Load more videos (${videoItems.length - galleryVideoLimit} remaining)</button></div>`
               : "");
       }
+
+      if (privateTeamPageState.teamId === team.id) renderPrivateTeamPage();
 
       // Forms Tab
       const formsContainer = document.getElementById("sport-forms-list");

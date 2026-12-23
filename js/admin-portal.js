@@ -2802,6 +2802,20 @@
       renderPublicPortal();
       e.target.reset();
       showToast("Practice session added!", "success");
+      const practiceTeam = state.teams.find(item => item.id === teamId);
+      // Reuse the deployed game schedule push so practices reach the same roster, staff, and parent recipients.
+      if (typeof sendPushNotification === "function") {
+        void sendPushNotification({
+          type: "game",
+          teamId,
+          teamName: practiceTeam?.name || "Christwood",
+          opponent: "Practice",
+          date,
+          time,
+          location,
+          status: "Practice scheduled"
+        });
+      }
       if (includePlanner) window.EventPlanner?.openForEvent("practice", data.id);
     }
 
@@ -2916,6 +2930,20 @@
       renderAttendanceSummary();
       renderPublicPortal();
       showToast(`Copied ${data?.length || rows.length} practice${(data?.length || rows.length) === 1 ? "" : "s"}${skipped ? `; ${skipped} duplicate${skipped === 1 ? "" : "s"} skipped` : ""}.`, "success");
+      const copied = [...(data || [])].sort((left, right) => String(left.practice_date || "").localeCompare(String(right.practice_date || "")));
+      if (copied[0] && typeof sendPushNotification === "function") {
+        const practiceTeam = state.teams.find(item => item.id === teamId);
+        void sendPushNotification({
+          type: "game",
+          teamId,
+          teamName: practiceTeam?.name || "Christwood",
+          opponent: "Practice",
+          date: copied[0].practice_date,
+          time: copied[0].practice_time || "",
+          location: copied[0].location || "",
+          status: `${copied.length} practice${copied.length === 1 ? "" : "s"} added`
+        });
+      }
     }
 
     function renderAdminPractices() {

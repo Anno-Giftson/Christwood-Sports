@@ -198,7 +198,7 @@
           features: [
             { name: "My teams", where: "My Sports", body: "See every program you are rostered on, your jersey number, position, and any team title such as Captain or Leader." },
             { name: "Program pages", where: "Teams & Rosters → Open Team Page", body: "View your team's public overview, roster, schedule, results, photos, and team forms." },
-            { name: "Team pages", where: "My Sports → Open team page", body: "See your team's roster, schedule, points, and coach announcements. Click a teammate's card to see their headline, bio, and links." },
+            { name: "Team pages", where: "My Sports → Open team hub", body: "Open the normal team page. When you are signed in, a Team Hub tab adds coach announcements, next practices and contests, and team stats that visitors cannot see." },
             { name: "My profile photo", where: "My Sports → Settings", body: "Upload, change, or remove your own profile photo when the Athletic Director has enabled student photo updates." },
             { name: "Athlete profile and portfolio", where: "My Sports → Settings", body: "Add your sports, headline, bio, achievements, stats, links, and highlight video when the Athletic Director allows student profile updates." }
           ]
@@ -206,7 +206,7 @@
         {
           title: "Schedule and game day",
           features: [
-            { name: "Practices", where: "My Sports → Upcoming Practice Schedule", body: "See practice date, time, and location with map and calendar links. If you have attendance access, a Take Attendance button may appear." },
+            { name: "Practices", where: "My Sports → Upcoming Practice Schedule", body: "See practice date, time, and location with map and calendar links. You get an alert when a coach adds a practice. If you have attendance access, a Take Attendance button may appear." },
             { name: "Games", where: "My Sports → Upcoming Games", body: "See opponents, dates, times, locations, results, and travel details your coach has shared." },
             { name: "Bus RSVP", where: "My Sports → Away game", body: "Mark whether you are riding the bus or not riding. Coaches see the response in the Game Day travel log." },
             { name: "Early dismissal", where: "My Sports → Upcoming Games & Dismissals", body: "See early-dismissal information released by your coach or AD." }

@@ -906,6 +906,7 @@
     <div class="bg-white border-b border-slate-200 sticky top-16 sm:top-20 z-30 shadow-sm">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-1 sm:gap-2">
         <button onclick="switchSportSubTab('overview')" id="sport-subtab-overview" class="px-4 py-3.5 text-sm whitespace-nowrap tab-active transition">Overview &amp; News</button>
+        <button onclick="switchSportSubTab('team')" id="sport-subtab-team" class="hidden px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Team Hub</button>
         <button onclick="switchSportSubTab('schedule')" id="sport-subtab-schedule" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Schedule &amp; Scores</button>
         <button onclick="switchSportSubTab('roster')" id="sport-subtab-roster" class="px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Team Roster</button>
         <button onclick="switchSportSubTab('stats')" id="sport-subtab-stats" class="hidden px-4 py-3.5 text-sm font-semibold text-slate-600 hover:text-christwood-blue whitespace-nowrap transition">Stat Leaders</button>
@@ -935,6 +936,18 @@
               <button onclick="switchSportSubTab('schedule')" class="text-xs font-bold text-christwood-royal hover:underline">Full Schedule →</button>
             </div>
             <div id="sport-overview-games" class="space-y-2.5"></div>
+          </div>
+          <div id="sport-private-overview-card" class="hidden bg-white rounded-2xl border border-sky-200 p-6 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div>
+                <h3 class="font-display text-lg font-bold text-christwood-blue uppercase">Team Hub</h3>
+                <p class="text-xs text-slate-500">Coach updates for signed-in athletes, coaches, and ADs.</p>
+              </div>
+              <button type="button" onclick="switchSportSubTab('team')" class="text-xs font-bold text-christwood-royal hover:underline">Open Team Hub →</button>
+            </div>
+            <div id="sport-private-overview-content" class="space-y-3">
+              <p class="text-xs text-slate-500">Loading team updates...</p>
+            </div>
           </div>
         </div>
         <div class="space-y-6">
@@ -998,6 +1011,37 @@
         <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-1">Season Stat Leaders</h2>
         <p class="text-xs text-slate-500 mb-4">Published by the Athletics office. Only sports with public stats enabled appear here.</p>
         <div id="sport-stats-content" class="grid md:grid-cols-2 gap-4"></div>
+      </div>
+
+      <!-- Sub-Tab 3c: Private Team Hub -->
+      <div id="sport-panel-team" class="hidden space-y-6">
+        <div id="sport-team-intro-card" class="hidden bg-white rounded-2xl border border-sky-200 p-6 shadow-sm">
+          <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-2">Coach Notes</h2>
+          <p id="sport-team-intro" class="text-sm text-slate-700 whitespace-pre-line"></p>
+        </div>
+        <div id="sport-team-announcements-card" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="font-display text-xl font-bold text-christwood-blue uppercase">Coach Announcements</h2>
+              <p class="text-xs text-slate-500">Only signed-in athletes, coaches, and ADs can see these updates.</p>
+            </div>
+          </div>
+          <div id="sport-team-announcements" class="space-y-3">
+            <p class="text-xs text-slate-500">Loading announcements...</p>
+          </div>
+        </div>
+        <div id="sport-team-next-card" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Next Practices &amp; Contests</h2>
+          <div id="sport-team-next" class="space-y-2">
+            <p class="text-xs text-slate-500">Loading schedule...</p>
+          </div>
+        </div>
+        <div id="sport-team-stats-card" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <h2 class="font-display text-xl font-bold text-christwood-blue uppercase mb-4">Team Stats</h2>
+          <div id="sport-team-stats" class="overflow-x-auto">
+            <p class="text-xs text-slate-500">Loading team stats...</p>
+          </div>
+        </div>
       </div>
 
       <!-- Sub-Tab 4: Photos & Media (Photos + Videos Sub-Tabs, Full Uncropped View & Custom Photo Sizes) -->
@@ -3875,7 +3919,6 @@
   <script src="./js/staff-directory.js" defer></script>
   <script src="./js/profile-photo.js" defer></script>
   <script src="./js/athlete-profile.js" defer></script>
-  <script src="./js/student-team-page.js" defer></script>
   <script src="./js/athletics-ops.js" defer></script>
   <script src="./js/game-day-live.js" defer></script>
   <script src="./js/offline-coach.js" defer></script>
