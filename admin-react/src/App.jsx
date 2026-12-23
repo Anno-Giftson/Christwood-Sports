@@ -153,6 +153,14 @@ export default function App() {
   }, [session?.user?.id]);
 
   useEffect(() => {
+    if (window.parent === window || activeFeature.id === "__newtab") return;
+    window.parent.postMessage(
+      { type: "csw-admin-tab-changed", tab: activeFeature.tab || activeFeature.id },
+      window.location.origin
+    );
+  }, [activeFeature.id]);
+
+  useEffect(() => {
     let active = true;
     const user = session?.user;
     if (!user) {

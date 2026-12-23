@@ -201,6 +201,12 @@ const paths = {
     </>
   ),
   chevron: <path d="m8 10 4 4 4-4" />,
+  split: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M12 4v16" />
+    </>
+  ),
   external: (
     <>
       <path d="M14 4h6v6M20 4l-9 9" />

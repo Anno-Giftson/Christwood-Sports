@@ -7,6 +7,12 @@ export function Login() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  function backToPortal(event) {
+    if (window.parent === window) return;
+    event.preventDefault();
+    window.parent.postMessage({ type: "csw-open-public" }, window.location.origin);
+  }
+
   async function submit(event) {
     event.preventDefault();
     setError("");
@@ -62,7 +68,7 @@ export function Login() {
           </button>
         </form>
         <div className="login-footer">
-          <a href="../index.html" target="_top">← Back to the public portal</a>
+          <a href="../index.html" target="_top" onClick={backToPortal}>← Back to the public portal</a>
           <span>All admin modules · Live Supabase data</span>
         </div>
       </div>

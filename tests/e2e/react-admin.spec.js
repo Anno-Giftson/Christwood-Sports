@@ -358,9 +358,23 @@ test.describe("React admin shell", () => {
     await expect(browserBar).toBeVisible();
     await expect(browserBar.getByRole("tab", { name: "Today" })).toBeVisible();
 
-    await page.getByLabel("Open a section in a new tab").selectOption("reports");
+    await browserBar.getByRole("button", { name: "New tab" }).click();
+    await expect(browserBar.getByRole("tab", { name: "New tab" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "New tab", level: 2 })).toBeVisible();
+    await page.getByLabel("Search pages for the new tab").fill("reports");
+    await page.locator(".newtab-card .launchpad-card", { hasText: "Reports" }).click();
     await expect(browserBar.getByRole("tab", { name: "Reports" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+
+    await browserBar.getByRole("button", { name: "Split view" }).click();
+    await expect(page.locator(".browser-split")).toBeVisible();
+    await expect(page.getByLabel("Reports pane")).toBeVisible();
+    await expect(page.getByLabel("Today pane")).toBeVisible();
+    await page.getByLabel("Right").selectOption("consent");
+    await expect(page.getByLabel("Consent pane")).toBeVisible();
+    await page.getByRole("button", { name: "Exit split" }).click();
+    await expect(page.locator(".browser-split")).toHaveCount(0);
+
     await browserBar.getByRole("tab", { name: "Today" }).click();
     await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
 
@@ -470,6 +484,19 @@ test.describe("Admin entry routing", () => {
     await expect(page).toHaveURL(/#view\/admin/);
     const frame = page.frameLocator("#react-admin-frame");
     await expect(frame.getByRole("heading", { name: "Today at Christwood Athletics" })).toBeVisible();
+    const header = page.locator("body > header");
+    await expect(header).toBeVisible();
+    const headerBox = await header.boundingBox();
+    const frameBox = await page.locator("#react-admin-frame").boundingBox();
+    expect(frameBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 2);
+    await frame.getByRole("button", { name: /Reports/ }).first().click();
+    await expect(frame.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+    await frame.getByRole("button", { name: "Public site" }).click();
+    await expect(page.locator("#public-view")).toBeVisible();
+    await expect(page.locator("#admin-view")).toHaveClass(/hidden/);
+    await page.locator("#nav-admin-btn").click();
+    await expect(frame.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+    await expect(page).toHaveURL(/adminTab=reports/);
   });
 
   test("sport page manage opens the matching React team editor", async ({ page }) => {

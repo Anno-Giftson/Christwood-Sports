@@ -8,6 +8,16 @@ import { accentStyle } from "../lib/view-preferences";
 
 export const NAV_ITEMS = NATIVE_FEATURES;
 
+const NEW_TAB_ID = "__newtab";
+const NEW_TAB_FEATURE = {
+  id: NEW_TAB_ID,
+  label: "New tab",
+  hint: "Choose a section",
+  description: "Open a section in this tab.",
+  kind: "newtab",
+  icon: "plus",
+};
+
 function matches(feature, query) {
   if (!query) return true;
   return `${feature.label} ${feature.hint || ""} ${feature.description || ""}`
@@ -72,6 +82,9 @@ export function Layout({
   const [viewOpen, setViewOpen] = useState(false);
   const [launchQuery, setLaunchQuery] = useState("");
   const [browserTabs, setBrowserTabs] = useState([activeTab]);
+  const [browserActiveId, setBrowserActiveId] = useState(activeTab);
+  const [splitTab, setSplitTab] = useState("");
+  const [newTabQuery, setNewTabQuery] = useState("");
   const browserHistoryRef = useRef([activeTab]);
   const browserIndexRef = useRef(0);
   const [, setBrowserVersion] = useState(0);
@@ -83,11 +96,17 @@ export function Layout({
     [visibleFeatures]
   );
   const groups = useMemo(() => visibleGroupsForRole(role), [role]);
-  const activeFeature = visibleFeatures.find((feature) => feature.id === activeTab) || visibleFeatures[0] || NATIVE_FEATURES[0];
+  const displayedId = viewMode === "browser" ? browserActiveId : activeTab;
+  const activeFeature = displayedId === NEW_TAB_ID
+    ? NEW_TAB_FEATURE
+    : visibleFeatures.find((feature) => feature.id === displayedId) || visibleFeatures[0] || NATIVE_FEATURES[0];
   const activeGroup = groups.find((group) => group.id === activeFeature?.group);
+  const splitFeature = visibleFeatures.find((feature) => feature.id === splitTab) || null;
   const topFeature = viewMode === "launchpad"
     ? { label: "Launchpad", hint: "Every section you can access" }
-    : activeFeature;
+    : splitFeature
+      ? { label: `${activeFeature.label} + ${splitFeature.label}`, hint: "Split view" }
+      : activeFeature;
 
   const [openGroups, setOpenGroups] = useState(() => initialOpenGroups(groups, navGroupMode, activeGroup));
   const navGroupModeRef = useRef(navGroupMode);
@@ -108,8 +127,10 @@ export function Layout({
   }, [navGroupMode, activeGroup]);
 
   useEffect(() => {
+    setBrowserActiveId(activeTab);
     if (viewMode !== "browser") {
       setBrowserTabs([activeTab]);
+      setSplitTab("");
       browserHistoryRef.current = [activeTab];
       browserIndexRef.current = 0;
       setBrowserVersion((value) => value + 1);
@@ -117,6 +138,12 @@ export function Layout({
     }
     setBrowserTabs((tabs) => tabs.includes(activeTab) ? tabs : [...tabs, activeTab]);
   }, [activeTab, viewMode]);
+
+  useEffect(() => {
+    if (!splitTab || splitTab !== browserActiveId) return;
+    const next = visibleFeatures.find((feature) => feature.id !== browserActiveId);
+    setSplitTab(next?.id || "");
+  }, [browserActiveId, splitTab, visibleFeatures]);
 
   const normalizedQuery = query.trim().toLowerCase();
   const shownNative = nativeFeatures.filter((feature) => matches(feature, normalizedQuery));
@@ -136,6 +163,14 @@ export function Layout({
     }))
     .filter((group) => group.features.length);
   const launchNative = nativeFeatures.filter((feature) => matches(feature, launchNeedle));
+  const newTabNeedle = newTabQuery.trim().toLowerCase();
+  const newTabNative = nativeFeatures.filter((feature) => matches(feature, newTabNeedle));
+  const newTabGroups = groups
+    .map((group) => ({
+      ...group,
+      features: group.features.filter((feature) => matches(feature, newTabNeedle)),
+    }))
+    .filter((group) => group.features.length);
 
   function toggleGroup(groupId) {
     setOpenGroups((current) => {
@@ -147,13 +182,24 @@ export function Layout({
   }
 
   function openFeature(id) {
+    setBrowserActiveId(id);
     onTabChange(id);
     setMenuOpen(false);
+  }
+
+  function openPublicPortal(event) {
+    if (window.parent !== window) {
+      event?.preventDefault();
+      window.parent.postMessage({ type: "csw-open-public" }, window.location.origin);
+      return;
+    }
+    window.location.href = "../index.html";
   }
 
   function selectBrowserTab(id, push = true) {
     if (!id) return;
     setBrowserTabs((tabs) => tabs.includes(id) ? tabs : [...tabs, id]);
+    setBrowserActiveId(id);
     if (push) {
       const next = browserHistoryRef.current.slice(0, browserIndexRef.current + 1);
       if (next[next.length - 1] !== id) next.push(id);
@@ -161,7 +207,36 @@ export function Layout({
       browserIndexRef.current = next.length - 1;
       setBrowserVersion((value) => value + 1);
     }
+    if (id !== NEW_TAB_ID) onTabChange(id);
+  }
+
+  function openNewTab() {
+    setBrowserTabs((tabs) => tabs.includes(NEW_TAB_ID) ? tabs : [...tabs, NEW_TAB_ID]);
+    setBrowserActiveId(NEW_TAB_ID);
+    setNewTabQuery("");
+  }
+
+  function chooseNewTabSection(id) {
+    if (!id) return;
+    setBrowserTabs((tabs) => tabs.map((tab) => tab === NEW_TAB_ID ? id : tab));
+    setNewTabQuery("");
+    setBrowserActiveId(id);
     onTabChange(id);
+  }
+
+  function toggleSplitView() {
+    if (splitTab) {
+      setSplitTab("");
+      return;
+    }
+    const leftId = activeFeature.id === NEW_TAB_ID ? visibleFeatures[0]?.id : activeFeature.id;
+    if (!leftId) return;
+    if (activeFeature.id === NEW_TAB_ID) {
+      setBrowserActiveId(leftId);
+      onTabChange(leftId);
+    }
+    const next = visibleFeatures.find((feature) => feature.id !== leftId);
+    if (next) setSplitTab(next.id);
   }
 
   function browserBack() {
@@ -169,7 +244,7 @@ export function Layout({
     browserIndexRef.current -= 1;
     const id = browserHistoryRef.current[browserIndexRef.current];
     setBrowserVersion((value) => value + 1);
-    if (id) onTabChange(id);
+    if (id) selectBrowserTab(id, false);
   }
 
   function browserForward() {
@@ -177,14 +252,14 @@ export function Layout({
     browserIndexRef.current += 1;
     const id = browserHistoryRef.current[browserIndexRef.current];
     setBrowserVersion((value) => value + 1);
-    if (id) onTabChange(id);
+    if (id) selectBrowserTab(id, false);
   }
 
   function closeBrowserTab(id) {
     const remaining = browserTabs.filter((tab) => tab !== id);
     if (!remaining.length) return;
     setBrowserTabs(remaining);
-    if (id === activeTab) {
+    if (id === browserActiveId) {
       const index = browserTabs.indexOf(id);
       selectBrowserTab(remaining[Math.max(0, index - 1)], false);
     }
@@ -210,11 +285,66 @@ export function Layout({
     window.location.href = preview?.returnTo || "./shell.html";
   }
 
-  const content = (feature) => (
-    <div className="page-enter" key={feature.id}>
-      {renderFeature ? renderFeature(feature) : children}
-    </div>
-  );
+  const content = (feature) => {
+    if (feature.id === NEW_TAB_ID) {
+      return (
+        <div className="page-enter newtab-page" key={NEW_TAB_ID}>
+          <section className="newtab-card">
+            <p className="eyebrow">Command center</p>
+            <h2>New tab</h2>
+            <p>Search for the page you want to open in this tab.</p>
+            <label className="newtab-search">
+              <Icon name="search" size={17} />
+              <input
+                type="search"
+                value={newTabQuery}
+                onChange={(event) => setNewTabQuery(event.target.value)}
+                placeholder="Search pages, e.g. sports pages, rosters, game day…"
+                aria-label="Search pages for the new tab"
+                autoFocus
+              />
+            </label>
+            {newTabNative.length ? (
+              <section className="newtab-group">
+                <h3>Quick access</h3>
+                <div className="launchpad-grid">
+                  {newTabNative.map((item) => (
+                    <button type="button" className="launchpad-card" key={item.id} onClick={() => chooseNewTabSection(item.id)}>
+                      <span>{item.hint || "Quick access"}</span>
+                      <strong>{item.label}</strong>
+                      <small>Open in this tab →</small>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {newTabGroups.map((group) => (
+              <section className="newtab-group" key={group.id}>
+                <h3>{group.label}</h3>
+                <div className="launchpad-grid">
+                  {group.features.map((item) => (
+                    <button type="button" className="launchpad-card" key={item.id} onClick={() => chooseNewTabSection(item.id)}>
+                      <span>{group.label}</span>
+                      <strong>{item.label}</strong>
+                      <small>Open in this tab →</small>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+            {!newTabNative.length && !newTabGroups.length ? (
+              <div className="launchpad-empty">No pages match “{newTabQuery}”.</div>
+            ) : null}
+          </section>
+        </div>
+      );
+    }
+    return (
+      <div className="page-enter" key={feature.id}>
+        {renderFeature ? renderFeature(feature) : children}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -303,7 +433,7 @@ export function Layout({
         </div>
 
         <div className="sidebar-footer">
-          <a className="portal-link" href="../index.html" target="_top">
+          <a className="portal-link" href="../index.html" target="_top" onClick={openPublicPortal}>
             <Icon name="arrow" size={16} />
             Open public portal
           </a>
@@ -329,6 +459,12 @@ export function Layout({
             <h1>{topFeature.label}</h1>
           </div>
           <div className="topbar-actions">
+            {!preview ? (
+              <button className="button button-ghost" type="button" onClick={openPublicPortal}>
+                <Icon name="globe" size={16} />
+                <span>Public site</span>
+              </button>
+            ) : null}
             {activeFeature.kind === "classic" && !preview && viewMode !== "launchpad" ? (
               <a className="button button-ghost" href={classicFullHref(activeFeature)} target="_blank" rel="noopener">
                 <Icon name="external" size={16} />
@@ -420,11 +556,11 @@ export function Layout({
                 </div>
                 <div className="browser-tabs">
                   {browserTabs.map((id) => {
-                    const feature = visibleFeatures.find((item) => item.id === id);
+                    const feature = id === NEW_TAB_ID ? NEW_TAB_FEATURE : visibleFeatures.find((item) => item.id === id);
                     if (!feature) return null;
                     return (
-                      <div className={`browser-tab ${id === activeTab ? "is-active" : ""}`} key={id}>
-                        <button type="button" role="tab" aria-selected={id === activeTab} onClick={() => selectBrowserTab(id)}>
+                      <div className={`browser-tab ${id === browserActiveId ? "is-active" : ""}`} key={id}>
+                        <button type="button" role="tab" aria-selected={id === browserActiveId} onClick={() => selectBrowserTab(id)}>
                           <Icon name={feature.icon} size={14} />
                           <span>{feature.label}</span>
                         </button>
@@ -435,29 +571,66 @@ export function Layout({
                     );
                   })}
                 </div>
-                <select
-                  className="browser-new-tab"
-                  aria-label="Open a section in a new tab"
-                  value=""
-                  onChange={(event) => selectBrowserTab(event.target.value)}
-                >
-                  <option value="">New tab…</option>
-                  {visibleFeatures.filter((feature) => !browserTabs.includes(feature.id)).map((feature) => (
-                    <option key={feature.id} value={feature.id}>{feature.label}</option>
-                  ))}
-                </select>
+                <div className="browser-actions">
+                  <button type="button" className="browser-new-tab" onClick={openNewTab} title="New tab">
+                    <Icon name="plus" size={14} />
+                    <span>New tab</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`icon-button browser-split-toggle ${splitFeature ? "is-active" : ""}`}
+                    aria-label={splitFeature ? "Close split view" : "Split view"}
+                    aria-pressed={Boolean(splitFeature)}
+                    title={splitFeature ? "Close split view" : "Split view"}
+                    onClick={toggleSplitView}
+                  >
+                    <Icon name="split" size={16} />
+                  </button>
+                </div>
               </div>
-              <div className="browser-pages">
-                {browserTabs.map((id) => {
-                  const feature = visibleFeatures.find((item) => item.id === id);
-                  if (!feature) return null;
-                  return (
-                    <div className={`browser-page ${id === activeTab ? "is-active" : ""}`} key={id}>
-                      {content(feature)}
+              {splitFeature ? (
+                <div className="browser-split">
+                  <div className="browser-split-toolbar">
+                    <span className="browser-split-kicker">Split view</span>
+                    <label>
+                      <span>Left</span>
+                      <select value={activeFeature.id} onChange={(event) => selectBrowserTab(event.target.value)}>
+                        {visibleFeatures.map((feature) => <option key={feature.id} value={feature.id}>{feature.label}</option>)}
+                      </select>
+                    </label>
+                    <span className="browser-split-plus">+</span>
+                    <label>
+                      <span>Right</span>
+                      <select value={splitFeature.id} onChange={(event) => setSplitTab(event.target.value)}>
+                        {visibleFeatures.filter((feature) => feature.id !== activeFeature.id).map((feature) => (
+                          <option key={feature.id} value={feature.id}>{feature.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <button type="button" className="button button-ghost" onClick={() => setSplitTab("")}>Exit split</button>
+                  </div>
+                  <div className="browser-split-grid">
+                    <div className="browser-split-pane" aria-label={`${activeFeature.label} pane`}>
+                      {content(activeFeature)}
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="browser-split-pane" aria-label={`${splitFeature.label} pane`}>
+                      {content(splitFeature)}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="browser-pages">
+                  {browserTabs.map((id) => {
+                    const feature = id === NEW_TAB_ID ? NEW_TAB_FEATURE : visibleFeatures.find((item) => item.id === id);
+                    if (!feature) return null;
+                    return (
+                      <div className={`browser-page ${id === browserActiveId ? "is-active" : ""}`} key={id}>
+                        {content(feature)}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </>
           ) : viewMode === "launchpad" ? (
             <section className="launchpad">
@@ -552,7 +725,18 @@ export function AccessDenied({ profile, user, onSignOut }) {
           <strong>{profile?.full_name || user?.email}</strong>, but that account does not have an admin role.
         </p>
         <div className="login-actions">
-          <a className="button button-primary" href="../index.html" target="_top">Open the public portal</a>
+          <a
+            className="button button-primary"
+            href="../index.html"
+            target="_top"
+            onClick={(event) => {
+              if (window.parent === window) return;
+              event.preventDefault();
+              window.parent.postMessage({ type: "csw-open-public" }, window.location.origin);
+            }}
+          >
+            Open the public portal
+          </a>
           <button className="button button-ghost" type="button" onClick={onSignOut}>Sign out</button>
         </div>
       </div>

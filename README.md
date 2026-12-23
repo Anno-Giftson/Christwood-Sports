@@ -50,7 +50,7 @@ The suite mocks Supabase REST calls, so it does not need credentials. It covers 
 
 ## React admin shell
 
-The React admin shell is embedded in the main portal. Clicking **Admin Center**, **Supervisor**, or signing in as staff opens `react-admin/shell.html` inside `index.html#view/admin`, so the admin experience no longer navigates to a separate site. Its source is in `admin-react/` and the built output is committed in `react-admin/` because GitHub Pages serves the repository root without a build step. The classic admin is still available as a separate fallback at `/admin/`.
+The React admin shell is embedded in the main portal. Clicking **Admin Center**, **Supervisor**, or signing in as staff opens `react-admin/shell.html` inside `index.html#view/admin`, below the normal site header. The header stays visible, and the React **Public site** control switches back to the public portal without leaving the site. Its source is in `admin-react/` and the built output is committed in `react-admin/` because GitHub Pages serves the repository root without a build step. The classic admin is still available as a separate fallback at `/admin/`. In **Browser tabs** mode, React supports real tabs, a searchable **New tab** page, and a two-pane split view.
 
 Build it locally with:
 

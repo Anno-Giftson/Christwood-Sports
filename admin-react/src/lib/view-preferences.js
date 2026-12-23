@@ -1,6 +1,6 @@
 export const VIEW_MODES = {
   classic: { label: "Classic", hint: "Sidebar navigation with one section at a time." },
-  browser: { label: "Browser tabs", hint: "Open several sections as tabs, then move back and forward." },
+  browser: { label: "Browser tabs", hint: "Open sections as tabs, split two side by side, or start a new tab." },
   focus: { label: "Focus", hint: "Hide the sidebar and work in one full-width section." },
   launchpad: { label: "Launchpad", hint: "Start from a searchable grid of every section." }
 };

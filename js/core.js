@@ -2732,11 +2732,19 @@
       history.replaceState({ ...(history.state || {}), christwoodView: "admin" }, "", url.toString());
     }
 
+    function positionReactAdminEmbed() {
+      const header = document.querySelector("body > header");
+      const top = header ? Math.max(0, Math.round(header.getBoundingClientRect().bottom)) : 0;
+      document.documentElement.style.setProperty("--react-admin-top", `${top}px`);
+    }
+
     function renderReactAdminShell() {
       const adminView = document.getElementById("admin-view");
       if (!adminView || !reactAdminFrame()) return;
       adminView.classList.add("admin-react-embed");
       document.body.classList.add("react-admin-active");
+      positionReactAdminEmbed();
+      bindReactAdminBridge();
     }
     window.renderReactAdminShell = renderReactAdminShell;
 
@@ -2751,10 +2759,11 @@
       if (!frame) return false;
       renderReactAdminShell();
       const query = new URLSearchParams(window.location.search);
-      const requested = tab || query.get("adminTab") || "";
-      const teamId = options.teamId || (!tab ? query.get("team") || "" : "");
-      const studentEmail = options.studentEmail || (!tab ? query.get("student") || "" : "");
-      const needsReload = !frame.dataset.loaded || Boolean(teamId) || Boolean(studentEmail);
+      const loaded = Boolean(frame.dataset.loaded);
+      const requested = tab || (!loaded ? query.get("adminTab") || "" : "");
+      const teamId = options.teamId || (!tab && !loaded ? query.get("team") || "" : "");
+      const studentEmail = options.studentEmail || (!tab && !loaded ? query.get("student") || "" : "");
+      const needsReload = !loaded || Boolean(teamId) || Boolean(studentEmail);
       if (needsReload) {
         const nextSrc = reactAdminUrl(requested, { teamId, studentEmail }).toString();
         delete frame.dataset.loaded;
@@ -2762,7 +2771,9 @@
       } else if (requested && frame.contentWindow) {
         frame.contentWindow.postMessage({ type: "csw-admin-navigate", tab: requested }, window.location.origin);
       }
-      syncReactAdminLocation(requested, { teamId, studentEmail });
+      if (!loaded || tab || teamId || studentEmail) {
+        syncReactAdminLocation(requested, { teamId, studentEmail });
+      }
       return true;
     }
     window.openReactAdminTab = openReactAdminTab;
@@ -2781,6 +2792,29 @@
     }
     window.openAdminWorkspace = openAdminWorkspace;
     window.openReactAdmin = openAdminWorkspace;
+
+    function bindReactAdminBridge() {
+      if (window.__reactAdminBridgeBound) return;
+      window.__reactAdminBridgeBound = true;
+      window.addEventListener("resize", () => {
+        if (document.getElementById("admin-view")?.classList.contains("admin-react-embed")) positionReactAdminEmbed();
+      });
+      window.addEventListener("message", event => {
+        if (event.origin !== window.location.origin) return;
+        if (event.data?.type === "csw-open-public") {
+          switchMainView("public");
+          return;
+        }
+        if (event.data?.type === "csw-admin-tab-changed") {
+          const url = new URL(window.location.href);
+          const tab = String(event.data.tab || "");
+          if (tab) url.searchParams.set("adminTab", tab);
+          else url.searchParams.delete("adminTab");
+          url.hash = "#view/admin";
+          history.replaceState({ ...(history.state || {}), christwoodView: "admin" }, "", url.toString());
+        }
+      });
+    }
 
     function switchMainView(view, preserveScroll = false) {
       if (requiresFirstLoginPasswordChange(currentSession?.role) && currentSession.mustChangePassword) {

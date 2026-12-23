@@ -1004,7 +1004,10 @@ html.dark .admin-floating-actions button { background: #0f172a; border-color: #3
 #admin-view.admin-react-embed #react-admin-embed {
   display: block;
   position: fixed;
-  inset: 0;
+  top: var(--react-admin-top, 0px);
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 90;
   background: #f8fafc;
 }
