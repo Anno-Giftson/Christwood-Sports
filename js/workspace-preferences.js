@@ -92,7 +92,7 @@
     }
   }
 
-  function apply() {
+  function apply(options = {}) {
     if (typeof document === "undefined") return;
     const html = document.documentElement;
     const accent = ACCENTS[state.accent] || ACCENTS.blue;
@@ -110,7 +110,11 @@
     refreshSummaries();
     try {
       if (root.parent && root.parent !== root) {
-        root.parent.postMessage({ type: "csw-workspace-prefs-updated", preferences: { ...state } }, root.location.origin);
+        root.parent.postMessage({
+          type: "csw-workspace-prefs-updated",
+          preferences: { ...state },
+          userInitiated: options.userInitiated === true
+        }, root.location.origin);
       }
     } catch {
       // The shell can still read the saved preference from local storage.
@@ -141,7 +145,7 @@
   async function save(patch) {
     state = normalize({ ...state, ...patch });
     writeLocal();
-    apply();
+    apply({ userInitiated: true });
     if (sessionId() === "guest") return false;
     const features = root.AdvancedFeatures;
     if (!features?.savePreferences) return true;
@@ -333,7 +337,7 @@
   function reset() {
     state = { ...DEFAULTS };
     writeLocal();
-    apply();
+    apply({ userInitiated: true });
     renderModalBody();
     setSavedStatus("Reset");
     const features = root.AdvancedFeatures;

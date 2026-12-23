@@ -2812,6 +2812,18 @@
           else url.searchParams.delete("adminTab");
           url.hash = "#view/admin";
           history.replaceState({ ...(history.state || {}), christwoodView: "admin" }, "", url.toString());
+          return;
+        }
+        if (event.data?.type === "csw-preview-exit") {
+          const frame = reactAdminFrame();
+          if (!frame) return;
+          const query = new URLSearchParams(window.location.search);
+          const nextSrc = reactAdminUrl(query.get("adminTab") || "", {
+            teamId: query.get("team") || "",
+            studentEmail: query.get("student") || ""
+          }).toString();
+          delete frame.dataset.loaded;
+          frame.src = nextSrc;
         }
       });
     }

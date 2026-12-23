@@ -460,11 +460,16 @@ export function Layout({
   }, [profile?.avatar_url]);
 
   function exitPreview() {
+    const returnTo = preview?.returnTo || "";
+    if (returnTo) {
+      window.location.href = returnTo;
+      return;
+    }
     if (window.parent !== window) {
       window.parent.postMessage({ type: "csw-preview-exit" }, window.location.origin);
       return;
     }
-    window.location.href = preview?.returnTo || "./shell.html";
+    window.location.href = "./shell.html";
   }
 
   const content = (feature, tabId = feature.id) => {
@@ -667,11 +672,11 @@ export function Layout({
                 <small>{role}</small>
               </span>
             </div>
+            <button className="icon-button" type="button" aria-label="Command Center View" title="Command Center View" onClick={() => setViewOpen(true)}>
+              <Icon name="eye" size={18} />
+            </button>
             {!preview ? (
               <>
-                <button className="icon-button" type="button" aria-label="Command Center View" title="Command Center View" onClick={() => setViewOpen(true)}>
-                  <Icon name="eye" size={18} />
-                </button>
                 <button className="icon-button" type="button" aria-label="My settings" title="My settings" onClick={onOpenSettings}>
                   <Icon name="settings" size={18} />
                 </button>

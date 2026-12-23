@@ -396,6 +396,32 @@ test.describe("React admin shell", () => {
     expect(errors).toEqual([]);
   });
 
+  test("keeps the selected layout when opening classic modules", async ({ page }) => {
+    await signIn(page);
+    await mockSupabase(page);
+    await page.goto("/react-admin/");
+
+    const viewDialog = page.getByRole("dialog", { name: "Command Center View" });
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    await viewDialog.getByRole("button", { name: /Browser tabs/ }).click();
+    await page.getByRole("button", { name: "Close Command Center View" }).click();
+    await expect(page.locator(".shell")).toHaveClass(/view-browser/);
+
+    const browserBar = page.locator(".browser-bar");
+    await browserBar.locator(".browser-new-tab").click();
+    await page.getByLabel("Search pages for the new tab").fill("student directory");
+    await page.locator(".newtab-card .launchpad-card", { hasText: "Student Directory" }).click();
+    await expect(page.locator(".bridge-frame iframe")).toHaveAttribute("src", /adminTab=students/);
+    await expect(page.locator(".shell")).toHaveClass(/view-browser/);
+    await expect(browserBar).toBeVisible();
+
+    await page.getByRole("button", { name: "Growth Suite" }).click();
+    await expect(page.getByRole("dialog", { name: "Growth Suite" })).toBeVisible();
+    await page.getByRole("button", { name: "Close Growth Suite" }).click();
+    await expect(page.locator(".shell")).toHaveClass(/view-browser/);
+    await expect(browserBar).toBeVisible();
+  });
+
   test("forwards classic toasts into the shell", async ({ page }) => {
     await signIn(page);
     await mockSupabase(page);
@@ -529,6 +555,9 @@ test.describe("Admin entry routing", () => {
     await signIn(page);
     await signInClassic(page);
     await mockSupabase(page);
+    await page.addInitScript(({ userId }) => {
+      localStorage.setItem(`csw_whats_new_seen:2026-12-10:${userId}`, "1");
+    }, { userId: USER.id });
     await page.goto("/");
     await expect(page.locator("#nav-admin-btn")).toBeVisible();
     const skipTutorial = page.locator("#role-tutorial-skip");
@@ -550,6 +579,45 @@ test.describe("Admin entry routing", () => {
     await page.locator("#nav-admin-btn").click();
     await expect(frame.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
     await expect(page).toHaveURL(/adminTab=reports/);
+  });
+
+  test("coach preview exits inside the embedded shell", async ({ page }) => {
+    await signIn(page);
+    await signInClassic(page);
+    await mockSupabase(page);
+    await page.goto("/");
+    await expect(page.locator("#nav-admin-btn")).toBeVisible();
+    const skipTutorial = page.locator("#role-tutorial-skip");
+    if (await skipTutorial.isVisible().catch(() => false)) await skipTutorial.click();
+    await page.waitForTimeout(3500);
+    const whatsNewClose = page.locator("#whats-new-modal [data-whats-new-close]").first();
+    if (await whatsNewClose.isVisible().catch(() => false)) await whatsNewClose.click();
+    await page.locator("#nav-admin-btn").click();
+
+    const frame = page.frameLocator("#react-admin-frame");
+    await frame.getByRole("button", { name: "Preview as" }).click();
+    await frame.getByRole("dialog", { name: "Preview as" }).getByRole("button", { name: "Start preview" }).click();
+    await expect(frame.locator(".preview-shell-banner")).toBeVisible({ timeout: 15_000 });
+    await frame.getByRole("button", { name: "Command Center View" }).click();
+    const previewViewDialog = frame.getByRole("dialog", { name: "Command Center View" });
+    await previewViewDialog.getByRole("button", { name: /Browser tabs/ }).click();
+    await frame.getByRole("button", { name: "Close Command Center View" }).click();
+    await expect(frame.locator(".shell")).toHaveClass(/view-browser/);
+    for (const target of [page, frame]) {
+      const closeWhatsNew = target.locator("[data-whats-new-close]").first();
+      if (await closeWhatsNew.isVisible().catch(() => false)) await closeWhatsNew.click();
+    }
+
+    await frame.locator(".browser-bar .browser-new-tab").click();
+    await frame.getByLabel("Search pages for the new tab").fill("student directory");
+    await frame.locator(".newtab-card .launchpad-card", { hasText: "Student Directory" }).click();
+    await expect(frame.locator(".bridge-frame iframe")).toHaveAttribute("src", /adminTab=students/);
+    await expect(frame.locator(".shell")).toHaveClass(/view-browser/);
+
+    await frame.getByRole("button", { name: "Exit preview" }).first().click();
+    await expect(frame.locator(".preview-shell-banner")).toHaveCount(0, { timeout: 15_000 });
+    await expect(frame.getByRole("button", { name: "Preview as" })).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/#view\/admin/);
   });
 
   test("sport page manage opens the matching React team editor", async ({ page }) => {

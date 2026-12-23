@@ -158,33 +158,22 @@ export function ClassicFeature({ feature, nonce = 0, preview = null }) {
       forceLight();
       bridgeToasts();
       const adminView = doc.getElementById("admin-view");
-      if (typeof win.switchMainView === "function") {
+      if (adminView?.classList.contains("hidden") && typeof win.switchMainView === "function") {
         win.switchMainView("admin", true);
       }
       if (preview && win.AdminPreview?.isActive?.()) previewStarted = true;
       if (preview && !previewStarted) {
-        const hasTeam = (win.state?.teams || []).some((team) => String(team.id) === String(preview.teamId));
-        if (typeof win.AdminPreview?.start === "function" && hasTeam) {
-          try {
-            win.AdminPreview.start({ role: "COACH", teamId: preview.teamId });
-            previewStarted = true;
-          } catch (previewError) {
-            setError("This coach preview could not start. Try again.");
-            cancelled = true;
-            window.clearInterval(interval);
-            return;
-          }
-        } else {
-          attempts += 1;
-          if (attempts > 120) {
-            cancelled = true;
-            window.clearInterval(interval);
-            resizeObserver?.disconnect();
-            themeObserver?.disconnect();
-            setError("This coach preview did not finish loading. Try again.");
-          }
-          return;
+        // The iframe URL already carries the preview query. Let the classic
+        // preview bootstrap start once instead of starting it twice.
+        attempts += 1;
+        if (attempts > 120) {
+          cancelled = true;
+          window.clearInterval(interval);
+          resizeObserver?.disconnect();
+          themeObserver?.disconnect();
+          setError("This coach preview did not finish loading. Try again.");
         }
+        return;
       }
       if (
         adminView &&

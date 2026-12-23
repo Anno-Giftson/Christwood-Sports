@@ -123,6 +123,9 @@ export default function App() {
       if (event.origin !== window.location.origin) return;
       const payload = event.data;
       if (payload?.type === "csw-workspace-prefs-updated" && payload.preferences && typeof payload.preferences === "object") {
+        // Classic modules broadcast their local defaults on load. Only accept
+        // an explicit settings change from a child frame, or the embedding shell.
+        if (event.source !== window.parent && payload.userInitiated !== true) return;
         setUiPreferences((current) => ({ ...current, ...payload.preferences }));
         return;
       }
@@ -211,22 +214,6 @@ export default function App() {
   }, [session?.user?.id]);
 
   useEffect(() => {
-    function handleStorage(event) {
-      if (!event.key?.startsWith("christwood-workspace-prefs:")) return;
-      try {
-        const nextPreferences = JSON.parse(event.newValue || "{}");
-        if (nextPreferences && typeof nextPreferences === "object") {
-          setUiPreferences((current) => ({ ...current, ...nextPreferences }));
-        }
-      } catch {
-        // Ignore malformed preference payloads.
-      }
-    }
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
-
-  useEffect(() => {
     if (profile && session?.user) syncClassicSession(profile, session.user);
   }, [profile, session?.user?.id]);
 
@@ -295,7 +282,7 @@ export default function App() {
   function updateViewPreferences(patch) {
     const next = { ...viewPreferences, ...patch };
     setUiPreferences(next);
-    if (session?.user) {
+    if (session?.user && !preview) {
       saveUiPreferences(session.user, next)
         .then((ok) => {
           if (!ok) console.warn("Workspace preferences were saved on this device only.");
