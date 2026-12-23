@@ -31,14 +31,14 @@ export function ClassicFeature({ feature, nonce = 0, preview = null }) {
   const [error, setError] = useState("");
   const [height, setHeight] = useState(620);
   const [modalOpen, setModalOpen] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   const previewParams = preview
     ? `&previewRole=COACH&previewTeam=${encodeURIComponent(preview.teamId)}&previewName=${encodeURIComponent(preview.name || "")}&previewEmail=${encodeURIComponent(preview.email || "")}`
     : "";
   const teamParam = new URLSearchParams(window.location.search).get("team") || "";
   const teamParams = teamParam ? `&team=${encodeURIComponent(teamParam)}` : "";
-  const src = `../index.html?pane=1&classic=1&adminTab=${encodeURIComponent(feature.tab)}${previewParams}${teamParams}&v=${nonce}`;
-  const fullSrc = `../admin/?adminTab=${encodeURIComponent(feature.tab)}${previewParams}${teamParams}`;
+  const src = `../index.html?pane=1&classic=1&adminTab=${encodeURIComponent(feature.tab)}${previewParams}${teamParams}&v=${nonce}&r=${retry}`;
 
   useEffect(() => {
     setLoaded(false);
@@ -169,7 +169,7 @@ export function ClassicFeature({ feature, nonce = 0, preview = null }) {
             win.AdminPreview.start({ role: "COACH", teamId: preview.teamId });
             previewStarted = true;
           } catch (previewError) {
-            setError("This coach preview could not start. Open it full screen instead.");
+            setError("This coach preview could not start. Try again.");
             cancelled = true;
             window.clearInterval(interval);
             return;
@@ -181,7 +181,7 @@ export function ClassicFeature({ feature, nonce = 0, preview = null }) {
             window.clearInterval(interval);
             resizeObserver?.disconnect();
             themeObserver?.disconnect();
-            setError("This coach preview did not finish loading. Open it full screen or refresh.");
+            setError("This coach preview did not finish loading. Try again.");
           }
           return;
         }
@@ -201,7 +201,7 @@ export function ClassicFeature({ feature, nonce = 0, preview = null }) {
         window.clearInterval(interval);
         resizeObserver?.disconnect();
         themeObserver?.disconnect();
-        setError("This module did not finish loading. Open it full screen or refresh.");
+        setError("This module did not finish loading. Try again.");
       }
     };
 
@@ -242,7 +242,7 @@ export function ClassicFeature({ feature, nonce = 0, preview = null }) {
           <div className="frame-error">
             <Icon name="alert" size={18} />
             <span>{error}</span>
-            <a className="text-link" href={fullSrc} target="_blank" rel="noopener">Open full screen</a>
+            <button type="button" className="text-link" onClick={() => setRetry((value) => value + 1)}>Try again</button>
           </div>
         ) : null}
         <iframe

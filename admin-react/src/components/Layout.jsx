@@ -51,10 +51,6 @@ function initialOpenGroups(groups, mode, activeGroup) {
   return new Set();
 }
 
-function classicFullHref(feature) {
-  return `../admin/?adminTab=${encodeURIComponent(feature.tab)}`;
-}
-
 export function Layout({
   activeTab,
   onTabChange,
@@ -437,12 +433,6 @@ export function Layout({
             <Icon name="arrow" size={16} />
             Open public portal
           </a>
-          {!preview ? (
-            <a className="portal-link" href={activeFeature.kind === "classic" ? classicFullHref(activeFeature) : "../admin/?adminTab=today"} target="_top">
-              <Icon name="external" size={16} />
-              Open classic admin
-            </a>
-          ) : null}
           <p>All admin modules · React shell</p>
         </div>
       </aside>
@@ -464,12 +454,6 @@ export function Layout({
                 <Icon name="globe" size={16} />
                 <span>Public site</span>
               </button>
-            ) : null}
-            {activeFeature.kind === "classic" && !preview && viewMode !== "launchpad" ? (
-              <a className="button button-ghost" href={classicFullHref(activeFeature)} target="_blank" rel="noopener">
-                <Icon name="external" size={16} />
-                <span>Open full screen</span>
-              </a>
             ) : null}
             <button className="button button-ghost" type="button" onClick={onRefresh} disabled={refreshing}>
               <Icon name="refresh" size={16} />

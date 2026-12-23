@@ -437,7 +437,7 @@ test.describe("React admin shell", () => {
     await expect(iframe).not.toHaveClass(/is-modal/);
   });
 
-  test("opens classic full-screen tabs on the separate classic page", async ({ page }) => {
+  test("keeps classic modules inside the React shell", async ({ page }) => {
     await signIn(page);
     await signInClassic(page);
     await mockSupabase(page);
@@ -445,13 +445,9 @@ test.describe("React admin shell", () => {
     await openGroup(page, "Schedule & Game Day");
     await page.getByRole("button", { name: /Games & Contests/ }).click();
 
-    const link = page.getByRole("link", { name: "Open full screen" });
-    const href = await link.getAttribute("href");
-    expect(href).toContain("/admin/?adminTab=games");
-    expect(href).not.toContain("pane=1");
-
-    await page.goto(href);
-    await expect(page.frameLocator("#classic-admin-frame").locator("#admin-panel-games")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("link", { name: "Open full screen" })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toContain("/react-admin/");
+    await expect(page.frameLocator(".bridge-frame iframe").locator("#admin-panel-games")).toBeVisible({ timeout: 15_000 });
   });
 
   test("fits a mobile viewport without horizontal overflow", async ({ page }) => {
@@ -523,7 +519,8 @@ test.describe("Admin entry routing", () => {
     await expect(frame).toHaveAttribute("src", /adminTab=teams/);
     await expect(frame).toHaveAttribute("src", /team=fall-fb-b/);
     await expect(page.frameLocator(".bridge-frame iframe").locator("#admin-team-selector")).toHaveValue("fall-fb-b");
-    await expect(page.getByRole("link", { name: /Open classic admin/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Open classic admin/ })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toContain("/react-admin/");
   });
 });
 

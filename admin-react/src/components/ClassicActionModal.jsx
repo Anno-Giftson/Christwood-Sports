@@ -99,7 +99,7 @@ export function ClassicActionModal({ action, role, onClose }) {
         return;
       }
       if (attempts > 100) {
-        setError(`${title} did not finish loading. Open it full screen instead.`);
+        setError(`${title} did not finish loading. Close this dialog and try again.`);
         window.clearInterval(timerRef.current);
       }
     }, 250);
@@ -121,10 +121,6 @@ export function ClassicActionModal({ action, role, onClose }) {
             <p>{config.description}</p>
           </div>
           <div className="classic-action-head-actions">
-            <a className="button button-ghost" href={frameSrc} target="_blank" rel="noopener">
-              <Icon name="external" size={16} />
-              <span>Open full screen</span>
-            </a>
             <button className="icon-button" type="button" aria-label={`Close ${title}`} title="Close" onClick={onClose}>
               <Icon name="close" size={18} />
             </button>
@@ -141,7 +137,6 @@ export function ClassicActionModal({ action, role, onClose }) {
             <div className="frame-error">
               <Icon name="alert" size={18} />
               <span>{error}</span>
-              <a className="text-link" href={frameSrc} target="_blank" rel="noopener">Open full screen</a>
             </div>
           ) : null}
           <iframe ref={frameRef} src={frameSrc} title={title} onLoad={attach} allow="clipboard-write" />
